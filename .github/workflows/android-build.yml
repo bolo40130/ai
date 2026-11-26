@@ -2,7 +2,7 @@ name: Android debug APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "stage-22/vad-benchmark-and-regression-tests" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
