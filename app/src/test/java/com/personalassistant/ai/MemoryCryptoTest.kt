@@ -1,6 +1,5 @@
 package com.personalassistant.ai
 
-import java.util.Arrays
 import javax.crypto.AEADBadTagException
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
