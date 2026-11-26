@@ -32,6 +32,7 @@ class LocalMemoryStore(context: Context) {
 
     @Synchronized
     fun add(role: String, content: String) {
+        if (content.isBlank() || (role != "user" && role != "assistant")) return
         val root = readRoot()
         if (appendMessage(root, role, content)) writeRoot(root)
     }
