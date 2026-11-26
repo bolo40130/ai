@@ -23,7 +23,7 @@ Files: `LocalMemoryStore.kt`, `MainActivity.kt`, tests as needed.
 - Keep synchronous methods internal for executor use only; callbacks return on the main executor.
 - Route startup history/context, send/remember/forget, model context and memory management through async APIs.
 - Ensure user turn is durably queued before context is fetched; assistant turns are queued after generation.
-- Ignore callbacks after Activity destruction and shut down the memory executor.
+- Ignore callbacks after Activity destruction; do not shut down the process-wide worker during Activity recreation.
 - Commit as `perf(memory): move encrypted storage off the UI thread`.
 
 ## Task 3 — Version 3: bilingual retrieval
