@@ -4,8 +4,12 @@
 #include "zonos3.h"
 #include "zac.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #define TTS_LOG_TAG "PersonalAITTS"
 #define TTS_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TTS_LOG_TAG, __VA_ARGS__)
@@ -72,4 +76,99 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadTtsRuntime(
     JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(g_tts_mutex);
     unload_locked();
+}
+
+
+/**
+ * Generate one utterance from text and a 192-d MECT-B2 speaker embedding.
+ * Returns mono float32 PCM at 44.1 kHz. Call from a worker thread.
+ */
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
+    JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value) {
+    const std::string text = java_string(env, text_value);
+    if (text.empty() || !embedding_value || env->GetArrayLength(embedding_value) != 192) {
+        TTS_LOGE("TTS requires non-empty text and a 192-value speaker embedding");
+        return nullptr;
+    }
+
+    std::vector<float> embedding(192);
+    env->GetFloatArrayRegion(embedding_value, 0, 192, embedding.data());
+    if (env->ExceptionCheck()) return nullptr;
+    for (float value : embedding) {
+        if (!std::isfinite(value)) {
+            TTS_LOGE("Speaker embedding contains non-finite values");
+            return nullptr;
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(g_tts_mutex);
+    if (!g_backbone_loaded || !g_decoder_loaded) {
+        TTS_LOGE("TTS runtime is not loaded");
+        return nullptr;
+    }
+
+    zonos3_prompt_options options;
+    options.speaker_embedding = embedding.data();
+    zonos3_prompt prompt;
+    std::string prompt_error;
+    if (!zonos3_build_prompt(g_backbone, text, options, prompt, &prompt_error)) {
+        TTS_LOGE("Could not build TTS prompt: %s", prompt_error.c_str());
+        return nullptr;
+    }
+
+    // Keep each request bounded for mobile memory and latency. 180 frames = 12 seconds.
+    const int available = static_cast<int>(g_backbone.hp.n_ctx_train) - prompt.n_rows;
+    const int max_frames = std::min(180, available);
+    if (max_frames < 1) {
+        TTS_LOGE("TTS prompt exceeds the model context");
+        return nullptr;
+    }
+
+    zonos3_sampling sampling;
+    std::vector<int32_t> generated;
+    int eos_frame = -1;
+    const int generated_frames = zonos3_generate(
+        g_backbone, prompt, max_frames, sampling, 1.0f,
+        generated, eos_frame, true
+    );
+    if (generated_frames <= 0) {
+        TTS_LOGE("ZONOS3 text-to-audio generation failed or returned no frames");
+        return nullptr;
+    }
+
+    const int n_codebooks = static_cast<int>(g_backbone.hp.n_codebooks);
+    std::vector<int32_t> codes = zonos3_prefill_codes(g_backbone, prompt);
+    codes.insert(codes.end(), generated.begin(), generated.end());
+    const int total_frames = prompt.prefill_frames + generated_frames;
+
+    std::vector<float> audio;
+    if (!zac_decode(g_decoder, codes.data(), total_frames, n_codebooks, eos_frame, audio)) {
+        TTS_LOGE("ZAC keep2 waveform decoding failed");
+        return nullptr;
+    }
+
+    const size_t drop = std::min(
+        audio.size(),
+        static_cast<size_t>(prompt.prefill_frames) * zac_samples_per_frame(g_decoder)
+    );
+    audio.erase(audio.begin(), audio.begin() + drop);
+    const float gain = zac_output_gain(g_decoder, -1.0);
+    for (float & sample : audio) sample *= gain;
+    zonos3_soft_limit(audio.data(), audio.size());
+
+    if (audio.empty() || audio.size() > 44100u * 15u) {
+        TTS_LOGE("Decoded audio length is outside the supported 15-second bound");
+        return nullptr;
+    }
+    for (float & sample : audio) {
+        if (!std::isfinite(sample)) sample = 0.0f;
+        sample = std::max(-1.0f, std::min(1.0f, sample));
+    }
+
+    jfloatArray result = env->NewFloatArray(static_cast<jsize>(audio.size()));
+    if (!result) return nullptr;
+    env->SetFloatArrayRegion(result, 0, static_cast<jsize>(audio.size()), audio.data());
+    TTS_LOGI("Generated %zu PCM samples (%.2f seconds)", audio.size(), audio.size() / 44100.0);
+    return result;
 }
