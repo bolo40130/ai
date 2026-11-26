@@ -1,7 +1,7 @@
 package com.personalassistant.ai
 
 /**
- * JNI access to the pinned ZONOS3 MECT-B2 speaker encoder.
+ * JNI access to the pinned ZONOS3 MECT-B2 speaker encoder and TTS model lifecycle.
  * The library is packaged only by the native-enabled build workflow.
  */
 object NativeVoiceEngine {
@@ -28,5 +28,11 @@ object NativeVoiceEngine {
     fun errorMessage(): String = loadError ?: "Native voice library is unavailable"
 
     @JvmStatic external fun nativeLoadSpeakerEncoder(modelPath: String): Boolean
-    @JvmStatic external fun nativeExtractSpeakerEmbedding(wavPath: String): FloatArray?\n\n    /** Load the pinned ZONOS3 backbone and keep2 decoder. Invoke off the UI thread. */\n    @JvmStatic external fun nativeLoadTtsRuntime(backbonePath: String, decoderPath: String): Boolean\n    @JvmStatic external fun nativeUnloadTtsRuntime()
+    @JvmStatic external fun nativeExtractSpeakerEmbedding(wavPath: String): FloatArray?
+
+    /** Load the pinned ZONOS3 backbone and keep2 decoder. Invoke off the UI thread. */
+    @JvmStatic external fun nativeLoadTtsRuntime(backbonePath: String, decoderPath: String): Boolean
+
+    /** Release decoder and backbone memory. */
+    @JvmStatic external fun nativeUnloadTtsRuntime()
 }
