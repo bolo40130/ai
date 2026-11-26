@@ -62,7 +62,7 @@ class LocalMemoryStore(context: Context) {
         for (i in 0 until messages.length()) {
             val item = messages.optJSONObject(i) ?: continue
             val content = item.optString("content")
-            if (query.isBlank() || content.contains(query, ignoreCase = true)) removed++ else keptMessages.put(item)
+            if (query.isNotBlank() && content.contains(query, ignoreCase = true)) removed++ else keptMessages.put(item)
         }
         root.put("facts", keptFacts)
         root.put("messages", keptMessages)
@@ -158,9 +158,13 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun terms(text: String): Set<String> =
-        Regex("[\\p{IsHan}]|[\\p{L}\\p{N}]{2,}")
+        Regex("[\\p{IsHan}]+|[\\p{L}\\p{N}]{2,}")
             .findAll(text.lowercase())
-            .map { it.value }
+            .flatMap { match ->
+                val token = match.value
+                if (token.all { it.code in 0x4e00..0x9fff }) token.windowed(2, 1).asSequence()
+                else sequenceOf(token)
+            }
             .filter { it !in STOP_WORDS }
             .toSet()
 
