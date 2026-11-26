@@ -310,6 +310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             registerReceiver(downloadReceiver, filter)
         }
         receiverRegistered = true
+        reconcileTtsDownloads()
 
         if (modelFile.exists() && modelFile.length() > 0L) {
             engineStatus.text = "检测到本地模型文件，正在校验…"
@@ -428,6 +429,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+
+    private fun reconcileTtsDownloads() {
+        val pending = listOf(
+            TtsModelStore.backbone to activeBackboneDownloadId,
+            TtsModelStore.decoder to activeDecoderDownloadId
+        )
+        pending.forEach { (asset, id) ->
+            if (id < 0L) return@forEach
+            try {
+                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use
+                    when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
+                        DownloadManager.STATUS_FAILED -> {
+                            if (asset.id == "backbone") {
+                                activeBackboneDownloadId = -1L
+                                voicePrefs.edit().remove("tts_download_backbone").apply()
+                            } else {
+                                activeDecoderDownloadId = -1L
+                                voicePrefs.edit().remove("tts_download_decoder").apply()
+                            }
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新下载语音合成模型"
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep the persisted download id; the next user action can retry the check.
+            }
+        }
+    }
 
     private fun installTtsModels() {
         val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
