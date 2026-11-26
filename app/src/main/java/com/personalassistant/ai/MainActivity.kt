@@ -28,6 +28,8 @@ import android.widget.TextView
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -193,6 +195,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             root.addView(row)
+            root.addView(Button(this).apply {
+                text = "提取${title}说话人特征（192 维）"
+                setOnClickListener { extractVoiceEmbedding(language) }
+            })
         }
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
@@ -598,6 +604,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
                 val target = File(voiceDirectory, targetName)
                 preparedVoiceFile(language).delete()
+                voiceEmbeddingFile(language).delete()
                 voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
                 importedVoiceFile(language)?.takeIf { it != target }?.delete()
                 if (!temporary.renameTo(target)) { temporary.copyTo(target, overwrite = true); temporary.delete() }
@@ -649,6 +656,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val duration = VoiceAudioPreprocessor.prepare(
                             source, preparedVoiceFile(language), startSeconds
                         )
+                        voiceEmbeddingFile(language).delete()
                         voicePrefs.edit()
                             .putLong("prepared_duration_ms_$language", duration)
                             .apply()
@@ -667,6 +675,73 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             .show()
+    }
+
+    private fun voiceEmbeddingFile(language: String): File =
+        File(voiceDirectory, "voice_embedding_${language}.f32")
+
+    /**
+     * Runs the real MECT-B2 encoder through JNI. Each language profile has its own
+     * prepared WAV and its own private 192-float embedding file.
+     */
+    private fun extractVoiceEmbedding(language: String) {
+        val wav = preparedVoiceFile(language)
+        if (!wav.isFile || wav.length() <= 44L) {
+            voiceStatus.text = "请先导入并准备${voiceLanguageLabel(language)}参考音频。"
+            return
+        }
+        if (!speakerEncoderFile.isFile) {
+            voiceStatus.text = "请先下载并校验 MECT-B2 说话人模型。"
+            return
+        }
+        if (voicePrepareInProgress || voiceImportInProgress) {
+            voiceStatus.text = "音频正在处理中，请稍后再提取特征。"
+            return
+        }
+        voicePrepareInProgress = true
+        voiceStatus.text = "正在加载原生 MECT-B2 引擎并提取${voiceLanguageLabel(language)}特征…"
+        verifyExecutor.execute {
+            try {
+                val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
+                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
+                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                    throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
+                }
+                if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
+                    throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
+                }
+                val embedding = NativeVoiceEngine.nativeExtractSpeakerEmbedding(wav.absolutePath)
+                    ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
+                    throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
+                }
+                val output = voiceEmbeddingFile(language)
+                val temporary = File(output.parentFile, output.name + ".tmp")
+                val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
+                embedding.forEach { bytes.putFloat(it) }
+                temporary.writeBytes(bytes.array())
+                if (output.exists()) output.delete()
+                if (!temporary.renameTo(output)) {
+                    temporary.copyTo(output, overwrite = true)
+                    temporary.delete()
+                }
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。"
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "提取失败：${error.message ?: "原生声音引擎错误"}"
+                }
+            } catch (error: UnsatisfiedLinkError) {
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
+                }
+            }
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -789,6 +864,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceSampleFile.delete()
                 imported?.delete()
                 preparedVoiceFile(selectedVoiceLanguage).delete()
+                voiceEmbeddingFile(selectedVoiceLanguage).delete()
                 voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
                 refreshVoiceSampleStatus()
                 voiceStatus.text = "本机声音样本已删除。"
