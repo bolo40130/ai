@@ -1,5 +1,6 @@
 package com.personalassistant.ai
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -42,7 +43,8 @@ object VoiceAudioPreprocessor {
         val averageRmsDbfs: Double,
         val peakDbfs: Double,
         val clippingRatio: Double,
-        val estimatedNoiseDbfs: Double
+        val estimatedNoiseDbfs: Double,
+        val vadEngine: String
     )
 
     private data class Frame(
@@ -52,7 +54,7 @@ object VoiceAudioPreprocessor {
         val sampleCount: Int
     )
 
-    fun prepare(source: File, target: File): AnalysisResult {
+    fun prepare(source: File, target: File, context: Context): AnalysisResult {
         require(source.isFile && source.length() > 0L) { "找不到原始音频文件。" }
         target.parentFile?.mkdirs()
         val rawMono = File(target.parentFile, "voice_decode_mono.tmp")
@@ -68,9 +70,21 @@ object VoiceAudioPreprocessor {
             val sortedRms = frames.map { it.rms }.sorted()
             val noiseFloor = sortedRms[(sortedRms.size * 0.20).toInt().coerceIn(0, sortedRms.lastIndex)]
             val voiceThreshold = max(0.006, noiseFloor * 2.5)
-            val voiced = BooleanArray(frames.size) { index ->
+            val energyVoiced = BooleanArray(frames.size) { index ->
                 frames[index].rms >= voiceThreshold && frames[index].peak >= 500
             }
+            val detector = TenVadDetector.createOrNull(context)
+            val vadVoiced = if (detector != null) {
+                try {
+                    detectVadFrames(rawMono, sampleRate, sampleCount, frameSamples, frames.size, detector)
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    detector.close()
+                }
+            } else null
+            val voiced = vadVoiced ?: energyVoiced
+            val vadEngine = if (vadVoiced != null) "TEN VAD" else "能量检测（离线备用）"
 
             val windowFrames = min(
                 frames.size,
@@ -181,10 +195,57 @@ object VoiceAudioPreprocessor {
                 averageRmsDbfs = rmsDbfs,
                 peakDbfs = peakDbfs,
                 clippingRatio = bestClipping,
-                estimatedNoiseDbfs = noiseDbfs
+                estimatedNoiseDbfs = noiseDbfs,
+                vadEngine = vadEngine
             )
         } finally {
             rawMono.delete()
+        }
+    }
+
+    /**
+     * Resamples the decoded mono PCM stream to 16 kHz and runs TEN VAD in
+     * 256-sample (16 ms) hops. Decisions are aggregated back onto the existing
+     * 20 ms analysis grid so candidate-window scoring remains continuous.
+     */
+    private fun detectVadFrames(
+        raw: File,
+        sampleRate: Int,
+        sampleCount: Long,
+        frameSamples: Int,
+        frameCount: Int,
+        detector: TenVadDetector
+    ): BooleanArray {
+        require(sampleCount <= Int.MAX_VALUE.toLong()) { "音频过长，无法执行 VAD 分析。" }
+        val sourceSamples = ShortArray(sampleCount.toInt())
+        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+            for (index in sourceSamples.indices) sourceSamples[index] = input.readShortLE()
+        }
+        val targetCount = ceil(sampleCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
+        val voicedHops = IntArray(frameCount)
+        val totalHops = IntArray(frameCount)
+        val hop = ShortArray(TenVadDetector.HOP_SIZE)
+        var targetOffset = 0
+        while (targetOffset + hop.size <= targetCount) {
+            for (i in hop.indices) {
+                val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
+                val left = min(sourceSamples.lastIndex.toLong(), floor(sourcePosition).toLong()).toInt()
+                val right = min(sourceSamples.lastIndex, left + 1)
+                val fraction = (sourcePosition - left).coerceIn(0.0, 1.0)
+                hop[i] = (sourceSamples[left] * (1.0 - fraction) +
+                    sourceSamples[right] * fraction).toInt().coerceIn(
+                    Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
+                ).toShort()
+            }
+            val probability = detector.probability(hop)
+            val sourceCenter = ((targetOffset + hop.size / 2).toLong() * sampleRate / TARGET_SAMPLE_RATE)
+            val frameIndex = (sourceCenter / frameSamples).toInt().coerceIn(0, frameCount - 1)
+            totalHops[frameIndex]++
+            if (probability >= TenVadDetector.DEFAULT_THRESHOLD) voicedHops[frameIndex]++
+            targetOffset += hop.size
+        }
+        return BooleanArray(frameCount) { index ->
+            totalHops[index] > 0 && voicedHops[index].toDouble() / totalHops[index] >= 0.5
         }
     }
 
