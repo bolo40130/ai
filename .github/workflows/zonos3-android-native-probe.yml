@@ -1,0 +1,72 @@
+name: ZONOS3 Android arm64 feasibility probe
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "ANDROID_ARM64_FEASIBILITY.md"
+      - ".github/workflows/zonos3-android-native-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64-native-prerequisites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - name: Check out this app repository
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;27.2.12479018
+
+      - name: Install Rust with Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Check out pinned ZONOS3 source and required submodules
+        shell: bash
+        run: |
+          git clone https://github.com/Zyphra/ZONOS3-Mini.git upstream
+          git -C upstream checkout "${UPSTREAM_COMMIT}"
+          git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
+          test "$(git -C upstream rev-parse HEAD)" = "${UPSTREAM_COMMIT}"
+          test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
+          test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
+
+      - name: Cross-compile Rust text normalizer for Android
+        shell: bash
+        run: |
+          set -euxo pipefail
+          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+          test -f "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+
+      - name: Configure ZONOS3 C++ runtime for Android arm64
+        shell: bash
+        run: |
+          cmake -S upstream/servers/ggml -B "$RUNNER_TEMP/zonos3-android" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DGGML_BUILD_TESTS=OFF \
+            -DGGML_BUILD_EXAMPLES=OFF \
+            -DGGML_VULKAN=OFF
+
+      - name: Build ZONOS3 model and speaker encoder targets
+        run: |
+          cmake --build "$RUNNER_TEMP/zonos3-android" \
+            --target zonos3 spk-encoder-cli --parallel 2
