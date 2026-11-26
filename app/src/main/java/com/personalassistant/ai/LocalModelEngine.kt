@@ -25,7 +25,8 @@ class LocalModelEngine(context: Context) {
 
     @Volatile var isReady: Boolean = false
         private set
-    @Volatile private var isGenerating: Boolean = false
+    @Volatile var isGenerating: Boolean = false
+        private set
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
         worker.execute {
