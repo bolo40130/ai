@@ -1,4 +1,4 @@
-name: Android JNI speaker encoder build
+name: Android native voice and TTS build
 
 on:
   pull_request:
@@ -44,7 +44,7 @@ jobs:
           git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
 
-      - name: Build Android debug APK with real JNI speaker encoder
+      - name: Build Android debug APK with JNI speaker encoder and TTS generation
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
@@ -53,6 +53,6 @@ jobs:
       - name: Upload native-enabled debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: personal-ai-native-jni-debug-apk
+          name: personal-ai-native-tts-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
