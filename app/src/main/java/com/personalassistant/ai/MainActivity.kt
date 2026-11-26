@@ -775,9 +775,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             memorySendInProgress = true
             runMemoryTask(
                 operation = {
-                    val saved = memoryStore.remember(fact)
-                    if (saved) memoryStore.add("user", message)
-                    saved
+                    memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
                     memorySendInProgress = false
@@ -802,8 +800,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             memorySendInProgress = true
             runMemoryTask(
                 operation = {
-                    val removed = memoryStore.forget(query)
-                    memoryStore.add("user", message)
+                    val removed = memoryStore.forgetAndAdd(query, message)
                     removed to memoryStore.contextForModel()
                 },
                 onSuccess = { (removed, context) ->
