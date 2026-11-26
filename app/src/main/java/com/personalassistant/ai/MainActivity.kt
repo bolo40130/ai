@@ -39,6 +39,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
+    private lateinit var ttsModelButton: Button
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
@@ -56,6 +57,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
     private var activeSpeakerEncoderDownloadId = -1L
+    private var activeBackboneDownloadId = -1L
+    private var activeDecoderDownloadId = -1L
     private var receiverRegistered = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -82,6 +85,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
             if (id == activeDownloadId) verifyDownloadedModel()
             if (id == activeSpeakerEncoderDownloadId) verifyDownloadedSpeakerEncoder()
+            if (id == activeBackboneDownloadId) verifyDownloadedTtsAsset(TtsModelStore.backbone, id)
+            if (id == activeDecoderDownloadId) verifyDownloadedTtsAsset(TtsModelStore.decoder, id)
         }
     }
 
@@ -210,6 +215,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(speakerEncoderButton)
 
+        ttsModelButton = Button(this).apply {
+            text = "下载语音合成模型（约 1.07 GB）"
+            setOnClickListener { installTtsModels() }
+        }
+        root.addView(ttsModelButton)
+
         root.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -271,6 +282,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (speakerEncoderFile.exists()) {
             speakerEncoderButton.text = "校验说话人特征模型（约 45 MB）"
         }
+        activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
+        activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
 
         val savedHistory = memoryStore.history()
         if (savedHistory.isEmpty()) {
@@ -410,6 +423,116 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     speakerEncoderFile.delete()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
+                }
+            }
+        }
+    }
+
+
+    private fun installTtsModels() {
+        val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
+        val decoderFile = TtsModelStore.file(this, TtsModelStore.decoder)
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在检查语音模型…"
+        verifyExecutor.execute {
+            val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
+            val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
+            runOnUiThread {
+                if (backboneValid && decoderValid) {
+                    loadNativeTtsModels(backboneFile, decoderFile)
+                } else {
+                    if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
+                    if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "正在下载语音合成模型…"
+                    engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                }
+            }
+        }
+    }
+
+    private fun enqueueTtsAsset(asset: TtsModelStore.Asset) {
+        val existingId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
+        if (existingId >= 0L) return
+        val destination = TtsModelStore.file(this, asset)
+        try {
+            val request = DownloadManager.Request(Uri.parse(asset.url))
+                .setTitle("Personal AI · ${asset.fileName}")
+                .setDescription("下载 ZONOS3 本地语音模型")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationUri(Uri.fromFile(destination))
+            val id = downloadManager.enqueue(request)
+            if (asset.id == "backbone") {
+                activeBackboneDownloadId = id
+                voicePrefs.edit().putLong("tts_download_backbone", id).apply()
+            } else {
+                activeDecoderDownloadId = id
+                voicePrefs.edit().putLong("tts_download_decoder", id).apply()
+            }
+        } catch (error: Exception) {
+            ttsModelButton.isEnabled = true
+            engineStatus.text = "无法开始下载 ${asset.fileName}：${error.message ?: "未知错误"}"
+        }
+    }
+
+    private fun verifyDownloadedTtsAsset(asset: TtsModelStore.Asset, downloadId: Long) {
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在校验 ${asset.fileName}…"
+        verifyExecutor.execute {
+            val file = TtsModelStore.file(this, asset)
+            val valid = try { TtsModelStore.isValid(file, asset) } catch (_: Exception) { false }
+            runOnUiThread {
+                if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
+                    activeBackboneDownloadId = -1L
+                    voicePrefs.edit().remove("tts_download_backbone").apply()
+                }
+                if (asset.id == "decoder" && activeDecoderDownloadId == downloadId) {
+                    activeDecoderDownloadId = -1L
+                    voicePrefs.edit().remove("tts_download_decoder").apply()
+                }
+                if (!valid) {
+                    file.delete()
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新下载语音合成模型"
+                    engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
+                } else {
+                    val bothValid = TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
+                    ) && TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
+                    )
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
+                    engineStatus.text = if (bothValid) {
+                        "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
+                    } else {
+                        "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadNativeTtsModels(backbone: File, decoder: File) {
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在加载语音模型…"
+        engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
+        verifyExecutor.execute {
+            val result = try {
+                NativeVoiceEngine.ensureLibraryLoaded() &&
+                    NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+            } catch (error: Throwable) {
+                false
+            }
+            runOnUiThread {
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
+                engineStatus.text = if (result) {
+                    "ZONOS3 模型已加载。注意：当前版本尚未接入文本生成与音频播放。"
+                } else {
+                    "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
                 }
             }
         }
