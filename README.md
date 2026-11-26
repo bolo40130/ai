@@ -1,56 +1,76 @@
-# Personal AI Voice Assistant
+# Personal AI — Chinese / Italian Android Assistant
 
-Android-first private assistant focused on Chinese and Italian conversation, language learning, local speech, persistent conversation context, and user-authorized voice cloning.
+An Android-first personal assistant for Chinese and Italian conversation, practical Italian learning, local conversation memory, speech input/output, and user-authorized voice cloning.
 
-## Implemented in the current development branch
+**Target device:** ASUS ROG Phone 7 · Snapdragon 8 Gen 2 · ARM64
+
+## Current implementation
 
 ### Local language model
-- Runtime: Google LiteRT-LM Android 0.18.0
-- Model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm`
-- Approximate model size: 614 MB
-- SHA-256 is verified before loading
-- GPU is attempted first; CPU is the fallback
-- Model is stored outside the APK in app-specific storage
-- Text inference runs locally after the model has been downloaded
+- Runtime: Google LiteRT-LM Android 0.18.0.
+- Default model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm` (approximately 614 MB).
+- The model is downloaded separately into app-specific storage; it is not bundled in the APK.
+- SHA-256 is checked before the model is used.
+- GPU is attempted first, with CPU fallback.
+- Text inference is local after the model and required assets are downloaded.
 
-The first model is a compatibility baseline, not the final high-capability model.
+The 0.6B model is a compact compatibility baseline. It may make mistakes and is not equivalent to a large cloud model.
 
-### Conversation memory
-- Recent conversation history is stored in app-private SharedPreferences.
-- The latest 24 messages are restored when the app is reopened.
-- Recent context is supplied to the local model when a conversation is created.
-- A clear-memory control deletes the saved history and resets the active model conversation.
-- Android backup is disabled for the app.
+### Chinese / Italian learning mode
+- Optional learning-mode switch; ordinary chat remains available.
+- Seven topics: restaurant work, daily life, shopping and ordering, public services/residence procedures, transport/driving, grammar correction, and vocabulary review.
+- The selected topic and mode are stored locally.
+- Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
+- The tutoring policy is covered by JVM unit tests.
+- This is prompt-guided tutoring, not a fine-tuned teaching model. A structured spaced-repetition vocabulary notebook is not yet implemented.
 
-### Voice sample preparation
-- The app can record a user-authorized reference sample using the phone microphone or import an existing audio file from Android's system file picker (1 second to 5 minutes, up to 100 MB).
-- Recorded samples are saved as mono 16 kHz PCM WAV in app-private storage; recordings are capped at 30 seconds. Imported files are copied into app-private storage in their original format.
-- The sample is not uploaded or included in GitHub commits. The user can delete it from the app.
-- This is preparation only: zero-shot cloned speech synthesis is not yet connected in this build. ZONOS3-Mini accepts up to 60 seconds of reference audio, so the imported five-minute source still needs a local decode/segment-preparation step before cloning.
+### Conversation and long-term memory
+- Conversation messages and explicit user-approved facts are stored in an app-private JSON file.
+- The store is bounded (up to 500 messages and 100 explicit facts).
+- Keyword-based context selection supplies relevant history and facts to the local model.
+- Supported explicit remember/forget commands are available in Chinese, English, and Italian.
+- Memory is local and app-private, but the JSON file is **not encrypted**.
+- Android backup is disabled. Clearing app data removes the local memory and voice profiles.
 
-## Speech
-- Speech input requests microphone permission at runtime.
-- Android on-device speech recognition is used when the device exposes that service.
-- Otherwise the app requests the system speech recognizer with offline recognition preferred; the system provider may still use network services.
-- Replies can be read aloud with Android system TTS in Chinese or Italian. The recorded reference sample is not yet used for synthesis; custom multilingual voice cloning remains a later integration step.
+### Speech input and playback
+- Speech input uses Android's SpeechRecognizer service.
+- The app selects Italian or Chinese recognition language; it does not yet provide reliable automatic Chinese–Italian code-switch recognition.
+- On-device recognition is used when Android reports it is available. Otherwise the system recognizer is asked to prefer offline operation; the provider may still use network services.
+- Text replies can be read with Android system TTS.
+- Optional sentence-segment streaming playback is available. The exact latency and playback quality depend on the phone and installed TTS voice.
 
-The multilingual on-device cloning runtime under evaluation is ZONOS3-Mini (Mandarin Chinese + Italian, GGUF/GGML with CPU/Vulkan backends). Android arm64/Vulkan integration is not yet complete; see [VOICE_CLONING_ARCHITECTURE.md](VOICE_CLONING_ARCHITECTURE.md) for the implementation plan and verified limits.
+### Voice reference profiles and cloning runtime
+- Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed Chinese–Italian (`mix`).
+- Audio can be recorded or imported through Android's document picker. Imported audio is limited to 5 minutes and 100 MB.
+- Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
+- The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
+- TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
+- ZONOS3-Mini speaker-encoder JNI and TTS native build targets are included. The native-enabled debug APK builds in CI.
+- Native generation, native library loading, voice similarity, Chinese/Italian pronunciation, and thermal/memory behavior still require physical-device verification. Do not assume that a successful compile proves cloning works on the phone.
+- Voice cloning is only for the user's own voice or a voice for which explicit permission has been obtained.
 
-## Target device
+### Streaming and cancellation
+- Text responses are streamed into the UI.
+- Optional sentence-aware TTS playback segments Italian abbreviations and decimal numbers to reduce unnatural splits.
+- The Stop control immediately stops UI/audio playback and suppresses late chunks. LiteRT-LM's current async callback path does not expose a verified hard cancellation handle, so underlying decoding may continue until the callback completes.
 
-- ASUS ROG Phone 7
-- Snapdragon 8 Gen 2
-- Android
+## Privacy and network behavior
+- Model inference, local memory, and reference-audio preprocessing are designed to run on-device after required assets have been downloaded.
+- Initial model, TTS assets, and the optional TEN VAD native library require network access.
+- Speech recognition privacy/offline behavior depends on the Android recognition provider.
+- Voice samples and embeddings are kept in app-private storage and are not intended to be uploaded.
+- Memory and local voice files are not encrypted at rest by this implementation.
 
-## Privacy and voice consent
+## Build and validation
+- GitHub Actions runs JVM unit tests and builds a debug APK.
+- The native workflow also builds the ARM64 JNI/TTS-enabled debug APK against a pinned upstream ZONOS3 source revision.
+- CI success validates compilation and included JVM tests only. It does not validate installation, audio hardware, native runtime behavior, model quality, offline operation, or performance on the ROG Phone 7.
+- Debug artifacts are for testing and are not signed production releases.
+- A release build still requires a controlled signing key and a physical-device acceptance pass.
 
-- Chat inference is local after the model is installed.
-- The initial model download requires an internet connection.
-- System speech recognition behavior depends on the selected Android recognition provider.
-- Conversation memory is stored locally in app-private storage.
-- Never commit API keys, voice samples, or personal credentials.
-- Voice cloning must only use voices with explicit permission.
-
-## Build
-
-GitHub Actions builds a debug APK on pushes and pull requests. The APK is not considered ready for device testing until the workflow completes successfully and uploads the artifact.
+## Main documentation
+- [Streaming, memory and latency](STREAMING_MEMORY_STAGE17.md)
+- [Voice cloning architecture](VOICE_CLONING_ARCHITECTURE.md)
+- [TEN VAD integration](STAGE21_TEN_VAD.md)
+- [Audio reference preparation](STAGE20_AUDIO_REFERENCE.md)
+- [Italian learning mode](ITALIAN_LEARNING_MODE_STAGE26.md)

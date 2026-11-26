@@ -8,9 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.os.Build
+import android.os.StatFs
+import android.os.SystemClock
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +24,7 @@ import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -28,15 +34,22 @@ import android.widget.TextView
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
+    private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
     private lateinit var modeButton: Button
+    private lateinit var learningModeButton: Button
+    private lateinit var learningFocusButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
+    private lateinit var ttsModelButton: Button
+    private lateinit var cancelButton: Button
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
@@ -46,7 +59,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
+    private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
+    private var learningModeEnabled = false
+    private var learningFocus = "餐厅工作"
     private var lastAssistantReply = ""
+    @Volatile private var streamingVoiceEnabled = false
+    @Volatile private var currentStreamStartedAt = 0L
+    @Volatile private var firstAudioReported = false
+    @Volatile private var streamEpoch = 0L
+    private val speechQueueExecutor = Executors.newSingleThreadExecutor()
+    private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
+    private val audioTrackLock = Any()
+    @Volatile private var clonedAudioTrack: AudioTrack? = null
+    @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
     private lateinit var localEngine: LocalModelEngine
@@ -54,6 +79,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
     private var activeSpeakerEncoderDownloadId = -1L
+    private var activeBackboneDownloadId = -1L
+    private var activeDecoderDownloadId = -1L
     private var receiverRegistered = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -80,6 +107,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
             if (id == activeDownloadId) verifyDownloadedModel()
             if (id == activeSpeakerEncoderDownloadId) verifyDownloadedSpeakerEncoder()
+            if (id == activeBackboneDownloadId) verifyDownloadedTtsAsset(TtsModelStore.backbone, id)
+            if (id == activeDecoderDownloadId) verifyDownloadedTtsAsset(TtsModelStore.decoder, id)
         }
     }
 
@@ -109,6 +138,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         localEngine = LocalModelEngine(this)
         memoryStore = LocalMemoryStore(this)
+        learningModeEnabled = learningPrefs.getBoolean("enabled", false)
+        learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, memoryStore.contextForModel()) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -131,6 +163,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         root.addView(modeButton)
+
+        learningModeButton = Button(this).apply {
+            text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
+            setOnClickListener {
+                if (localEngine.isGenerating) {
+                    engineStatus.text = "请等待当前回复完成后再切换学习模式。"
+                    return@setOnClickListener
+                }
+                learningModeEnabled = !learningModeEnabled
+                learningPrefs.edit().putBoolean("enabled", learningModeEnabled).apply()
+                text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
+                learningFocusButton.isEnabled = learningModeEnabled
+                localEngine.configureLearningMode(
+                    learningModeEnabled, learningFocus, memoryStore.contextForModel()
+                ) { status -> runOnUiThread { engineStatus.text = status } }
+            }
+        }
+        learningFocusButton = Button(this).apply {
+            text = "主题：$learningFocus"
+            isEnabled = learningModeEnabled
+            setOnClickListener {
+                if (localEngine.isGenerating) {
+                    engineStatus.text = "请等待当前回复完成后再更换学习主题。"
+                    return@setOnClickListener
+                }
+                val topics = ItalianLearningPolicy.topics.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习主题")
+                    .setItems(topics) { _, which ->
+                        learningFocus = topics[which]
+                        learningPrefs.edit().putString("focus", learningFocus).apply()
+                        text = "主题：$learningFocus"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                true, learningFocus, memoryStore.contextForModel()
+                            ) { status -> runOnUiThread { engineStatus.text = status } }
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        val learningControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        learningControls.addView(learningModeButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        root.addView(learningControls)
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
@@ -193,6 +275,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             root.addView(row)
+            root.addView(Button(this).apply {
+                text = "提取${title}说话人特征（192 维）"
+                setOnClickListener { extractVoiceEmbedding(language) }
+            })
         }
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
@@ -204,16 +290,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(speakerEncoderButton)
 
+        ttsModelButton = Button(this).apply {
+            text = "下载语音合成模型（约 1.12 GB）"
+            setOnClickListener { installTtsModels() }
+        }
+        root.addView(ttsModelButton)
+
+        root.addView(Button(this).apply {
+            text = "查看 / 管理长期记忆"
+            setOnClickListener { showLongTermMemories() }
+        })
+
         root.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("清除本机记忆？")
-                    .setMessage("这会删除本应用保存的近期对话记录，不会删除已下载的模型。")
+                    .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
+                        if (localEngine.isGenerating) {
+                            engineStatus.text = "请等待当前回复完成后，再清除记忆。"
+                            return@setPositiveButton
+                        }
                         memoryStore.clear()
-                        localEngine.resetConversation { status ->
+                        localEngine.resetConversation(memoryStore.contextForModel()) { status ->
                             runOnUiThread { engineStatus.text = status }
                         }
                         conversation.removeAllViews()
@@ -224,13 +325,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        val scroll = ScrollView(this)
+        chatScroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 12, 0, 12)
         }
-        scroll.addView(conversation)
-        root.addView(scroll, LinearLayout.LayoutParams(
+        chatScroll.addView(conversation)
+        root.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
@@ -255,9 +356,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
         controls.addView(Button(this).apply {
+            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+            setOnClickListener {
+                streamingVoiceEnabled = !streamingVoiceEnabled
+                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
+            }
+        })
+        controls.addView(Button(this).apply {
             text = "发送"
             setOnClickListener { sendMessage() }
         })
+        cancelButton = Button(this).apply {
+            text = "停止"
+            isEnabled = false
+            setOnClickListener { cancelCurrentResponse() }
+        }
+        controls.addView(cancelButton)
         root.addView(controls)
 
         setContentView(root)
@@ -265,6 +380,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (speakerEncoderFile.exists()) {
             speakerEncoderButton.text = "校验说话人特征模型（约 45 MB）"
         }
+        activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
+        activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
 
         val savedHistory = memoryStore.history()
         if (savedHistory.isEmpty()) {
@@ -277,7 +394,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 false
             )
         } else {
-            savedHistory.forEach { saved ->
+            savedHistory.takeLast(80).forEach { saved ->
                 addViewMessage(saved.content, saved.role == "user")
                 if (saved.role == "assistant") lastAssistantReply = saved.content
             }
@@ -291,6 +408,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             registerReceiver(downloadReceiver, filter)
         }
         receiverRegistered = true
+        reconcileTtsDownloads()
 
         if (modelFile.exists() && modelFile.length() > 0L) {
             engineStatus.text = "检测到本地模型文件，正在校验…"
@@ -379,7 +497,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
             speakerEncoderButton.isEnabled = false
             speakerEncoderButton.text = "正在下载说话人特征模型…"
-            voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载后还需要接入 Android 原生推理接口，才能实际提取声音特征。"
+            voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
         } catch (error: Exception) {
             voiceStatus.text = "无法开始下载说话人模型：${error.message ?: "未知错误"}"
         }
@@ -399,11 +517,165 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
-                    voiceStatus.text = "MECT-B2 说话人模型已在本机校验通过。下一步仍需完成原生推理引擎接入，才能生成 192 维声音特征。"
+                    voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文、意大利语或中意混合音频，并提取 192 维声音特征。"
                 } else {
                     speakerEncoderFile.delete()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
+                }
+            }
+        }
+    }
+
+
+
+    private fun reconcileTtsDownloads() {
+        val pending = listOf(
+            TtsModelStore.backbone to activeBackboneDownloadId,
+            TtsModelStore.decoder to activeDecoderDownloadId
+        )
+        pending.forEach { (asset, id) ->
+            if (id < 0L) return@forEach
+            try {
+                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use
+                    when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
+                        DownloadManager.STATUS_FAILED -> {
+                            if (asset.id == "backbone") {
+                                activeBackboneDownloadId = -1L
+                                voicePrefs.edit().remove("tts_download_backbone").apply()
+                            } else {
+                                activeDecoderDownloadId = -1L
+                                voicePrefs.edit().remove("tts_download_decoder").apply()
+                            }
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新下载语音合成模型"
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep the persisted download id; the next user action can retry the check.
+            }
+        }
+    }
+
+    private fun installTtsModels() {
+        val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
+        val decoderFile = TtsModelStore.file(this, TtsModelStore.decoder)
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在检查语音模型…"
+        verifyExecutor.execute {
+            val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
+            val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
+            val requiredBytes =
+                (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
+                (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
+                200L * 1024L * 1024L
+            val storagePath = backboneFile.parentFile?.absolutePath ?: filesDir.absolutePath
+            val availableBytes = StatFs(storagePath).availableBytes
+            runOnUiThread {
+                if (backboneValid && decoderValid) {
+                    loadNativeTtsModels(backboneFile, decoderFile)
+                } else if (availableBytes < requiredBytes) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "下载语音合成模型"
+                    engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
+                } else {
+                    if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
+                    if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "正在下载语音合成模型…"
+                    engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                }
+            }
+        }
+    }
+
+    private fun enqueueTtsAsset(asset: TtsModelStore.Asset) {
+        val existingId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
+        if (existingId >= 0L) return
+        val destination = TtsModelStore.file(this, asset)
+        if (destination.exists()) destination.delete()
+        try {
+            val request = DownloadManager.Request(Uri.parse(asset.url))
+                .setTitle("Personal AI · ${asset.fileName}")
+                .setDescription("下载 ZONOS3 本地语音模型")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(this, "voice_models", asset.fileName)
+            val id = downloadManager.enqueue(request)
+            if (asset.id == "backbone") {
+                activeBackboneDownloadId = id
+                voicePrefs.edit().putLong("tts_download_backbone", id).apply()
+            } else {
+                activeDecoderDownloadId = id
+                voicePrefs.edit().putLong("tts_download_decoder", id).apply()
+            }
+        } catch (error: Exception) {
+            ttsModelButton.isEnabled = true
+            engineStatus.text = "无法开始下载 ${asset.fileName}：${error.message ?: "未知错误"}"
+        }
+    }
+
+    private fun verifyDownloadedTtsAsset(asset: TtsModelStore.Asset, downloadId: Long) {
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在校验 ${asset.fileName}…"
+        verifyExecutor.execute {
+            val file = TtsModelStore.file(this, asset)
+            val valid = try { TtsModelStore.isValid(file, asset) } catch (_: Exception) { false }
+            runOnUiThread {
+                if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
+                    activeBackboneDownloadId = -1L
+                    voicePrefs.edit().remove("tts_download_backbone").apply()
+                }
+                if (asset.id == "decoder" && activeDecoderDownloadId == downloadId) {
+                    activeDecoderDownloadId = -1L
+                    voicePrefs.edit().remove("tts_download_decoder").apply()
+                }
+                if (!valid) {
+                    file.delete()
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新下载语音合成模型"
+                    engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
+                } else {
+                    val bothValid = TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
+                    ) && TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
+                    )
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
+                    engineStatus.text = if (bothValid) {
+                        "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
+                    } else {
+                        "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadNativeTtsModels(backbone: File, decoder: File) {
+        ttsModelButton.isEnabled = false
+        ttsModelButton.text = "正在加载语音模型…"
+        engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
+        verifyExecutor.execute {
+            val result = try {
+                NativeVoiceEngine.ensureLibraryLoaded() &&
+                    NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+            } catch (error: Throwable) {
+                false
+            }
+            runOnUiThread {
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
+                nativeTtsReady = result
+                engineStatus.text = if (result) {
+                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
+                } else {
+                    "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
                 }
             }
         }
@@ -423,29 +695,141 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        if (localEngine.isGenerating) {
+            engineStatus.text = "上一条回复仍在生成，请稍候。"
+            return
+        }
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
         addViewMessage(message, true)
         input.text.clear()
+
+        val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
+            .firstOrNull { message.startsWith(it, ignoreCase = true) }
+        if (rememberPrefix != null) {
+            val fact = message.substring(rememberPrefix.length).trim()
+            if (memoryStore.remember(fact)) {
+                memoryStore.add("user", message)
+                addViewMessage("已保存到本机长期记忆。你可以随时查看或删除。", false)
+            } else addViewMessage("内容太短，未保存。", false)
+            return
+        }
+        val forgetPrefix = listOf("忘记：", "请忘记：", "forget:", "dimentica:")
+            .firstOrNull { message.startsWith(it, ignoreCase = true) }
+        if (forgetPrefix != null) {
+            val query = message.substring(forgetPrefix.length).trim()
+            val removed = memoryStore.forget(query)
+            memoryStore.add("user", message)
+            localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                runOnUiThread { engineStatus.text = status }
+            }
+            addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容，并刷新当前对话上下文。" else "没有找到匹配的长期记忆。", false)
+            return
+        }
+
         if (!localEngine.isReady) {
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
         memoryStore.add("user", message)
-        engineStatus.text = "本地模型正在思考…"
-        localEngine.send(message) { answer ->
-            runOnUiThread {
-                if (!answer.startsWith("GPU 推理不可用")) {
-                    memoryStore.add("assistant", answer)
-                    lastAssistantReply = answer
+        engineStatus.text = "本地模型正在生成…"
+        val replyBubble = addViewMessage("", false)
+        val answer = StringBuilder()
+        val speechBuffer = StringBuilder()
+        currentStreamStartedAt = SystemClock.elapsedRealtime()
+        firstAudioReported = false
+        val responseEpoch = streamEpoch
+        cancelButton.isEnabled = true
+        localEngine.sendStreaming(
+            message,
+            memoryContext = memoryStore.contextForModel(message),
+            onChunk = { chunk ->
+                val isFirstToken = answer.isEmpty()
+                answer.append(chunk)
+                val firstTokenMs = if (isFirstToken) SystemClock.elapsedRealtime() - currentStreamStartedAt else 0L
+                runOnUiThread {
+                    replyBubble.text = answer.toString()
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                 }
-                addViewMessage(answer, false)
-                engineStatus.text = "本地 AI 已就绪"
+                if (streamingVoiceEnabled) {
+                    if (responseEpoch == streamEpoch) {
+                        speechBuffer.append(chunk)
+                        drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch)
+                    }
+                }
+            },
+            onDone = {
+                val complete = answer.toString().trim()
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                if (complete.isNotBlank() && responseEpoch == streamEpoch) {
+                    memoryStore.add("assistant", complete)
+                    lastAssistantReply = complete
+                }
+                runOnUiThread {
+                    // Keep Stop available while streamed audio may still be queued or playing.
+                    cancelButton.isEnabled = streamingVoiceEnabled
+                    engineStatus.text = "本地 AI 已就绪"
+                }
+            },
+            onError = { error ->
+                val partial = answer.toString().trim()
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                if (partial.isNotBlank() && responseEpoch == streamEpoch) {
+                    memoryStore.add("assistant", partial)
+                    lastAssistantReply = partial
+                }
+                runOnUiThread {
+                    if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
+                    cancelButton.isEnabled = false
+                    engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
+                }
+            },
+            onCancelled = {
+                speechBuffer.clear()
+                val partial = answer.toString().trim()
+                if (partial.isNotBlank()) {
+                    memoryStore.add("assistant", partial)
+                    lastAssistantReply = partial
+                }
+                runOnUiThread {
+                    cancelButton.isEnabled = false
+                    engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
+                }
             }
+        )
+    }
+
+    private fun cancelCurrentResponse() {
+        val modelCancelled = localEngine.cancelGeneration()
+        cancelSpeechPlayback()
+        if (!modelCancelled) {
+            cancelButton.isEnabled = false
+            engineStatus.text = "已停止语音播放"
+        } else {
+            engineStatus.text = "正在停止输出…（底层模型可能完成当前解码后才释放资源）"
         }
     }
 
-    private fun addViewMessage(message: String, fromUser: Boolean) {
+    private fun cancelSpeechPlayback() {
+        streamEpoch += 1L
+        // AudioTrack.write() runs under audioTrackLock and may block while PCM is
+        // consumed. Stop must not wait for that lock, otherwise a long segment
+        // could finish before the Stop control takes effect.
+        val track = clonedAudioTrack
+        try {
+            track?.pause()
+            track?.flush()
+            track?.stop()
+        } catch (_: IllegalStateException) {
+            // Track may already be stopped or released.
+        }
+        try { tts?.stop() } catch (_: Throwable) {}
+    }
+
+    private fun addViewMessage(message: String, fromUser: Boolean): TextView {
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
@@ -461,6 +845,107 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(bubble, params)
+        return bubble
+    }
+
+    private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean, epoch: Long = streamEpoch) {
+        while (buffer.isNotEmpty()) {
+            val boundary = SpeechSegmenter.nextBoundary(buffer)
+            val splitAt = when {
+                boundary != null -> boundary
+                flush -> buffer.length
+                buffer.length >= STREAM_TTS_CHUNK_CHARS ->
+                    SpeechSegmenter.fallbackBoundary(buffer, STREAM_TTS_CHUNK_CHARS)
+                else -> 0
+            }
+            if (splitAt <= 0) break
+            val segment = buffer.substring(0, splitAt).trim()
+            buffer.delete(0, splitAt)
+            if (segment.isNotBlank()) speechQueueExecutor.execute {
+                if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
+            }
+        }
+    }
+
+    private fun speakStreamingSegment(text: String, epoch: Long) {
+        if (epoch != streamEpoch) return
+        val hasChinese = text.any { it.code in 0x4e00..0x9fff }
+        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
+        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
+        try {
+            if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 768L) {
+                val embedding = FloatArray(192)
+                ByteBuffer.wrap(embeddingFile.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
+                val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                    ?: throw IllegalStateException("原生语音生成失败")
+                if (epoch != streamEpoch) return
+                if (!firstAudioReported) {
+                    firstAudioReported = true
+                    val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
+                    runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
+                }
+                audioPlaybackExecutor.execute {
+                    if (epoch != streamEpoch) return@execute
+                    try { playClonedAudio(audio, waitUntilPlayed = false) }
+                    catch (_: Throwable) {
+                        if (epoch == streamEpoch) runOnUiThread {
+                            if (epoch != streamEpoch) return@runOnUiThread
+                            val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                            tts?.setLanguage(language)
+                            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
+                        }
+                    }
+                }
+            } else if (epoch == streamEpoch) {
+                runOnUiThread {
+                    if (epoch != streamEpoch) return@runOnUiThread
+                    val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                    tts?.setLanguage(language)
+                    tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_segment")
+                }
+            }
+        } catch (_: Throwable) {
+            if (epoch == streamEpoch) runOnUiThread {
+                if (epoch != streamEpoch) return@runOnUiThread
+                val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                tts?.setLanguage(language)
+                tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_fallback")
+            }
+        }
+    }
+
+    private fun showLongTermMemories() {
+        if (localEngine.isGenerating) {
+            engineStatus.text = "请等待当前回复完成后，再管理长期记忆。"
+            return
+        }
+        val facts = memoryStore.facts()
+        if (facts.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("本机长期记忆")
+                .setMessage("目前没有长期记忆。你可以在聊天中输入“记住：……”来保存一条信息。")
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
+        val labels = facts.mapIndexed { index, fact -> "${index + 1}. $fact" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("本机长期记忆（点击一条删除）")
+            .setItems(labels) { _, which ->
+                val removed = memoryStore.forget(facts[which])
+                localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                    runOnUiThread { engineStatus.text = if (removed > 0) "已删除所选长期记忆；$status" else "未能删除该记忆" }
+                }
+            }
+            .setNegativeButton("关闭", null)
+            .setNeutralButton("清除全部长期记忆") { _, _ ->
+                memoryStore.forget("")
+                localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                    runOnUiThread { engineStatus.text = "长期记忆已清除；$status" }
+                }
+            }
+            .show()
     }
 
     private fun startSpeechInput() {
@@ -598,6 +1083,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
                 val target = File(voiceDirectory, targetName)
                 preparedVoiceFile(language).delete()
+                voiceEmbeddingFile(language).delete()
                 voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
                 importedVoiceFile(language)?.takeIf { it != target }?.delete()
                 if (!temporary.renameTo(target)) { temporary.copyTo(target, overwrite = true); temporary.delete() }
@@ -622,51 +1108,114 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voicePrepareInProgress) return
         val source = importedVoiceFile(language)
         if (source == null) {
-            voiceStatus.text = "请先导入${if (language == "zh") "中文" else "意大利语"}声音音频。"
+            voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
             return
         }
-        val startInput = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText("0")
-            hint = "从第几秒开始（默认 0）"
-            selectAll()
-        }
         AlertDialog.Builder(this)
-            .setTitle("准备${if (language == "zh") "中文" else "意大利语"}声音参考片段")
-            .setMessage("模型需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机转换。")
-            .setView(startInput)
+            .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
+            .setMessage(
+                "App 将在本机分析整段录音，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
+                    "首次使用会下载约 544 KB 的本地语音检测组件；音频不会上传。" +
+                    "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
+            )
             .setNegativeButton("取消", null)
-            .setPositiveButton("开始处理") { _, _ ->
-                val startSeconds = startInput.text.toString().toIntOrNull() ?: 0
-                if (startSeconds < 0) {
-                    voiceStatus.text = "起始秒数无效。"
-                    return@setPositiveButton
-                }
+            .setPositiveButton("开始分析") { _, _ ->
                 voicePrepareInProgress = true
-                voiceStatus.text = "正在准备${if (language == "zh") "中文" else "意大利语"}参考音频…"
+                voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
                 verifyExecutor.execute {
                     try {
-                        val duration = VoiceAudioPreprocessor.prepare(
-                            source, preparedVoiceFile(language), startSeconds
-                        )
+                        val result = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile(language), applicationContext)
+                        voiceEmbeddingFile(language).delete()
                         voicePrefs.edit()
-                            .putLong("prepared_duration_ms_$language", duration)
+                            .putLong("prepared_duration_ms_$language", result.outputDurationMs)
+                            .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
+                            .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
                             .apply()
                         runOnUiThread {
                             voicePrepareInProgress = false
                             voiceStatus.text =
-                                "${if (language == "zh") "中文" else "意大利语"}参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV。"
+                                "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
+                                    "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
+                                    "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
                         }
                     } catch (error: Exception) {
                         preparedVoiceFile(language).delete()
+                        voiceEmbeddingFile(language).delete()
                         runOnUiThread {
                             voicePrepareInProgress = false
-                            voiceStatus.text = "预处理失败：${error.message ?: "此音频格式暂不支持"}"
+                            voiceStatus.text = "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}"
                         }
                     }
                 }
             }
             .show()
+    }
+
+    private fun voiceEmbeddingFile(language: String): File =
+        File(voiceDirectory, "voice_embedding_${language}.f32")
+
+    /**
+     * Runs the real MECT-B2 encoder through JNI. Each language profile has its own
+     * prepared WAV and its own private 192-float embedding file.
+     */
+    private fun extractVoiceEmbedding(language: String) {
+        val wav = preparedVoiceFile(language)
+        if (!wav.isFile || wav.length() <= 44L) {
+            voiceStatus.text = "请先导入并准备${voiceLanguageLabel(language)}参考音频。"
+            return
+        }
+        if (!speakerEncoderFile.isFile) {
+            voiceStatus.text = "请先下载并校验 MECT-B2 说话人模型。"
+            return
+        }
+        if (voicePrepareInProgress || voiceImportInProgress) {
+            voiceStatus.text = "音频正在处理中，请稍后再提取特征。"
+            return
+        }
+        voicePrepareInProgress = true
+        voiceStatus.text = "正在加载原生 MECT-B2 引擎并提取${voiceLanguageLabel(language)}特征…"
+        verifyExecutor.execute {
+            try {
+                val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
+                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
+                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                    throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
+                }
+                if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
+                    throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
+                }
+                val embedding = NativeVoiceEngine.nativeExtractSpeakerEmbedding(wav.absolutePath)
+                    ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
+                    throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
+                }
+                val output = voiceEmbeddingFile(language)
+                val temporary = File(output.parentFile, output.name + ".tmp")
+                val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
+                embedding.forEach { bytes.putFloat(it) }
+                temporary.writeBytes(bytes.array())
+                if (output.exists()) output.delete()
+                if (!temporary.renameTo(output)) {
+                    temporary.copyTo(output, overwrite = true)
+                    temporary.delete()
+                }
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。"
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "提取失败：${error.message ?: "原生声音引擎错误"}"
+                }
+            } catch (error: UnsatisfiedLinkError) {
+                runOnUiThread {
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
+                }
+            }
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -789,6 +1338,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceSampleFile.delete()
                 imported?.delete()
                 preparedVoiceFile(selectedVoiceLanguage).delete()
+                voiceEmbeddingFile(selectedVoiceLanguage).delete()
                 voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
                 refreshVoiceSampleStatus()
                 voiceStatus.text = "本机声音样本已删除。"
@@ -798,13 +1348,97 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speakText(text: String) {
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
+        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val profile = when {
+            hasChinese && hasLatin -> "mix"
+            hasChinese -> "zh"
+            else -> "it"
+        }
+        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
+        if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 192L * 4L) {
+            engineStatus.text = "正在使用你的${voiceLanguageLabel(profile)}声音生成语音…"
+            verifyExecutor.execute {
+                try {
+                    val embedding = FloatArray(192)
+                    ByteBuffer.wrap(embeddingFile.readBytes())
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .asFloatBuffer()
+                        .get(embedding)
+                    val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                        ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                    playClonedAudio(audio)
+                    runOnUiThread { engineStatus.text = "已使用你的${voiceLanguageLabel(profile)}声音完成朗读。" }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        val fallbackLanguage = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                        tts?.setLanguage(fallbackLanguage)
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
+                        engineStatus.text = "克隆语音暂不可用，已切换系统语音：${error.message ?: "原生合成错误"}"
+                    }
+                }
+            }
+            return
+        }
+
         val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
         val result = tts?.setLanguage(language)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
             return
         }
+        if (nativeTtsReady && !embeddingFile.isFile) {
+            engineStatus.text = "尚未准备${voiceLanguageLabel(profile)}声音档案，暂时使用系统语音朗读。"
+        }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
+    }
+
+    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
+    private fun playClonedAudio(audio: FloatArray, waitUntilPlayed: Boolean = true) {
+        val minBuffer = AudioTrack.getMinBufferSize(
+            44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
+        val pcm = ShortArray(audio.size) { index ->
+            (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        synchronized(audioTrackLock) {
+            var track = clonedAudioTrack
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                track?.release()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(44100)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                clonedAudioTrack = track
+            }
+            val startHead = track.playbackHeadPosition.toLong()
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+            var offset = 0
+            while (offset < pcm.size) {
+                val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) throw IllegalStateException("AudioTrack 写入失败：$written")
+                if (written == 0) continue
+                offset += written
+            }
+            if (waitUntilPlayed) {
+                val targetHead = startHead + pcm.size
+                while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
+            }
+        }
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
@@ -830,10 +1464,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
         verifyExecutor.shutdown()
+        speechQueueExecutor.shutdownNow()
+        audioPlaybackExecutor.shutdownNow()
         localEngine.close()
         activeRecognizer?.destroy()
         activeRecognizer = null
         tts?.stop()
+        synchronized(audioTrackLock) {
+            try { clonedAudioTrack?.pause(); clonedAudioTrack?.flush(); clonedAudioTrack?.release() } catch (_: Exception) {}
+            clonedAudioTrack = null
+        }
         tts?.shutdown()
         tts = null
         super.onDestroy()
@@ -846,6 +1486,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
+        private const val STREAM_TTS_CHUNK_CHARS = 90
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"

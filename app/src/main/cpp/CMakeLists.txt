@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(personal_ai_voice LANGUAGES C CXX)
+
+if(NOT DEFINED ZONOS3_GGML_DIR OR NOT EXISTS "${ZONOS3_GGML_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "Pass -DZONOS3_GGML_DIR=<pinned ZONOS3-Mini>/servers/ggml")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Build the exact upstream runtime as a subdirectory. The app links to its real
+# speaker-encoder implementation; no mock encoder or placeholder inference is used.
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+add_subdirectory("${ZONOS3_GGML_DIR}" zonos3-upstream)
+
+add_library(personal_ai_voice SHARED native_voice_jni.cpp native_tts_jni.cpp)
+target_include_directories(personal_ai_voice PRIVATE "${ZONOS3_GGML_DIR}/src")
+target_link_libraries(personal_ai_voice PRIVATE zonos3 zonos3-audio android log)
