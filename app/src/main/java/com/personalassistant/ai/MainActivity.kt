@@ -488,6 +488,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val existingId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
         if (existingId >= 0L) return
         val destination = TtsModelStore.file(this, asset)
+        if (destination.exists()) destination.delete()
         try {
             val request = DownloadManager.Request(Uri.parse(asset.url))
                 .setTitle("Personal AI · ${asset.fileName}")
