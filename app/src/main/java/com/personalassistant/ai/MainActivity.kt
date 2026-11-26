@@ -59,6 +59,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
+    private val audioTrackLock = Any()
+    private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
@@ -1246,7 +1248,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
     }
 
-    /** Play ZONOS3 mono float32 PCM (44.1 kHz) through Android AudioTrack. */
+    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
     private fun playClonedAudio(audio: FloatArray) {
         val minBuffer = AudioTrack.getMinBufferSize(
             44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -1255,25 +1257,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pcm = ShortArray(audio.size) { index ->
             (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
         }
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        synchronized(audioTrackLock) {
+            var track = clonedAudioTrack
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                track?.release()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(44100)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(44100)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(maxOf(minBuffer, pcm.size * 2))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-        try {
-            track.play()
+                clonedAudioTrack = track
+            }
+            val startHead = track.playbackHeadPosition.toLong()
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
             var offset = 0
             while (offset < pcm.size) {
                 val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
@@ -1281,14 +1289,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (written == 0) continue
                 offset += written
             }
-            // AudioTrack.write only queues PCM; wait for the playback head before stopping
-            // or the final buffered audio can be cut off.
-            while (track.playbackHeadPosition.toLong() < pcm.size.toLong()) {
-                Thread.sleep(10L)
-            }
-            track.stop()
-        } finally {
-            track.release()
+            val targetHead = startHead + pcm.size
+            while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
         }
     }
 
@@ -1320,6 +1322,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeRecognizer?.destroy()
         activeRecognizer = null
         tts?.stop()
+        synchronized(audioTrackLock) {
+            try { clonedAudioTrack?.pause(); clonedAudioTrack?.flush(); clonedAudioTrack?.release() } catch (_: Exception) {}
+            clonedAudioTrack = null
+        }
         tts?.shutdown()
         tts = null
         super.onDestroy()
