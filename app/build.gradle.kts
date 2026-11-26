@@ -57,4 +57,6 @@ kotlin {
 
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    // JNA is used only to call the small, pinned TEN VAD native library.
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
 }
