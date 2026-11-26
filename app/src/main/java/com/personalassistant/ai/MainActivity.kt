@@ -54,6 +54,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
     private var lastAssistantReply = ""
+    private var streamingVoiceEnabled = false
+    private val speechQueueExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
@@ -227,6 +229,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(ttsModelButton)
 
         root.addView(Button(this).apply {
+            text = "查看 / 管理长期记忆"
+            setOnClickListener { showLongTermMemories() }
+        })
+
+        root.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
@@ -274,6 +281,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
                 else addViewMessage("还没有可朗读的回复。", false)
+            }
+        })
+        controls.addView(Button(this).apply {
+            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+            setOnClickListener {
+                streamingVoiceEnabled = !streamingVoiceEnabled
+                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
             }
         })
         controls.addView(Button(this).apply {
@@ -606,25 +621,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (message.isEmpty()) return
         addViewMessage(message, true)
         input.text.clear()
+
+        val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
+            .firstOrNull { message.startsWith(it, ignoreCase = true) }
+        if (rememberPrefix != null) {
+            val fact = message.removePrefix(rememberPrefix).trim()
+            if (memoryStore.remember(fact)) {
+                memoryStore.add("user", message)
+                addViewMessage("已保存到本机长期记忆。你可以随时查看或删除。", false)
+            } else addViewMessage("内容太短，未保存。", false)
+            return
+        }
+        val forgetPrefix = listOf("忘记：", "请忘记：", "forget:", "dimentica:")
+            .firstOrNull { message.startsWith(it, ignoreCase = true) }
+        if (forgetPrefix != null) {
+            val query = message.removePrefix(forgetPrefix).trim()
+            val removed = memoryStore.forget(query)
+            memoryStore.add("user", message)
+            addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容。" else "没有找到匹配的长期记忆。", false)
+            return
+        }
+
         if (!localEngine.isReady) {
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
         memoryStore.add("user", message)
-        engineStatus.text = "本地模型正在思考…"
-        localEngine.send(message) { answer ->
-            runOnUiThread {
-                if (!answer.startsWith("GPU 推理不可用")) {
-                    memoryStore.add("assistant", answer)
-                    lastAssistantReply = answer
+        engineStatus.text = "本地模型正在生成…"
+        val replyBubble = addViewMessage("", false)
+        val answer = StringBuilder()
+        val speechBuffer = StringBuilder()
+        localEngine.sendStreaming(
+            message,
+            onChunk = { chunk ->
+                answer.append(chunk)
+                runOnUiThread {
+                    replyBubble.text = answer.toString()
+                    engineStatus.text = "正在生成回复…"
                 }
-                addViewMessage(answer, false)
-                engineStatus.text = "本地 AI 已就绪"
+                if (streamingVoiceEnabled) {
+                    speechBuffer.append(chunk)
+                    drainSpeechSegments(speechBuffer, flush = false)
+                }
+            },
+            onDone = {
+                val complete = answer.toString().trim()
+                if (streamingVoiceEnabled) drainSpeechSegments(speechBuffer, flush = true)
+                if (complete.isNotBlank()) {
+                    memoryStore.add("assistant", complete)
+                    lastAssistantReply = complete
+                }
+                runOnUiThread { engineStatus.text = "本地 AI 已就绪" }
+            },
+            onError = { error ->
+                val partial = answer.toString().trim()
+                if (streamingVoiceEnabled) drainSpeechSegments(speechBuffer, flush = true)
+                if (partial.isNotBlank()) {
+                    memoryStore.add("assistant", partial)
+                    lastAssistantReply = partial
+                }
+                runOnUiThread {
+                    if (partial.isBlank()) replyBubble.text = "生成失败：\${error.message ?: "未知错误"}"
+                    engineStatus.text = "本地推理出错：\${error.message ?: "未知错误"}"
+                }
             }
-        }
+        )
     }
 
-    private fun addViewMessage(message: String, fromUser: Boolean) {
+    private fun addViewMessage(message: String, fromUser: Boolean): TextView {
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
@@ -640,6 +704,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(bubble, params)
+        return bubble
+    }
+
+    private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean) {
+        while (buffer.isNotEmpty()) {
+            val boundary = (0 until buffer.length).firstOrNull { index ->
+                buffer[index] in charArrayOf('。', '！', '？', '.', '!', '?', '；', ';', '\n')
+            }?.plus(1)
+            val splitAt = when {
+                boundary != null -> boundary
+                flush -> buffer.length
+                buffer.length >= 120 -> {
+                    val comma = (0 until minOf(buffer.length, 120)).lastOrNull {
+                        buffer[it] in charArrayOf('，', ',', '、', ' ')
+                    }
+                    if (comma != null && comma >= 35) comma + 1 else 0
+                }
+                else -> 0
+            }
+            if (splitAt <= 0) break
+            val segment = buffer.substring(0, splitAt).trim()
+            buffer.delete(0, splitAt)
+            if (segment.isNotBlank()) speechQueueExecutor.execute { speakStreamingSegment(segment) }
+        }
+    }
+
+    private fun speakStreamingSegment(text: String) {
+        val hasChinese = text.any { it.code in 0x4e00..0x9fff }
+        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
+        val embeddingFile = File(voiceDirectory, "voice_embedding_\${profile}.f32")
+        try {
+            if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 768L) {
+                val embedding = FloatArray(192)
+                ByteBuffer.wrap(embeddingFile.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
+                val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                    ?: throw IllegalStateException("原生语音生成失败")
+                playClonedAudio(audio)
+            } else {
+                runOnUiThread {
+                    val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                    tts?.setLanguage(language)
+                    tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_segment")
+                }
+            }
+        } catch (_: Throwable) {
+            runOnUiThread {
+                val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                tts?.setLanguage(language)
+                tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_fallback")
+            }
+        }
+    }
+
+    private fun showLongTermMemories() {
+        val facts = memoryStore.facts()
+        if (facts.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("本机长期记忆")
+                .setMessage("目前没有长期记忆。你可以在聊天中输入“记住：……”来保存一条信息。")
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
+        val labels = facts.mapIndexed { index, fact -> "\${index + 1}. $fact" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("本机长期记忆（点击一条删除）")
+            .setItems(labels) { _, which ->
+                val removed = memoryStore.forget(facts[which])
+                engineStatus.text = if (removed > 0) "已删除所选长期记忆" else "未能删除该记忆"
+            }
+            .setNegativeButton("关闭", null)
+            .setNeutralButton("全部清除") { _, _ ->
+                memoryStore.forget("")
+                engineStatus.text = "长期记忆已清除"
+            }
+            .show()
     }
 
     private fun startSpeechInput() {
