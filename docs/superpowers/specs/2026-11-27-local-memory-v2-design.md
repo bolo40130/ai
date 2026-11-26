@@ -32,9 +32,9 @@ Improve the existing encrypted local memory so private conversation history rema
 - Add JVM tests for AAD tampering and v1 compatibility primitives.
 
 ### Version 2 — asynchronous memory I/O
-- Add a single-thread memory executor so reads/writes/migrations are serialized and never run on the UI thread.
-- Provide callback-based APIs for history, facts, context, add, remember, forget and clear.
-- Update MainActivity call sites to use callbacks, guard callbacks after Activity destruction, and disable conflicting actions while a memory operation is active.
+- Add a process-wide single-thread memory worker so reads/writes/migrations are serialized across Activity recreation and never run on the UI thread.
+- Keep LocalMemoryStore's synchronous storage API private to the worker call sites; MainActivity wraps operations in callback-based tasks.
+- Guard callbacks after Activity destruction and disable conflicting send/clear operations while a memory operation is active.
 - Preserve conversation ordering: user message persistence precedes context retrieval; assistant persistence is queued after generation.
 
 ### Version 3 — bilingual retrieval
