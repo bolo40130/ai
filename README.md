@@ -34,6 +34,8 @@ The first model is a compatibility baseline, not the final high-capability model
 - Otherwise the app requests the system speech recognizer with offline recognition preferred; the system provider may still use network services.
 - Replies can be read aloud with Android system TTS in Chinese or Italian. The recorded reference sample is not yet used for synthesis; custom multilingual voice cloning remains a later integration step.
 
+The multilingual on-device cloning runtime under evaluation is ZONOS3-Mini (Mandarin Chinese + Italian, GGUF/GGML with CPU/Vulkan backends). Android arm64/Vulkan integration is not yet complete; see [VOICE_CLONING_ARCHITECTURE.md](VOICE_CLONING_ARCHITECTURE.md) for the implementation plan and verified limits.
+
 ## Target device
 
 - ASUS ROG Phone 7
