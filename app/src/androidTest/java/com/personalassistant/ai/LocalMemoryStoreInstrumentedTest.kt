@@ -211,6 +211,26 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun rememberAndAddPersistsFactAndCommandTogether() {
+        assertTrue(store.rememberAndAdd("喜欢寿司", "记住：喜欢寿司"))
+
+        assertEquals(listOf("喜欢寿司"), store.facts())
+        assertEquals(listOf("记住：喜欢寿司"), store.history().map { it.content })
+    }
+
+    @Test
+    fun forgetAndAddRemovesMatchesAndPersistsCommandTogether() {
+        store.remember("喜欢洋葱")
+        store.add("user", "我喜欢洋葱")
+
+        val removed = store.forgetAndAdd("洋葱", "忘记：洋葱")
+
+        assertEquals(2, removed)
+        assertTrue(store.facts().isEmpty())
+        assertEquals(listOf("忘记：洋葱"), store.history().map { it.content })
+    }
+
+    @Test
     fun clearRemovesEncryptedAndLegacyMemoryButKeepsKeystoreKey() {
         store.remember("clear-me-fact")
         store.add("user", "clear-me-message")
