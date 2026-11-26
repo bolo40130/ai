@@ -23,6 +23,7 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments += "-DZONOS3_GGML_DIR=$zonos3Source"
+                    targets += "personal_ai_voice"
                     cppFlags += "-std=c++17"
                 }
             }
