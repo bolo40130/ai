@@ -22,11 +22,17 @@ The first model is a compatibility baseline, not the final high-capability model
 - A clear-memory control deletes the saved history and resets the active model conversation.
 - Android backup is disabled for the app.
 
-### Speech
+### Voice sample preparation
+- The app can record a user-authorized reference sample using the phone microphone.
+- Samples are saved as mono 16 kHz PCM WAV in app-private storage; recordings are capped at 30 seconds.
+- The sample is not uploaded or included in GitHub commits. The user can delete it from the app.
+- This is preparation only: zero-shot cloned speech synthesis is not yet connected in this build.
+
+## Speech
 - Speech input requests microphone permission at runtime.
 - Android on-device speech recognition is used when the device exposes that service.
 - Otherwise the app requests the system speech recognizer with offline recognition preferred; the system provider may still use network services.
-- Replies can be read aloud with Android system TTS in Chinese or Italian. This is not yet a custom voice clone.
+- Replies can be read aloud with Android system TTS in Chinese or Italian. The recorded reference sample is not yet used for synthesis; custom multilingual voice cloning remains a later integration step.
 
 ## Target device
 
