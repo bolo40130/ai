@@ -238,7 +238,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("清除本机记忆？")
-                    .setMessage("这会删除本应用保存的近期对话记录，不会删除已下载的模型。")
+                    .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
                         memoryStore.clear()
