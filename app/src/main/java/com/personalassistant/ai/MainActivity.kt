@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
@@ -37,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var italianMode = true
     private var lastAssistantReply = ""
     private var tts: TextToSpeech? = null
+    private var activeRecognizer: SpeechRecognizer? = null
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
@@ -333,14 +335,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addViewMessage("此设备当前没有可用的语音识别服务。", false)
             return
         }
+        val language = if (italianMode) "it-IT" else "zh-CN"
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (italianMode) "it-IT" else "zh-CN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, if (italianMode) "Parla in italiano" else "请说中文")
         }
         try {
-            startActivityForResult(intent, SPEECH_REQUEST)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            ) {
+                activeRecognizer?.destroy()
+                activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
+                    setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            engineStatus.text = "正在使用本机语音识别…"
+                        }
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            engineStatus.text = "正在识别语音…"
+                        }
+                        override fun onError(error: Int) {
+                            activeRecognizer?.destroy()
+                            activeRecognizer = null
+                            engineStatus.text = "语音识别结束（错误代码：$error）"
+                        }
+                        override fun onResults(results: Bundle?) {
+                            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                            if (!spoken.isNullOrBlank()) input.setText(spoken)
+                            activeRecognizer?.destroy()
+                            activeRecognizer = null
+                            engineStatus.text = "本机语音识别完成"
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                    startListening(intent)
+                }
+            } else {
+                startActivityForResult(intent, SPEECH_REQUEST)
+                addViewMessage("设备没有可用的离线识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
+            }
         } catch (_: Exception) {
+            activeRecognizer?.destroy()
+            activeRecognizer = null
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
     }
@@ -387,6 +428,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
         verifyExecutor.shutdown()
         localEngine.close()
+        activeRecognizer?.destroy()
+        activeRecognizer = null
         tts?.stop()
         tts?.shutdown()
         tts = null
