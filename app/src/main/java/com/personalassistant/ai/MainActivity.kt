@@ -217,7 +217,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 onSuccess = { context ->
                                     localEngine.configureLearningMode(
                                         true, learningFocus, context
-                                    ) { status -> runOnUiThread { engineStatus.text = status } }
+                                    ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                                },
+                                onFailure = {
+                                    localEngine.configureLearningMode(true, learningFocus, "") { }
                                 }
                             )
                         }
