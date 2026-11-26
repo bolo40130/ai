@@ -246,6 +246,7 @@ class LocalMemoryStoreInstrumentedTest {
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .contains("messages")
         )
+        assertTrue(store.history().isEmpty())
         assertTrue(keyStore().containsAlias(KEY_ALIAS))
     }
 
