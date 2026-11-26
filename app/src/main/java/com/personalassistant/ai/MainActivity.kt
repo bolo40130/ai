@@ -649,6 +649,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample() {
+        if (voiceImportInProgress) {
+            voiceStatus.text = "请等待音频导入完成，再删除声音样本。"
+            return
+        }
         if (voiceRecorder.isActive()) {
             voiceStatus.text = "请先停止录音，再删除声音样本。"
             return
