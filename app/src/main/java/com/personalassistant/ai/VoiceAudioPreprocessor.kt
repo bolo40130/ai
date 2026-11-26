@@ -169,7 +169,7 @@ object VoiceAudioPreprocessor {
             val durationMs = outputFrames.toLong() * 1000L / TARGET_SAMPLE_RATE
             return AnalysisResult(
                 outputDurationMs = durationMs,
-                selectedStartSeconds = selectedSampleStart / sampleRate.toLong().coerceAtLeast(1L).toInt().coerceAtLeast(1),
+                selectedStartSeconds = (selectedSampleStart / sampleRate.toLong().coerceAtLeast(1L)).toInt(),
                 selectedDurationSeconds = (durationMs / 1000L).toInt(),
                 voicedRatio = bestVoicedRatio,
                 averageRmsDbfs = rmsDbfs,
