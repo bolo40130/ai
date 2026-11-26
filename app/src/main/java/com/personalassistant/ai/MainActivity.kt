@@ -175,8 +175,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating) {
-                    engineStatus.text = "请等待当前回复完成后再切换学习模式。"
+                if (localEngine.isGenerating || memorySendInProgress) {
+                    engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
                 learningModeEnabled = !learningModeEnabled
@@ -200,8 +200,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "主题：$learningFocus"
             isEnabled = learningModeEnabled
             setOnClickListener {
-                if (localEngine.isGenerating) {
-                    engineStatus.text = "请等待当前回复完成后再更换学习主题。"
+                if (localEngine.isGenerating || memorySendInProgress) {
+                    engineStatus.text = "请等待当前回复或记忆操作完成后再更换学习主题。"
                     return@setOnClickListener
                 }
                 val topics = ItalianLearningPolicy.topics.toTypedArray()
