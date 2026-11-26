@@ -36,8 +36,9 @@ Official references:
 - [ ] ZONOS3-Mini GGML Android arm64/Vulkan build.
 - [ ] Model bundle downloader and checksum verification.
 - [ ] Add automatic speech-activity / quality scoring to find the cleanest spoken segment instead of relying on the user's manual start time.
-- [ ] Build and integrate the Android arm64-v8a GGML/JNI speaker-encoder runtime; the downloaded GGUF is not yet executable by the current Kotlin app.
-- [ ] Load the verified GGUF and extract/save the raw 192-float MECT-B2 speaker embedding locally.
+- [x] Implement Android arm64-v8a JNI bridge source and Kotlin integration against the real upstream `spk_load` / `spk_embed` MECT-B2 APIs (CPU-first; native-enabled APK CI is pending).
+- [ ] Build, install, and verify the JNI runtime on Android; the source integration is not considered device-validated until the APK build and ROG Phone 7 test pass.
+- [ ] Extract and persist the raw 192-float MECT-B2 speaker embedding for all three profiles on-device; implementation is present but still awaiting native APK and device verification.
 - [ ] Speaker embedding extraction and persistence (three profile-specific embeddings: Chinese, Italian, and mixed; test whether the encoder preserves meaningful delivery differences).
 - [ ] Chinese, Italian, and mixed Chinese–Italian cloned speech playback, including natural intra-sentence language switching.
 - [ ] On-device performance and quality validation.
