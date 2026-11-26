@@ -21,7 +21,7 @@ import javax.crypto.SecretKey
  * than silently replacing the user's existing encrypted data with an empty store.
  */
 class LocalMemoryStore(context: Context) {
-    data class Message(val role: String, val content: String)
+    data class Message(val role: String, val content: String, val timestamp: Long = 0L)
 
     private val appContext = context.applicationContext
     private val storeFile = File(appContext.filesDir, "private_memory_v3.enc")
@@ -97,33 +97,35 @@ class LocalMemoryStore(context: Context) {
                 val role = item.optString("role")
                 val content = item.optString("content")
                 if ((role == "user" || role == "assistant") && content.isNotBlank()) {
-                    add(Message(role, content))
+                    add(Message(role, content, item.optLong("time", 0L)))
                 }
             }
         }
     }
 
-    /** Recent turns plus keyword-relevant older turns and explicit long-term facts. */
+    /** Recent turns plus bilingual keyword-relevant older turns and explicit long-term facts. */
     @Synchronized
     fun contextForModel(query: String = ""): String {
         val all = history()
         val facts = facts()
         val recent = all.takeLast(RECENT_MESSAGES)
         val older = all.dropLast(recent.size)
-        val queryTerms = terms(query)
-        val relevant = if (queryTerms.isEmpty()) emptyList() else older
-            .map { it to terms(it.content).intersect(queryTerms).size }
-            .filter { it.second > 0 }
-            .sortedByDescending { it.second }
-            .take(MAX_RELEVANT_MESSAGES)
-            .map { it.first.copy(content = it.first.content.take(800)) }
+        val relevantIndexes = if (query.isBlank()) emptyList() else MemorySearch.rank(
+            older.map { MemorySearch.Candidate(it.content, it.timestamp) },
+            query,
+            MAX_RELEVANT_MESSAGES
+        )
+        val relevant = relevantIndexes.map { index ->
+            older[index].copy(content = older[index].content.take(800))
+        }
         val selected = if (query.isBlank()) recent else relevant
-        val rankedFacts = if (queryTerms.isEmpty()) facts.takeLast(MAX_RELEVANT_FACTS) else {
-            val scored = facts.map { it to terms(it).intersect(queryTerms).size }
-                .filter { it.second > 0 }
-                .sortedByDescending { it.second }
-                .take(MAX_RELEVANT_FACTS)
-                .map { it.first }
+        val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {
+            val indexes = MemorySearch.rank(
+                facts.map { MemorySearch.Candidate(it) },
+                query,
+                MAX_RELEVANT_FACTS
+            )
+            val scored = indexes.map { facts[it] }
             if (scored.isEmpty()) facts.takeLast(4) else scored
         }
         val factText = if (rankedFacts.isEmpty()) "" else
@@ -331,17 +333,6 @@ class LocalMemoryStore(context: Context) {
         return generator.generateKey()
     }
 
-    private fun terms(text: String): Set<String> =
-        Regex("[\\p{IsHan}]+|[\\p{L}\\p{N}]{2,}")
-            .findAll(text.lowercase())
-            .flatMap { match ->
-                val token = match.value
-                if (token.all { it.code in 0x4e00..0x9fff }) token.windowed(2, 1).asSequence()
-                else sequenceOf(token)
-            }
-            .filter { it !in STOP_WORDS }
-            .toSet()
-
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
@@ -356,6 +347,5 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_RELEVANT_MESSAGES = 6
         private const val MAX_RELEVANT_FACTS = 8
         private const val MAX_CONTEXT_CHARS = 4500
-        private val STOP_WORDS = setOf("the", "and", "for", "that", "this", "with", "you", "are", "was", "una", "che", "per", "non", "con", "del", "della", "的", "了", "是", "我", "你", "他", "她")
     }
 }
