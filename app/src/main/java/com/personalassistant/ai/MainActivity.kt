@@ -35,6 +35,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var downloadButton: Button
     private lateinit var engineStatus: TextView
+    private lateinit var voiceStatus: TextView
+    private lateinit var voiceButton: Button
+    private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
     private var lastAssistantReply = ""
     private var tts: TextToSpeech? = null
@@ -49,6 +52,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
+    private val voiceSampleFile: File
+        get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -120,6 +125,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(downloadButton)
 
+        root.addView(TextView(this).apply {
+            text = "我的声音（仅保存在本机）"
+            textSize = 18f
+            setPadding(0, 12, 0, 2)
+        })
+        voiceStatus = TextView(this).apply {
+            textSize = 13f
+            text = "尚未录制声音样本"
+        }
+        root.addView(voiceStatus)
+        val voiceControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        voiceButton = Button(this).apply {
+            text = "录制我的声音"
+            setOnClickListener {
+                if (voiceRecorder.isActive()) stopVoiceRecording() else requestVoiceRecording()
+            }
+        }
+        voiceControls.addView(voiceButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        voiceControls.addView(Button(this).apply {
+            text = "删除声音样本"
+            setOnClickListener { deleteVoiceSample() }
+        })
+        root.addView(voiceControls)
+
         root.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -177,6 +210,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(controls)
 
         setContentView(root)
+        refreshVoiceSampleStatus()
 
         val savedHistory = memoryStore.history()
         if (savedHistory.isEmpty()) {
@@ -243,6 +277,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun verifyDownloadedModel() {
         mainHandler.removeCallbacks(progressCheck)
+        voiceRecorder.stop()
         engineStatus.text = "模型下载完成，正在校验文件完整性…"
         verifyExecutor.execute {
             val valid = try {
@@ -394,7 +429,92 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 addViewMessage("需要麦克风权限才能使用语音输入。", false)
             }
+        } else if (requestCode == VOICE_RECORD_PERMISSION_REQUEST) {
+            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestVoiceRecording()
+            } else {
+                voiceStatus.text = "未获得麦克风权限，未录制任何声音。"
+            }
         }
+    }
+
+    private fun requestVoiceRecording() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.RECORD_AUDIO),
+                VOICE_RECORD_PERMISSION_REQUEST
+            )
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("录制你自己的声音")
+            .setMessage(
+                "确认录制的是你本人的声音，并同意仅在本机保存和用于后续声音克隆测试。\\n\\n" +
+                    "请在安静环境中自然朗读一段话，录音最长 30 秒。录音不会上传。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始录制") { _, _ -> beginVoiceRecording() }
+            .show()
+    }
+
+    private fun beginVoiceRecording() {
+        voiceSampleFile.parentFile?.mkdirs()
+        voiceButton.isEnabled = false
+        voiceButton.text = "正在录制…"
+        voiceStatus.text = "请用自然语速朗读，保持手机与嘴部约 15–20 厘米距离。最长 30 秒。"
+        voiceRecorder.start(
+            voiceSampleFile,
+            onComplete = { file ->
+                runOnUiThread {
+                    voiceButton.isEnabled = true
+                    voiceButton.text = "重新录制声音"
+                    voiceStatus.text = "声音样本已保存在本机（16 kHz WAV，${file.length() / 1024} KB）。"
+                }
+            },
+            onError = { message ->
+                runOnUiThread {
+                    voiceButton.isEnabled = true
+                    voiceButton.text = "录制我的声音"
+                    voiceStatus.text = "录音未完成：$message"
+                }
+            }
+        )
+    }
+
+    private fun stopVoiceRecording() {
+        voiceButton.isEnabled = false
+        voiceButton.text = "正在保存…"
+        voiceStatus.text = "正在保存声音样本…"
+        voiceRecorder.stop()
+    }
+
+    private fun refreshVoiceSampleStatus() {
+        if (voiceSampleFile.exists() && voiceSampleFile.length() > 44L) {
+            voiceStatus.text = "本机已有声音样本（16 kHz WAV，${voiceSampleFile.length() / 1024} KB）。"
+            voiceButton.text = "重新录制声音"
+        } else {
+            voiceStatus.text = "尚未录制声音样本"
+            voiceButton.text = "录制我的声音"
+        }
+    }
+
+    private fun deleteVoiceSample() {
+        if (!voiceSampleFile.exists()) {
+            voiceStatus.text = "当前没有保存的声音样本。"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("删除本机声音样本？")
+            .setMessage("删除后无法恢复。此操作不会影响聊天记录或语言模型。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                voiceSampleFile.delete()
+                refreshVoiceSampleStatus()
+                voiceStatus.text = "本机声音样本已删除。"
+            }
+            .show()
     }
 
     private fun speakText(text: String) {
@@ -439,6 +559,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     companion object {
         private const val SPEECH_REQUEST = 4102
         private const val AUDIO_PERMISSION_REQUEST = 4103
+        private const val VOICE_RECORD_PERMISSION_REQUEST = 4104
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val MODEL_URL =
             "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
