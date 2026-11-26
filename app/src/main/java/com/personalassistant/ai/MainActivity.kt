@@ -1,8 +1,16 @@
 package com.personalassistant.ai
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -13,18 +21,64 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
     private lateinit var input: EditText
     private lateinit var modeButton: Button
+    private lateinit var downloadButton: Button
+    private lateinit var engineStatus: TextView
     private var italianMode = true
     private var tts: TextToSpeech? = null
-    private lateinit var engineStatus: TextView
+    private lateinit var localEngine: LocalModelEngine
+    private lateinit var downloadManager: DownloadManager
+    private var activeDownloadId = -1L
+    private var receiverRegistered = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val verifyExecutor = Executors.newSingleThreadExecutor()
+    private val modelFile: File
+        get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
+
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id == activeDownloadId) verifyDownloadedModel()
+        }
+    }
+
+    private val progressCheck = object : Runnable {
+        override fun run() {
+            if (activeDownloadId < 0L) return
+            val query = DownloadManager.Query().setFilterById(activeDownloadId)
+            downloadManager.query(query)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR
+                    ))
+                    val total = cursor.getLong(cursor.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_TOTAL_SIZE_BYTES
+                    ))
+                    if (total > 0L) {
+                        val percent = (downloaded * 100L / total).toInt()
+                        engineStatus.text = "正在下载本地模型：$percent%（$downloaded / $total bytes）"
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        localEngine = LocalModelEngine(this)
+        downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
         val root = LinearLayout(this).apply {
@@ -32,27 +86,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(24, 24, 24, 18)
         }
 
-        val title = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "Personal AI"
             textSize = 26f
-        }
-        root.addView(title)
+        })
 
         modeButton = Button(this).apply {
             text = "Italiano · 中文"
             setOnClickListener {
                 italianMode = !italianMode
-                text = if (italianMode) "Italiano · 中文 (Italian practice)" else "中文 · Italiano (Chinese mode)"
+                text = if (italianMode) "Italiano · 中文（意大利语练习）" else "中文 · Italiano（中文模式）"
+                tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
         root.addView(modeButton)
 
         engineStatus = TextView(this).apply {
-            text = "本地 AI 引擎：尚未安装模型"
+            text = "本地 AI：尚未安装模型"
             textSize = 13f
-            setPadding(0, 8, 0, 8)
+            setPadding(0, 6, 0, 6)
         }
         root.addView(engineStatus)
+
+        downloadButton = Button(this).apply {
+            text = "下载本地模型（约 614 MB）"
+            setOnClickListener { installModel() }
+        }
+        root.addView(downloadButton)
 
         val scroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
@@ -71,14 +131,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxLines = 3
         }
         controls.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
         controls.addView(Button(this).apply {
             text = "🎙"
             contentDescription = "Speech input"
             setOnClickListener { startSpeechInput() }
         })
         controls.addView(Button(this).apply {
-            text = "Send"
+            text = "发送"
             setOnClickListener { sendMessage() }
         })
         root.addView(controls)
@@ -88,10 +147,97 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             false
         )
         addViewMessage(
-            "当前是 Android 原生基础框架。AI 对话引擎尚未连接，因此不会伪装成已经接入的 AI。",
+            "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
             false
         )
         setContentView(root)
+
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(downloadReceiver, filter)
+        }
+        receiverRegistered = true
+
+        if (modelFile.exists() && modelFile.length() > 0L) {
+            engineStatus.text = "检测到本地模型文件，正在校验…"
+            verifyDownloadedModel()
+        }
+    }
+
+    private fun installModel() {
+        if (localEngine.isReady) {
+            engineStatus.text = "本地 AI 已就绪"
+            return
+        }
+        if (activeDownloadId >= 0L) {
+            engineStatus.text = "模型正在下载，请稍候…"
+            return
+        }
+        if (modelFile.exists()) {
+            verifyDownloadedModel()
+            return
+        }
+
+        try {
+            val request = DownloadManager.Request(Uri.parse(MODEL_URL))
+                .setTitle("Personal AI 本地模型")
+                .setDescription("下载 Qwen3-0.6B LiteRT-LM（约 614 MB）")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(this, null, MODEL_FILE_NAME)
+            activeDownloadId = downloadManager.enqueue(request)
+            downloadButton.isEnabled = false
+            engineStatus.text = "已开始下载。建议使用 Wi-Fi，并保持手机有足够存储空间。"
+            mainHandler.post(progressCheck)
+        } catch (error: Exception) {
+            engineStatus.text = "无法开始下载：${error.message ?: "未知错误"}"
+        }
+    }
+
+    private fun verifyDownloadedModel() {
+        mainHandler.removeCallbacks(progressCheck)
+        engineStatus.text = "模型下载完成，正在校验文件完整性…"
+        verifyExecutor.execute {
+            val valid = try {
+                modelFile.exists() && sha256(modelFile).equals(EXPECTED_SHA256, ignoreCase = true)
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                activeDownloadId = -1L
+                downloadButton.isEnabled = true
+                if (!valid) {
+                    modelFile.delete()
+                    engineStatus.text = "模型文件校验失败。请重新下载。"
+                    return@runOnUiThread
+                }
+                engineStatus.text = "文件校验通过，正在启动本地模型…"
+                downloadButton.text = "本地模型已下载"
+                localEngine.load(modelFile.absolutePath) { status ->
+                    runOnUiThread {
+                        engineStatus.text = status
+                        if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { stream ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun sendMessage() {
@@ -99,11 +245,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (message.isEmpty()) return
         addViewMessage(message, true)
         input.text.clear()
-        addViewMessage(
-            if (italianMode) "Messaggio ricevuto. Il motore AI verrà collegato nella prossima fase."
-            else "已收到消息。下一阶段将接入真正的 AI 对话引擎。",
-            false
-        )
+        if (!localEngine.isReady) {
+            addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
+            return
+        }
+        engineStatus.text = "本地模型正在思考…"
+        localEngine.send(message) { answer ->
+            runOnUiThread {
+                addViewMessage(answer, false)
+                engineStatus.text = "本地 AI 已就绪"
+            }
+        }
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean) {
@@ -157,6 +309,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(progressCheck)
+        if (receiverRegistered) unregisterReceiver(downloadReceiver)
+        verifyExecutor.shutdown()
+        localEngine.close()
         tts?.stop()
         tts?.shutdown()
         tts = null
@@ -165,5 +321,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val SPEECH_REQUEST = 4102
+        private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
+        private const val MODEL_URL =
+            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
+        private const val EXPECTED_SHA256 =
+            "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"
     }
 }
