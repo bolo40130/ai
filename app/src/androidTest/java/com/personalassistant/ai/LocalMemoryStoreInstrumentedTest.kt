@@ -84,6 +84,27 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun malformedLegacyJsonIsPreservedInsteadOfMigratingAsEmptyMemory() {
+        val legacyFile = File(context.filesDir, LEGACY_FILE_NAME)
+        val malformed = JSONObject()
+            .put("messages", "not-an-array")
+            .put("facts", JSONArray())
+            .toString()
+        legacyFile.writeText(malformed, Charsets.UTF_8)
+
+        try {
+            LocalMemoryStore(context).history()
+            throw AssertionError("Malformed legacy schema must fail closed")
+        } catch (_: IllegalStateException) {
+            // Expected: the migration must not silently discard malformed legacy content.
+        }
+
+        assertTrue(legacyFile.isFile)
+        assertEquals(malformed, legacyFile.readText(Charsets.UTF_8))
+        assertFalse(encryptedFile().exists())
+    }
+
+    @Test
     fun readsIteration28V1CiphertextAndUpgradesItOnNextWrite() {
         // First write provisions the same Android Keystore alias used by the store.
         store.add("user", "bootstrap")
