@@ -18,6 +18,8 @@ class LocalModelEngine(context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private var engine: Engine? = null
     private var conversation: Conversation? = null
+    private var activeModelPath: String? = null
+    private var usingGpu = false
 
     @Volatile
     var isReady: Boolean = false
@@ -25,33 +27,23 @@ class LocalModelEngine(context: Context) {
 
     fun load(modelPath: String, onStatus: (String) -> Unit) {
         worker.execute {
-            if (isReady) {
+            if (isReady && activeModelPath == modelPath) {
                 onStatus("本地模型已经就绪")
                 return@execute
             }
             onStatus("正在加载本地模型，请稍候…")
             try {
-                val loaded = tryLoad(modelPath, useGpu = true)
-                    ?: tryLoad(modelPath, useGpu = false)
+                val gpuEngine = tryLoad(modelPath, useGpu = true)
+                val loaded = gpuEngine ?: tryLoad(modelPath, useGpu = false)
                     ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
                 engine = loaded
-                conversation = loaded.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(
-                            """
-                            You are a private bilingual assistant for a Chinese-speaking beginner learning Italian.
-                            Support both Chinese and Italian naturally.
-                            When teaching Italian, use simple, natural everyday Italian and explain grammar in Chinese when useful.
-                            Correct mistakes gently without interrupting normal conversation.
-                            Do not claim to access the internet. Be honest when you do not know something.
-                            Keep replies clear and conversational.
-                            """.trimIndent()
-                        )
-                    )
-                )
+                usingGpu = gpuEngine != null
+                activeModelPath = modelPath
+                conversation = createConversation(loaded)
                 isReady = true
-                onStatus("本地 AI 已就绪，可以离线聊天")
+                onStatus(if (usingGpu) "本地 AI 已就绪（GPU）" else "本地 AI 已就绪（CPU）")
             } catch (error: Exception) {
+                releaseResources()
                 onStatus("模型加载失败：${error.message ?: "未知错误"}")
             }
         }
@@ -74,6 +66,23 @@ class LocalModelEngine(context: Context) {
         }
     }
 
+    private fun createConversation(activeEngine: Engine): Conversation {
+        return activeEngine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(
+                    """
+                    You are a private bilingual assistant for a Chinese-speaking beginner learning Italian.
+                    Support both Chinese and Italian naturally.
+                    When teaching Italian, use simple, natural everyday Italian and explain grammar in Chinese when useful.
+                    Correct mistakes gently without interrupting normal conversation.
+                    Do not claim to access the internet. Be honest when you do not know something.
+                    Keep replies clear and conversational.
+                    """.trimIndent()
+                )
+            )
+        )
+    }
+
     fun send(text: String, onReply: (String) -> Unit) {
         worker.execute {
             val activeConversation = conversation
@@ -82,21 +91,49 @@ class LocalModelEngine(context: Context) {
                 return@execute
             }
             try {
-                val answer = activeConversation.sendMessage(text).toString()
-                onReply(answer)
-            } catch (error: Exception) {
-                onReply("本地推理出错：${error.message ?: "未知错误"}")
+                onReply(activeConversation.sendMessage(text).toString())
+            } catch (firstError: Exception) {
+                if (!usingGpu || activeModelPath == null) {
+                    onReply("本地推理出错：${firstError.message ?: "未知错误"}")
+                    return@execute
+                }
+                try {
+                    onReply("GPU 推理不可用，正在切换 CPU…")
+                    releaseResources()
+                    val cpuEngine = tryLoad(activeModelPath!!, useGpu = false)
+                        ?: throw IllegalStateException("CPU 无法加载模型")
+                    engine = cpuEngine
+                    conversation = createConversation(cpuEngine)
+                    usingGpu = false
+                    isReady = true
+                    onReply(conversation!!.sendMessage(text).toString())
+                } catch (fallbackError: Exception) {
+                    releaseResources()
+                    onReply("GPU 和 CPU 推理均失败：${fallbackError.message ?: "未知错误"}")
+                }
             }
         }
     }
 
+    private fun releaseResources() {
+        isReady = false
+        try {
+            conversation?.close()
+        } catch (_: Exception) {
+        }
+        conversation = null
+        try {
+            engine?.close()
+        } catch (_: Exception) {
+        }
+        engine = null
+        usingGpu = false
+    }
+
     fun close() {
         worker.execute {
-            isReady = false
-            conversation?.close()
-            conversation = null
-            engine?.close()
-            engine = null
+            releaseResources()
+            activeModelPath = null
             worker.shutdown()
         }
     }
