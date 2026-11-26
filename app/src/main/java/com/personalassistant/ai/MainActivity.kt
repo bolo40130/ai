@@ -165,7 +165,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(modeButton)
 
         learningModeButton = Button(this).apply {
-            text = if (learningModeEnabled) "意大利语学习模式：开启" else "意大利语学习模式：关闭"
+            text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
                 if (localEngine.isGenerating) {
                     engineStatus.text = "请等待当前回复完成后再切换学习模式。"
@@ -173,17 +173,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 learningModeEnabled = !learningModeEnabled
                 learningPrefs.edit().putBoolean("enabled", learningModeEnabled).apply()
-                text = if (learningModeEnabled) "意大利语学习模式：开启" else "意大利语学习模式：关闭"
+                text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
                 learningFocusButton.isEnabled = learningModeEnabled
                 localEngine.configureLearningMode(
                     learningModeEnabled, learningFocus, memoryStore.contextForModel()
                 ) { status -> runOnUiThread { engineStatus.text = status } }
             }
         }
-        root.addView(learningModeButton)
-
         learningFocusButton = Button(this).apply {
-            text = "学习主题：$learningFocus"
+            text = "主题：$learningFocus"
             isEnabled = learningModeEnabled
             setOnClickListener {
                 if (localEngine.isGenerating) {
@@ -196,7 +194,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setItems(topics) { _, which ->
                         learningFocus = topics[which]
                         learningPrefs.edit().putString("focus", learningFocus).apply()
-                        text = "学习主题：$learningFocus"
+                        text = "主题：$learningFocus"
                         if (learningModeEnabled) {
                             localEngine.configureLearningMode(
                                 true, learningFocus, memoryStore.contextForModel()
@@ -207,7 +205,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         }
-        root.addView(learningFocusButton)
+        val learningControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        learningControls.addView(learningModeButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        root.addView(learningControls)
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
