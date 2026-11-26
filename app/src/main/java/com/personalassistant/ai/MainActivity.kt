@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.os.Build
@@ -50,6 +53,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
     private var lastAssistantReply = ""
+    @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
     private lateinit var localEngine: LocalModelEngine
@@ -563,8 +567,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
+                nativeTtsReady = result
                 engineStatus.text = if (result) {
-                    "ZONOS3 模型已加载。注意：当前版本尚未接入文本生成与音频播放。"
+                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
                 } else {
                     "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
                 }
@@ -1031,13 +1036,87 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speakText(text: String) {
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
+        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val profile = when {
+            hasChinese && hasLatin -> "mix"
+            hasChinese -> "zh"
+            else -> "it"
+        }
+        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
+        if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 192L * 4L) {
+            engineStatus.text = "正在使用你的${voiceLanguageLabel(profile)}声音生成语音…"
+            verifyExecutor.execute {
+                try {
+                    val embedding = FloatArray(192)
+                    ByteBuffer.wrap(embeddingFile.readBytes())
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .asFloatBuffer()
+                        .get(embedding)
+                    val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                        ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                    playClonedAudio(audio)
+                    runOnUiThread { engineStatus.text = "已使用你的${voiceLanguageLabel(profile)}声音完成朗读。" }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        engineStatus.text = "声音克隆朗读失败：${error.message ?: "原生合成错误"}"
+                    }
+                }
+            }
+            return
+        }
+
         val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
         val result = tts?.setLanguage(language)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
             return
         }
+        if (nativeTtsReady && !embeddingFile.isFile) {
+            engineStatus.text = "尚未准备${voiceLanguageLabel(profile)}声音档案，暂时使用系统语音朗读。"
+        }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
+    }
+
+    /** Play ZONOS3 mono float32 PCM (44.1 kHz) through Android AudioTrack. */
+    private fun playClonedAudio(audio: FloatArray) {
+        val minBuffer = AudioTrack.getMinBufferSize(
+            44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
+        val pcm = ShortArray(audio.size) { index ->
+            (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(44100)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(minBuffer, pcm.size * 2))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        try {
+            track.play()
+            var offset = 0
+            while (offset < pcm.size) {
+                val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) throw IllegalStateException("AudioTrack 写入失败：$written")
+                if (written == 0) continue
+                offset += written
+            }
+            track.stop()
+        } finally {
+            track.release()
+        }
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
