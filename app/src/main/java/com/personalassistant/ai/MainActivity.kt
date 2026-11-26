@@ -135,6 +135,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "尚未录制声音样本"
         }
         root.addView(voiceStatus)
+        root.addView(TextView(this).apply {
+            text = "建议朗读（中文和意大利语都可以）：\\nCiao, oggi voglio parlare con calma e in modo naturale. Mi piace imparare l'italiano ogni giorno.\\n你好，我正在练习意大利语和中文，希望用清晰、自然、放松的语气表达自己。"
+            textSize = 12f
+            setPadding(0, 2, 0, 6)
+        })
         val voiceControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -501,6 +506,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample() {
+        if (voiceRecorder.isActive()) {
+            voiceStatus.text = "请先停止录音，再删除声音样本。"
+            return
+        }
         if (!voiceSampleFile.exists()) {
             voiceStatus.text = "当前没有保存的声音样本。"
             return
