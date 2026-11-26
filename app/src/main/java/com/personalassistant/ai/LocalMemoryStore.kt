@@ -171,28 +171,44 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun readLegacyRoot(): JSONObject? {
-        if (legacyJsonFile.isFile) {
-            return try {
+        val legacyRoot = if (legacyJsonFile.isFile) {
+            try {
                 JSONObject(legacyJsonFile.readText(Charsets.UTF_8))
             } catch (error: Exception) {
                 throw IllegalStateException("旧版记忆文件无法解析，已保留原文件以防数据丢失", error)
             }
-        }
-        val raw = legacyPreferences.getString("messages", null) ?: return null
-        return try {
-            val old = JSONArray(raw)
-            val messages = JSONArray()
-            for (i in 0 until old.length()) {
-                val item = old.optJSONObject(i) ?: continue
-                messages.put(JSONObject()
-                    .put("role", item.optString("role"))
-                    .put("content", item.optString("content"))
-                    .put("time", 0L))
+        } else null
+        val rawPreferences = legacyPreferences.getString("messages", null)
+        if (legacyRoot == null && rawPreferences == null) return null
+
+        val messages = legacyRoot?.optJSONArray("messages") ?: JSONArray()
+        if (rawPreferences != null) {
+            try {
+                val oldMessages = JSONArray(rawPreferences)
+                for (i in 0 until oldMessages.length()) {
+                    val item = oldMessages.optJSONObject(i) ?: continue
+                    val role = item.optString("role")
+                    val content = item.optString("content")
+                    if (role != "user" && role != "assistant" || content.isBlank()) continue
+                    val duplicate = (0 until messages.length()).any { index ->
+                        val existing = messages.optJSONObject(index) ?: return@any false
+                        existing.optString("role") == role &&
+                            existing.optString("content") == content
+                    }
+                    if (!duplicate) {
+                        messages.put(JSONObject()
+                            .put("role", role)
+                            .put("content", content.take(MAX_MESSAGE_CHARS))
+                            .put("time", 0L))
+                    }
+                }
+            } catch (error: Exception) {
+                throw IllegalStateException("旧版偏好记忆无法解析，已保留原数据以防丢失", error)
             }
-            JSONObject().put("messages", messages).put("facts", JSONArray())
-        } catch (error: Exception) {
-            throw IllegalStateException("旧版记忆数据无法解析，已保留原数据以防丢失", error)
         }
+        while (messages.length() > MAX_MESSAGES) messages.remove(0)
+        val facts = legacyRoot?.optJSONArray("facts") ?: JSONArray()
+        return JSONObject().put("messages", messages).put("facts", facts)
     }
 
     private fun writeRoot(root: JSONObject) {
@@ -207,10 +223,10 @@ class LocalMemoryStore(context: Context) {
                 output.write(encrypted)
                 output.fd.sync()
             }
+            // Same-directory rename is atomic on Android app storage. Never fall back
+            // to copying over the previous ciphertext: a partial copy could destroy it.
             if (!temp.renameTo(storeFile)) {
-                // Same-directory copy fallback; verify before considering the write complete.
-                temp.copyTo(storeFile, overwrite = true)
-                temp.delete()
+                throw IllegalStateException("无法原子替换本地加密记忆文件")
             }
             decrypt(storeFile.readBytes())
         } catch (error: Exception) {
