@@ -127,6 +127,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
                         memoryStore.clear()
+                        localEngine.resetConversation { status ->
+                            runOnUiThread { engineStatus.text = status }
+                        }
                         conversation.removeAllViews()
                         lastAssistantReply = ""
                         addViewMessage("本机记忆已清除。", false)
