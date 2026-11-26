@@ -24,6 +24,7 @@ import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -40,6 +41,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
+    private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
     private lateinit var modeButton: Button
     private lateinit var downloadButton: Button
@@ -263,13 +265,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        val scroll = ScrollView(this)
+        chatScroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 12, 0, 12)
         }
-        scroll.addView(conversation)
-        root.addView(scroll, LinearLayout.LayoutParams(
+        chatScroll.addView(conversation)
+        root.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
@@ -679,6 +681,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val firstTokenMs = if (isFirstToken) SystemClock.elapsedRealtime() - currentStreamStartedAt else 0L
                 runOnUiThread {
                     replyBubble.text = answer.toString()
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                 }
                 if (streamingVoiceEnabled) {
