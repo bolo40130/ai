@@ -1,19 +1,33 @@
 package com.personalassistant.ai
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Private, file-backed memory. Keeps a bounded conversation archive and explicit
- * user-approved facts. No cloud sync, embeddings, or background data upload.
+ * Private, encrypted, file-backed memory. Conversation content and explicit facts are
+ * encrypted at rest with an AES-256-GCM key held by Android Keystore.
+ *
+ * Migration is intentionally one-way only after the encrypted file has been written
+ * and read back successfully. If decryption fails, reads/writes fail closed rather
+ * than silently replacing the user's existing encrypted data with an empty store.
  */
 class LocalMemoryStore(context: Context) {
     data class Message(val role: String, val content: String)
 
     private val appContext = context.applicationContext
-    private val storeFile = File(appContext.filesDir, "private_memory_v2.json")
+    private val storeFile = File(appContext.filesDir, "private_memory_v3.enc")
+    private val legacyJsonFile = File(appContext.filesDir, "private_memory_v2.json")
     private val legacyPreferences = appContext.getSharedPreferences(
         "private_conversation_memory", Context.MODE_PRIVATE
     )
@@ -126,22 +140,46 @@ class LocalMemoryStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        storeFile.delete()
-        legacyPreferences.edit().clear().apply()
+        // Delete user data but keep the non-exportable Keystore key for future use.
+        if (storeFile.exists() && !storeFile.delete()) {
+            throw IllegalStateException("无法删除本地加密记忆文件")
+        }
+        if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
+            throw IllegalStateException("无法删除旧版本地记忆文件")
+        }
+        legacyPreferences.edit().clear().commit()
     }
 
     private fun readRoot(): JSONObject {
-        if (!storeFile.exists()) migrateLegacyIfNeeded()
-        return try {
-            if (storeFile.isFile) JSONObject(storeFile.readText(Charsets.UTF_8)) else JSONObject()
-        } catch (_: Exception) {
-            JSONObject()
+        if (storeFile.isFile) {
+            // Never treat a decryption/authentication error as an empty store.
+            return decrypt(storeFile.readBytes())
         }
+        val legacy = readLegacyRoot() ?: JSONObject()
+        if (legacyJsonFile.exists() || legacyPreferences.contains("messages")) {
+            writeRoot(legacy)
+            // Verify the committed encrypted data before removing plaintext sources.
+            decrypt(storeFile.readBytes())
+            if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
+                throw IllegalStateException("加密迁移成功，但无法清理旧版明文记忆文件")
+            }
+            if (!legacyPreferences.edit().clear().commit()) {
+                throw IllegalStateException("加密迁移成功，但无法清理旧版记忆偏好数据")
+            }
+        }
+        return legacy
     }
 
-    private fun migrateLegacyIfNeeded() {
-        val raw = legacyPreferences.getString("messages", null) ?: return
-        try {
+    private fun readLegacyRoot(): JSONObject? {
+        if (legacyJsonFile.isFile) {
+            return try {
+                JSONObject(legacyJsonFile.readText(Charsets.UTF_8))
+            } catch (error: Exception) {
+                throw IllegalStateException("旧版记忆文件无法解析，已保留原文件以防数据丢失", error)
+            }
+        }
+        val raw = legacyPreferences.getString("messages", null) ?: return null
+        return try {
             val old = JSONArray(raw)
             val messages = JSONArray()
             for (i in 0 until old.length()) {
@@ -151,18 +189,77 @@ class LocalMemoryStore(context: Context) {
                     .put("content", item.optString("content"))
                     .put("time", 0L))
             }
-            writeRoot(JSONObject().put("messages", messages).put("facts", JSONArray()))
-        } catch (_: Exception) { }
+            JSONObject().put("messages", messages).put("facts", JSONArray())
+        } catch (error: Exception) {
+            throw IllegalStateException("旧版记忆数据无法解析，已保留原数据以防丢失", error)
+        }
     }
 
     private fun writeRoot(root: JSONObject) {
-        storeFile.parentFile?.mkdirs()
-        val temp = File(storeFile.parentFile, storeFile.name + ".tmp")
-        temp.writeText(root.toString(), Charsets.UTF_8)
-        if (!temp.renameTo(storeFile)) {
-            temp.copyTo(storeFile, overwrite = true)
-            temp.delete()
+        val encrypted = encrypt(root)
+        val parent = storeFile.parentFile ?: throw IllegalStateException("记忆目录不可用")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("无法创建本地记忆目录")
         }
+        val temp = File(parent, storeFile.name + ".tmp")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(encrypted)
+                output.fd.sync()
+            }
+            if (!temp.renameTo(storeFile)) {
+                // Same-directory copy fallback; verify before considering the write complete.
+                temp.copyTo(storeFile, overwrite = true)
+                temp.delete()
+            }
+            decrypt(storeFile.readBytes())
+        } catch (error: Exception) {
+            temp.delete()
+            throw IllegalStateException("无法安全保存本地加密记忆", error)
+        }
+    }
+
+    private fun encrypt(root: JSONObject): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val ciphertext = cipher.doFinal(root.toString().toByteArray(Charsets.UTF_8))
+        return JSONObject()
+            .put("version", FORMAT_VERSION)
+            .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+            .toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun decrypt(payload: ByteArray): JSONObject {
+        try {
+            val envelope = JSONObject(payload.toString(Charsets.UTF_8))
+            require(envelope.optInt("version") == FORMAT_VERSION) { "不支持的记忆文件版本" }
+            val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+            val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            return JSONObject(cipher.doFinal(ciphertext).toString(Charsets.UTF_8))
+        } catch (error: Exception) {
+            throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
+        }
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
     }
 
     private fun terms(text: String): Set<String> =
@@ -177,6 +274,11 @@ class LocalMemoryStore(context: Context) {
             .toSet()
 
     companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_BITS = 128
+        private const val FORMAT_VERSION = 1
         private const val MAX_MESSAGES = 500
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
