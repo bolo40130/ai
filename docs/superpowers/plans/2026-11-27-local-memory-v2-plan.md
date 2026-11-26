@@ -1,0 +1,42 @@
+# Implementation plan — local memory v2 (Iterations 29–31)
+
+Spec: `docs/superpowers/specs/2026-11-27-local-memory-v2-design.md`
+
+## Global constraints
+- Work only on `iteration-29-to-31-memory-v2`; never commit directly to main.
+- Keep the Iteration 28 encrypted-file store and compatibility.
+- Each version is a distinct commit and is validated by GitHub Actions before continuing.
+- No plaintext persistent index; no cloud dependency.
+- Final verification requires Android Debug build/unit tests and native-enabled build.
+
+## Task 1 — Version 1: authenticated envelope and compatibility
+Files: `MemoryCrypto.kt`, `LocalMemoryStore.kt`, `MemoryCryptoTest.kt`.
+- Add optional AAD to AES-GCM encrypt/decrypt.
+- New writes use envelope v2 and AAD bound to the v2 format marker.
+- Reads accept v1 (no AAD) and v2 (AAD); reject unknown versions, malformed IV/ciphertext and malformed root structures.
+- Add tests for AAD mismatch, valid v1 no-AAD round trip, v2 authenticated round trip, tamper detection and envelope-version rejection.
+- Commit as `security(memory): authenticate encrypted envelope metadata`.
+
+## Task 2 — Version 2: serialized asynchronous memory access
+Files: `LocalMemoryStore.kt`, `MainActivity.kt`, tests as needed.
+- Add one single-thread executor owned by LocalMemoryStore, callback APIs and close().
+- Keep synchronous methods internal for executor use only; callbacks return on the main executor.
+- Route startup history/context, send/remember/forget, model context and memory management through async APIs.
+- Ensure user turn is durably queued before context is fetched; assistant turns are queued after generation.
+- Ignore callbacks after Activity destruction and shut down the memory executor.
+- Commit as `perf(memory): move encrypted storage off the UI thread`.
+
+## Task 3 — Version 3: bilingual retrieval
+Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
+- Extract normalization/tokenization/scoring from LocalMemoryStore.
+- Chinese uses overlapping bigrams; Italian/English use normalized word tokens; duplicate query tokens do not inflate scores.
+- Rank phrase matches, token overlap and recency deterministically.
+- Search only decrypted in-memory messages/facts; do not persist indexes.
+- Preserve recent-turn behavior and context character budget.
+- Commit as `feat(memory): improve bilingual local recall ranking`.
+
+## Verification
+- Run `testDebugUnitTest assembleDebug --no-daemon` after each version commit via GitHub Actions.
+- Run native-enabled JNI workflow for final head.
+- Review final diff for callback ordering, lifecycle races, encryption compatibility and accidental plaintext persistence.
+- Report CI results and clearly state that ROG Phone 7 / Android Keystore physical-device testing was not performed.
