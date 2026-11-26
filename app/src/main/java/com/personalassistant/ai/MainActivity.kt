@@ -682,8 +682,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
-                    if (partial.isBlank()) replyBubble.text = "生成失败：\${error.message ?: "未知错误"}"
-                    engineStatus.text = "本地推理出错：\${error.message ?: "未知错误"}"
+                    if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
+                    engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
                 }
             }
         )
@@ -735,7 +735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
         val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
-        val embeddingFile = File(voiceDirectory, "voice_embedding_\${profile}.f32")
+        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
         try {
             if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 768L) {
                 val embedding = FloatArray(192)
@@ -769,7 +769,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .show()
             return
         }
-        val labels = facts.mapIndexed { index, fact -> "\${index + 1}. $fact" }.toTypedArray()
+        val labels = facts.mapIndexed { index, fact -> "${index + 1}. $fact" }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("本机长期记忆（点击一条删除）")
             .setItems(labels) { _, which ->
