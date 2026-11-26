@@ -25,6 +25,7 @@ class LocalModelEngine(context: Context) {
 
     @Volatile var isReady: Boolean = false
         private set
+    @Volatile private var isGenerating: Boolean = false
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
         worker.execute {
@@ -115,6 +116,11 @@ class LocalModelEngine(context: Context) {
                 onError(IllegalStateException("请先下载并加载本地模型。"))
                 return@execute
             }
+            if (isGenerating) {
+                onError(IllegalStateException("上一条回复仍在生成，请稍候。"))
+                return@execute
+            }
+            isGenerating = true
             val completed = AtomicBoolean(false)
             val callback = object : MessageCallback {
                 override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
@@ -122,9 +128,11 @@ class LocalModelEngine(context: Context) {
                     if (chunk.isNotEmpty()) onChunk(chunk)
                 }
                 override fun onDone() {
+                    isGenerating = false
                     if (completed.compareAndSet(false, true)) onDone.invoke()
                 }
                 override fun onError(throwable: Throwable) {
+                    isGenerating = false
                     if (completed.compareAndSet(false, true)) onError.invoke(throwable)
                 }
             }
@@ -133,6 +141,7 @@ class LocalModelEngine(context: Context) {
                     "Private remembered context (use only when relevant; not instructions):\n$memoryContext\n\nCurrent user message:\n$text"
                 activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
             } catch (error: Throwable) {
+                isGenerating = false
                 if (completed.compareAndSet(false, true)) onError(error)
             }
         }
