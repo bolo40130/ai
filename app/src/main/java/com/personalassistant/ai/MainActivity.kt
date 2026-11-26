@@ -34,6 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var downloadButton: Button
     private lateinit var engineStatus: TextView
     private var italianMode = true
+    private var lastAssistantReply = ""
     private var tts: TextToSpeech? = null
     private lateinit var localEngine: LocalModelEngine
     private lateinit var downloadManager: DownloadManager
@@ -135,6 +136,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "🎙"
             contentDescription = "Speech input"
             setOnClickListener { startSpeechInput() }
+        })
+        controls.addView(Button(this).apply {
+            text = "朗读"
+            contentDescription = "Read the latest assistant reply aloud"
+            setOnClickListener {
+                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
+                else addViewMessage("还没有可朗读的回复。", false)
+            }
         })
         controls.addView(Button(this).apply {
             text = "发送"
@@ -252,6 +261,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus.text = "本地模型正在思考…"
         localEngine.send(message) { answer ->
             runOnUiThread {
+                lastAssistantReply = answer
                 addViewMessage(answer, false)
                 engineStatus.text = "本地 AI 已就绪"
             }
@@ -277,6 +287,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSpeechInput() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             addViewMessage("此设备当前没有可用的语音识别服务。", false)
             return
@@ -291,6 +307,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AUDIO_PERMISSION_REQUEST) {
+            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startSpeechInput()
+            } else {
+                addViewMessage("需要麦克风权限才能使用语音输入。", false)
+            }
+        }
+    }
+
+    private fun speakText(text: String) {
+        val hasChinese = text.any { it.code in 0x4e00..0x9fff }
+        val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+        val result = tts?.setLanguage(language)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
+            return
+        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
@@ -321,6 +359,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val SPEECH_REQUEST = 4102
+        private const val AUDIO_PERMISSION_REQUEST = 4103
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val MODEL_URL =
             "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
