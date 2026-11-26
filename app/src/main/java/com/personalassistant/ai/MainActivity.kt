@@ -1113,6 +1113,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (written == 0) continue
                 offset += written
             }
+            // AudioTrack.write only queues PCM; wait for the playback head before stopping
+            // or the final buffered audio can be cut off.
+            while (track.playbackHeadPosition.toLong() < pcm.size.toLong()) {
+                Thread.sleep(10L)
+            }
             track.stop()
         } finally {
             track.release()
