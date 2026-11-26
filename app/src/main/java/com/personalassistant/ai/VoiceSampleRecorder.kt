@@ -71,6 +71,7 @@ class VoiceSampleRecorder {
                                 stream.write(buffer, 0, count)
                                 totalBytes += count
                             } else if (count < 0) {
+                                if (!isRecording.get()) break
                                 throw IllegalStateException("麦克风读取失败：$count")
                             }
                         }
