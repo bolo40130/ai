@@ -5,7 +5,7 @@ Spec: `docs/superpowers/specs/2026-11-27-local-memory-v2-design.md`
 ## Global constraints
 - Work only on `iteration-29-to-31-memory-v2`; never commit directly to main.
 - Keep the Iteration 28 encrypted-file store and compatibility.
-- Each version is a distinct commit and is validated by GitHub Actions before continuing.
+- Each version is a distinct implementation commit. Superseded/cancelled workflow runs are not treated as validation; the final head must pass the full cumulative CI suite.
 - No plaintext persistent index; no cloud dependency.
 - Final verification requires Android Debug build/unit tests and native-enabled build.
 
@@ -36,7 +36,8 @@ Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
 - Commit as `feat(memory): improve bilingual local recall ranking`.
 
 ## Verification
-- Run `testDebugUnitTest assembleDebug --no-daemon` after each version commit via GitHub Actions.
+- Run `testDebugUnitTest assembleDebug --no-daemon` on the final head via GitHub Actions.
+- Run `connectedDebugAndroidTest` on an API 35 emulator for Android Keystore, migration, tamper and clear behavior.
 - Run native-enabled JNI workflow for final head.
 - Review final diff for callback ordering, lifecycle races, encryption compatibility and accidental plaintext persistence.
 - Report CI results and clearly state that ROG Phone 7 / Android Keystore physical-device testing was not performed.
