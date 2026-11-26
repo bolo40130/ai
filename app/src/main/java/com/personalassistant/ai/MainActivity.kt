@@ -710,7 +710,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lastAssistantReply = complete
                 }
                 runOnUiThread {
-                    cancelButton.isEnabled = false
+                    // Keep Stop available while streamed audio may still be queued or playing.
+                    cancelButton.isEnabled = streamingVoiceEnabled
                     engineStatus.text = "本地 AI 已就绪"
                 }
             },
