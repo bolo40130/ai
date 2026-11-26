@@ -744,7 +744,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val comma = (0 until minOf(buffer.length, 90)).lastOrNull {
                         buffer[it] in charArrayOf('，', ',', '、', ' ')
                     }
-                    if (comma != null && comma >= 30) comma + 1 else 0
+                    if (comma != null && comma >= 30) comma + 1 else 90
                 }
                 else -> 0
             }
