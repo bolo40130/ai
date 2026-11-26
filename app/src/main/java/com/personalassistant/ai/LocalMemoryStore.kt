@@ -32,14 +32,8 @@ class LocalMemoryStore(context: Context) {
 
     @Synchronized
     fun add(role: String, content: String) {
-        if (content.isBlank() || (role != "user" && role != "assistant")) return
         val root = readRoot()
-        val messages = root.optJSONArray("messages") ?: JSONArray()
-        messages.put(JSONObject().put("role", role).put("content", content.take(MAX_MESSAGE_CHARS))
-            .put("time", System.currentTimeMillis()))
-        while (messages.length() > MAX_MESSAGES) messages.remove(0)
-        root.put("messages", messages)
-        writeRoot(root)
+        if (appendMessage(root, role, content)) writeRoot(root)
     }
 
     /** Store a fact only when the user explicitly asks the app to remember it. */
@@ -48,13 +42,19 @@ class LocalMemoryStore(context: Context) {
         val clean = fact.trim().take(MAX_FACT_CHARS)
         if (clean.length < 2) return false
         val root = readRoot()
-        val facts = root.optJSONArray("facts") ?: JSONArray()
-        for (i in 0 until facts.length()) {
-            if (facts.optString(i).equals(clean, ignoreCase = true)) return true
-        }
-        facts.put(clean)
-        while (facts.length() > MAX_FACTS) facts.remove(0)
-        root.put("facts", facts)
+        val changed = rememberInRoot(root, clean)
+        if (changed) writeRoot(root)
+        return true
+    }
+
+    /** Persist the explicit fact and its command in one encrypted file replacement. */
+    @Synchronized
+    fun rememberAndAdd(fact: String, commandMessage: String): Boolean {
+        val clean = fact.trim().take(MAX_FACT_CHARS)
+        if (clean.length < 2) return false
+        val root = readRoot()
+        rememberInRoot(root, clean)
+        appendMessage(root, "user", commandMessage)
         writeRoot(root)
         return true
     }
@@ -62,6 +62,47 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun forget(query: String): Int {
         val root = readRoot()
+        val removed = forgetInRoot(root, query)
+        writeRoot(root)
+        return removed
+    }
+
+    /** Remove matching memory and persist the forget command atomically. */
+    @Synchronized
+    fun forgetAndAdd(query: String, commandMessage: String): Int {
+        val root = readRoot()
+        val removed = forgetInRoot(root, query)
+        appendMessage(root, "user", commandMessage)
+        writeRoot(root)
+        return removed
+    }
+
+    private fun rememberInRoot(root: JSONObject, clean: String): Boolean {
+        val facts = root.optJSONArray("facts") ?: JSONArray()
+        if ((0 until facts.length()).any { facts.optString(it).equals(clean, ignoreCase = true) }) {
+            return false
+        }
+        facts.put(clean)
+        while (facts.length() > MAX_FACTS) facts.remove(0)
+        root.put("facts", facts)
+        return true
+    }
+
+    private fun appendMessage(root: JSONObject, role: String, content: String): Boolean {
+        if (content.isBlank() || (role != "user" && role != "assistant")) return false
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        messages.put(
+            JSONObject()
+                .put("role", role)
+                .put("content", content.take(MAX_MESSAGE_CHARS))
+                .put("time", System.currentTimeMillis())
+        )
+        while (messages.length() > MAX_MESSAGES) messages.remove(0)
+        root.put("messages", messages)
+        return true
+    }
+
+    private fun forgetInRoot(root: JSONObject, query: String): Int {
         val facts = root.optJSONArray("facts") ?: JSONArray()
         val keptFacts = JSONArray()
         var removed = 0
@@ -78,7 +119,6 @@ class LocalMemoryStore(context: Context) {
         }
         root.put("facts", keptFacts)
         root.put("messages", keptMessages)
-        writeRoot(root)
         return removed
     }
 
