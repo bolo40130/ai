@@ -960,11 +960,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val language = if (italianMode) "it-IT" else "zh-CN"
+        val autoSwitchRequested = Build.VERSION.SDK_INT >= 34
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, if (italianMode) "Parla in italiano" else "请说中文")
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                if (autoSwitchRequested) "Parla in italiano o 中文" else if (italianMode) "Parla in italiano" else "请说中文"
+            )
+            if (autoSwitchRequested) {
+                // Android 14+ services may switch between downloaded Chinese and Italian models.
+                // Unsupported providers are allowed to ignore these optional extras.
+                putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_BALANCED
+                )
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    arrayListOf("it-IT", "zh-CN")
+                )
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    arrayListOf("it-IT", "zh-CN")
+                )
+            }
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -974,7 +994,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
                     setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
-                            engineStatus.text = "正在使用本机语音识别…"
+                            engineStatus.text = if (autoSwitchRequested) "正在使用本机语音识别，尝试自动切换中文/意大利语…" else "正在使用本机语音识别…"
                         }
                         override fun onBeginningOfSpeech() {}
                         override fun onRmsChanged(rmsdB: Float) {}
@@ -996,6 +1016,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         override fun onPartialResults(partialResults: Bundle?) {}
                         override fun onEvent(eventType: Int, params: Bundle?) {}
+                        override fun onLanguageDetection(results: Bundle?) {
+                            if (Build.VERSION.SDK_INT < 34 || results == null) return
+                            val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
+                            val label = when {
+                                detected.startsWith("zh", ignoreCase = true) -> "中文"
+                                detected.startsWith("it", ignoreCase = true) -> "意大利语"
+                                else -> detected
+                            }
+                            val switchResult = results.getInt(
+                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT,
+                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_NOT_ATTEMPTED
+                            )
+                            val switchStatus = when (switchResult) {
+                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SUCCEEDED -> "（已切换）"
+                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SKIPPED_NO_MODEL -> "（缺少该语言模型，可能无法切换）"
+                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_FAILED -> "（切换失败）"
+                                else -> ""
+                            }
+                            engineStatus.text = "自动中意语音识别：$label$switchStatus"
+                        }
                     })
                     startListening(intent)
                 }
