@@ -29,15 +29,17 @@ Official references:
 ## Current implementation status
 
 - [x] Private 16 kHz WAV voice recording.
+- [x] Android system file picker for existing audio (1 second to 5 minutes, max 100 MB); imported files are copied into app-private storage.
 - [x] Explicit consent confirmation before recording.
 - [x] Local sample status and delete control.
 - [x] Basic WAV-header validation after app restart.
 - [ ] ZONOS3-Mini GGML Android arm64/Vulkan build.
 - [ ] Model bundle downloader and checksum verification.
+- [ ] Decode imported formats to the model's required PCM sample rate and channel layout; choose/prepare a clean reference segment of at most 60 seconds from the imported five-minute source.
 - [ ] Speaker embedding extraction and persistence.
 - [ ] Chinese and Italian cloned speech playback.
 - [ ] On-device performance and quality validation.
 
 ## Important limitation
 
-Recording a voice sample is not itself voice cloning. The current app build only prepares and stores the reference WAV. It still uses Android system TTS for speech playback until the native ZONOS3-Mini runtime has been integrated and tested.
+Recording a voice sample is not itself voice cloning. The current app build can record a short reference WAV or import an existing audio file up to five minutes and 100 MB. Imported files are validated for duration and copied to app-private storage. The model accepts at most 60 seconds of reference audio, so a later preprocessing step must decode the imported source and prepare a suitable segment. The current app still uses Android system TTS until the native ZONOS3-Mini runtime has been integrated and tested.
