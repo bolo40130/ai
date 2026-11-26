@@ -22,14 +22,14 @@ Official references:
 2. Build the upstream GGML runtime for Android arm64-v8a with Vulkan enabled, using the Android NDK. Confirm all required kernels and operators are supported before enabling the GPU path.
 3. Package the native runtime as an Android library/JNI bridge or a loopback-only native service. Do not expose an unauthenticated listener to the LAN.
 4. Download the minimum compatible GGUF bundle into app-private storage with pinned SHA-256 checksums and resumable downloads.
-5. Keep separate Mandarin-Chinese and Italian reference samples. Extract and cache one speaker embedding per language; use the Chinese embedding for Chinese synthesis and the Italian embedding for Italian synthesis. Do not merge the two recordings, even when they are from the same speaker.
+5. Keep three independently selectable reference profiles: Mandarin Chinese (`zh`), Italian (`it`), and natural Chinese–Italian code-switching (`mix`). The mixed sample should be a continuous, natural recording with real language switches, not two files concatenated together. Preserve separate prepared WAVs and evaluate separate profile embeddings. Note that a speaker encoder may capture speaker identity more strongly than delivery style; do not assume three embeddings will automatically reproduce three distinct speaking states without listening tests.
 6. Play generated PCM locally. Keep Android system TTS as a fallback if the model is not installed or native inference fails.
 7. Test memory use, thermal behavior, latency, and audio quality on the actual ROG Phone 7 before calling the feature production-ready.
 
 ## Current implementation status
 
 - [x] Private 16 kHz WAV voice recording.
-- [x] Separate Chinese and Italian audio-import choices; each language has its own imported file, metadata, and prepared 16 kHz reference WAV. Each can be prepared independently. Audio is 1 second to 5 minutes, max 100 MB, and copied into app-private storage.
+- [x] Three independent audio-import choices: Chinese, Italian, and Chinese–Italian mixed speech. Each profile has its own imported file, metadata, and prepared 16 kHz reference WAV. Each can be prepared independently. Audio is 1 second to 5 minutes, max 100 MB, and copied into app-private storage.
 - [x] Explicit consent confirmation before recording.
 - [x] Local sample status and delete control.
 - [x] Basic WAV-header validation after app restart.
@@ -38,10 +38,10 @@ Official references:
 - [ ] Add automatic speech-activity / quality scoring to find the cleanest spoken segment instead of relying on the user's manual start time.
 - [ ] Build and integrate the Android arm64-v8a GGML/JNI speaker-encoder runtime; the downloaded GGUF is not yet executable by the current Kotlin app.
 - [ ] Load the verified GGUF and extract/save the raw 192-float MECT-B2 speaker embedding locally.
-- [ ] Speaker embedding extraction and persistence (two independent embedding files: Chinese and Italian).
-- [ ] Chinese and Italian cloned speech playback.
+- [ ] Speaker embedding extraction and persistence (three profile-specific embeddings: Chinese, Italian, and mixed; test whether the encoder preserves meaningful delivery differences).
+- [ ] Chinese, Italian, and mixed Chinese–Italian cloned speech playback, including natural intra-sentence language switching.
 - [ ] On-device performance and quality validation.
 
 ## Important limitation
 
-Recording a voice sample is not itself voice cloning. The current app build can record a short reference WAV or import separate Chinese and Italian audio files, each up to five minutes and 100 MB. Each language's imported file and prepared reference WAV are stored independently in app-private storage. The MECT-B2 speaker encoder expects 16 kHz audio and accepts at most 60 seconds. Chinese and Italian reference recordings are deliberately kept separate so later synthesis can use the corresponding language-specific voice embedding. The app can now decode supported audio through Android MediaCodec, downmix and resample it to 16 kHz mono WAV, and let the user choose a start time for a segment up to 60 seconds. The 45.4 MB speaker-encoder GGUF can now be downloaded and SHA-256 verified locally. It is only a model file at this stage: Android arm64-v8a GGML/JNI runtime integration is still required before the app can execute it and extract/save the raw 192-float embedding. Automatic speech-activity selection and cloned speech synthesis are also still pending. The current app still uses Android system TTS until the native ZONOS3-Mini runtime has been integrated and tested.
+Recording a voice sample is not itself voice cloning. The current app build can record a short reference WAV or import three independent profiles—Chinese, Italian, and mixed Chinese–Italian speech—each up to five minutes and 100 MB. Each profile's imported file and prepared reference WAV are stored independently in app-private storage. The MECT-B2 speaker encoder expects 16 kHz audio and accepts at most 60 seconds. Chinese, Italian, and mixed-language reference recordings are deliberately kept separate so later synthesis can select the corresponding profile. A separate reference profile is not yet proof of a distinct speaking-style embedding; this must be verified after the encoder is integrated. The app can now decode supported audio through Android MediaCodec, downmix and resample it to 16 kHz mono WAV, and let the user choose a start time for a segment up to 60 seconds. The 45.4 MB speaker-encoder GGUF can now be downloaded and SHA-256 verified locally. It is only a model file at this stage: Android arm64-v8a GGML/JNI runtime integration is still required before the app can execute it and extract/save the raw 192-float embedding. Automatic speech-activity selection and cloned speech synthesis are also still pending. The current app still uses Android system TTS until the native ZONOS3-Mini runtime has been integrated and tested.
