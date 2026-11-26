@@ -1016,8 +1016,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         override fun onPartialResults(partialResults: Bundle?) {}
                         override fun onEvent(eventType: Int, params: Bundle?) {}
-                        override fun onLanguageDetection(results: Bundle?) {
-                            if (Build.VERSION.SDK_INT < 34 || results == null) return
+                        override fun onLanguageDetection(results: Bundle) {
+                            if (Build.VERSION.SDK_INT < 34) return
                             val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
                             val label = when {
                                 detected.startsWith("zh", ignoreCase = true) -> "中文"
