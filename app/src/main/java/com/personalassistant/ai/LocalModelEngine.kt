@@ -84,6 +84,23 @@ class LocalModelEngine(context: Context) {
         )
     }
 
+    fun resetConversation(onStatus: (String) -> Unit = {}) {
+        worker.execute {
+            val activeEngine = engine
+            if (!isReady || activeEngine == null) {
+                onStatus("本地模型尚未就绪")
+                return@execute
+            }
+            try {
+                conversation?.close()
+                conversation = createConversation(activeEngine)
+                onStatus("当前对话上下文已清除")
+            } catch (error: Exception) {
+                onStatus("清除对话上下文失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
     fun send(text: String, onReply: (String) -> Unit) {
         worker.execute {
             val activeConversation = conversation
