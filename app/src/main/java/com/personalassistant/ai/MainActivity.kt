@@ -734,18 +734,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean) {
         while (buffer.isNotEmpty()) {
-            val boundary = (0 until buffer.length).firstOrNull { index ->
-                buffer[index] in charArrayOf('。', '！', '？', '.', '!', '?', '；', ';', '\n') || (buffer[index] in charArrayOf('，', ',', '、') && index >= 45)
-            }?.plus(1)
+            val boundary = SpeechSegmenter.nextBoundary(buffer)
             val splitAt = when {
                 boundary != null -> boundary
                 flush -> buffer.length
-                buffer.length >= STREAM_TTS_CHUNK_CHARS -> {
-                    val comma = (0 until minOf(buffer.length, STREAM_TTS_CHUNK_CHARS)).lastOrNull {
-                        buffer[it] in charArrayOf('，', ',', '、', ' ')
-                    }
-                    if (comma != null && comma >= 30) comma + 1 else STREAM_TTS_CHUNK_CHARS
-                }
+                buffer.length >= STREAM_TTS_CHUNK_CHARS ->
+                    SpeechSegmenter.fallbackBoundary(buffer, STREAM_TTS_CHUNK_CHARS)
                 else -> 0
             }
             if (splitAt <= 0) break
