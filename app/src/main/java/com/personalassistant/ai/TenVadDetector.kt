@@ -74,7 +74,9 @@ class TenVadDetector private constructor(
                 check(api.ten_vad_create(handleRef, NativeLong(HOP_SIZE.toLong()), DEFAULT_THRESHOLD) == 0)
                 val handle = handleRef.value ?: error("TEN VAD 未返回有效实例。")
                 TenVadDetector(api, handle, api.ten_vad_get_version() ?: "unknown")
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
+                null
+            } catch (_: LinkageError) {
                 null
             }
         }
