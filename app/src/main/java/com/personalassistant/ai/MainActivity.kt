@@ -36,6 +36,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var modeButton: Button
     private lateinit var downloadButton: Button
+    private lateinit var speakerEncoderButton: Button
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
@@ -51,12 +52,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
+    private var activeSpeakerEncoderDownloadId = -1L
     private var receiverRegistered = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
+    private val speakerEncoderFile: File
+        get() = File(getExternalFilesDir("voice_models"), SPEAKER_ENCODER_FILE_NAME)
     private val voiceSampleFile: File
         get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
     private val voiceDirectory: File
@@ -74,6 +78,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
             if (id == activeDownloadId) verifyDownloadedModel()
+            if (id == activeSpeakerEncoderDownloadId) verifyDownloadedSpeakerEncoder()
         }
     }
 
@@ -179,6 +184,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "准备声音参考片段（16 kHz / 最长 60 秒）"
             setOnClickListener { prepareVoiceReference() }
         })
+        speakerEncoderButton = Button(this).apply {
+            text = "下载说话人特征模型（约 45 MB）"
+            setOnClickListener { installSpeakerEncoder() }
+        }
+        root.addView(speakerEncoderButton)
 
         root.addView(Button(this).apply {
             text = "清除本机记忆"
@@ -238,6 +248,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         setContentView(root)
         refreshVoiceSampleStatus()
+        if (speakerEncoderFile.exists()) {
+            speakerEncoderButton.text = "校验说话人特征模型（约 45 MB）"
+        }
 
         val savedHistory = memoryStore.history()
         if (savedHistory.isEmpty()) {
@@ -327,6 +340,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         engineStatus.text = status
                         if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
                     }
+                }
+            }
+        }
+    }
+
+    private fun installSpeakerEncoder() {
+        if (activeSpeakerEncoderDownloadId >= 0L) {
+            voiceStatus.text = "说话人特征模型正在下载，请稍候…"
+            return
+        }
+        if (speakerEncoderFile.exists()) {
+            verifyDownloadedSpeakerEncoder()
+            return
+        }
+        try {
+            val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
+                .setTitle("Personal AI 说话人特征模型")
+                .setDescription("下载 ZONOS3 MECT-B2 speaker encoder（约 45 MB）")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(this, "voice_models", SPEAKER_ENCODER_FILE_NAME)
+            activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
+            speakerEncoderButton.isEnabled = false
+            speakerEncoderButton.text = "正在下载说话人特征模型…"
+            voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载后还需要接入 Android 原生推理接口，才能实际提取声音特征。"
+        } catch (error: Exception) {
+            voiceStatus.text = "无法开始下载说话人模型：${error.message ?: "未知错误"}"
+        }
+    }
+
+    private fun verifyDownloadedSpeakerEncoder() {
+        speakerEncoderButton.isEnabled = false
+        speakerEncoderButton.text = "正在校验说话人特征模型…"
+        verifyExecutor.execute {
+            val valid = try {
+                speakerEncoderFile.isFile &&
+                    speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
+                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+            } catch (_: Exception) { false }
+            runOnUiThread {
+                activeSpeakerEncoderDownloadId = -1L
+                speakerEncoderButton.isEnabled = true
+                if (valid) {
+                    speakerEncoderButton.text = "说话人模型已安装并校验"
+                    voiceStatus.text = "MECT-B2 说话人模型已在本机校验通过。下一步仍需完成原生推理引擎接入，才能生成 192 维声音特征。"
+                } else {
+                    speakerEncoderFile.delete()
+                    speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
+                    voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
                 }
             }
         }
@@ -785,6 +848,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
+        private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
+        private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
+        private const val SPEAKER_ENCODER_BYTES = 45_385_728L
+        private const val SPEAKER_ENCODER_SHA256 = "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
         private const val MODEL_URL =
             "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
         private const val EXPECTED_SHA256 =
