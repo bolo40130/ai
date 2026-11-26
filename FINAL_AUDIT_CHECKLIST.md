@@ -21,7 +21,8 @@ This checklist separates automated build evidence from actual ROG Phone 7 runtim
 - [ ] Learning mode on/off and topic persistence across process restart.
 - [ ] Gentle correction, role-play and short Italian practice quality.
 - [ ] Speech recognition for Italian and Chinese; record whether the provider is on-device or network-backed.
-- [ ] Mixed Chinese/Italian speech recognition; do not mark passed unless tested with real code-switch samples.
+- [ ] Mixed Chinese/Italian speech recognition; Android 14+ now requests system language switching for it-IT and zh-CN, but do not mark passed unless the actual provider and real code-switch samples are tested.
+- [ ] Verify both Chinese and Italian speech models are downloaded in the selected on-device recognition provider; verify fallback behavior when switching is unsupported.
 - [ ] System TTS and native TTS generation/playback.
 - [ ] Import source audio up to 5 minutes; prove selected encoder reference never exceeds 60 seconds.
 - [ ] TEN VAD load, energy fallback, and real recording quality.
@@ -45,7 +46,7 @@ This checklist separates automated build evidence from actual ROG Phone 7 runtim
 
 ## Known limitations until implemented or tested
 
-- Android SpeechRecognizer currently selects one language per recognition request; reliable automatic Chinese/Italian code-switch ASR is not implemented.
+- Android 14+ speech input now requests automatic it-IT/zh-CN language switching and reports provider detection/switch status. This is best-effort only: actual switching depends on provider support and both downloaded language models; older Android versions retain single-language recognition.
 - Speech recognition offline behavior depends on the Android provider.
 - Stop currently guarantees UI/audio cancellation, not a verified hard stop of LiteRT-LM decoding.
 - Memory retrieval is bounded lexical matching, not semantic vector search; local JSON memory is not separately encrypted.
