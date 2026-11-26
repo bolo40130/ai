@@ -22,7 +22,7 @@ The speaker encoder `spk-encoder.gguf` remains a separate model used to create t
 
 Do not download the entire upstream `gguf/*` bundle by default. Upstream documents the complete folder as approximately 9.3 GB, including optional and full-size decoder assets. The app should download only the two required TTS files plus the speaker encoder, with verified sizes/checksums before enabling synthesis.
 
-## Explicit limitations
+## CI gate\n\nThe Stage 12 baseline produced a native-enabled arm64 debug APK successfully. This Stage 13 revision adds the backbone runtime to the linked native library and must pass a fresh native-enabled APK build before it is considered build-verified.\n\n## Explicit limitations
 
 - This stage only loads and unloads the backbone and decoder. It does **not** generate speech yet.
 - It does not claim that the models fit in memory or run acceptably on the ROG Phone 7.
