@@ -14,64 +14,200 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
- * Decodes a user-selected audio file with Android's platform codecs and writes
- * mono, signed 16-bit, 16 kHz PCM WAV for the ZONOS3 MECT-B2 speaker encoder.
- * The output is capped at 60 seconds. All work stays in app-private storage.
+ * Decodes audio locally, scores 20 ms PCM frames, and writes only the best
+ * continuous <=60 s reference segment as mono signed PCM16 at 16 kHz.
+ *
+ * This is lightweight energy/VAD-style screening, not neural speech recognition
+ * or source separation. It cannot reliably distinguish speech from music.
  */
 object VoiceAudioPreprocessor {
     const val TARGET_SAMPLE_RATE = 16_000
     const val MAX_REFERENCE_SECONDS = 60
+    private const val FRAME_MILLIS = 20
+    private const val MIN_VOICED_SECONDS = 15.0
+    private const val MIN_VOICED_RATIO = 0.30
+    private const val MAX_CLIPPING_RATIO = 0.02
 
-    fun prepare(source: File, target: File, startSeconds: Int = 0): Long {
+    data class AnalysisResult(
+        val outputDurationMs: Long,
+        val selectedStartSeconds: Int,
+        val selectedDurationSeconds: Int,
+        val voicedRatio: Double,
+        val averageRmsDbfs: Double,
+        val peakDbfs: Double,
+        val clippingRatio: Double,
+        val estimatedNoiseDbfs: Double
+    )
+
+    private data class Frame(
+        val rms: Double,
+        val peak: Int,
+        val clippedSamples: Int,
+        val sampleCount: Int
+    )
+
+    fun prepare(source: File, target: File): AnalysisResult {
         require(source.isFile && source.length() > 0L) { "找不到原始音频文件。" }
-        require(startSeconds >= 0) { "起始时间不能小于 0。" }
-
         target.parentFile?.mkdirs()
         val rawMono = File(target.parentFile, "voice_decode_mono.tmp")
         try {
             val decoded = decodeToMonoPcm16(source, rawMono)
             require(decoded.first > 0 && decoded.second > 0L) { "音频中没有可解码的声音数据。" }
             val (sampleRate, sampleCount) = decoded
-            val startFrame = min(sampleCount, startSeconds.toLong() * sampleRate)
-            require(startFrame < sampleCount) { "起始时间超过音频长度。" }
-            val available = sampleCount - startFrame
-            val takeFrames = min(available, MAX_REFERENCE_SECONDS.toLong() * sampleRate)
+            require(sampleCount <= Int.MAX_VALUE.toLong()) { "音频解码后的采样数量过大。" }
+
+            val frameSamples = max(1, sampleRate * FRAME_MILLIS / 1000)
+            val frames = analyzeFrames(rawMono, sampleCount, frameSamples)
+            require(frames.isNotEmpty()) { "没有可分析的音频帧。" }
+            val sortedRms = frames.map { it.rms }.sorted()
+            val noiseFloor = sortedRms[(sortedRms.size * 0.20).toInt().coerceIn(0, sortedRms.lastIndex)]
+            val voiceThreshold = max(0.006, noiseFloor * 2.5)
+            val voiced = BooleanArray(frames.size) { index ->
+                frames[index].rms >= voiceThreshold && frames[index].peak >= 500
+            }
+
+            val windowFrames = min(
+                frames.size,
+                ceil(MAX_REFERENCE_SECONDS * 1000.0 / FRAME_MILLIS).toInt()
+            )
+            val stepFrames = max(1, 1000 / FRAME_MILLIS)
+            var bestStart = 0
+            var bestScore = Double.NEGATIVE_INFINITY
+            var bestVoicedRatio = 0.0
+            var bestRms = 0.0
+            var bestPeak = 0
+            var bestClipping = 0.0
+
+            var start = 0
+            while (start + windowFrames <= frames.size || (frames.size <= windowFrames && start == 0)) {
+                val end = min(frames.size, start + windowFrames)
+                var voicedFrames = 0
+                var energy = 0.0
+                var clipped = 0L
+                var samples = 0L
+                var peak = 0
+                for (index in start until end) {
+                    val frame = frames[index]
+                    if (voiced[index]) voicedFrames++
+                    energy += frame.rms * frame.rms * frame.sampleCount
+                    clipped += frame.clippedSamples.toLong()
+                    samples += frame.sampleCount.toLong()
+                    peak = max(peak, frame.peak)
+                }
+                val ratio = if (end > start) voicedFrames.toDouble() / (end - start) else 0.0
+                val rms = if (samples > 0L) sqrt(energy / samples) else 0.0
+                val clipping = if (samples > 0L) clipped.toDouble() / samples else 0.0
+                val rmsDb = toDbfs(rms)
+                val score = ratio - clipping * 5.0 + (rmsDb.coerceIn(-45.0, -8.0) + 45.0) / 100.0
+                if (score > bestScore) {
+                    bestScore = score
+                    bestStart = start
+                    bestVoicedRatio = ratio
+                    bestRms = rms
+                    bestPeak = peak
+                    bestClipping = clipping
+                }
+                if (frames.size <= windowFrames || start + windowFrames >= frames.size) break
+                start += stepFrames
+            }
+
+            val selectedStartFrame = bestStart
+            val selectedEndFrame = min(frames.size, selectedStartFrame + windowFrames)
+            val selectedFrameCount = selectedEndFrame - selectedStartFrame
+            val selectedSampleStart = min(sampleCount, selectedStartFrame.toLong() * frameSamples)
+            val selectedSampleEnd = min(sampleCount, selectedEndFrame.toLong() * frameSamples)
+            val selectedSamples = selectedSampleEnd - selectedSampleStart
+            val voicedSeconds = bestVoicedRatio * selectedFrameCount * FRAME_MILLIS / 1000.0
+            val rmsDbfs = toDbfs(bestRms)
+            val peakDbfs = toDbfs(bestPeak / 32768.0)
+            val noiseDbfs = toDbfs(noiseFloor)
+
+            require(voicedSeconds >= MIN_VOICED_SECONDS) {
+                "清晰人声不足：检测到约 ${"%.1f".format(voicedSeconds)} 秒有效语音。请选一段更长、连续朗读的录音（建议至少 30 秒）。"
+            }
+            require(bestVoicedRatio >= MIN_VOICED_RATIO) {
+                "人声比例偏低（${"%.0f".format(bestVoicedRatio * 100)}%）。请避免长时间静音、背景音乐或环境声。"
+            }
+            require(bestClipping <= MAX_CLIPPING_RATIO) {
+                "录音削波/爆音过多（${"%.1f".format(bestClipping * 100)}%）。请降低录音音量后重新录制。"
+            }
+            require(rmsDbfs in -45.0..-6.0) {
+                "录音音量不合适（平均音量 ${"%.1f".format(rmsDbfs)} dBFS）。请在安静环境中重新录制，避免声音过小或过载。"
+            }
+
             val outputFrames = min(
                 MAX_REFERENCE_SECONDS * TARGET_SAMPLE_RATE,
-                ceil(takeFrames.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
+                ceil(selectedSamples.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
             )
-            require(outputFrames >= TARGET_SAMPLE_RATE) { "选中的片段不足 1 秒。" }
-
+            require(outputFrames >= TARGET_SAMPLE_RATE) { "筛选后的音频不足 1 秒。" }
             DataInputStream(BufferedInputStream(FileInputStream(rawMono))).use { input ->
-                val totalBytes = rawMono.length()
-                require(totalBytes / 2L == sampleCount) { "临时音频数据不完整。" }
-                val samples = ShortArray(sampleCount.toInt())
-                for (i in samples.indices) samples[i] = input.readShortLE()
-
+                require(rawMono.length() / 2L == sampleCount) { "临时音频数据不完整。" }
+                val sourceSamples = ShortArray(sampleCount.toInt())
+                for (i in sourceSamples.indices) sourceSamples[i] = input.readShortLE()
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
                     writeWavHeader(output, outputFrames)
                     for (outIndex in 0 until outputFrames) {
-                        val sourcePosition = startFrame.toDouble() +
+                        val sourcePosition = selectedSampleStart.toDouble() +
                             outIndex.toDouble() * sampleRate / TARGET_SAMPLE_RATE
                         val leftIndex = min(sampleCount - 1L, floor(sourcePosition).toLong()).toInt()
                         val rightIndex = min(sampleCount - 1L, leftIndex.toLong() + 1L).toInt()
                         val fraction = (sourcePosition - leftIndex).coerceIn(0.0, 1.0)
-                        val value = samples[leftIndex] * (1.0 - fraction) + samples[rightIndex] * fraction
+                        val value = sourceSamples[leftIndex] * (1.0 - fraction) +
+                            sourceSamples[rightIndex] * fraction
                         val pcm = value.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                         output.write(pcm and 0xff)
                         output.write((pcm shr 8) and 0xff)
                     }
                 }
             }
-            return outputFrames.toLong() * 1000L / TARGET_SAMPLE_RATE
+            val durationMs = outputFrames.toLong() * 1000L / TARGET_SAMPLE_RATE
+            return AnalysisResult(
+                outputDurationMs = durationMs,
+                selectedStartSeconds = selectedSampleStart / sampleRate.toLong().coerceAtLeast(1L).toInt().coerceAtLeast(1),
+                selectedDurationSeconds = (durationMs / 1000L).toInt(),
+                voicedRatio = bestVoicedRatio,
+                averageRmsDbfs = rmsDbfs,
+                peakDbfs = peakDbfs,
+                clippingRatio = bestClipping,
+                estimatedNoiseDbfs = noiseDbfs
+            )
         } finally {
             rawMono.delete()
         }
     }
+
+    private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
+        val result = ArrayList<Frame>()
+        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+            var remaining = sampleCount
+            while (remaining > 0L) {
+                val count = min(frameSamples.toLong(), remaining).toInt()
+                var sumSquares = 0.0
+                var peak = 0
+                var clipped = 0
+                repeat(count) {
+                    val sample = input.readShortLE().toInt()
+                    val absolute = kotlin.math.abs(sample)
+                    peak = max(peak, absolute)
+                    if (absolute >= 32760) clipped++
+                    val normalized = sample / 32768.0
+                    sumSquares += normalized * normalized
+                }
+                result.add(Frame(sqrt(sumSquares / count), peak, clipped, count))
+                remaining -= count
+            }
+        }
+        return result
+    }
+
+    private fun toDbfs(value: Double): Double =
+        if (value <= 0.0000001) -140.0 else 20.0 * ln(value) / ln(10.0)
 
     private fun decodeToMonoPcm16(source: File, rawOutput: File): Pair<Int, Long> {
         val extractor = MediaExtractor()
@@ -99,7 +235,6 @@ object VoiceAudioPreprocessor {
             decoder = MediaCodec.createDecoderByType(mime)
             decoder.configure(inputFormat, null, null, 0)
             decoder.start()
-
             BufferedOutputStream(FileOutputStream(rawOutput)).use { output ->
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
@@ -114,35 +249,25 @@ object VoiceAudioPreprocessor {
                             inputBuffer.clear()
                             val size = extractor.readSampleData(inputBuffer, 0)
                             if (size < 0) {
-                                decoder.queueInputBuffer(
-                                    inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                                )
+                                decoder.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true
                             } else {
-                                decoder.queueInputBuffer(
-                                    inputIndex, 0, size, extractor.sampleTime,
-                                    if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
-                                        0 else 0
-                                )
+                                decoder.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, 0)
                                 extractor.advance()
                             }
                         }
                     }
-
                     when (val outputIndex = decoder.dequeueOutputBuffer(info, 10_000)) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val format = decoder.outputFormat
                             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                            pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                                format.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                            } else AudioFormat.ENCODING_PCM_16BIT
+                            pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING))
+                                format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> {
                             idleLoops++
-                            if (inputDone && idleLoops > 100) {
-                                throw IllegalStateException("音频解码超时。")
-                            }
+                            if (inputDone && idleLoops > 100) throw IllegalStateException("音频解码超时。")
                         }
                         else -> if (outputIndex >= 0) {
                             idleLoops = 0
@@ -154,22 +279,16 @@ object VoiceAudioPreprocessor {
                                     val format = decoder.outputFormat
                                     sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                                     channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                                    pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                                        format.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                                    } else AudioFormat.ENCODING_PCM_16BIT
+                                    pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING))
+                                        format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                                 }
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
                                 totalFrames += writeDownmixedPcm16(
-                                    buffer.slice().order(ByteOrder.LITTLE_ENDIAN),
-                                    channelCount,
-                                    pcmEncoding,
-                                    output
+                                    buffer.slice().order(ByteOrder.LITTLE_ENDIAN), channelCount, pcmEncoding, output
                                 )
                             }
-                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
-                                outputDone = true
-                            }
+                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                             decoder.releaseOutputBuffer(outputIndex, false)
                         }
                     }
@@ -185,10 +304,7 @@ object VoiceAudioPreprocessor {
     }
 
     private fun writeDownmixedPcm16(
-        buffer: ByteBuffer,
-        channels: Int,
-        encoding: Int,
-        output: BufferedOutputStream
+        buffer: ByteBuffer, channels: Int, encoding: Int, output: BufferedOutputStream
     ): Long {
         require(channels > 0) { "音频声道数无效。" }
         val bytesPerSample = when (encoding) {
@@ -202,14 +318,13 @@ object VoiceAudioPreprocessor {
             var sum = 0.0
             repeat(channels) {
                 val value = when (encoding) {
-                    AudioFormat.ENCODING_PCM_FLOAT -> (buffer.float).toDouble()
+                    AudioFormat.ENCODING_PCM_FLOAT -> buffer.float.toDouble()
                     AudioFormat.ENCODING_PCM_8BIT -> ((buffer.get().toInt() and 0xff) - 128) / 128.0
-                    else -> (buffer.short / 32768.0)
+                    else -> buffer.short / 32768.0
                 }
                 sum += value.coerceIn(-1.0, 1.0)
             }
-            val pcm = (sum / channels * 32767.0).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            val pcm = (sum / channels * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output.write(pcm and 0xff)
             output.write((pcm shr 8) and 0xff)
         }
@@ -240,14 +355,11 @@ object VoiceAudioPreprocessor {
     }
 
     private fun BufferedOutputStream.writeIntLE(value: Int) {
-        write(value and 0xff)
-        write((value shr 8) and 0xff)
-        write((value shr 16) and 0xff)
-        write((value shr 24) and 0xff)
+        write(value and 0xff); write((value shr 8) and 0xff)
+        write((value shr 16) and 0xff); write((value shr 24) and 0xff)
     }
 
     private fun BufferedOutputStream.writeShortLE(value: Int) {
-        write(value and 0xff)
-        write((value shr 8) and 0xff)
+        write(value and 0xff); write((value shr 8) and 0xff)
     }
 }
