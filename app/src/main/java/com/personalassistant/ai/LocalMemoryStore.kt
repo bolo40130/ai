@@ -262,11 +262,17 @@ class LocalMemoryStore(context: Context) {
             require(envelope.optInt("version") == FORMAT_VERSION) { "不支持的记忆文件版本" }
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
-            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getOrCreateKey())
+            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey())
             return JSONObject(plaintext.toString(Charsets.UTF_8))
         } catch (error: Exception) {
             throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
         }
+    }
+
+    private fun getExistingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: throw IllegalStateException("本地加密密钥不存在；原记忆文件已保留，未创建替代密钥")
     }
 
     private fun getOrCreateKey(): SecretKey {
