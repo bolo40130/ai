@@ -735,7 +735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean) {
         while (buffer.isNotEmpty()) {
             val boundary = (0 until buffer.length).firstOrNull { index ->
-                buffer[index] in charArrayOf('。', '！', '？', '.', '!', '?', '；', ';', '\n') || (buffer[index] in charArrayOf('，', ',', '、') && index >= 45) || (buffer[index] in charArrayOf('，', ',', '、') && index >= 45)
+                buffer[index] in charArrayOf('。', '！', '？', '.', '!', '?', '；', ';', '\n') || (buffer[index] in charArrayOf('，', ',', '、') && index >= 45)
             }?.plus(1)
             val splitAt = when {
                 boundary != null -> boundary
