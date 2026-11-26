@@ -609,6 +609,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun prepareVoiceReference() {
+        val language = selectedVoiceLanguage
+        if (voicePrepareInProgress) return
+        val source = importedVoiceFile(language)
+        if (source == null) {
+            voiceStatus.text = "请先导入${if (language == "zh") "中文" else "意大利语"}声音音频。"
+            return
+        }
+        val startInput = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("0")
+            hint = "从第几秒开始（默认 0）"
+            selectAll()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("准备${if (language == "zh") "中文" else "意大利语"}声音参考片段")
+            .setMessage("模型需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机转换。")
+            .setView(startInput)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始处理") { _, _ ->
+                val startSeconds = startInput.text.toString().toIntOrNull() ?: 0
+                if (startSeconds < 0) {
+                    voiceStatus.text = "起始秒数无效。"
+                    return@setPositiveButton
+                }
+                voicePrepareInProgress = true
+                voiceStatus.text = "正在准备${if (language == "zh") "中文" else "意大利语"}参考音频…"
+                verifyExecutor.execute {
+                    try {
+                        val duration = VoiceAudioPreprocessor.prepare(
+                            source, preparedVoiceFile(language), startSeconds
+                        )
+                        voicePrefs.edit()
+                            .putLong("prepared_duration_ms_$language", duration)
+                            .apply()
+                        runOnUiThread {
+                            voicePrepareInProgress = false
+                            voiceStatus.text =
+                                "${if (language == "zh") "中文" else "意大利语"}参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV。"
+                        }
+                    } catch (error: Exception) {
+                        preparedVoiceFile(language).delete()
+                        runOnUiThread {
+                            voicePrepareInProgress = false
+                            voiceStatus.text = "预处理失败：${error.message ?: "此音频格式暂不支持"}"
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun queryDisplayName(uri: Uri): String? {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
