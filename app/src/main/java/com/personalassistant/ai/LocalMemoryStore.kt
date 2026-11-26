@@ -246,8 +246,11 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun encrypt(root: JSONObject): ByteArray {
+        val validated = validateRoot(root)
         val payload = MemoryCrypto.encrypt(
-            root.toString().toByteArray(Charsets.UTF_8), getOrCreateKey()
+            validated.toString().toByteArray(Charsets.UTF_8),
+            getOrCreateKey(),
+            ENVELOPE_V2_AAD
         )
         return JSONObject()
             .put("version", FORMAT_VERSION)
@@ -259,14 +262,49 @@ class LocalMemoryStore(context: Context) {
     private fun decrypt(payload: ByteArray): JSONObject {
         try {
             val envelope = JSONObject(payload.toString(Charsets.UTF_8))
-            require(envelope.optInt("version") == FORMAT_VERSION) { "不支持的记忆文件版本" }
+            val versionValue = envelope.get("version")
+            require(versionValue is Number && versionValue.toInt().toDouble() == versionValue.toDouble()) {
+                "记忆文件版本字段无效"
+            }
+            val version = versionValue.toInt()
+            require(version == LEGACY_FORMAT_VERSION || version == FORMAT_VERSION) {
+                "不支持的记忆文件版本"
+            }
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
-            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey())
-            return JSONObject(plaintext.toString(Charsets.UTF_8))
+            val aad = if (version == FORMAT_VERSION) ENVELOPE_V2_AAD else null
+            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey(), aad)
+            return validateRoot(JSONObject(plaintext.toString(Charsets.UTF_8)))
         } catch (error: Exception) {
             throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
         }
+    }
+
+    /** Reject authenticated but structurally invalid payloads instead of silently dropping data. */
+    private fun validateRoot(root: JSONObject): JSONObject {
+        val messages = root.optJSONArray("messages")
+            ?: throw IllegalStateException("记忆数据缺少有效的 messages 数组")
+        val facts = root.optJSONArray("facts")
+            ?: throw IllegalStateException("记忆数据缺少有效的 facts 数组")
+        require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
+        require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
+        for (index in 0 until messages.length()) {
+            val item = messages.optJSONObject(index)
+                ?: throw IllegalStateException("记忆对话第 $index 项格式无效")
+            val role = item.opt("role")
+            val content = item.opt("content")
+            require(role == "user" || role == "assistant") { "记忆对话角色字段无效" }
+            require(content is String && content.isNotBlank() && content.length <= MAX_MESSAGE_CHARS) {
+                "记忆对话内容字段无效"
+            }
+        }
+        for (index in 0 until facts.length()) {
+            val fact = facts.opt(index)
+            require(fact is String && fact.isNotBlank() && fact.length <= MAX_FACT_CHARS) {
+                "长期记忆第 $index 项格式无效"
+            }
+        }
+        return root
     }
 
     private fun getExistingKey(): SecretKey {
@@ -307,7 +345,9 @@ class LocalMemoryStore(context: Context) {
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
-        private const val FORMAT_VERSION = 1
+        private const val LEGACY_FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
+        private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
         private const val MAX_MESSAGES = 500
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
