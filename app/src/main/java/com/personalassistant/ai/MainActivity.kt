@@ -1078,7 +1078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             voiceStatus.text =
                                 "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                     "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
-                                    "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
+                                    "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
                         }
                     } catch (error: Exception) {
                         preparedVoiceFile(language).delete()
