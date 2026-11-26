@@ -386,7 +386,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
 
         val savedHistory = safeMemoryHistory()
-        if (savedHistory.isEmpty()) {
+        if (savedHistory.isEmpty() && pendingMemoryError != null) {
+            addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请先查看顶部状态提示。", false)
+        } else if (savedHistory.isEmpty()) {
             addViewMessage(
                 "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
                 false
