@@ -177,20 +177,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { deleteVoiceSample() }
         })
         root.addView(voiceControls)
-        val languageImportControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        languageImportControls.addView(Button(this).apply {
-            text = "导入中文音频"
-            setOnClickListener { chooseVoiceAudioFile("zh") }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        languageImportControls.addView(Button(this).apply {
-            text = "导入意大利语音频"
-            setOnClickListener { chooseVoiceAudioFile("it") }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(languageImportControls)
-        root.addView(Button(this).apply {
-            text = "准备声音参考片段（16 kHz / 最长 60 秒）"
-            setOnClickListener { prepareVoiceReference() }
-        })
+        fun addLanguageVoiceControls(language: String, title: String) {
+            root.addView(TextView(this).apply {
+                text = "$title 声音档案"
+                textSize = 15f
+                setPadding(0, 8, 0, 0)
+            })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(Button(this).apply {
+                text = "导入$title音频"
+                setOnClickListener { selectedVoiceLanguage = language; chooseVoiceAudioFile(language) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Button(this).apply {
+                text = "准备$title声音"
+                setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference(language) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(row)
+        }
+        addLanguageVoiceControls("zh", "中文")
+        addLanguageVoiceControls("it", "意大利语")
+
         speakerEncoderButton = Button(this).apply {
             text = "下载说话人特征模型（约 45 MB）"
             setOnClickListener { installSpeakerEncoder() }
