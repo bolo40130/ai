@@ -837,12 +837,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memoryStore.contextForModel(message)
             },
             onSuccess = { memoryContext ->
-                memorySendInProgress = false
                 replyBubble.text = ""
                 startStreamingMessage(message, memoryContext, replyBubble, requestedAt)
             },
             onFailure = {
-                memorySendInProgress = false
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(message, "", replyBubble, requestedAt)
             }
@@ -890,6 +888,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
+                    memorySendInProgress = false
                     cancelButton.isEnabled = streamingVoiceEnabled
                     engineStatus.text = "本地 AI 已就绪"
                 }
@@ -904,6 +903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
+                    memorySendInProgress = false
                     if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
                     cancelButton.isEnabled = false
                     engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
@@ -918,6 +918,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
+                    memorySendInProgress = false
                     cancelButton.isEnabled = false
                     engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
                 }
