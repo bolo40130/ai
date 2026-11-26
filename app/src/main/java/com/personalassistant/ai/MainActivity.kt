@@ -42,6 +42,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceButton: Button
     private var voiceImportInProgress = false
     private var voicePrepareInProgress = false
+    private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
@@ -65,13 +66,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
     private val voiceDirectory: File
         get() = File(filesDir, "voice")
-    private fun importedVoiceFile(): File? {
-        val name = voicePrefs.getString("imported_file_name", null) ?: return null
+    private fun importedVoiceFile(language: String = selectedVoiceLanguage): File? {
+        val name = voicePrefs.getString("imported_file_name_$language", null) ?: return null
         val file = File(voiceDirectory, name)
         return if (file.isFile) file else null
     }
-    private val preparedVoiceFile: File
-        get() = File(voiceDirectory, "voice_reference_prepared.wav")
+    private fun preparedVoiceFile(language: String = selectedVoiceLanguage): File =
+        File(voiceDirectory, "voice_reference_${language}_prepared.wav")
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -176,10 +177,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { deleteVoiceSample() }
         })
         root.addView(voiceControls)
-        root.addView(Button(this).apply {
-            text = "从手机选择音频（最长 5 分钟）"
-            setOnClickListener { chooseVoiceAudioFile() }
-        })
+        val languageImportControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        languageImportControls.addView(Button(this).apply {
+            text = "导入中文音频"
+            setOnClickListener { chooseVoiceAudioFile("zh") }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        languageImportControls.addView(Button(this).apply {
+            text = "导入意大利语音频"
+            setOnClickListener { chooseVoiceAudioFile("it") }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(languageImportControls)
         root.addView(Button(this).apply {
             text = "准备声音参考片段（16 kHz / 最长 60 秒）"
             setOnClickListener { prepareVoiceReference() }
@@ -528,92 +535,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun chooseVoiceAudioFile() {
-        AlertDialog.Builder(this)
-            .setTitle("选择声音参考文件")
-            .setMessage(
-                "请选择你本人的声音，或你已获得明确授权使用的声音。\n\n" +
-                    "支持手机内常见音频文件，最长 5 分钟、最大 100 MB。文件会复制到本机应用私有目录，不会上传。"
-            )
+    private fun chooseVoiceAudioFile(language: String) {
+        selectedVoiceLanguage = language
+        val label = if (language == "zh") "中文" else "意大利语"
+        AlertDialog.Builder(this).setTitle("选择$label声音参考文件")
+            .setMessage("请选择你本人用$label说话的录音，或已获明确授权的声音。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
             .setNegativeButton("取消", null)
             .setPositiveButton("选择文件") { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "audio/*"
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
                     putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*"))
                 }
-                try {
-                    startActivityForResult(intent, VOICE_AUDIO_PICK_REQUEST)
-                } catch (_: Exception) {
-                    voiceStatus.text = "无法打开系统文件选择器。"
-                }
-            }
-            .show()
+                try { startActivityForResult(intent, VOICE_AUDIO_PICK_REQUEST) }
+                catch (_: Exception) { voiceStatus.text = "无法打开系统文件选择器。" }
+            }.show()
     }
 
-    private fun importVoiceAudio(uri: Uri) {
+    private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
         if (voiceImportInProgress) return
         voiceImportInProgress = true
-        voiceStatus.text = "正在导入并检查音频文件…"
+        voiceStatus.text = "正在导入${if (language == "zh") "中文" else "意大利语"}音频并检查文件…"
         verifyExecutor.execute {
-            val temporary = File(voiceDirectory, "voice_import_pending.tmp")
+            val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
-                val extension = displayName.substringAfterLast('.', "")
-                    .lowercase(Locale.ROOT)
-                    .filter { it.isLetterOrDigit() }
-                    .take(8)
-                val targetName = "imported_reference" + if (extension.isNotBlank()) ".$extension" else ".audio"
-
-                contentResolver.openInputStream(uri)?.use { inputStream ->
+                val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
+                val targetName = "imported_reference_$language" + if (extension.isNotBlank()) ".$extension" else ".audio"
+                contentResolver.openInputStream(uri)?.use { input ->
                     temporary.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var total = 0L
+                        val buffer = ByteArray(64 * 1024); var total = 0L
                         while (true) {
-                            val count = inputStream.read(buffer)
-                            if (count < 0) break
+                            val count = input.read(buffer); if (count < 0) break
                             total += count
-                            if (total > MAX_VOICE_AUDIO_BYTES) {
-                                throw IllegalArgumentException("文件超过 100 MB，请选择较小的音频。")
-                            }
+                            if (total > MAX_VOICE_AUDIO_BYTES) throw IllegalArgumentException("文件超过 100 MB，请选择较小的音频。")
                             output.write(buffer, 0, count)
                         }
                     }
                 } ?: throw IllegalArgumentException("无法读取所选音频文件。")
-
                 if (temporary.length() == 0L) throw IllegalArgumentException("所选文件为空。")
                 val retriever = MediaMetadataRetriever()
                 val durationMs = try {
                     retriever.setDataSource(temporary.absolutePath)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull() ?: throw IllegalArgumentException("无法读取音频时长或格式不受支持。")
-                } finally {
-                    retriever.release()
-                }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                        ?: throw IllegalArgumentException("无法读取音频时长或格式不受支持。")
+                } finally { retriever.release() }
                 if (durationMs < 1_000L) throw IllegalArgumentException("音频太短，请选择至少 1 秒的文件。")
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
-
-                val finalFile = File(voiceDirectory, targetName)
-                preparedVoiceFile.delete()
-                voicePrefs.edit().remove("prepared_duration_ms").apply()
-                val oldImported = importedVoiceFile()
-                if (oldImported != null && oldImported != finalFile) oldImported.delete()
-                if (finalFile.exists()) finalFile.delete()
-                if (!temporary.renameTo(finalFile)) {
-                    temporary.copyTo(finalFile, overwrite = true)
-                    temporary.delete()
-                }
+                val target = File(voiceDirectory, targetName)
+                preparedVoiceFile(language).delete()
+                voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
+                importedVoiceFile(language)?.takeIf { it != target }?.delete()
+                if (!temporary.renameTo(target)) { temporary.copyTo(target, overwrite = true); temporary.delete() }
                 voicePrefs.edit()
-                    .putString("imported_file_name", targetName)
-                    .putString("imported_display_name", displayName)
-                    .putString("imported_mime_type", contentResolver.getType(uri) ?: "audio/*")
-                    .putLong("imported_duration_ms", durationMs)
-                    .apply()
-                runOnUiThread {
-                    voiceImportInProgress = false
-                    refreshVoiceSampleStatus()
-                }
+                    .putString("imported_file_name_$language", targetName)
+                    .putString("imported_display_name_$language", displayName)
+                    .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
+                    .putLong("imported_duration_ms_$language", durationMs).apply()
+                runOnUiThread { voiceImportInProgress = false; refreshVoiceSampleStatus() }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
@@ -622,52 +601,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-    }
-
-    private fun prepareVoiceReference() {
-        if (voicePrepareInProgress) return
-        val source = importedVoiceFile()
-        if (source == null) {
-            voiceStatus.text = "请先从手机选择一段音频。"
-            return
-        }
-        val startInput = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText("0")
-            hint = "从第几秒开始（默认 0）"
-            selectAll()
-        }
-        AlertDialog.Builder(this)
-            .setTitle("选择声音参考片段")
-            .setMessage("模型的说话人编码器需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机完成解码和转换。")
-            .setView(startInput)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("开始处理") { _, _ ->
-                val startSeconds = startInput.text.toString().toIntOrNull() ?: 0
-                if (startSeconds < 0) {
-                    voiceStatus.text = "起始秒数无效。"
-                    return@setPositiveButton
-                }
-                voicePrepareInProgress = true
-                voiceStatus.text = "正在本机解码、转为 16 kHz 单声道并截取最多 60 秒…"
-                verifyExecutor.execute {
-                    try {
-                        val duration = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile, startSeconds)
-                        voicePrefs.edit().putLong("prepared_duration_ms", duration).apply()
-                        runOnUiThread {
-                            voicePrepareInProgress = false
-                            voiceStatus.text = "声音参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV，仅保存在本机。下一步可提取说话人特征。"
-                        }
-                    } catch (error: Exception) {
-                        preparedVoiceFile.delete()
-                        runOnUiThread {
-                            voicePrepareInProgress = false
-                            voiceStatus.text = "声音预处理失败：${error.message ?: "此音频格式暂不支持"}"
-                        }
-                    }
-                }
-            }
-            .show()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -732,12 +665,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun refreshVoiceSampleStatus() {
-        val imported = importedVoiceFile()
+        val imported = importedVoiceFile(selectedVoiceLanguage)
         if (imported != null) {
-            val displayName = voicePrefs.getString("imported_display_name", imported.name) ?: imported.name
-            val duration = voicePrefs.getLong("imported_duration_ms", 0L)
-            val preparedDuration = voicePrefs.getLong("prepared_duration_ms", 0L)
-            val preparedLabel = if (preparedVoiceFile.isFile && preparedDuration > 0L) "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}" else "；尚未预处理"
+            val displayName = voicePrefs.getString("imported_display_name_$selectedVoiceLanguage", imported.name) ?: imported.name
+            val duration = voicePrefs.getLong("imported_duration_ms_$selectedVoiceLanguage", 0L)
+            val preparedDuration = voicePrefs.getLong("prepared_duration_ms_$selectedVoiceLanguage", 0L)
+            val preparedLabel = if (preparedVoiceFile(selectedVoiceLanguage).isFile && preparedDuration > 0L) "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}" else "；尚未预处理"
             voiceStatus.text = "已导入：$displayName（${formatDuration(duration)}，${imported.length() / (1024 * 1024)} MB），仅保存在本机$preparedLabel。"
             voiceButton.text = if (isValidVoiceSample()) "重新录制声音" else "录制我的声音"
         } else if (isValidVoiceSample()) {
@@ -789,8 +722,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("删除") { _, _ ->
                 voiceSampleFile.delete()
                 imported?.delete()
-                preparedVoiceFile.delete()
-                voicePrefs.edit().clear().apply()
+                preparedVoiceFile(selectedVoiceLanguage).delete()
+                voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
                 refreshVoiceSampleStatus()
                 voiceStatus.text = "本机声音样本已删除。"
             }
@@ -812,7 +745,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VOICE_AUDIO_PICK_REQUEST && resultCode == RESULT_OK) {
-            data?.data?.let { importVoiceAudio(it) }
+            data?.data?.let { importVoiceAudio(it, selectedVoiceLanguage) }
             return
         }
         if (requestCode == SPEECH_REQUEST && resultCode == RESULT_OK) {
