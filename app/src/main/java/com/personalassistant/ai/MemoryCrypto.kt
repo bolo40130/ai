@@ -6,7 +6,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Small JVM-testable AES-GCM primitive; key lifecycle remains owned by Android Keystore. */
-internal object MemoryCrypto {
+object MemoryCrypto {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
     private const val GCM_IV_BYTES = 12
