@@ -44,7 +44,9 @@ object VoiceAudioPreprocessor {
         val peakDbfs: Double,
         val clippingRatio: Double,
         val estimatedNoiseDbfs: Double,
-        val vadEngine: String
+        val vadEngine: String,
+        val elapsedMs: Long,
+        val decodedDurationMs: Long
     )
 
     private data class Frame(
@@ -55,6 +57,7 @@ object VoiceAudioPreprocessor {
     )
 
     fun prepare(source: File, target: File, context: Context): AnalysisResult {
+        val startedAtNanos = System.nanoTime()
         require(source.isFile && source.length() > 0L) { "找不到原始音频文件。" }
         target.parentFile?.mkdirs()
         val rawMono = File(target.parentFile, "voice_decode_mono.tmp")
@@ -196,7 +199,9 @@ object VoiceAudioPreprocessor {
                 peakDbfs = peakDbfs,
                 clippingRatio = bestClipping,
                 estimatedNoiseDbfs = noiseDbfs,
-                vadEngine = vadEngine
+                vadEngine = vadEngine,
+                elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L,
+                decodedDurationMs = sampleCount * 1000L / sampleRate
             )
         } finally {
             rawMono.delete()
@@ -222,8 +227,11 @@ object VoiceAudioPreprocessor {
             for (index in sourceSamples.indices) sourceSamples[index] = input.readShortLE()
         }
         val targetCount = ceil(sampleCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
-        val voicedHops = IntArray(frameCount)
-        val totalHops = IntArray(frameCount)
+        val aggregator = VadFrameAggregator(
+            frameCount = frameCount,
+            sourceSampleRate = sampleRate,
+            sourceFrameSamples = frameSamples
+        )
         val hop = ShortArray(TenVadDetector.HOP_SIZE)
         var targetOffset = 0
         while (targetOffset + hop.size <= targetCount) {
@@ -238,15 +246,14 @@ object VoiceAudioPreprocessor {
                 ).toShort()
             }
             val probability = detector.probability(hop)
-            val sourceCenter = ((targetOffset + hop.size / 2).toLong() * sampleRate / TARGET_SAMPLE_RATE)
-            val frameIndex = (sourceCenter / frameSamples).toInt().coerceIn(0, frameCount - 1)
-            totalHops[frameIndex]++
-            if (probability >= TenVadDetector.DEFAULT_THRESHOLD) voicedHops[frameIndex]++
+            aggregator.addHop(
+                targetStartSample = targetOffset,
+                hopSize = hop.size,
+                voiced = probability >= TenVadDetector.DEFAULT_THRESHOLD
+            )
             targetOffset += hop.size
         }
-        return BooleanArray(frameCount) { index ->
-            totalHops[index] > 0 && voicedHops[index].toDouble() / totalHops[index] >= 0.5
-        }
+        return aggregator.toBooleanArray(minimumVoicedRatio = 0.5)
     }
 
     private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
