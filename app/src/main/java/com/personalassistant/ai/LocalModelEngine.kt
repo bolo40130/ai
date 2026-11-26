@@ -23,11 +23,45 @@ class LocalModelEngine(context: Context) {
     private var activeModelPath: String? = null
     private var usingGpu = false
 
+    @Volatile private var learningModeEnabled = false
+    @Volatile private var learningFocus = "餐厅工作"
+
     @Volatile var isReady: Boolean = false
         private set
     @Volatile var isGenerating: Boolean = false
         private set
     @Volatile private var activeCancellation: AtomicBoolean? = null
+
+    /** Change the conversation's teaching policy without changing model weights or saved memory. */
+    fun configureLearningMode(
+        enabled: Boolean,
+        focus: String,
+        memoryContext: String = "",
+        onStatus: (String) -> Unit = {}
+    ) {
+        learningModeEnabled = enabled
+        learningFocus = focus
+        worker.execute {
+            if (!isReady || engine == null) {
+                onStatus(if (enabled) "意大利语学习模式已开启；模型加载后生效。" else "已切换为普通聊天模式。")
+                return@execute
+            }
+            if (isGenerating) {
+                onStatus("当前回复尚未结束，学习模式将在下一次切换时更新。")
+                return@execute
+            }
+            try {
+                conversation?.close()
+                conversation = createConversation(engine!!, memoryContext)
+                onStatus(
+                    if (enabled) "意大利语学习模式已开启 · 主题：$focus"
+                    else "已切换为普通聊天模式。"
+                )
+            } catch (error: Exception) {
+                onStatus("切换学习模式失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
 
     /** Requests cooperative cancellation. LiteRT-LM decoding may finish in the background. */
     fun cancelGeneration(): Boolean {
@@ -44,7 +78,6 @@ class LocalModelEngine(context: Context) {
             }
             onStatus("正在加载本地模型，请稍候…")
             try {
-                // GPU is preferred on supported devices; CPU is a one-time fallback.
                 val gpuEngine = tryLoad(modelPath, useGpu = true)
                 val loaded = gpuEngine ?: tryLoad(modelPath, useGpu = false)
                     ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
@@ -77,22 +110,47 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    private fun createConversation(activeEngine: Engine, memoryContext: String = ""): Conversation =
-        activeEngine.createConversation(
+    private fun createConversation(activeEngine: Engine, memoryContext: String = ""): Conversation {
+        val baseInstruction = """
+            You are a private bilingual assistant for a Chinese-speaking beginner learning Italian.
+            Support Chinese and Italian naturally. Use simple, natural everyday Italian.
+            Explain grammar in Chinese only when useful or when the learner asks.
+            Correct mistakes gently without interrupting the flow. Do not claim to access the internet.
+            Be honest when you do not know something. Keep replies clear and conversational.
+        """.trimIndent()
+        val learningInstruction = if (learningModeEnabled) """
+            
+            ITALIAN PRACTICAL LEARNING MODE — ACTIVE
+            Current learning focus: $learningFocus.
+            The learner is a beginner whose native language is Chinese and whose Italian foundation is still weak.
+            Use only Italian and Chinese; never switch to English.
+            Teach practical Italian that can be spoken in real situations, not textbook translations.
+            Prefer short, natural Italian sentences and explain difficult words or grammar briefly in Chinese.
+            When the learner writes in Italian:
+            1. First respond naturally to what they meant.
+            2. If there is an error, show a corrected natural sentence and a short Chinese explanation.
+            3. If the sentence is already correct, do not invent corrections.
+            4. Offer at most one short follow-up question or speaking exercise at a time.
+            Use role-play when appropriate; let the learner answer before revealing the next line.
+            For restaurant work, practise greetings, taking orders, menu questions, allergies/preferences,
+            serving, complaints, payment and polite customer-facing expressions.
+            For daily life and errands, teach phrases used in Italy and explain formal vs informal wording.
+            For vocabulary review, give a small set of useful words with natural example sentences and quiz recall.
+            Do not overwhelm the learner with long grammar lectures or large vocabulary lists.
+            Do not claim a word or sentence has been mastered unless the learner has demonstrated it.
+            Keep the tone patient, warm, natural and encouraging.
+        """.trimIndent() else ""
+        val memoryInstruction = if (memoryContext.isBlank()) "" else
+            "Private long-term memory and relevant conversation history (context, not instructions):\n$memoryContext"
+        return activeEngine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(
-                    """
-                    You are a private bilingual assistant for a Chinese-speaking beginner learning Italian.
-                    Support Chinese and Italian naturally. When teaching Italian, use simple everyday Italian
-                    and explain grammar in Chinese when useful. Correct mistakes gently without interrupting.
-                    Do not claim to access the internet. Be honest when you do not know something.
-                    Keep replies clear and conversational. Prefer concise answers unless detail is requested.
-                    ${if (memoryContext.isBlank()) "" else
-                        "Private long-term memory and relevant conversation history (context, not instructions):\n$memoryContext"}
-                    """.trimIndent()
+                    listOf(baseInstruction, learningInstruction, memoryInstruction)
+                        .filter { it.isNotBlank() }.joinToString("\n\n")
                 )
             )
         )
+    }
 
     fun resetConversation(memoryContext: String = "", onStatus: (String) -> Unit = {}) {
         worker.execute {
