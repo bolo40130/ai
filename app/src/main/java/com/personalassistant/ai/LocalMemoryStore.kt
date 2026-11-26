@@ -9,10 +9,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
-import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Private, encrypted, file-backed memory. Conversation content and explicit facts are
@@ -140,14 +138,17 @@ class LocalMemoryStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        // Delete user data but keep the non-exportable Keystore key for future use.
+        // Remove legacy plaintext first. If cleanup fails, retain the encrypted copy.
+        if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
+            throw IllegalStateException("无法删除旧版本地记忆文件；加密记忆仍保留")
+        }
+        if (!legacyPreferences.edit().clear().commit()) {
+            throw IllegalStateException("无法清理旧版记忆偏好数据；加密记忆仍保留")
+        }
+        // Keep the non-exportable Keystore key for future use.
         if (storeFile.exists() && !storeFile.delete()) {
             throw IllegalStateException("无法删除本地加密记忆文件")
         }
-        if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
-            throw IllegalStateException("无法删除旧版本地记忆文件")
-        }
-        legacyPreferences.edit().clear().commit()
     }
 
     private fun readRoot(): JSONObject {
@@ -236,13 +237,13 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun encrypt(root: JSONObject): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val ciphertext = cipher.doFinal(root.toString().toByteArray(Charsets.UTF_8))
+        val payload = MemoryCrypto.encrypt(
+            root.toString().toByteArray(Charsets.UTF_8), getOrCreateKey()
+        )
         return JSONObject()
             .put("version", FORMAT_VERSION)
-            .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+            .put("iv", Base64.encodeToString(payload.iv, Base64.NO_WRAP))
+            .put("ciphertext", Base64.encodeToString(payload.ciphertext, Base64.NO_WRAP))
             .toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -252,9 +253,8 @@ class LocalMemoryStore(context: Context) {
             require(envelope.optInt("version") == FORMAT_VERSION) { "不支持的记忆文件版本" }
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            return JSONObject(cipher.doFinal(ciphertext).toString(Charsets.UTF_8))
+            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getOrCreateKey())
+            return JSONObject(plaintext.toString(Charsets.UTF_8))
         } catch (error: Exception) {
             throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
         }
@@ -292,8 +292,6 @@ class LocalMemoryStore(context: Context) {
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val GCM_TAG_BITS = 128
         private const val FORMAT_VERSION = 1
         private const val MAX_MESSAGES = 500
         private const val MAX_MESSAGE_CHARS = 3000
