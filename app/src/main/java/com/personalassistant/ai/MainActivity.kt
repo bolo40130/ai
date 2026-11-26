@@ -44,6 +44,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
     private lateinit var modeButton: Button
+    private lateinit var learningModeButton: Button
+    private lateinit var learningFocusButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
@@ -57,6 +59,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
+    private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
+    private var learningModeEnabled = false
+    private var learningFocus = "餐厅工作"
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
@@ -133,6 +138,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         localEngine = LocalModelEngine(this)
         memoryStore = LocalMemoryStore(this)
+        learningModeEnabled = learningPrefs.getBoolean("enabled", false)
+        learningFocus = learningPrefs.getString("focus", "餐厅工作") ?: "餐厅工作"
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, memoryStore.contextForModel()) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -155,6 +163,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         root.addView(modeButton)
+
+        learningModeButton = Button(this).apply {
+            text = if (learningModeEnabled) "意大利语学习模式：开启" else "意大利语学习模式：关闭"
+            setOnClickListener {
+                if (localEngine.isGenerating) {
+                    engineStatus.text = "请等待当前回复完成后再切换学习模式。"
+                    return@setOnClickListener
+                }
+                learningModeEnabled = !learningModeEnabled
+                learningPrefs.edit().putBoolean("enabled", learningModeEnabled).apply()
+                text = if (learningModeEnabled) "意大利语学习模式：开启" else "意大利语学习模式：关闭"
+                learningFocusButton.isEnabled = learningModeEnabled
+                localEngine.configureLearningMode(
+                    learningModeEnabled, learningFocus, memoryStore.contextForModel()
+                ) { status -> runOnUiThread { engineStatus.text = status } }
+            }
+        }
+        root.addView(learningModeButton)
+
+        learningFocusButton = Button(this).apply {
+            text = "学习主题：$learningFocus"
+            isEnabled = learningModeEnabled
+            setOnClickListener {
+                if (localEngine.isGenerating) {
+                    engineStatus.text = "请等待当前回复完成后再更换学习主题。"
+                    return@setOnClickListener
+                }
+                val topics = arrayOf("餐厅工作", "日常生活", "购物与点餐", "办事与居留", "交通与驾照", "语法纠错", "词汇复习")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习主题")
+                    .setItems(topics) { _, which ->
+                        learningFocus = topics[which]
+                        learningPrefs.edit().putString("focus", learningFocus).apply()
+                        text = "学习主题：$learningFocus"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                true, learningFocus, memoryStore.contextForModel()
+                            ) { status -> runOnUiThread { engineStatus.text = status } }
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        root.addView(learningFocusButton)
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
