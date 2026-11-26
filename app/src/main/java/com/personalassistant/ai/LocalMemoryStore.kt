@@ -189,6 +189,14 @@ class LocalMemoryStore(context: Context) {
                 throw IllegalStateException("旧版记忆文件无法解析，已保留原文件以防数据丢失", error)
             }
         } else null
+        if (legacyRoot != null) {
+            if (legacyRoot.has("messages") && legacyRoot.optJSONArray("messages") == null) {
+                throw IllegalStateException("旧版记忆文件的 messages 字段格式无效，已保留原文件")
+            }
+            if (legacyRoot.has("facts") && legacyRoot.optJSONArray("facts") == null) {
+                throw IllegalStateException("旧版记忆文件的 facts 字段格式无效，已保留原文件")
+            }
+        }
         val rawPreferences = legacyPreferences.getString("messages", null)
         if (legacyRoot == null && rawPreferences == null) return null
 
@@ -197,10 +205,19 @@ class LocalMemoryStore(context: Context) {
             try {
                 val oldMessages = JSONArray(rawPreferences)
                 for (i in 0 until oldMessages.length()) {
-                    val item = oldMessages.optJSONObject(i) ?: continue
-                    val role = item.optString("role")
-                    val content = item.optString("content")
-                    if (role != "user" && role != "assistant" || content.isBlank()) continue
+                    val item = oldMessages.optJSONObject(i)
+                        ?: throw IllegalStateException("旧版偏好记忆第 $i 项不是有效对象")
+                    val roleValue = item.opt("role")
+                    val contentValue = item.opt("content")
+                    if (roleValue != "user" && roleValue != "assistant") {
+                        throw IllegalStateException("旧版偏好记忆第 $i 项的角色字段无效")
+                    }
+                    if (contentValue !is String) {
+                        throw IllegalStateException("旧版偏好记忆第 $i 项的内容字段无效")
+                    }
+                    val role = roleValue as String
+                    val content = contentValue
+                    if (content.isBlank()) continue
                     val duplicate = (0 until messages.length()).any { index ->
                         val existing = messages.optJSONObject(index) ?: return@any false
                         existing.optString("role") == role &&
