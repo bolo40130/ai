@@ -65,7 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
     private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
     private val audioTrackLock = Any()
-    private var clonedAudioTrack: AudioTrack? = null
+    @Volatile private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
@@ -756,14 +756,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun cancelSpeechPlayback() {
         streamEpoch += 1L
-        synchronized(audioTrackLock) {
-            try {
-                clonedAudioTrack?.pause()
-                clonedAudioTrack?.flush()
-                clonedAudioTrack?.stop()
-            } catch (_: IllegalStateException) {
-                // Track may already be stopped or released.
-            }
+        // AudioTrack.write() runs under audioTrackLock and may block while PCM is
+        // consumed. Stop must not wait for that lock, otherwise a long segment
+        // could finish before the Stop control takes effect.
+        val track = clonedAudioTrack
+        try {
+            track?.pause()
+            track?.flush()
+            track?.stop()
+        } catch (_: IllegalStateException) {
+            // Track may already be stopped or released.
         }
         try { tts?.stop() } catch (_: Throwable) {}
     }
