@@ -52,7 +52,8 @@ Improve the existing encrypted local memory so private conversation history rema
 - User controls remain local; explicit remember/forget/clear semantics are retained.
 
 ## Acceptance criteria
-- Unit tests cover encryption AAD, v1 compatibility behavior, envelope validation, and bilingual ranking.
+- JVM unit tests cover encryption AAD, v1 compatibility primitives, serialized executor ordering, and bilingual ranking.
+- Android instrumentation tests cover Keystore encryption, v1 migration, legacy plaintext migration, tamper fail-closed behavior, missing-key behavior, and clear.
 - Android Debug APK and native-enabled Debug APK build successfully in GitHub Actions.
 - All MainActivity memory disk operations are routed through the serialized background executor.
 - No claim of real-device validation; Android Keystore and ROG Phone 7 verification remain explicit follow-up items.
