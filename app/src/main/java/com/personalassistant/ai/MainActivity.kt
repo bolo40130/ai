@@ -625,7 +625,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
         if (rememberPrefix != null) {
-            val fact = message.removePrefix(rememberPrefix).trim()
+            val fact = message.substring(rememberPrefix.length).trim()
             if (memoryStore.remember(fact)) {
                 memoryStore.add("user", message)
                 addViewMessage("已保存到本机长期记忆。你可以随时查看或删除。", false)
@@ -635,7 +635,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val forgetPrefix = listOf("忘记：", "请忘记：", "forget:", "dimentica:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
         if (forgetPrefix != null) {
-            val query = message.removePrefix(forgetPrefix).trim()
+            val query = message.substring(forgetPrefix.length).trim()
             val removed = memoryStore.forget(query)
             memoryStore.add("user", message)
             addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容。" else "没有找到匹配的长期记忆。", false)
@@ -716,11 +716,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val splitAt = when {
                 boundary != null -> boundary
                 flush -> buffer.length
-                buffer.length >= 120 -> {
-                    val comma = (0 until minOf(buffer.length, 120)).lastOrNull {
+                buffer.length >= 90 -> {
+                    val comma = (0 until minOf(buffer.length, 90)).lastOrNull {
                         buffer[it] in charArrayOf('，', ',', '、', ' ')
                     }
-                    if (comma != null && comma >= 35) comma + 1 else 0
+                    if (comma != null && comma >= 30) comma + 1 else 0
                 }
                 else -> 0
             }
@@ -777,7 +777,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 engineStatus.text = if (removed > 0) "已删除所选长期记忆" else "未能删除该记忆"
             }
             .setNegativeButton("关闭", null)
-            .setNeutralButton("全部清除") { _, _ ->
+            .setNeutralButton("清除全部长期记忆") { _, _ ->
                 memoryStore.forget("")
                 engineStatus.text = "长期记忆已清除"
             }
