@@ -14,17 +14,25 @@ internal object MemoryCrypto {
     data class Payload(val iv: ByteArray, val ciphertext: ByteArray)
 
     @Throws(GeneralSecurityException::class)
-    fun encrypt(plaintext: ByteArray, key: SecretKey): Payload {
+    fun encrypt(plaintext: ByteArray, key: SecretKey, aad: ByteArray? = null): Payload {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
+        if (aad != null) cipher.updateAAD(aad)
         return Payload(cipher.iv, cipher.doFinal(plaintext))
     }
 
     @Throws(GeneralSecurityException::class)
-    fun decrypt(iv: ByteArray, ciphertext: ByteArray, key: SecretKey): ByteArray {
+    fun decrypt(
+        iv: ByteArray,
+        ciphertext: ByteArray,
+        key: SecretKey,
+        aad: ByteArray? = null
+    ): ByteArray {
         require(iv.size == GCM_IV_BYTES) { "Invalid AES-GCM IV length" }
+        require(ciphertext.size >= GCM_TAG_BITS / 8) { "AES-GCM ciphertext is shorter than its authentication tag" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        if (aad != null) cipher.updateAAD(aad)
         return cipher.doFinal(ciphertext)
     }
 }
