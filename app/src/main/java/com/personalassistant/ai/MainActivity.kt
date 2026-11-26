@@ -14,6 +14,7 @@ import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.os.Build
+import android.os.StatFs
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -403,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
             speakerEncoderButton.isEnabled = false
             speakerEncoderButton.text = "正在下载说话人特征模型…"
-            voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载后还需要接入 Android 原生推理接口，才能实际提取声音特征。"
+            voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
         } catch (error: Exception) {
             voiceStatus.text = "无法开始下载说话人模型：${error.message ?: "未知错误"}"
         }
@@ -423,7 +424,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
-                    voiceStatus.text = "MECT-B2 说话人模型已在本机校验通过。下一步仍需完成原生推理引擎接入，才能生成 192 维声音特征。"
+                    voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文、意大利语或中意混合音频，并提取 192 维声音特征。"
                 } else {
                     speakerEncoderFile.delete()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
@@ -474,9 +475,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         verifyExecutor.execute {
             val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
             val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
+            val requiredBytes =
+                (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
+                (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
+                200L * 1024L * 1024L
+            val storagePath = backboneFile.parentFile?.absolutePath ?: filesDir.absolutePath
+            val availableBytes = StatFs(storagePath).availableBytes
             runOnUiThread {
                 if (backboneValid && decoderValid) {
                     loadNativeTtsModels(backboneFile, decoderFile)
+                } else if (availableBytes < requiredBytes) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "下载语音合成模型"
+                    engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
                 } else {
                     if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
                     if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
@@ -500,7 +511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationUri(Uri.fromFile(destination))
+                .setDestinationInExternalFilesDir(this, "voice_models", asset.fileName)
             val id = downloadManager.enqueue(request)
             if (asset.id == "backbone") {
                 activeBackboneDownloadId = id
@@ -791,7 +802,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voicePrepareInProgress) return
         val source = importedVoiceFile(language)
         if (source == null) {
-            voiceStatus.text = "请先导入${if (language == "zh") "中文" else "意大利语"}声音音频。"
+            voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
             return
         }
         val startInput = EditText(this).apply {
@@ -801,7 +812,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             selectAll()
         }
         AlertDialog.Builder(this)
-            .setTitle("准备${if (language == "zh") "中文" else "意大利语"}声音参考片段")
+            .setTitle("准备${voiceLanguageLabel(language)}声音参考片段")
             .setMessage("模型需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机转换。")
             .setView(startInput)
             .setNegativeButton("取消", null)
@@ -812,7 +823,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setPositiveButton
                 }
                 voicePrepareInProgress = true
-                voiceStatus.text = "正在准备${if (language == "zh") "中文" else "意大利语"}参考音频…"
+                voiceStatus.text = "正在准备${voiceLanguageLabel(language)}参考音频…"
                 verifyExecutor.execute {
                     try {
                         val duration = VoiceAudioPreprocessor.prepare(
@@ -831,7 +842,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         preparedVoiceFile(language).delete()
                         runOnUiThread {
                             voicePrepareInProgress = false
-                            voiceStatus.text = "预处理失败：${error.message ?: "此音频格式暂不支持"}"
+                            voiceStatus.text = "${voiceLanguageLabel(language)}音频预处理失败：${error.message ?: "此音频格式暂不支持"}"
                         }
                     }
                 }
@@ -1059,7 +1070,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread { engineStatus.text = "已使用你的${voiceLanguageLabel(profile)}声音完成朗读。" }
                 } catch (error: Throwable) {
                     runOnUiThread {
-                        engineStatus.text = "声音克隆朗读失败：${error.message ?: "原生合成错误"}"
+                        val fallbackLanguage = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                        tts?.setLanguage(fallbackLanguage)
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
+                        engineStatus.text = "克隆语音暂不可用，已切换系统语音：${error.message ?: "原生合成错误"}"
                     }
                 }
             }
