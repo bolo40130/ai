@@ -63,6 +63,7 @@ jobs:
       - name: Set up Android SDK and emulator image
         uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: 14742923
           packages: platform-tools emulator system-images;android-35;google_apis;x86_64
 
       - name: Prepare Gradle 8.9
