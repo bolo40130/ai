@@ -1065,7 +1065,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
                 verifyExecutor.execute {
                     try {
-                        val result = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile(language))
+                        val result = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile(language), applicationContext)
                         voiceEmbeddingFile(language).delete()
                         voicePrefs.edit()
                             .putLong("prepared_duration_ms_$language", result.outputDurationMs)
@@ -1075,7 +1075,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             voicePrepareInProgress = false
                             voiceStatus.text =
-                                "${voiceLanguageLabel(language)}音频筛选通过：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
+                                "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                     "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
                                     "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
                         }
