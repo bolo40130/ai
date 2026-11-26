@@ -11,8 +11,8 @@
 
 ### Streaming speech
 - Added an opt-in `流式语音` control. Text streaming works regardless of this setting.
-- When enabled, generated text is buffered and split at sentence / clause boundaries, with a 90-character safety split if punctuation is absent; each segment is sent to native ZONOS3 TTS as soon as available.
-- Native TTS generation runs on one serial worker to protect the upstream singleton; generated PCM is handed to a separate serial playback queue so the next segment can be synthesized while the previous segment is playing.
+- When enabled, generated text is buffered and split at sentence / clause boundaries; each segment is sent to native ZONOS3 TTS as soon as available.
+- Segments are queued on one serial worker to preserve ordering and avoid concurrent access to the native TTS singleton.
 - Reuses one Android `AudioTrack` across segments instead of constructing and releasing a track for every sentence.
 - Adds first-token and first-audio latency readouts for physical-device profiling.
 
