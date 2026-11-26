@@ -190,7 +190,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(Button(this).apply {
                 text = "准备$title声音"
-                setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference(language) }
+                setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             root.addView(row)
         }
