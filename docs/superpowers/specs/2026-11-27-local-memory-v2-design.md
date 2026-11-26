@@ -41,7 +41,7 @@ Improve the existing encrypted local memory so private conversation history rema
 - Extract a pure search/ranking helper.
 - Use normalized Italian/English word tokens and Chinese overlapping bigrams.
 - Score exact phrase, token overlap, and recency deterministically; de-duplicate tokens.
-- Keep the search index in memory only; source content remains encrypted at rest.
+- Keep the search index and decrypted JSON snapshot in memory only; source content remains encrypted at rest and the cache is cleared on explicit memory clear.
 - Add regression tests for Chinese/Italian mixed queries, recency ties, stop words, and empty queries.
 
 ## Constraints and security
