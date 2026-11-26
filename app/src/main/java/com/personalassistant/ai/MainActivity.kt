@@ -54,7 +54,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
     private var lastAssistantReply = ""
-    private var streamingVoiceEnabled = false
+    @Volatile private var streamingVoiceEnabled = false
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
@@ -242,7 +242,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
                         memoryStore.clear()
-                        localEngine.resetConversation { status ->
+                        localEngine.resetConversation(memoryStore.contextForModel()) { status ->
                             runOnUiThread { engineStatus.text = status }
                         }
                         conversation.removeAllViews()
@@ -316,7 +316,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 false
             )
         } else {
-            savedHistory.forEach { saved ->
+            savedHistory.takeLast(80).forEach { saved ->
                 addViewMessage(saved.content, saved.role == "user")
                 if (saved.role == "assistant") lastAssistantReply = saved.content
             }
@@ -653,6 +653,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechBuffer = StringBuilder()
         localEngine.sendStreaming(
             message,
+            memoryContext = memoryStore.contextForModel(message),
             onChunk = { chunk ->
                 answer.append(chunk)
                 runOnUiThread {
@@ -1302,6 +1303,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
         verifyExecutor.shutdown()
+        speechQueueExecutor.shutdown()
         localEngine.close()
         activeRecognizer?.destroy()
         activeRecognizer = null
