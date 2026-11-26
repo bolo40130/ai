@@ -23,10 +23,10 @@ The first model is a compatibility baseline, not the final high-capability model
 - Android backup is disabled for the app.
 
 ### Voice sample preparation
-- The app can record a user-authorized reference sample using the phone microphone.
-- Samples are saved as mono 16 kHz PCM WAV in app-private storage; recordings are capped at 30 seconds.
+- The app can record a user-authorized reference sample using the phone microphone or import an existing audio file from Android's system file picker (1 second to 5 minutes, up to 100 MB).
+- Recorded samples are saved as mono 16 kHz PCM WAV in app-private storage; recordings are capped at 30 seconds. Imported files are copied into app-private storage in their original format.
 - The sample is not uploaded or included in GitHub commits. The user can delete it from the app.
-- This is preparation only: zero-shot cloned speech synthesis is not yet connected in this build.
+- This is preparation only: zero-shot cloned speech synthesis is not yet connected in this build. ZONOS3-Mini accepts up to 60 seconds of reference audio, so the imported five-minute source still needs a local decode/segment-preparation step before cloning.
 
 ## Speech
 - Speech input requests microphone permission at runtime.
