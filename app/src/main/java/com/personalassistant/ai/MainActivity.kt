@@ -83,8 +83,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeDecoderDownloadId = -1L
     private var receiverRegistered = false
     @Volatile private var pendingMemoryError: String? = null
+    @Volatile private var activityDestroyed = false
+    private var memorySendInProgress = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var memoryExecutor: SerialMemoryExecutor
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
@@ -139,9 +142,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         localEngine = LocalModelEngine(this)
         memoryStore = LocalMemoryStore(this)
+        memoryExecutor = SerialMemoryExecutor(
+            callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
+        )
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
-        localEngine.configureLearningMode(learningModeEnabled, learningFocus, safeMemoryContext()) { }
+        // Load encrypted memory asynchronously after the UI is ready; never block startup.
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -176,9 +183,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 learningPrefs.edit().putBoolean("enabled", learningModeEnabled).apply()
                 text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
                 learningFocusButton.isEnabled = learningModeEnabled
-                localEngine.configureLearningMode(
-                    learningModeEnabled, learningFocus, safeMemoryContext()
-                ) { status -> runOnUiThread { engineStatus.text = status } }
+                runMemoryTask(
+                    operation = { memoryStore.contextForModel() },
+                    onSuccess = { context ->
+                        localEngine.configureLearningMode(
+                            learningModeEnabled, learningFocus, context
+                        ) { status -> runOnUiThread { engineStatus.text = status } }
+                    }
+                )
             }
         }
         learningFocusButton = Button(this).apply {
@@ -197,9 +209,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         learningPrefs.edit().putString("focus", learningFocus).apply()
                         text = "主题：$learningFocus"
                         if (learningModeEnabled) {
-                            localEngine.configureLearningMode(
-                                true, learningFocus, safeMemoryContext()
-                            ) { status -> runOnUiThread { engineStatus.text = status } }
+                            runMemoryTask(
+                                operation = { memoryStore.contextForModel() },
+                                onSuccess = { context ->
+                                    localEngine.configureLearningMode(
+                                        true, learningFocus, context
+                                    ) { status -> runOnUiThread { engineStatus.text = status } }
+                                }
+                            )
                         }
                     }
                     .setNegativeButton("取消", null)
@@ -311,17 +328,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating) {
-                            engineStatus.text = "请等待当前回复完成后，再清除记忆。"
+                        if (localEngine.isGenerating || memorySendInProgress) {
+                            engineStatus.text = "请等待当前记忆操作或回复完成后，再清除记忆。"
                             return@setPositiveButton
                         }
-                        if (!safeMemoryClear()) return@setPositiveButton
-                        localEngine.resetConversation(safeMemoryContext()) { status ->
-                            runOnUiThread { engineStatus.text = status }
-                        }
-                        conversation.removeAllViews()
-                        lastAssistantReply = ""
-                        addViewMessage("本机记忆已清除。", false)
+                        engineStatus.text = "正在安全清除本机记忆…"
+                        runMemoryTask(
+                            operation = {
+                                memoryStore.clear()
+                                memoryStore.contextForModel()
+                            },
+                            onSuccess = { context ->
+                                localEngine.resetConversation(context) { status ->
+                                    runOnUiThread { engineStatus.text = status }
+                                }
+                                conversation.removeAllViews()
+                                lastAssistantReply = ""
+                                addViewMessage("本机记忆已清除。", false)
+                            }
+                        )
                     }
                     .show()
             }
@@ -385,24 +410,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
         activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
 
-        val savedHistory = safeMemoryHistory()
-        if (savedHistory.isEmpty() && pendingMemoryError != null) {
-            addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请先查看顶部状态提示。", false)
-        } else if (savedHistory.isEmpty()) {
-            addViewMessage(
-                "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
-                false
-            )
-            addViewMessage(
-                "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
-                false
-            )
-        } else {
-            savedHistory.takeLast(80).forEach { saved ->
-                addViewMessage(saved.content, saved.role == "user")
-                if (saved.role == "assistant") lastAssistantReply = saved.content
+        runMemoryTask(
+            operation = {
+                val history = memoryStore.history()
+                val context = memoryStore.contextForModel()
+                history to context
+            },
+            onSuccess = { (savedHistory, context) ->
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                    runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                }
+                if (savedHistory.isEmpty()) {
+                    addViewMessage(
+                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                        false
+                    )
+                    addViewMessage(
+                        "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
+                        false
+                    )
+                } else {
+                    savedHistory.takeLast(80).forEach { saved ->
+                        addViewMessage(saved.content, saved.role == "user")
+                        if (saved.role == "assistant") lastAssistantReply = saved.content
+                    }
+                }
+            },
+            onFailure = {
+                addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请先查看顶部状态提示。", false)
             }
-        }
+        )
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -471,12 +508,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 engineStatus.text = "文件校验通过，正在启动本地模型…"
                 downloadButton.text = "本地模型已下载"
-                localEngine.load(modelFile.absolutePath, safeMemoryContext()) { status ->
-                    runOnUiThread {
-                        engineStatus.text = status
-                        if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                runMemoryTask(
+                    operation = { memoryStore.contextForModel() },
+                    onSuccess = { context ->
+                        localEngine.load(modelFile.absolutePath, context) { status ->
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = status
+                                    if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                                }
+                            }
+                        }
                     }
-                }
+                )
             }
         }
     }
@@ -699,8 +743,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
-        if (localEngine.isGenerating) {
-            engineStatus.text = "上一条回复仍在生成，请稍候。"
+        if (localEngine.isGenerating || memorySendInProgress) {
+            engineStatus.text = "上一条回复或记忆操作仍在处理中，请稍候。"
             return
         }
         val message = input.text.toString().trim()
@@ -712,26 +756,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
         if (rememberPrefix != null) {
             val fact = message.substring(rememberPrefix.length).trim()
-            if (safeMemoryRemember(fact)) {
-                safeMemoryAdd("user", message)
-                addViewMessage("已保存到本机长期记忆。你可以随时查看或删除。", false)
-            } else addViewMessage(if (pendingMemoryError != null) "记忆保存失败，原数据已保留。请查看顶部状态提示。" else "内容太短，未保存。", false)
+            memorySendInProgress = true
+            runMemoryTask(
+                operation = {
+                    val saved = memoryStore.remember(fact)
+                    if (saved) memoryStore.add("user", message)
+                    saved
+                },
+                onSuccess = { saved ->
+                    memorySendInProgress = false
+                    addViewMessage(
+                        if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
+                        else "内容太短，未保存。",
+                        false
+                    )
+                },
+                onFailure = {
+                    memorySendInProgress = false
+                    addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
+                }
+            )
             return
         }
+
         val forgetPrefix = listOf("忘记：", "请忘记：", "forget:", "dimentica:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
         if (forgetPrefix != null) {
             val query = message.substring(forgetPrefix.length).trim()
-            val removed = safeMemoryForget(query)
-            safeMemoryAdd("user", message)
-            if (pendingMemoryError != null) {
-                addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
-                return
-            }
-            localEngine.resetConversation(safeMemoryContext()) { status ->
-                runOnUiThread { engineStatus.text = status }
-            }
-            addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容，并刷新当前对话上下文。" else "没有找到匹配的长期记忆。", false)
+            memorySendInProgress = true
+            runMemoryTask(
+                operation = {
+                    val removed = memoryStore.forget(query)
+                    memoryStore.add("user", message)
+                    removed to memoryStore.contextForModel()
+                },
+                onSuccess = { (removed, context) ->
+                    memorySendInProgress = false
+                    localEngine.resetConversation(context) { status ->
+                        runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                    }
+                    addViewMessage(
+                        if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容，并刷新当前对话上下文。"
+                        else "没有找到匹配的长期记忆。",
+                        false
+                    )
+                },
+                onFailure = {
+                    memorySendInProgress = false
+                    addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
+                }
+            )
             return
         }
 
@@ -739,32 +813,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
-        safeMemoryAdd("user", message)
+
+        memorySendInProgress = true
+        val requestedAt = SystemClock.elapsedRealtime()
+        engineStatus.text = "正在安全读取本机记忆…"
+        val replyBubble = addViewMessage("正在准备对话上下文…", false)
+        runMemoryTask(
+            operation = {
+                memoryStore.add("user", message)
+                memoryStore.contextForModel(message)
+            },
+            onSuccess = { memoryContext ->
+                memorySendInProgress = false
+                replyBubble.text = ""
+                startStreamingMessage(message, memoryContext, replyBubble, requestedAt)
+            },
+            onFailure = {
+                memorySendInProgress = false
+                replyBubble.text = "本机记忆不可用，本次发送已暂停。原加密数据已保留。"
+            }
+        )
+    }
+
+    private fun startStreamingMessage(
+        message: String,
+        memoryContext: String,
+        replyBubble: TextView,
+        requestedAt: Long
+    ) {
         engineStatus.text = "本地模型正在生成…"
-        val replyBubble = addViewMessage("", false)
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
-        currentStreamStartedAt = SystemClock.elapsedRealtime()
+        currentStreamStartedAt = requestedAt
         firstAudioReported = false
         val responseEpoch = streamEpoch
         cancelButton.isEnabled = true
         localEngine.sendStreaming(
             message,
-            memoryContext = memoryStore.contextForModel(message),
+            memoryContext = memoryContext,
             onChunk = { chunk ->
                 val isFirstToken = answer.isEmpty()
                 answer.append(chunk)
                 val firstTokenMs = if (isFirstToken) SystemClock.elapsedRealtime() - currentStreamStartedAt else 0L
                 runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
                     replyBubble.text = answer.toString()
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                 }
-                if (streamingVoiceEnabled) {
-                    if (responseEpoch == streamEpoch) {
-                        speechBuffer.append(chunk)
-                        drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch)
-                    }
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                    speechBuffer.append(chunk)
+                    drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch)
                 }
             },
             onDone = {
@@ -772,11 +871,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
                 if (complete.isNotBlank() && responseEpoch == streamEpoch) {
-                    safeMemoryAdd("assistant", complete)
+                    runMemoryTask({ memoryStore.add("assistant", complete) }, {})
                     lastAssistantReply = complete
                 }
                 runOnUiThread {
-                    // Keep Stop available while streamed audio may still be queued or playing.
+                    if (activityDestroyed) return@runOnUiThread
                     cancelButton.isEnabled = streamingVoiceEnabled
                     engineStatus.text = "本地 AI 已就绪"
                 }
@@ -786,10 +885,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
                 if (partial.isNotBlank() && responseEpoch == streamEpoch) {
-                    safeMemoryAdd("assistant", partial)
+                    runMemoryTask({ memoryStore.add("assistant", partial) }, {})
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
                     if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
                     cancelButton.isEnabled = false
                     engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
@@ -799,10 +899,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speechBuffer.clear()
                 val partial = answer.toString().trim()
                 if (partial.isNotBlank()) {
-                    safeMemoryAdd("assistant", partial)
+                    runMemoryTask({ memoryStore.add("assistant", partial) }, {})
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
                     cancelButton.isEnabled = false
                     engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
                 }
@@ -924,44 +1025,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showLongTermMemories() {
-        if (localEngine.isGenerating) {
-            engineStatus.text = "请等待当前回复完成后，再管理长期记忆。"
+        if (localEngine.isGenerating || memorySendInProgress) {
+            engineStatus.text = "请等待当前回复或记忆操作完成后，再管理长期记忆。"
             return
         }
-        val facts = safeMemoryFacts()
-        if (facts.isEmpty()) {
-            if (pendingMemoryError != null) {
-                addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请查看顶部状态提示。", false)
-                return
-            }
-            AlertDialog.Builder(this)
-                .setTitle("本机长期记忆")
-                .setMessage("目前没有长期记忆。你可以在聊天中输入“记住：……”来保存一条信息。")
-                .setPositiveButton("知道了", null)
-                .show()
-            return
-        }
-        val labels = facts.mapIndexed { index, fact -> "${index + 1}. $fact" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("本机长期记忆（点击一条删除）")
-            .setItems(labels) { _, which ->
-                val removed = safeMemoryForget(facts[which])
-                if (pendingMemoryError != null) return@setItems
-                localEngine.resetConversation(safeMemoryContext()) { status ->
-                    runOnUiThread { engineStatus.text = if (removed > 0) "已删除所选长期记忆；$status" else "未能删除该记忆" }
+        engineStatus.text = "正在读取本机长期记忆…"
+        runMemoryTask(
+            operation = { memoryStore.facts() },
+            onSuccess = { facts ->
+                if (facts.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("本机长期记忆")
+                        .setMessage("目前没有长期记忆。你可以在聊天中输入“记住：……”来保存一条信息。")
+                        .setPositiveButton("知道了", null)
+                        .show()
+                    return@runMemoryTask
                 }
+                val labels = facts.mapIndexed { index, fact -> "${index + 1}. $fact" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("本机长期记忆（点击一条删除）")
+                    .setItems(labels) { _, which ->
+                        runMemoryTask(
+                            operation = {
+                                val removed = memoryStore.forget(facts[which])
+                                removed to memoryStore.contextForModel()
+                            },
+                            onSuccess = { (removed, context) ->
+                                localEngine.resetConversation(context) { status ->
+                                    runOnUiThread {
+                                        if (!activityDestroyed) {
+                                            engineStatus.text = if (removed > 0) "已删除所选长期记忆；$status" else "未能删除该记忆"
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .setNegativeButton("关闭", null)
+                    .setNeutralButton("清除全部长期记忆") { _, _ ->
+                        runMemoryTask(
+                            operation = {
+                                memoryStore.forget("")
+                                memoryStore.contextForModel()
+                            },
+                            onSuccess = { context ->
+                                localEngine.resetConversation(context) { status ->
+                                    runOnUiThread {
+                                        if (!activityDestroyed) engineStatus.text = "长期记忆已清除；$status"
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .show()
             }
-            .setNegativeButton("关闭", null)
-            .setNeutralButton("清除全部长期记忆") { _, _ ->
-                safeMemoryForget("")
-                if (pendingMemoryError != null) return@setNeutralButton
-                localEngine.resetConversation(safeMemoryContext()) { status ->
-                    runOnUiThread { engineStatus.text = "长期记忆已清除；$status" }
-                }
-            }
-            .show()
+        )
     }
-
 
     /** Keep encrypted-memory failures visible without crashing the chat UI or overwriting data. */
     private fun reportMemoryFailure(error: Exception) {
@@ -972,57 +1091,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun safeMemoryContext(): String = try {
-        memoryStore.contextForModel().also { pendingMemoryError = null }
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        ""
-    }
-
-    private fun safeMemoryHistory(): List<LocalMemoryStore.Message> = try {
-        memoryStore.history().also { pendingMemoryError = null }
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        emptyList()
-    }
-
-    private fun safeMemoryFacts(): List<String> = try {
-        memoryStore.facts().also { pendingMemoryError = null }
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        emptyList()
-    }
-
-    private fun safeMemoryAdd(role: String, content: String): Boolean = try {
-        memoryStore.add(role, content)
-        pendingMemoryError = null
-        true
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        false
-    }
-
-    private fun safeMemoryRemember(fact: String): Boolean = try {
-        memoryStore.remember(fact).also { pendingMemoryError = null }
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        false
-    }
-
-    private fun safeMemoryForget(query: String): Int = try {
-        memoryStore.forget(query).also { pendingMemoryError = null }
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        0
-    }
-
-    private fun safeMemoryClear(): Boolean = try {
-        memoryStore.clear()
-        pendingMemoryError = null
-        true
-    } catch (error: Exception) {
-        reportMemoryFailure(error)
-        false
+    private fun <T> runMemoryTask(
+        operation: () -> T,
+        onSuccess: (T) -> Unit,
+        onFailure: ((Exception) -> Unit)? = null
+    ) {
+        try {
+            memoryExecutor.execute(operation) { result ->
+                if (activityDestroyed || isFinishing || isDestroyed) return@execute
+                result.fold(
+                    onSuccess = { value ->
+                        pendingMemoryError = null
+                        onSuccess(value)
+                    },
+                    onFailure = { throwable ->
+                        val error = throwable as? Exception ?: RuntimeException(throwable)
+                        reportMemoryFailure(error)
+                        onFailure?.invoke(error)
+                    }
+                )
+            }
+        } catch (error: Exception) {
+            reportMemoryFailure(error)
+            onFailure?.invoke(error)
+        }
     }
 
     private fun startSpeechInput() {
@@ -1578,6 +1670,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        activityDestroyed = true
+        if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
         verifyExecutor.shutdown()
