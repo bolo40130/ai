@@ -216,7 +216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(speakerEncoderButton)
 
         ttsModelButton = Button(this).apply {
-            text = "下载语音合成模型（约 1.07 GB）"
+            text = "下载语音合成模型（约 1.12 GB）"
             setOnClickListener { installTtsModels() }
         }
         root.addView(ttsModelButton)
