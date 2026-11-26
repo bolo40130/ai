@@ -196,6 +196,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
+        addLanguageVoiceControls("mix", "中意混合")
 
         speakerEncoderButton = Button(this).apply {
             text = "下载说话人特征模型（约 45 MB）"
@@ -541,9 +542,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun voiceLanguageLabel(language: String): String = when (language) {
+        "zh" -> "中文"
+        "it" -> "意大利语"
+        "mix" -> "中意混合"
+        else -> "未指定语言"
+    }
+
     private fun chooseVoiceAudioFile(language: String) {
         selectedVoiceLanguage = language
-        val label = if (language == "zh") "中文" else "意大利语"
+        val label = voiceLanguageLabel(language)
         AlertDialog.Builder(this).setTitle("选择$label声音参考文件")
             .setMessage("请选择你本人用$label说话的录音，或已获明确授权的声音。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
             .setNegativeButton("取消", null)
@@ -560,7 +568,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
         if (voiceImportInProgress) return
         voiceImportInProgress = true
-        voiceStatus.text = "正在导入${if (language == "zh") "中文" else "意大利语"}音频并检查文件…"
+        voiceStatus.text = "正在导入${voiceLanguageLabel(language)}音频并检查文件…"
         verifyExecutor.execute {
             val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
             try {
