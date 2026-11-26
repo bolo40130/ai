@@ -51,13 +51,21 @@ class LocalMemoryStore(context: Context) {
     fun forget(query: String): Int {
         val root = readRoot()
         val facts = root.optJSONArray("facts") ?: JSONArray()
-        val kept = JSONArray()
+        val keptFacts = JSONArray()
         var removed = 0
         for (i in 0 until facts.length()) {
             val fact = facts.optString(i)
-            if (query.isBlank() || fact.contains(query, ignoreCase = true)) removed++ else kept.put(fact)
+            if (query.isBlank() || fact.contains(query, ignoreCase = true)) removed++ else keptFacts.put(fact)
         }
-        root.put("facts", kept)
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val keptMessages = JSONArray()
+        for (i in 0 until messages.length()) {
+            val item = messages.optJSONObject(i) ?: continue
+            val content = item.optString("content")
+            if (query.isBlank() || content.contains(query, ignoreCase = true)) removed++ else keptMessages.put(item)
+        }
+        root.put("facts", keptFacts)
+        root.put("messages", keptMessages)
         writeRoot(root)
         return removed
     }
