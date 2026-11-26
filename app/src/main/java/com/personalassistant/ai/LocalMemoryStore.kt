@@ -104,13 +104,21 @@ class LocalMemoryStore(context: Context) {
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
             .take(MAX_RELEVANT_MESSAGES)
-            .map { it.first }
+            .map { it.first.copy(content = it.content.take(800)) }
         val selected = if (query.isBlank()) recent else relevant
-        val factText = if (facts.isEmpty()) "" else
-            "用户明确要求记住的长期信息：\n" + facts.joinToString("\n") { "• $it" }
+        val rankedFacts = if (queryTerms.isEmpty()) facts.takeLast(MAX_RELEVANT_FACTS) else {
+            val scored = facts.map { it to terms(it).intersect(queryTerms).size }
+                .filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .take(MAX_RELEVANT_FACTS)
+                .map { it.first }
+            if (scored.isEmpty()) facts.takeLast(4) else scored
+        }
+        val factText = if (rankedFacts.isEmpty()) "" else
+            "用户明确要求记住的长期信息：\n" + rankedFacts.joinToString("\n") { "• $it" }
         val historyText = if (selected.isEmpty()) "" else
             "相关历史对话：\n" + selected.joinToString("\n") {
-                "${if (it.role == "user") "用户" else "助手"}：${it.content}"
+                "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
             }
         return listOf(factText, historyText).filter { it.isNotBlank() }
             .joinToString("\n\n").takeLast(MAX_CONTEXT_CHARS)
@@ -175,7 +183,8 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_FACT_CHARS = 500
         private const val RECENT_MESSAGES = 16
         private const val MAX_RELEVANT_MESSAGES = 6
-        private const val MAX_CONTEXT_CHARS = 7000
+        private const val MAX_RELEVANT_FACTS = 8
+        private const val MAX_CONTEXT_CHARS = 4500
         private val STOP_WORDS = setOf("the", "and", "for", "that", "this", "with", "you", "are", "was", "una", "che", "per", "non", "con", "del", "della", "的", "了", "是", "我", "你", "他", "她")
     }
 }
