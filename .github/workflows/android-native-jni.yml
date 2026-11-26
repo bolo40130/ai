@@ -1,6 +1,12 @@
 name: Android native voice and TTS build
 
 on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "app/**"
+      - ".github/workflows/android-native-jni.yml"
+      - "ANDROID_JNI_SPEAKER_ENCODER.md"
   pull_request:
     branches: [ "main" ]
     paths:
@@ -11,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: android-native-voice-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-native-apk:
@@ -56,3 +66,4 @@ jobs:
           name: personal-ai-native-tts-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
