@@ -33,6 +33,9 @@ object NativeVoiceEngine {
     /** Load the pinned ZONOS3 backbone and keep2 decoder. Invoke off the UI thread. */
     @JvmStatic external fun nativeLoadTtsRuntime(backbonePath: String, decoderPath: String): Boolean
 
+    /** Generate mono float32 PCM at 44.1 kHz from text and one language profile embedding. */
+    @JvmStatic external fun nativeGenerateSpeech(text: String, speakerEmbedding: FloatArray): FloatArray?
+
     /** Release decoder and backbone memory. */
     @JvmStatic external fun nativeUnloadTtsRuntime()
 }
