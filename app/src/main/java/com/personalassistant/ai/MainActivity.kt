@@ -730,9 +730,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onCancelled = {
                 speechBuffer.clear()
+                val partial = answer.toString().trim()
+                if (partial.isNotBlank()) {
+                    memoryStore.add("assistant", partial)
+                    lastAssistantReply = partial
+                }
                 runOnUiThread {
                     cancelButton.isEnabled = false
-                    engineStatus.text = "已停止本次回复"
+                    engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
                 }
             }
         )
@@ -823,7 +828,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (epoch != streamEpoch) return@execute
                     try { playClonedAudio(audio, waitUntilPlayed = false) }
                     catch (_: Throwable) {
-                        runOnUiThread {
+                        if (epoch == streamEpoch) runOnUiThread {
+                            if (epoch != streamEpoch) return@runOnUiThread
                             val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
                             tts?.setLanguage(language)
                             tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
