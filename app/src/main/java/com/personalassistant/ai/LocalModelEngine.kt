@@ -27,6 +27,14 @@ class LocalModelEngine(context: Context) {
         private set
     @Volatile var isGenerating: Boolean = false
         private set
+    @Volatile private var activeCancellation: AtomicBoolean? = null
+
+    /** Requests cooperative cancellation. LiteRT-LM decoding may finish in the background. */
+    fun cancelGeneration(): Boolean {
+        val token = activeCancellation ?: return false
+        token.set(true)
+        return true
+    }
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
         worker.execute {
@@ -109,7 +117,8 @@ class LocalModelEngine(context: Context) {
         memoryContext: String = "",
         onChunk: (String) -> Unit,
         onDone: () -> Unit,
-        onError: (Throwable) -> Unit
+        onError: (Throwable) -> Unit,
+        onCancelled: () -> Unit = {}
     ) {
         worker.execute {
             val activeConversation = conversation
@@ -123,18 +132,26 @@ class LocalModelEngine(context: Context) {
             }
             isGenerating = true
             val completed = AtomicBoolean(false)
+            val cancelled = AtomicBoolean(false)
+            activeCancellation = cancelled
             val callback = object : MessageCallback {
                 override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                     val chunk = message.toString()
-                    if (chunk.isNotEmpty()) onChunk(chunk)
+                    if (chunk.isNotEmpty() && !cancelled.get()) onChunk(chunk)
                 }
                 override fun onDone() {
                     isGenerating = false
-                    if (completed.compareAndSet(false, true)) onDone.invoke()
+                    activeCancellation = null
+                    if (completed.compareAndSet(false, true)) {
+                        if (cancelled.get()) onCancelled.invoke() else onDone.invoke()
+                    }
                 }
                 override fun onError(throwable: Throwable) {
                     isGenerating = false
-                    if (completed.compareAndSet(false, true)) onError.invoke(throwable)
+                    activeCancellation = null
+                    if (completed.compareAndSet(false, true)) {
+                        if (cancelled.get()) onCancelled.invoke() else onError.invoke(throwable)
+                    }
                 }
             }
             try {
@@ -143,6 +160,7 @@ class LocalModelEngine(context: Context) {
                 activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
             } catch (error: Throwable) {
                 isGenerating = false
+                activeCancellation = null
                 if (completed.compareAndSet(false, true)) onError(error)
             }
         }
