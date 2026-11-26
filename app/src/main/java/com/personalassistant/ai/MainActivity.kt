@@ -47,6 +47,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
+    private lateinit var cancelButton: Button
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
@@ -60,6 +61,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
+    @Volatile private var streamEpoch = 0L
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
     private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
     private val audioTrackLock = Any()
@@ -307,6 +309,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "发送"
             setOnClickListener { sendMessage() }
         })
+        cancelButton = Button(this).apply {
+            text = "停止"
+            isEnabled = false
+            setOnClickListener { cancelCurrentResponse() }
+        }
+        controls.addView(cancelButton)
         root.addView(controls)
 
         setContentView(root)
@@ -672,6 +680,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechBuffer = StringBuilder()
         currentStreamStartedAt = SystemClock.elapsedRealtime()
         firstAudioReported = false
+        val responseEpoch = streamEpoch
+        cancelButton.isEnabled = true
         localEngine.sendStreaming(
             message,
             memoryContext = memoryStore.contextForModel(message),
@@ -685,32 +695,72 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                 }
                 if (streamingVoiceEnabled) {
-                    speechBuffer.append(chunk)
-                    drainSpeechSegments(speechBuffer, flush = false)
+                    if (responseEpoch == streamEpoch) {
+                        speechBuffer.append(chunk)
+                        drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch)
+                    }
                 }
             },
             onDone = {
                 val complete = answer.toString().trim()
-                if (streamingVoiceEnabled) drainSpeechSegments(speechBuffer, flush = true)
-                if (complete.isNotBlank()) {
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                if (complete.isNotBlank() && responseEpoch == streamEpoch) {
                     memoryStore.add("assistant", complete)
                     lastAssistantReply = complete
                 }
-                runOnUiThread { engineStatus.text = "本地 AI 已就绪" }
+                runOnUiThread {
+                    cancelButton.isEnabled = false
+                    engineStatus.text = "本地 AI 已就绪"
+                }
             },
             onError = { error ->
                 val partial = answer.toString().trim()
-                if (streamingVoiceEnabled) drainSpeechSegments(speechBuffer, flush = true)
-                if (partial.isNotBlank()) {
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                if (partial.isNotBlank() && responseEpoch == streamEpoch) {
                     memoryStore.add("assistant", partial)
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
                     if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
+                    cancelButton.isEnabled = false
                     engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
+                }
+            },
+            onCancelled = {
+                speechBuffer.clear()
+                runOnUiThread {
+                    cancelButton.isEnabled = false
+                    engineStatus.text = "已停止本次回复"
                 }
             }
         )
+    }
+
+    private fun cancelCurrentResponse() {
+        val modelCancelled = localEngine.cancelGeneration()
+        cancelSpeechPlayback()
+        if (!modelCancelled) {
+            cancelButton.isEnabled = false
+            engineStatus.text = "已停止语音播放"
+        } else {
+            engineStatus.text = "正在停止输出…（底层模型可能完成当前解码后才释放资源）"
+        }
+    }
+
+    private fun cancelSpeechPlayback() {
+        streamEpoch += 1L
+        synchronized(audioTrackLock) {
+            try {
+                clonedAudioTrack?.pause()
+                clonedAudioTrack?.flush()
+                clonedAudioTrack?.stop()
+            } catch (_: IllegalStateException) {
+                // Track may already be stopped or released.
+            }
+        }
+        try { tts?.stop() } catch (_: Throwable) {}
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
@@ -732,7 +782,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return bubble
     }
 
-    private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean) {
+    private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean, epoch: Long = streamEpoch) {
         while (buffer.isNotEmpty()) {
             val boundary = SpeechSegmenter.nextBoundary(buffer)
             val splitAt = when {
@@ -745,11 +795,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (splitAt <= 0) break
             val segment = buffer.substring(0, splitAt).trim()
             buffer.delete(0, splitAt)
-            if (segment.isNotBlank()) speechQueueExecutor.execute { speakStreamingSegment(segment) }
+            if (segment.isNotBlank()) speechQueueExecutor.execute {
+                if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
+            }
         }
     }
 
-    private fun speakStreamingSegment(text: String) {
+    private fun speakStreamingSegment(text: String, epoch: Long) {
+        if (epoch != streamEpoch) return
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
         val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
@@ -760,12 +813,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ByteBuffer.wrap(embeddingFile.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
                 val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
                     ?: throw IllegalStateException("原生语音生成失败")
+                if (epoch != streamEpoch) return
                 if (!firstAudioReported) {
                     firstAudioReported = true
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
                     runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
                 }
                 audioPlaybackExecutor.execute {
+                    if (epoch != streamEpoch) return@execute
                     try { playClonedAudio(audio, waitUntilPlayed = false) }
                     catch (_: Throwable) {
                         runOnUiThread {
@@ -775,15 +830,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     }
                 }
-            } else {
+            } else if (epoch == streamEpoch) {
                 runOnUiThread {
+                    if (epoch != streamEpoch) return@runOnUiThread
                     val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
                     tts?.setLanguage(language)
                     tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_segment")
                 }
             }
         } catch (_: Throwable) {
-            runOnUiThread {
+            if (epoch == streamEpoch) runOnUiThread {
+                if (epoch != streamEpoch) return@runOnUiThread
                 val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
                 tts?.setLanguage(language)
                 tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_fallback")
