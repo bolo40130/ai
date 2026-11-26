@@ -1053,44 +1053,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
             return
         }
-        val startInput = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText("0")
-            hint = "从第几秒开始（默认 0）"
-            selectAll()
-        }
         AlertDialog.Builder(this)
-            .setTitle("准备${voiceLanguageLabel(language)}声音参考片段")
-            .setMessage("模型需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机转换。")
-            .setView(startInput)
+            .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
+            .setMessage(
+                "App 将在本机分析整段录音，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
+                    "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
+            )
             .setNegativeButton("取消", null)
-            .setPositiveButton("开始处理") { _, _ ->
-                val startSeconds = startInput.text.toString().toIntOrNull() ?: 0
-                if (startSeconds < 0) {
-                    voiceStatus.text = "起始秒数无效。"
-                    return@setPositiveButton
-                }
+            .setPositiveButton("开始分析") { _, _ ->
                 voicePrepareInProgress = true
-                voiceStatus.text = "正在准备${voiceLanguageLabel(language)}参考音频…"
+                voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
                 verifyExecutor.execute {
                     try {
-                        val duration = VoiceAudioPreprocessor.prepare(
-                            source, preparedVoiceFile(language), startSeconds
-                        )
+                        val result = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile(language))
                         voiceEmbeddingFile(language).delete()
                         voicePrefs.edit()
-                            .putLong("prepared_duration_ms_$language", duration)
+                            .putLong("prepared_duration_ms_$language", result.outputDurationMs)
+                            .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
+                            .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
                             .apply()
                         runOnUiThread {
                             voicePrepareInProgress = false
                             voiceStatus.text =
-                                "${voiceLanguageLabel(language)}参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV。"
+                                "${voiceLanguageLabel(language)}音频筛选通过：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
+                                    "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
+                                    "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
                         }
                     } catch (error: Exception) {
                         preparedVoiceFile(language).delete()
+                        voiceEmbeddingFile(language).delete()
                         runOnUiThread {
                             voicePrepareInProgress = false
-                            voiceStatus.text = "${voiceLanguageLabel(language)}音频预处理失败：${error.message ?: "此音频格式暂不支持"}"
+                            voiceStatus.text = "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}"
                         }
                     }
                 }
