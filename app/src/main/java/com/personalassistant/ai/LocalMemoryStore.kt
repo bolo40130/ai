@@ -29,6 +29,9 @@ class LocalMemoryStore(context: Context) {
     private val legacyPreferences = appContext.getSharedPreferences(
         "private_conversation_memory", Context.MODE_PRIVATE
     )
+    // Ephemeral plaintext cache: never persisted, and invalidated after clear().
+    private var cachedRootJson: String? = null
+    private var cacheLoaded = false
 
     @Synchronized
     fun add(role: String, content: String) {
@@ -192,24 +195,31 @@ class LocalMemoryStore(context: Context) {
         if (storeFile.exists() && !storeFile.delete()) {
             throw IllegalStateException("无法删除本地加密记忆文件")
         }
+        cachedRootJson = null
+        cacheLoaded = false
     }
 
     private fun readRoot(): JSONObject {
+        if (cacheLoaded) return JSONObject(cachedRootJson ?: "{}")
         if (storeFile.isFile) {
             // Never treat a decryption/authentication error as an empty store.
             val decrypted = decrypt(storeFile.readBytes())
             cleanupLegacySources()
-            return decrypted
+            cacheRoot(decrypted)
+            return JSONObject(decrypted.toString())
         }
         val legacy = readLegacyRoot() ?: JSONObject()
         if (legacyJsonFile.exists() || legacyPreferences.contains("messages")) {
-            writeRoot(legacy)
-            // Verify the committed encrypted data before removing plaintext sources.
+            // Do not cache until the encrypted replacement is read back and plaintext
+            // sources have been removed successfully.
+            writeRoot(legacy, updateCache = false)
             val verified = decrypt(storeFile.readBytes())
             cleanupLegacySources()
-            return verified
+            cacheRoot(verified)
+            return JSONObject(verified.toString())
         }
-        return legacy
+        cacheRoot(legacy)
+        return JSONObject(legacy.toString())
     }
 
     /** Retry plaintext cleanup on every successful encrypted read after an interrupted migration. */
@@ -280,7 +290,7 @@ class LocalMemoryStore(context: Context) {
         return JSONObject().put("messages", messages).put("facts", facts)
     }
 
-    private fun writeRoot(root: JSONObject) {
+    private fun writeRoot(root: JSONObject, updateCache: Boolean = true) {
         val encrypted = encrypt(root)
         val parent = storeFile.parentFile ?: throw IllegalStateException("记忆目录不可用")
         if (!parent.exists() && !parent.mkdirs()) {
@@ -299,10 +309,16 @@ class LocalMemoryStore(context: Context) {
             if (!temp.renameTo(storeFile)) {
                 throw IllegalStateException("无法原子替换本地加密记忆文件")
             }
+            if (updateCache) cacheRoot(root)
         } catch (error: Exception) {
             temp.delete()
             throw IllegalStateException("无法安全保存本地加密记忆", error)
         }
+    }
+
+    private fun cacheRoot(root: JSONObject) {
+        cachedRootJson = root.toString()
+        cacheLoaded = true
     }
 
     private fun encrypt(root: JSONObject): ByteArray {
