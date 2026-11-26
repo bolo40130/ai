@@ -232,12 +232,13 @@ class LocalMemoryStore(context: Context) {
                 output.write(encrypted)
                 output.fd.sync()
             }
-            // Same-directory rename is atomic on Android app storage. Never fall back
-            // to copying over the previous ciphertext: a partial copy could destroy it.
+            // Verify the staged ciphertext before replacing the previous valid store.
+            // Same-directory rename is atomic on Android app storage; never copy over
+            // the previous ciphertext because a partial copy could destroy it.
+            decrypt(temp.readBytes())
             if (!temp.renameTo(storeFile)) {
                 throw IllegalStateException("无法原子替换本地加密记忆文件")
             }
-            decrypt(storeFile.readBytes())
         } catch (error: Exception) {
             temp.delete()
             throw IllegalStateException("无法安全保存本地加密记忆", error)
