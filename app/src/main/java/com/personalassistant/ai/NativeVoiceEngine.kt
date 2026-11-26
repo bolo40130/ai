@@ -28,5 +28,5 @@ object NativeVoiceEngine {
     fun errorMessage(): String = loadError ?: "Native voice library is unavailable"
 
     @JvmStatic external fun nativeLoadSpeakerEncoder(modelPath: String): Boolean
-    @JvmStatic external fun nativeExtractSpeakerEmbedding(wavPath: String): FloatArray?
+    @JvmStatic external fun nativeExtractSpeakerEmbedding(wavPath: String): FloatArray?\n\n    /** Load the pinned ZONOS3 backbone and keep2 decoder. Invoke off the UI thread. */\n    @JvmStatic external fun nativeLoadTtsRuntime(backbonePath: String, decoderPath: String): Boolean\n    @JvmStatic external fun nativeUnloadTtsRuntime()
 }
