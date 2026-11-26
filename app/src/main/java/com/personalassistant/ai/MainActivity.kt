@@ -40,6 +40,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
     private var voiceImportInProgress = false
+    private var voicePrepareInProgress = false
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
     private var italianMode = true
@@ -65,6 +66,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val file = File(voiceDirectory, name)
         return if (file.isFile) file else null
     }
+    private val preparedVoiceFile: File
+        get() = File(voiceDirectory, "voice_reference_prepared.wav")
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -171,6 +174,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(Button(this).apply {
             text = "从手机选择音频（最长 5 分钟）"
             setOnClickListener { chooseVoiceAudioFile() }
+        })
+        root.addView(Button(this).apply {
+            text = "准备声音参考片段（16 kHz / 最长 60 秒）"
+            setOnClickListener { prepareVoiceReference() }
         })
 
         root.addView(Button(this).apply {
@@ -525,6 +532,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
 
                 val finalFile = File(voiceDirectory, targetName)
+                preparedVoiceFile.delete()
+                voicePrefs.edit().remove("prepared_duration_ms").apply()
                 val oldImported = importedVoiceFile()
                 if (oldImported != null && oldImported != finalFile) oldImported.delete()
                 if (finalFile.exists()) finalFile.delete()
@@ -550,6 +559,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun prepareVoiceReference() {
+        if (voicePrepareInProgress) return
+        val source = importedVoiceFile()
+        if (source == null) {
+            voiceStatus.text = "请先从手机选择一段音频。"
+            return
+        }
+        val startInput = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("0")
+            hint = "从第几秒开始（默认 0）"
+            selectAll()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("选择声音参考片段")
+            .setMessage("模型的说话人编码器需要 16 kHz 单声道音频，参考片段最多 60 秒。输入起始秒数，App 会在本机完成解码和转换。")
+            .setView(startInput)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始处理") { _, _ ->
+                val startSeconds = startInput.text.toString().toIntOrNull() ?: 0
+                if (startSeconds < 0) {
+                    voiceStatus.text = "起始秒数无效。"
+                    return@setPositiveButton
+                }
+                voicePrepareInProgress = true
+                voiceStatus.text = "正在本机解码、转为 16 kHz 单声道并截取最多 60 秒…"
+                verifyExecutor.execute {
+                    try {
+                        val duration = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile, startSeconds)
+                        voicePrefs.edit().putLong("prepared_duration_ms", duration).apply()
+                        runOnUiThread {
+                            voicePrepareInProgress = false
+                            voiceStatus.text = "声音参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV，仅保存在本机。下一步可提取说话人特征。"
+                        }
+                    } catch (error: Exception) {
+                        preparedVoiceFile.delete()
+                        runOnUiThread {
+                            voicePrepareInProgress = false
+                            voiceStatus.text = "声音预处理失败：${error.message ?: "此音频格式暂不支持"}"
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -618,7 +673,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (imported != null) {
             val displayName = voicePrefs.getString("imported_display_name", imported.name) ?: imported.name
             val duration = voicePrefs.getLong("imported_duration_ms", 0L)
-            voiceStatus.text = "已导入：$displayName（${formatDuration(duration)}，${imported.length() / (1024 * 1024)} MB），仅保存在本机。"
+            val preparedDuration = voicePrefs.getLong("prepared_duration_ms", 0L)
+            val preparedLabel = if (preparedVoiceFile.isFile && preparedDuration > 0L) "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}" else "；尚未预处理"
+            voiceStatus.text = "已导入：$displayName（${formatDuration(duration)}，${imported.length() / (1024 * 1024)} MB），仅保存在本机$preparedLabel。"
             voiceButton.text = if (isValidVoiceSample()) "重新录制声音" else "录制我的声音"
         } else if (isValidVoiceSample()) {
             voiceStatus.text = "本机已有录音样本（16 kHz WAV，${voiceSampleFile.length() / 1024} KB）。"
@@ -649,8 +706,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample() {
-        if (voiceImportInProgress) {
-            voiceStatus.text = "请等待音频导入完成，再删除声音样本。"
+        if (voiceImportInProgress || voicePrepareInProgress) {
+            voiceStatus.text = "请等待声音文件处理完成，再删除样本。"
             return
         }
         if (voiceRecorder.isActive()) {
@@ -669,6 +726,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("删除") { _, _ ->
                 voiceSampleFile.delete()
                 imported?.delete()
+                preparedVoiceFile.delete()
                 voicePrefs.edit().clear().apply()
                 refreshVoiceSampleStatus()
                 voiceStatus.text = "本机声音样本已删除。"
