@@ -97,7 +97,7 @@ class LocalMemoryStore(context: Context) {
             .sortedByDescending { it.second }
             .take(MAX_RELEVANT_MESSAGES)
             .map { it.first }
-        val selected = (relevant + recent).distinct()
+        val selected = if (query.isBlank()) recent else relevant
         val factText = if (facts.isEmpty()) "" else
             "用户明确要求记住的长期信息：\n" + facts.joinToString("\n") { "• $it" }
         val historyText = if (selected.isEmpty()) "" else
@@ -143,7 +143,6 @@ class LocalMemoryStore(context: Context) {
         storeFile.parentFile?.mkdirs()
         val temp = File(storeFile.parentFile, storeFile.name + ".tmp")
         temp.writeText(root.toString(), Charsets.UTF_8)
-        if (storeFile.exists() && !storeFile.delete()) throw IllegalStateException("无法更新本机记忆文件")
         if (!temp.renameTo(storeFile)) {
             temp.copyTo(storeFile, overwrite = true)
             temp.delete()
