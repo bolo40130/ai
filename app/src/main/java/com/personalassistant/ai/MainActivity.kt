@@ -496,12 +496,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun refreshVoiceSampleStatus() {
-        if (voiceSampleFile.exists() && voiceSampleFile.length() > 44L) {
+        if (isValidVoiceSample()) {
             voiceStatus.text = "本机已有声音样本（16 kHz WAV，${voiceSampleFile.length() / 1024} KB）。"
             voiceButton.text = "重新录制声音"
         } else {
             voiceStatus.text = "尚未录制声音样本"
             voiceButton.text = "录制我的声音"
+        }
+    }
+
+    private fun isValidVoiceSample(): Boolean {
+        if (!voiceSampleFile.exists() || voiceSampleFile.length() <= 44L) return false
+        return try {
+            FileInputStream(voiceSampleFile).use { stream ->
+                val header = ByteArray(12)
+                if (stream.read(header) != header.size) return false
+                String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                    String(header, 8, 4, Charsets.US_ASCII) == "WAVE"
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
