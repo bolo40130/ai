@@ -53,7 +53,7 @@ internal object MemorySearch {
                 val token = match.value
                 if (token.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
                     if (token.length == 1) sequenceOf(token)
-                    else token.windowed(2, 1).asSequence()
+                    else token.asSequence().map { it.toString() } + token.windowed(2, 1).asSequence()
                 } else if (token.length >= 2) {
                     sequenceOf(token)
                 } else {
