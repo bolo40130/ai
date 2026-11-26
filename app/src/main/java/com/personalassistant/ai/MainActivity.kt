@@ -740,11 +740,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val splitAt = when {
                 boundary != null -> boundary
                 flush -> buffer.length
-                buffer.length >= 90 -> {
-                    val comma = (0 until minOf(buffer.length, 90)).lastOrNull {
+                buffer.length >= STREAM_TTS_CHUNK_CHARS -> {
+                    val comma = (0 until minOf(buffer.length, STREAM_TTS_CHUNK_CHARS)).lastOrNull {
                         buffer[it] in charArrayOf('，', ',', '、', ' ')
                     }
-                    if (comma != null && comma >= 30) comma + 1 else 90
+                    if (comma != null && comma >= 30) comma + 1 else STREAM_TTS_CHUNK_CHARS
                 }
                 else -> 0
             }
@@ -1373,6 +1373,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
+        private const val STREAM_TTS_CHUNK_CHARS = 90
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
