@@ -189,7 +189,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener { selectedVoiceLanguage = language; chooseVoiceAudioFile(language) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(Button(this).apply {
-                text = "准备$title声音"
+                text = "准备${title}声音"
                 setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             root.addView(row)
@@ -552,8 +552,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun chooseVoiceAudioFile(language: String) {
         selectedVoiceLanguage = language
         val label = voiceLanguageLabel(language)
-        AlertDialog.Builder(this).setTitle("选择$label声音参考文件")
-            .setMessage("请选择你本人用$label说话的录音，或已获明确授权的声音。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
+        AlertDialog.Builder(this).setTitle("选择${label}声音参考文件")
+            .setMessage("请选择你本人用${label}说话的录音，或已获明确授权的声音。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
             .setNegativeButton("取消", null)
             .setPositiveButton("选择文件") { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
