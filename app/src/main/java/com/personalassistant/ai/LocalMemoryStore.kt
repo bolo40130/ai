@@ -284,10 +284,16 @@ class LocalMemoryStore(context: Context) {
 
     /** Reject authenticated but structurally invalid payloads instead of silently dropping data. */
     private fun validateRoot(root: JSONObject): JSONObject {
-        val messages = root.optJSONArray("messages")
-            ?: throw IllegalStateException("记忆数据缺少有效的 messages 数组")
-        val facts = root.optJSONArray("facts")
-            ?: throw IllegalStateException("记忆数据缺少有效的 facts 数组")
+        if (root.has("messages") && root.optJSONArray("messages") == null) {
+            throw IllegalStateException("记忆数据的 messages 字段格式无效")
+        }
+        if (root.has("facts") && root.optJSONArray("facts") == null) {
+            throw IllegalStateException("记忆数据的 facts 字段格式无效")
+        }
+        // Iteration 28 could legitimately persist either collection before the other
+        // existed. Normalize absent arrays while preserving compatibility with v1 files.
+        val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
+        val facts = root.optJSONArray("facts") ?: JSONArray().also { root.put("facts", it) }
         require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
         require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
         for (index in 0 until messages.length()) {
