@@ -651,7 +651,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val query = message.substring(forgetPrefix.length).trim()
             val removed = memoryStore.forget(query)
             memoryStore.add("user", message)
-            addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容。" else "没有找到匹配的长期记忆。", false)
+            localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                runOnUiThread { engineStatus.text = status }
+            }
+            addViewMessage(if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容，并刷新当前对话上下文。" else "没有找到匹配的长期记忆。", false)
             return
         }
 
@@ -782,6 +785,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showLongTermMemories() {
+        if (localEngine.isGenerating) {
+            engineStatus.text = "请等待当前回复完成后，再管理长期记忆。"
+            return
+        }
         val facts = memoryStore.facts()
         if (facts.isEmpty()) {
             AlertDialog.Builder(this)
@@ -796,12 +803,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("本机长期记忆（点击一条删除）")
             .setItems(labels) { _, which ->
                 val removed = memoryStore.forget(facts[which])
-                engineStatus.text = if (removed > 0) "已删除所选长期记忆" else "未能删除该记忆"
+                localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                    runOnUiThread { engineStatus.text = if (removed > 0) "已删除所选长期记忆；$status" else "未能删除该记忆" }
+                }
             }
             .setNegativeButton("关闭", null)
             .setNeutralButton("清除全部长期记忆") { _, _ ->
                 memoryStore.forget("")
-                engineStatus.text = "长期记忆已清除"
+                localEngine.resetConversation(memoryStore.contextForModel()) { status ->
+                    runOnUiThread { engineStatus.text = "长期记忆已清除；$status" }
+                }
             }
             .show()
     }
