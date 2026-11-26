@@ -21,7 +21,7 @@ object TtsModelStore {
     val backbone = Asset(
         id = "backbone",
         fileName = "backbone-ptq.gguf",
-        url = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/backbone-ptq.gguf",
+        url = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/d78708d60375ab377501bad854bfe111b0b28d63/gguf/zonos3-ptq.gguf",
         bytes = 663_150_624L,
         sha256 = "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
     )
@@ -29,7 +29,7 @@ object TtsModelStore {
     val decoder = Asset(
         id = "decoder",
         fileName = "zac-keep2.gguf",
-        url = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/zac-keep2.gguf",
+        url = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/d78708d60375ab377501bad854bfe111b0b28d63/gguf/zac-keep2.gguf",
         bytes = 452_325_440L,
         sha256 = "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd"
     )
