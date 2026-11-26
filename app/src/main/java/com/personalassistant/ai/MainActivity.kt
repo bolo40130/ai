@@ -142,7 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         localEngine = LocalModelEngine(this)
         memoryStore = LocalMemoryStore(this)
-        memoryExecutor = SerialMemoryExecutor(
+        memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
         )
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
@@ -188,7 +188,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onSuccess = { context ->
                         localEngine.configureLearningMode(
                             learningModeEnabled, learningFocus, context
-                        ) { status -> runOnUiThread { engineStatus.text = status } }
+                        ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                    },
+                    onFailure = {
+                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
                     }
                 )
             }
@@ -519,6 +522,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                             }
                         }
+                    },
+                    onFailure = {
+                        localEngine.load(modelFile.absolutePath, "") { status ->
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "$status（本机记忆暂不可用，本次不注入历史记忆）"
+                                    if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -830,7 +843,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onFailure = {
                 memorySendInProgress = false
-                replyBubble.text = "本机记忆不可用，本次发送已暂停。原加密数据已保留。"
+                replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
+                startStreamingMessage(message, "", replyBubble, requestedAt)
             }
         )
     }
