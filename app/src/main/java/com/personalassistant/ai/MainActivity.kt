@@ -1057,6 +1057,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
             .setMessage(
                 "App 将在本机分析整段录音，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
+                    "首次使用会下载约 544 KB 的本地语音检测组件；音频不会上传。" +
                     "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
             )
             .setNegativeButton("取消", null)
