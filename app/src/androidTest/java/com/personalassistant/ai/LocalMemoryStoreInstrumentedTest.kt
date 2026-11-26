@@ -1,0 +1,196 @@
+package com.personalassistant.ai
+
+import android.content.Context
+import android.util.Base64
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.SecretKey
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LocalMemoryStoreInstrumentedTest {
+    private lateinit var context: Context
+    private lateinit var store: LocalMemoryStore
+
+    @Before
+    fun setUp() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        resetMemoryFilesAndKey()
+        store = LocalMemoryStore(context)
+    }
+
+    @After
+    fun tearDown() {
+        resetMemoryFilesAndKey()
+    }
+
+    @Test
+    fun encryptsConversationAtRestAndReloadsWithAndroidKeystore() {
+        store.add("user", "private-memory-marker-zh-it")
+
+        val encryptedFile = encryptedFile()
+        assertTrue(encryptedFile.isFile)
+        val envelopeText = encryptedFile.readText(Charsets.UTF_8)
+        assertFalse(envelopeText.contains("private-memory-marker-zh-it"))
+        assertEquals(2, JSONObject(envelopeText).getInt("version"))
+        assertEquals(
+            "private-memory-marker-zh-it",
+            LocalMemoryStore(context).history().single().content
+        )
+        assertTrue(keyStore().containsAlias(KEY_ALIAS))
+    }
+
+    @Test
+    fun migratesLegacyJsonAndPreferencesBeforeRemovingPlaintext() {
+        val legacyFile = File(context.filesDir, LEGACY_FILE_NAME)
+        val legacyMessage = "legacy-json-private-marker"
+        val preferenceMessage = "legacy-preference-private-marker"
+        val root = JSONObject()
+            .put("messages", JSONArray().put(message("user", legacyMessage)))
+            .put("facts", JSONArray().put("旧版长期记忆"))
+        legacyFile.writeText(root.toString(), Charsets.UTF_8)
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(
+                "messages",
+                JSONArray().put(message("assistant", preferenceMessage)).toString()
+            )
+            .commit()
+
+        val migrated = LocalMemoryStore(context)
+        val history = migrated.history()
+
+        assertEquals(listOf(legacyMessage, preferenceMessage), history.map { it.content })
+        assertEquals(listOf("旧版长期记忆"), migrated.facts())
+        assertFalse(legacyFile.exists())
+        assertFalse(
+            context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .contains("messages")
+        )
+        val ciphertext = encryptedFile().readText(Charsets.UTF_8)
+        assertFalse(ciphertext.contains(legacyMessage))
+        assertFalse(ciphertext.contains(preferenceMessage))
+    }
+
+    @Test
+    fun readsIteration28V1CiphertextAndUpgradesItOnNextWrite() {
+        // First write provisions the same Android Keystore alias used by the store.
+        store.add("user", "bootstrap")
+        val key = keyStore().getKey(KEY_ALIAS, null) as SecretKey
+        val root = JSONObject()
+            .put("messages", JSONArray().put(message("user", "iteration28-v1-marker")))
+            .put("facts", JSONArray())
+        val legacyPayload = MemoryCrypto.encrypt(
+            root.toString().toByteArray(Charsets.UTF_8),
+            key
+        )
+        encryptedFile().writeText(
+            JSONObject()
+                .put("version", 1)
+                .put("iv", Base64.encodeToString(legacyPayload.iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(legacyPayload.ciphertext, Base64.NO_WRAP))
+                .toString(),
+            Charsets.UTF_8
+        )
+
+        val migrated = LocalMemoryStore(context)
+        assertEquals("iteration28-v1-marker", migrated.history().single().content)
+
+        migrated.add("assistant", "v2-upgrade")
+        assertEquals(2, JSONObject(encryptedFile().readText()).getInt("version"))
+    }
+
+    @Test
+    fun tamperedCiphertextFailsClosedAndPreservesTheFile() {
+        store.add("user", "tamper-detection-marker")
+        val file = encryptedFile()
+        val envelope = JSONObject(file.readText(Charsets.UTF_8))
+        val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+        ciphertext[ciphertext.lastIndex] = (ciphertext.last().toInt() xor 1).toByte()
+        envelope.put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+        file.writeText(envelope.toString(), Charsets.UTF_8)
+        val tamperedBytes = file.readBytes()
+
+        try {
+            LocalMemoryStore(context).history()
+            throw AssertionError("Tampered encrypted memory must not be read as an empty store")
+        } catch (_: IllegalStateException) {
+            // Expected: GCM authentication fails closed.
+        }
+
+        assertArrayEquals(tamperedBytes, file.readBytes())
+    }
+
+    @Test
+    fun missingKeystoreKeyDoesNotCreateReplacementOrOverwriteCiphertext() {
+        store.add("user", "key-loss-marker")
+        val file = encryptedFile()
+        val original = file.readBytes()
+        keyStore().deleteEntry(KEY_ALIAS)
+
+        try {
+            LocalMemoryStore(context).history()
+            throw AssertionError("Missing key must fail closed")
+        } catch (_: IllegalStateException) {
+            // Expected.
+        }
+
+        assertFalse(keyStore().containsAlias(KEY_ALIAS))
+        assertArrayEquals(original, file.readBytes())
+    }
+
+    @Test
+    fun clearRemovesEncryptedAndLegacyMemoryButKeepsKeystoreKey() {
+        store.remember("clear-me-fact")
+        store.add("user", "clear-me-message")
+        File(context.filesDir, LEGACY_FILE_NAME).writeText("legacy plaintext")
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit().putString("messages", "[]").commit()
+
+        store.clear()
+
+        assertFalse(encryptedFile().exists())
+        assertFalse(File(context.filesDir, LEGACY_FILE_NAME).exists())
+        assertFalse(
+            context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .contains("messages")
+        )
+        assertTrue(keyStore().containsAlias(KEY_ALIAS))
+    }
+
+    private fun message(role: String, content: String): JSONObject =
+        JSONObject().put("role", role).put("content", content).put("time", 1L)
+
+    private fun encryptedFile() = File(context.filesDir, ENCRYPTED_FILE_NAME)
+
+    private fun keyStore(): KeyStore =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    private fun resetMemoryFilesAndKey() {
+        File(context.filesDir, ENCRYPTED_FILE_NAME).delete()
+        File(context.filesDir, LEGACY_FILE_NAME).delete()
+        File(context.filesDir, "$ENCRYPTED_FILE_NAME.tmp").delete()
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        val keyStore = keyStore()
+        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+    }
+
+    companion object {
+        private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
+        private const val ENCRYPTED_FILE_NAME = "private_memory_v3.enc"
+        private const val LEGACY_FILE_NAME = "private_memory_v2.json"
+        private const val PREFERENCES_NAME = "private_conversation_memory"
+    }
+}
