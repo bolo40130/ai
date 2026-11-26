@@ -825,7 +825,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             voicePrepareInProgress = false
                             voiceStatus.text =
-                                "${if (language == "zh") "中文" else "意大利语"}参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV。"
+                                "${voiceLanguageLabel(language)}参考片段已准备好：${formatDuration(duration)}，16 kHz 单声道 WAV。"
                         }
                     } catch (error: Exception) {
                         preparedVoiceFile(language).delete()
