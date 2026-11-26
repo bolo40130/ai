@@ -1,20 +1,32 @@
 # Personal AI Voice Assistant
 
-Android-first personal assistant focused on Chinese and Italian conversation, language learning, speech input/output, and user-authorized custom voice support.
+Android-first private assistant focused on Chinese and Italian conversation, language learning, local speech, persistent conversation context, and user-authorized voice cloning.
 
-## Current milestone: local text model integration
+## Implemented in the current development branch
 
-The app now uses Google's LiteRT-LM Android Kotlin runtime and is configured to download the Qwen3-0.6B LiteRT-LM model on demand.
-
-- Runtime: LiteRT-LM Android 0.18.0
+### Local language model
+- Runtime: Google LiteRT-LM Android 0.18.0
 - Model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm`
-- Model size: approximately 614 MB
-- Model file SHA-256 is verified before loading
+- Approximate model size: 614 MB
+- SHA-256 is verified before loading
 - GPU is attempted first; CPU is the fallback
-- Model is stored outside the APK in app-specific external storage
-- Chat inference runs locally after the model has been downloaded
+- Model is stored outside the APK in app-specific storage
+- Text inference runs locally after the model has been downloaded
 
-The first model is a small baseline for validating the complete Android inference path. It is not intended to be the final high-capability assistant model.
+The first model is a compatibility baseline, not the final high-capability model.
+
+### Conversation memory
+- Recent conversation history is stored in app-private SharedPreferences.
+- The latest 24 messages are restored when the app is reopened.
+- Recent context is supplied to the local model when a conversation is created.
+- A clear-memory control deletes the saved history and resets the active model conversation.
+- Android backup is disabled for the app.
+
+### Speech
+- Speech input requests microphone permission at runtime.
+- Android on-device speech recognition is used when the device exposes that service.
+- Otherwise the app requests the system speech recognizer with offline recognition preferred; the system provider may still use network services.
+- Replies can be read aloud with Android system TTS in Chinese or Italian. This is not yet a custom voice clone.
 
 ## Target device
 
@@ -22,14 +34,15 @@ The first model is a small baseline for validating the complete Android inferenc
 - Snapdragon 8 Gen 2
 - Android
 
-## Privacy notes
+## Privacy and voice consent
 
 - Chat inference is local after the model is installed.
 - The initial model download requires an internet connection.
-- Android's built-in speech recognition provider may process speech according to the provider's own behavior; this app does not claim that speech recognition is fully offline.
+- System speech recognition behavior depends on the selected Android recognition provider.
+- Conversation memory is stored locally in app-private storage.
 - Never commit API keys, voice samples, or personal credentials.
 - Voice cloning must only use voices with explicit permission.
 
 ## Build
 
-GitHub Actions builds a debug APK on pushes and pull requests.
+GitHub Actions builds a debug APK on pushes and pull requests. The APK is not considered ready for device testing until the workflow completes successfully and uploads the artifact.
