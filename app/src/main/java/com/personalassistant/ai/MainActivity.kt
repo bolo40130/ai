@@ -15,6 +15,7 @@ import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.os.Build
 import android.os.StatFs
+import android.os.SystemClock
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -55,6 +56,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var italianMode = true
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
+    @Volatile private var currentStreamStartedAt = 0L
+    @Volatile private var firstAudioReported = false
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
@@ -651,14 +654,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val replyBubble = addViewMessage("", false)
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
+        currentStreamStartedAt = SystemClock.elapsedRealtime()
+        firstAudioReported = false
         localEngine.sendStreaming(
             message,
             memoryContext = memoryStore.contextForModel(message),
             onChunk = { chunk ->
+                val isFirstToken = answer.isEmpty()
                 answer.append(chunk)
+                val firstTokenMs = if (isFirstToken) SystemClock.elapsedRealtime() - currentStreamStartedAt else 0L
                 runOnUiThread {
                     replyBubble.text = answer.toString()
-                    engineStatus.text = "正在生成回复…"
+                    engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                 }
                 if (streamingVoiceEnabled) {
                     speechBuffer.append(chunk)
@@ -742,6 +749,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ByteBuffer.wrap(embeddingFile.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
                 val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
                     ?: throw IllegalStateException("原生语音生成失败")
+                if (!firstAudioReported) {
+                    firstAudioReported = true
+                    val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
+                    runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
+                }
                 playClonedAudio(audio)
             } else {
                 runOnUiThread {
