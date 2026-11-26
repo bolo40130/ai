@@ -31,9 +31,10 @@ jobs:
       - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            ndk;27.2.12479018
-            cmake;3.22.1
+          packages: ndk;27.2.12479018
+
+      - name: Install CMake
+        run: sdkmanager "cmake;3.22.1"
 
       - name: Check out pinned ZONOS3 sources
         shell: bash
