@@ -1,6 +1,7 @@
 package com.personalassistant.ai
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -37,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var lastAssistantReply = ""
     private var tts: TextToSpeech? = null
     private lateinit var localEngine: LocalModelEngine
+    private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
     private var receiverRegistered = false
@@ -79,6 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         localEngine = LocalModelEngine(this)
+        memoryStore = LocalMemoryStore(this)
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -114,6 +117,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { installModel() }
         }
         root.addView(downloadButton)
+
+        root.addView(Button(this).apply {
+            text = "清除本机记忆"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("清除本机记忆？")
+                    .setMessage("这会删除本应用保存的近期对话记录，不会删除已下载的模型。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("清除") { _, _ ->
+                        memoryStore.clear()
+                        conversation.removeAllViews()
+                        lastAssistantReply = ""
+                        addViewMessage("本机记忆已清除。", false)
+                    }
+                    .show()
+            }
+        })
 
         val scroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
@@ -151,15 +171,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         root.addView(controls)
 
-        addViewMessage(
-            "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
-            false
-        )
-        addViewMessage(
-            "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
-            false
-        )
         setContentView(root)
+
+        val savedHistory = memoryStore.history()
+        if (savedHistory.isEmpty()) {
+            addViewMessage(
+                "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                false
+            )
+            addViewMessage(
+                "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
+                false
+            )
+        } else {
+            savedHistory.forEach { saved ->
+                addViewMessage(saved.content, saved.role == "user")
+                if (saved.role == "assistant") lastAssistantReply = saved.content
+            }
+        }
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -226,7 +255,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 engineStatus.text = "文件校验通过，正在启动本地模型…"
                 downloadButton.text = "本地模型已下载"
-                localEngine.load(modelFile.absolutePath) { status ->
+                localEngine.load(modelFile.absolutePath, memoryStore.contextForModel()) { status ->
                     runOnUiThread {
                         engineStatus.text = status
                         if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
@@ -258,10 +287,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
+        memoryStore.add("user", message)
         engineStatus.text = "本地模型正在思考…"
         localEngine.send(message) { answer ->
             runOnUiThread {
-                lastAssistantReply = answer
+                if (!answer.startsWith("GPU 推理不可用")) {
+                    memoryStore.add("assistant", answer)
+                    lastAssistantReply = answer
+                }
                 addViewMessage(answer, false)
                 engineStatus.text = "本地 AI 已就绪"
             }
