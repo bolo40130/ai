@@ -246,6 +246,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
+                        if (localEngine.isGenerating) {
+                            engineStatus.text = "请等待当前回复完成后，再清除记忆。"
+                            return@setPositiveButton
+                        }
                         memoryStore.clear()
                         localEngine.resetConversation(memoryStore.contextForModel()) { status ->
                             runOnUiThread { engineStatus.text = status }
@@ -622,6 +626,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        if (localEngine.isGenerating) {
+            engineStatus.text = "上一条回复仍在生成，请稍候。"
+            return
+        }
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
         addViewMessage(message, true)
