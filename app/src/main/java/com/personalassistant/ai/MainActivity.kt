@@ -713,7 +713,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (safeMemoryRemember(fact)) {
                 safeMemoryAdd("user", message)
                 addViewMessage("已保存到本机长期记忆。你可以随时查看或删除。", false)
-            } else addViewMessage("内容太短，未保存。", false)
+            } else addViewMessage(if (pendingMemoryError != null) "记忆保存失败，原数据已保留。请查看顶部状态提示。" else "内容太短，未保存。", false)
             return
         }
         val forgetPrefix = listOf("忘记：", "请忘记：", "forget:", "dimentica:")
@@ -722,6 +722,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val query = message.substring(forgetPrefix.length).trim()
             val removed = safeMemoryForget(query)
             safeMemoryAdd("user", message)
+            if (pendingMemoryError != null) {
+                addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
+                return
+            }
             localEngine.resetConversation(safeMemoryContext()) { status ->
                 runOnUiThread { engineStatus.text = status }
             }
@@ -940,6 +944,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("本机长期记忆（点击一条删除）")
             .setItems(labels) { _, which ->
                 val removed = safeMemoryForget(facts[which])
+                if (pendingMemoryError != null) return@setItems
                 localEngine.resetConversation(safeMemoryContext()) { status ->
                     runOnUiThread { engineStatus.text = if (removed > 0) "已删除所选长期记忆；$status" else "未能删除该记忆" }
                 }
@@ -947,6 +952,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("关闭", null)
             .setNeutralButton("清除全部长期记忆") { _, _ ->
                 safeMemoryForget("")
+                if (pendingMemoryError != null) return@setNeutralButton
                 localEngine.resetConversation(safeMemoryContext()) { status ->
                     runOnUiThread { engineStatus.text = "长期记忆已清除；$status" }
                 }
@@ -965,21 +971,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun safeMemoryContext(): String = try {
-        memoryStore.contextForModel()
+        memoryStore.contextForModel().also { pendingMemoryError = null }
     } catch (error: Exception) {
         reportMemoryFailure(error)
         ""
     }
 
     private fun safeMemoryHistory(): List<LocalMemoryStore.Message> = try {
-        memoryStore.history()
+        memoryStore.history().also { pendingMemoryError = null }
     } catch (error: Exception) {
         reportMemoryFailure(error)
         emptyList()
     }
 
     private fun safeMemoryFacts(): List<String> = try {
-        memoryStore.facts()
+        memoryStore.facts().also { pendingMemoryError = null }
     } catch (error: Exception) {
         reportMemoryFailure(error)
         emptyList()
@@ -987,6 +993,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun safeMemoryAdd(role: String, content: String): Boolean = try {
         memoryStore.add(role, content)
+        pendingMemoryError = null
         true
     } catch (error: Exception) {
         reportMemoryFailure(error)
@@ -994,14 +1001,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun safeMemoryRemember(fact: String): Boolean = try {
-        memoryStore.remember(fact)
+        memoryStore.remember(fact).also { pendingMemoryError = null }
     } catch (error: Exception) {
         reportMemoryFailure(error)
         false
     }
 
     private fun safeMemoryForget(query: String): Int = try {
-        memoryStore.forget(query)
+        memoryStore.forget(query).also { pendingMemoryError = null }
     } catch (error: Exception) {
         reportMemoryFailure(error)
         0
