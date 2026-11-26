@@ -185,7 +185,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(Button(this).apply {
-                text = "导入$title音频"
+                text = "导入${title}音频"
                 setOnClickListener { selectedVoiceLanguage = language; chooseVoiceAudioFile(language) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(Button(this).apply {
