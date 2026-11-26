@@ -31,7 +31,9 @@ jobs:
       - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: ndk;27.2.12479018 cmake;3.22.1
+          packages: |
+            ndk;27.2.12479018
+            cmake;3.22.1
 
       - name: Check out pinned ZONOS3 sources
         shell: bash
@@ -42,9 +44,10 @@ jobs:
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
 
       - name: Build Android debug APK with real JNI speaker encoder
-        run: |
-          gradle --version
-          gradle assembleDebug -Pzonos3Source="$GITHUB_WORKSPACE/upstream/servers/ggml" --no-daemon
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml --no-daemon
 
       - name: Upload native-enabled debug APK
         uses: actions/upload-artifact@v4
