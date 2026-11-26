@@ -104,7 +104,7 @@ class LocalMemoryStore(context: Context) {
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
             .take(MAX_RELEVANT_MESSAGES)
-            .map { it.first.copy(content = it.content.take(800)) }
+            .map { it.first.copy(content = it.first.content.take(800)) }
         val selected = if (query.isBlank()) recent else relevant
         val rankedFacts = if (queryTerms.isEmpty()) facts.takeLast(MAX_RELEVANT_FACTS) else {
             val scored = facts.map { it to terms(it).intersect(queryTerms).size }
