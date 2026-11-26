@@ -112,6 +112,45 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun authenticatesEnvelopeVersionMetadata() {
+        store.add("user", "envelope-version-marker")
+        val file = encryptedFile()
+        val envelope = JSONObject(file.readText(Charsets.UTF_8)).put("version", 1)
+        file.writeText(envelope.toString(), Charsets.UTF_8)
+        val tampered = file.readBytes()
+
+        try {
+            LocalMemoryStore(context).history()
+            throw AssertionError("Changing v2 envelope version must fail authentication")
+        } catch (_: IllegalStateException) {
+            // Expected: v2 ciphertext is authenticated with the v2 AAD marker.
+        }
+        assertArrayEquals(tampered, file.readBytes())
+    }
+
+    @Test
+    fun readsV1StoreThatContainsFactsButNoMessagesArray() {
+        store.remember("legacy-facts-only")
+        val key = keyStore().getKey(KEY_ALIAS, null) as SecretKey
+        val root = JSONObject().put("facts", JSONArray().put("legacy-facts-only"))
+        val payload = MemoryCrypto.encrypt(root.toString().toByteArray(Charsets.UTF_8), key)
+        encryptedFile().writeText(
+            JSONObject()
+                .put("version", 1)
+                .put("iv", Base64.encodeToString(payload.iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(payload.ciphertext, Base64.NO_WRAP))
+                .toString(),
+            Charsets.UTF_8
+        )
+
+        val migrated = LocalMemoryStore(context)
+        assertEquals(listOf("legacy-facts-only"), migrated.facts())
+        migrated.add("assistant", "after-v1")
+        assertEquals(listOf("after-v1"), migrated.history().map { it.content })
+        assertEquals(2, JSONObject(encryptedFile().readText()).getInt("version"))
+    }
+
+    @Test
     fun tamperedCiphertextFailsClosedAndPreservesTheFile() {
         store.add("user", "tamper-detection-marker")
         val file = encryptedFile()
