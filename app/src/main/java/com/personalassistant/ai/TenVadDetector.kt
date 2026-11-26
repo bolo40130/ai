@@ -61,7 +61,7 @@ class TenVadDetector private constructor(
         const val DEFAULT_THRESHOLD = 0.5f
         private const val PINNED_COMMIT = "b425116336f400f1181a46ba2d58b913cc19d3e5"
         private const val ARM64_GIT_BLOB_SHA1 = "6dd5bccfef07ab011d8b5864f8f6ebfce0e2f0d6"
-        private const val ARM64_BINARY_BYTES = 544_440
+        private const val ARM64_BINARY_BYTES = 544_440L
         private const val DOWNLOAD_URL =
             "https://raw.githubusercontent.com/TEN-framework/ten-vad/$PINNED_COMMIT/lib/Android/arm64-v8a/libten_vad.so"
 
