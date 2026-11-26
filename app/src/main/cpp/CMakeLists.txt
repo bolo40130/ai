@@ -19,4 +19,4 @@ add_subdirectory("${ZONOS3_GGML_DIR}" zonos3-upstream)
 
 add_library(personal_ai_voice SHARED native_voice_jni.cpp)
 target_include_directories(personal_ai_voice PRIVATE "${ZONOS3_GGML_DIR}/src")
-target_link_libraries(personal_ai_voice PRIVATE zonos3-audio android log)
+target_link_libraries(personal_ai_voice PRIVATE zonos3 zonos3-audio android log)
