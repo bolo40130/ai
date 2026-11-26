@@ -59,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
     private val speechQueueExecutor = Executors.newSingleThreadExecutor()
+    private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
     private val audioTrackLock = Any()
     private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
@@ -767,7 +768,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
                     runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
                 }
-                playClonedAudio(audio)
+                audioPlaybackExecutor.execute {
+                    try { playClonedAudio(audio, waitUntilPlayed = false) }
+                    catch (_: Throwable) {
+                        runOnUiThread {
+                            val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                            tts?.setLanguage(language)
+                            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
+                        }
+                    }
+                }
             } else {
                 runOnUiThread {
                     val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
@@ -1268,7 +1278,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
-    private fun playClonedAudio(audio: FloatArray) {
+    private fun playClonedAudio(audio: FloatArray, waitUntilPlayed: Boolean = true) {
         val minBuffer = AudioTrack.getMinBufferSize(
             44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -1308,8 +1318,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (written == 0) continue
                 offset += written
             }
-            val targetHead = startHead + pcm.size
-            while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
+            if (waitUntilPlayed) {
+                val targetHead = startHead + pcm.size
+                while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
+            }
         }
     }
 
@@ -1336,7 +1348,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
         verifyExecutor.shutdown()
-        speechQueueExecutor.shutdown()
+        speechQueueExecutor.shutdownNow()
+        audioPlaybackExecutor.shutdownNow()
         localEngine.close()
         activeRecognizer?.destroy()
         activeRecognizer = null
