@@ -21,6 +21,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private var italianMode = true
     private var tts: TextToSpeech? = null
+    private lateinit var engineStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +46,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         root.addView(modeButton)
+
+        engineStatus = TextView(this).apply {
+            text = "本地 AI 引擎：尚未安装模型"
+            textSize = 13f
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(engineStatus)
 
         val scroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
