@@ -451,7 +451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("录制你自己的声音")
             .setMessage(
-                "确认录制的是你本人的声音，并同意仅在本机保存和用于后续声音克隆测试。\\n\\n" +
+                "确认录制的是你本人的声音，并同意仅在本机保存和用于后续声音克隆测试。\n\n" +
                     "请在安静环境中自然朗读一段话，录音最长 30 秒。录音不会上传。"
             )
             .setNegativeButton("取消", null)
