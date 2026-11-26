@@ -148,15 +148,21 @@ object VoiceAudioPreprocessor {
             require(outputFrames >= TARGET_SAMPLE_RATE) { "筛选后的音频不足 1 秒。" }
             DataInputStream(BufferedInputStream(FileInputStream(rawMono))).use { input ->
                 require(rawMono.length() / 2L == sampleCount) { "临时音频数据不完整。" }
-                val sourceSamples = ShortArray(sampleCount.toInt())
+                var bytesToSkip = selectedSampleStart * 2L
+                while (bytesToSkip > 0L) {
+                    val skipped = input.skipBytes(min(bytesToSkip, Int.MAX_VALUE.toLong()).toInt())
+                    if (skipped <= 0) throw IllegalStateException("无法定位到筛选出的音频片段。")
+                    bytesToSkip -= skipped.toLong()
+                }
+                require(selectedSamples <= Int.MAX_VALUE.toLong()) { "筛选后的音频片段过大。" }
+                val sourceSamples = ShortArray(selectedSamples.toInt())
                 for (i in sourceSamples.indices) sourceSamples[i] = input.readShortLE()
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
                     writeWavHeader(output, outputFrames)
                     for (outIndex in 0 until outputFrames) {
-                        val sourcePosition = selectedSampleStart.toDouble() +
-                            outIndex.toDouble() * sampleRate / TARGET_SAMPLE_RATE
-                        val leftIndex = min(sampleCount - 1L, floor(sourcePosition).toLong()).toInt()
-                        val rightIndex = min(sampleCount - 1L, leftIndex.toLong() + 1L).toInt()
+                        val sourcePosition = outIndex.toDouble() * sampleRate / TARGET_SAMPLE_RATE
+                        val leftIndex = min(sourceSamples.lastIndex.toLong(), floor(sourcePosition).toLong()).toInt()
+                        val rightIndex = min(sourceSamples.lastIndex, leftIndex + 1)
                         val fraction = (sourcePosition - leftIndex).coerceIn(0.0, 1.0)
                         val value = sourceSamples[leftIndex] * (1.0 - fraction) +
                             sourceSamples[rightIndex] * fraction
