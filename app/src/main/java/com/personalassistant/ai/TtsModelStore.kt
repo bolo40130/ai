@@ -35,7 +35,7 @@ object TtsModelStore {
     )
 
     fun file(context: Context, asset: Asset): File {
-        val directory = File(context.getExternalFilesDir("voice_models") ?: context.filesDir, "zonos3")
+        val directory = context.getExternalFilesDir("voice_models") ?: File(context.filesDir, "voice_models")
         if (!directory.exists()) directory.mkdirs()
         return File(directory, asset.fileName)
     }
