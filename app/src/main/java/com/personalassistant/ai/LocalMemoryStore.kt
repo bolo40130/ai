@@ -154,21 +154,29 @@ class LocalMemoryStore(context: Context) {
     private fun readRoot(): JSONObject {
         if (storeFile.isFile) {
             // Never treat a decryption/authentication error as an empty store.
-            return decrypt(storeFile.readBytes())
+            val decrypted = decrypt(storeFile.readBytes())
+            cleanupLegacySources()
+            return decrypted
         }
         val legacy = readLegacyRoot() ?: JSONObject()
         if (legacyJsonFile.exists() || legacyPreferences.contains("messages")) {
             writeRoot(legacy)
             // Verify the committed encrypted data before removing plaintext sources.
-            decrypt(storeFile.readBytes())
-            if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
-                throw IllegalStateException("加密迁移成功，但无法清理旧版明文记忆文件")
-            }
-            if (!legacyPreferences.edit().clear().commit()) {
-                throw IllegalStateException("加密迁移成功，但无法清理旧版记忆偏好数据")
-            }
+            val verified = decrypt(storeFile.readBytes())
+            cleanupLegacySources()
+            return verified
         }
         return legacy
+    }
+
+    /** Retry plaintext cleanup on every successful encrypted read after an interrupted migration. */
+    private fun cleanupLegacySources() {
+        if (legacyJsonFile.exists() && !legacyJsonFile.delete()) {
+            throw IllegalStateException("加密记忆可正常读取，但无法清理旧版明文记忆文件")
+        }
+        if (legacyPreferences.contains("messages") && !legacyPreferences.edit().clear().commit()) {
+            throw IllegalStateException("加密记忆可正常读取，但无法清理旧版明文偏好数据")
+        }
     }
 
     private fun readLegacyRoot(): JSONObject? {
