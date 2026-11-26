@@ -36,10 +36,12 @@ Official references:
 - [ ] ZONOS3-Mini GGML Android arm64/Vulkan build.
 - [ ] Model bundle downloader and checksum verification.
 - [ ] Add automatic speech-activity / quality scoring to find the cleanest spoken segment instead of relying on the user's manual start time.
+- [ ] Build and integrate the Android arm64-v8a GGML/JNI speaker-encoder runtime; the downloaded GGUF is not yet executable by the current Kotlin app.
+- [ ] Load the verified GGUF and extract/save the raw 192-float MECT-B2 speaker embedding locally.
 - [ ] Speaker embedding extraction and persistence.
 - [ ] Chinese and Italian cloned speech playback.
 - [ ] On-device performance and quality validation.
 
 ## Important limitation
 
-Recording a voice sample is not itself voice cloning. The current app build can record a short reference WAV or import an existing audio file up to five minutes and 100 MB. Imported files are validated for duration and copied to app-private storage. The MECT-B2 speaker encoder expects 16 kHz audio and accepts at most 60 seconds. The app can now decode supported audio through Android MediaCodec, downmix and resample it to 16 kHz mono WAV, and let the user choose a start time for a segment up to 60 seconds. Automatic speech-activity selection, speaker embedding extraction, and cloned speech synthesis are still pending. The current app still uses Android system TTS until the native ZONOS3-Mini runtime has been integrated and tested.
+Recording a voice sample is not itself voice cloning. The current app build can record a short reference WAV or import an existing audio file up to five minutes and 100 MB. Imported files are validated for duration and copied to app-private storage. The MECT-B2 speaker encoder expects 16 kHz audio and accepts at most 60 seconds. The app can now decode supported audio through Android MediaCodec, downmix and resample it to 16 kHz mono WAV, and let the user choose a start time for a segment up to 60 seconds. The 45.4 MB speaker-encoder GGUF can now be downloaded and SHA-256 verified locally. It is only a model file at this stage: Android arm64-v8a GGML/JNI runtime integration is still required before the app can execute it and extract/save the raw 192-float embedding. Automatic speech-activity selection and cloned speech synthesis are also still pending. The current app still uses Android system TTS until the native ZONOS3-Mini runtime has been integrated and tested.
