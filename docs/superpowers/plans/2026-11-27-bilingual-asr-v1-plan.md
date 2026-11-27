@@ -7,32 +7,37 @@
 - Ensure standard and native-enabled builds resolve the same pinned runtime.
 
 ## Task 2 — Model catalog and safe installation
-- Add a model catalog for Whisper multilingual tiny INT8 and Qwen3-ASR 0.6B evaluation.
-- Implement resumable/restart-safe downloads, checksum validation, allow-listed archive extraction, atomic publication, and cleanup.
-- Keep model data in app-private storage and expose disk-space requirements.
+- [x] Add Whisper multilingual tiny INT8 as the shipping model; keep Qwen3-ASR 0.6B as an unevaluated candidate, not a selectable runtime.
+- [x] Implement restart-safe (not byte-resumable) download, pinned checksum-manifest verification, archive checksum validation, allow-listed regular-file extraction, atomic publication/rollback, and cleanup.
+- [x] Keep model data in app-private storage and check required free disk space.
+- [ ] Add byte-resume support only if it can validate HTTP range responses and safely resume partial archives.
 
 ## Task 3 — ASR engine abstraction
-- Add a speech-recognition interface independent of Android SpeechRecognizer.
-- Implement sherpa-onnx Whisper inference with explicit zh/it/auto modes.
-- Serialize JNI calls, run off the UI thread, and release streams/recognizers deterministically.
-- Add a model benchmark harness before enabling Qwen3-ASR.
+- [x] Implement sherpa-onnx Whisper inference with explicit zh/it/auto modes.
+- [x] Serialize inference on a dedicated worker, run off the UI thread, and release streams/recognizers deterministically.
+- [ ] Extract a provider interface before adding a second runtime; currently the UI is directly wired to Whisper.
+- [ ] Add a model benchmark harness before enabling Qwen3-ASR.
 
 ## Task 4 — Audio capture and mixed-language segmentation
-- Capture 16 kHz mono PCM through AudioRecord.
-- Add bounded ring buffering and VAD-based segmentation.
-- Compare single-pass and short overlapping windows for mixed-language speech.
-- Preserve punctuation, spaces, timestamps, and language labels when stitching.
-- Keep the first release honest: if a clip cannot be reliably segmented, show one-pass transcript and mark the language as uncertain rather than fabricating per-word certainty.
+- [x] Capture 16 kHz mono PCM through AudioRecord with a 90-second cap and in-memory buffering.
+- [x] Add energy-based VAD segmentation with bounded chunks and silence trimming.
+- [x] Stitch non-overlapping chunks without deleting repeated words; preserve Chinese adjacency and Latin word spacing.
+- [ ] Compare single-pass and overlapping windows using recorded bilingual regression fixtures.
+- [ ] Add word timestamps and per-segment language labels if the runtime exposes reliable metadata.
+- Mixed-language detection is segment-level only; it is not word-level code-switch recognition.
 
 ## Task 5 — UI integration
-- Add independent Auto/mixed, Chinese, and Italian recognition modes.
-- Show local model installation state and progress.
-- Use the local engine first; expose Android recognition only as a clearly labelled optional fallback.
-- Add stop/retry and transcript editing before sending.
+- [x] Add independent Auto/mixed, Chinese, and Italian recognition modes.
+- [x] Show local model installation state and download progress.
+- [x] Use the local engine by default; keep transcript editable before sending.
+- [x] Add stop/cancel and retry behavior (native decode cancellation is observed between segments, not a hard interrupt).
+- [ ] Remove or clearly label the legacy Android SpeechRecognizer path after verifying no other UI path invokes it.
 
 ## Task 6 — Tests and acceptance
-- Add JVM tests for catalog, checksum, extraction, mode mapping, chunking, stitching, and cancellation.
-- Add Android instrumentation tests for AudioRecord lifecycle, model load/release, permission denial, and cleanup.
-- Add deterministic bilingual regression fixtures.
-- Run CI, then perform airplane-mode and performance tests on the ROG Phone 7.
-- Do not mark P0 complete until device acceptance is recorded.
+- [x] Add JVM tests for model catalog validation, checksum parsing, mode mapping, VAD silence trimming/chunk bounds, and chunk stitching.
+- [ ] Add injectable archive/download tests for traversal, duplicate entries, symlinks, truncated entries, checksum mismatch, cancellation, and rollback.
+- [ ] Add Android instrumentation tests for AudioRecord lifecycle, model load/release, permission denial, and cleanup.
+- [ ] Add deterministic Chinese/Italian audio regression fixtures with word error rate and language accuracy.
+- [ ] Run final CI on the latest head.
+- [ ] Perform airplane-mode, cold-start, real-time factor, thermal, memory and power tests on the ROG Phone 7.
+- P0 remains incomplete until all required CI checks pass and target-device acceptance is recorded.

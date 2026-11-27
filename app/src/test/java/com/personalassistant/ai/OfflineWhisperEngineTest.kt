@@ -61,6 +61,15 @@ class OfflineWhisperEngineTest {
         assertThrows(IllegalStateException::class.java) {
             OfflineAsrModelManager.parseExpectedSha256(manifest, "missing.tar.bz2")
         }
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "other.tar")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(
+                manifest + "\\n" + "d".padEnd(64, '2') + "  sherpa-onnx-whisper-tiny.tar.bz2",
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        }
     }
 
     @Test
@@ -78,6 +87,16 @@ class OfflineWhisperEngineTest {
         assertEquals(1, chunks.size)
         assertTrue(chunks.first().size < samples.size)
         assertTrue(chunks.first().isNotEmpty())
+    }
+
+    @Test
+    fun vadSplitsLongContinuousSpeechIntoBoundedChunks() {
+        val samples = FloatArray(16_000 * 20) { index ->
+            if (index % 2 == 0) 0.18f else -0.18f
+        }
+        val chunks = OfflineSpeechChunker.split(samples)
+        assertTrue(chunks.size >= 3)
+        assertTrue(chunks.all { it.size <= 16_000 * 8 })
     }
 
     @Test

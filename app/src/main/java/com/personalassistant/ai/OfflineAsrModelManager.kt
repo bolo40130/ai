@@ -204,7 +204,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             while (true) {
                 checkNotCancelled()
                 val entry = tar.nextTarEntry ?: break
-                if (entry.isDirectory) continue
+                // Only regular files may be extracted; never follow tar symlinks or special entries.
+                if (!entry.isFile) continue
                 val name = entry.name.substringAfterLast('/')
                 if (name !in required) continue
                 check(name !in extracted) { "Duplicate model file in upstream archive" }
@@ -258,11 +259,20 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val READ_TIMEOUT_MS = 90_000
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
-            val line = manifest.lineSequence().firstOrNull { it.contains(fileName) }
-                ?: throw IllegalStateException("No checksum found for $fileName")
-            val digest = Regex("[a-fA-F0-9]{64}").find(line)?.value
-                ?: throw IllegalStateException("Invalid checksum entry for $fileName")
-            return digest.lowercase()
+            require(fileName.isNotBlank() && '/' !in fileName && '\\\\' !in fileName) {
+                "Expected a plain archive filename"
+            }
+            val digestPattern = Regex("^\\\\s*([a-fA-F0-9]{64})\\\\s+\\\\*?(.+?)\\\\s*$")
+            val matches = manifest.lineSequence().mapNotNull { line ->
+                val match = digestPattern.matchEntire(line) ?: return@mapNotNull null
+                val listedName = match.groupValues[2].substringAfterLast('/').trim()
+                match.groupValues[1].lowercase().takeIf { listedName == fileName }
+            }.toList()
+            check(matches.size == 1) {
+                if (matches.isEmpty()) "No exact checksum found for $fileName"
+                else "Multiple checksum entries found for $fileName"
+            }
+            return matches.single()
         }
 
         private fun sha256(file: File): String =
