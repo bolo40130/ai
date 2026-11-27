@@ -86,14 +86,16 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
           script: |
             set +e
             gradle connectedDebugAndroidTest --no-daemon
             test_status=$?
             mkdir -p "${RUNNER_TEMP}/android-test-diagnostics"
-            adb logcat -d -v threadtime > "${RUNNER_TEMP}/android-test-diagnostics/logcat.txt" 2>&1
-            adb shell dumpsys activity instrumentation > "${RUNNER_TEMP}/android-test-diagnostics/instrumentation.txt" 2>&1
-            adb shell dumpsys meminfo > "${RUNNER_TEMP}/android-test-diagnostics/meminfo.txt" 2>&1
+            adb devices -l > "${RUNNER_TEMP}/android-test-diagnostics/adb-devices.txt" 2>&1 || true
+            adb logcat -b all -d -v threadtime > "${RUNNER_TEMP}/android-test-diagnostics/logcat.txt" 2>&1 || true
+            adb shell dumpsys activity instrumentation > "${RUNNER_TEMP}/android-test-diagnostics/instrumentation.txt" 2>&1 || true
+            adb shell dumpsys meminfo > "${RUNNER_TEMP}/android-test-diagnostics/meminfo.txt" 2>&1 || true
             exit "$test_status"
 
       - name: Upload instrumentation diagnostics
