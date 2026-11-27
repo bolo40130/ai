@@ -296,6 +296,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener { selectedVoiceLanguage = language; chooseVoiceAudioFile(language) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(Button(this).apply {
+                text = "录制${title}声音"
+                setOnClickListener {
+                    selectedVoiceLanguage = language
+                    requestVoiceRecording()
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Button(this).apply {
                 text = "准备${title}声音"
                 setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1479,17 +1486,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun beginVoiceRecording() {
-        voiceSampleFile.parentFile?.mkdirs()
+        val language = selectedVoiceLanguage
+        voiceDirectory.mkdirs()
+        val output = File(voiceDirectory, "recorded_reference_${language}.wav")
         voiceButton.isEnabled = false
-        voiceButton.text = "正在录制…"
-        voiceStatus.text = "请用自然语速朗读，保持手机与嘴部约 15–20 厘米距离。最长 30 秒。"
+        voiceButton.text = "正在录制${voiceLanguageLabel(language)}…"
+        voiceStatus.text = "正在录制${voiceLanguageLabel(language)}档案。请用自然语速朗读，保持手机与嘴部约 15–20 厘米距离。最长 30 秒。"
         voiceRecorder.start(
-            voiceSampleFile,
+            output,
             onComplete = { file ->
                 runOnUiThread {
+                    val previous = importedVoiceFile(language)
+                    preparedVoiceFile(language).delete()
+                    voiceEmbeddingFile(language).delete()
+                    val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
+                        (VoiceSampleRecorder.SAMPLE_RATE * 2L)
+                    voicePrefs.edit()
+                        .putString("imported_file_name_$language", file.name)
+                        .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音")
+                        .putString("imported_mime_type_$language", "audio/wav")
+                        .putLong("imported_duration_ms_$language", durationMs)
+                        .remove("prepared_duration_ms_$language")
+                        .apply()
+                    previous?.takeIf { it != file }?.delete()
                     voiceButton.isEnabled = true
-                    voiceButton.text = "重新录制声音"
-                    voiceStatus.text = "声音样本已保存在本机（16 kHz WAV，${file.length() / 1024} KB）。"
+                    refreshVoiceSampleStatus()
+                    voiceStatus.text = "${voiceLanguageLabel(language)}录音已保存到对应档案（16 kHz 单声道 WAV，${file.length() / 1024} KB）。现在可以执行“准备声音”并提取特征。"
                 }
             },
             onError = { message ->
