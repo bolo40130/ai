@@ -36,6 +36,13 @@ data class ItalianLearningSnapshot(
     val errors: List<ItalianLearningError>
 )
 
+data class ItalianGrammarCorrection(
+    val original: String,
+    val corrected: String,
+    val explanation: String,
+    val timestamp: Long
+)
+
 class LocalMemoryStore(context: Context) {
     data class Message(val role: String, val content: String, val timestamp: Long = 0L)
 
@@ -236,6 +243,50 @@ class LocalMemoryStore(context: Context) {
             lastPracticedAt = progress.optLong("lastPracticedAt", 0L),
             errors = parsedErrors
         )
+    }
+
+    /** Store a learner-confirmed correction in the encrypted memory snapshot. */
+    @Synchronized
+    fun recordItalianGrammarCorrection(
+        original: String,
+        corrected: String,
+        explanation: String = ""
+    ) {
+        val before = original.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val after = corrected.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val note = explanation.trim().take(MAX_ITALIAN_EXPLANATION_CHARS)
+        require(before.isNotBlank() && after.isNotBlank()) { "请同时填写原句和正确表达。" }
+        val root = readRoot()
+        val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
+        corrections.put(JSONObject()
+            .put("original", before)
+            .put("corrected", after)
+            .put("explanation", note)
+            .put("time", System.currentTimeMillis()))
+        while (corrections.length() > MAX_ITALIAN_CORRECTIONS) corrections.remove(0)
+        root.put("italianCorrections", corrections)
+        writeRoot(root)
+    }
+
+    @Synchronized
+    fun italianGrammarCorrections(limit: Int = 20): List<ItalianGrammarCorrection> {
+        val corrections = readRoot().optJSONArray("italianCorrections") ?: return emptyList()
+        return (0 until corrections.length()).mapNotNull { index ->
+            val item = corrections.optJSONObject(index) ?: return@mapNotNull null
+            ItalianGrammarCorrection(
+                original = item.optString("original"),
+                corrected = item.optString("corrected"),
+                explanation = item.optString("explanation"),
+                timestamp = item.optLong("time", 0L)
+            )
+        }.takeLast(limit.coerceIn(1, MAX_ITALIAN_CORRECTIONS)).asReversed()
+    }
+
+    @Synchronized
+    fun clearItalianGrammarCorrections() {
+        val root = readRoot()
+        root.put("italianCorrections", JSONArray())
+        writeRoot(root)
     }
 
     @Synchronized
@@ -594,6 +645,9 @@ class LocalMemoryStore(context: Context) {
         if (root.has("italianErrors") && root.optJSONArray("italianErrors") == null) {
             throw IllegalStateException("意大利语错题本格式无效")
         }
+        if (root.has("italianCorrections") && root.optJSONArray("italianCorrections") == null) {
+            throw IllegalStateException("意大利语语法纠错记录格式无效")
+        }
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
@@ -627,6 +681,16 @@ class LocalMemoryStore(context: Context) {
             }
             if (learning.has("lastAccuracy")) require(learning.optInt("lastAccuracy", -1) in 0..100)
             require(learning.optLong("lastPracticedAt", 0L) >= 0L)
+        }
+        val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
+        require(corrections.length() <= MAX_ITALIAN_CORRECTIONS) { "语法纠错记录超出安全上限" }
+        for (index in 0 until corrections.length()) {
+            val item = corrections.optJSONObject(index)
+                ?: throw IllegalStateException("语法纠错第 $index 项格式无效")
+            require(item.optString("original").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("corrected").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("explanation").length <= MAX_ITALIAN_EXPLANATION_CHARS)
+            require(item.optLong("time", -1L) >= 0L)
         }
         val italianErrors = root.optJSONArray("italianErrors") ?: JSONArray()
         require(italianErrors.length() <= MAX_ITALIAN_ERRORS) { "意大利语错题记录超出安全上限" }
@@ -690,6 +754,8 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_FACT_CHARS = 500
         private const val MAX_VOCABULARY_CARDS = 500
         private const val MAX_ITALIAN_ERRORS = 100
+        private const val MAX_ITALIAN_CORRECTIONS = 100
+        private const val MAX_ITALIAN_EXPLANATION_CHARS = 300
         private const val MAX_LEARNING_SESSIONS = 1_000_000
         private const val MAX_ITALIAN_TEXT_CHARS = 200
         private const val MAX_VOCAB_WORD_CHARS = 100
