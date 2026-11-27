@@ -29,7 +29,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Selected topic and mode are stored locally.
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
-- A structured spaced-repetition vocabulary notebook is not yet implemented.
+- A local vocabulary notebook supports Italian terms, Chinese meanings, optional example sentences, due-date review, deletion, and an SM-2-inspired Again / Hard / Good / Easy schedule. Vocabulary data is stored in the encrypted local memory store.
 
 ### Conversation and long-term memory
 
@@ -62,7 +62,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries.
 - A successful native build proves that the JNI libraries were compiled and packaged; it does **not** prove that voice cloning or synthesis works on the phone. Native library loading, model assets, voice similarity, Chinese/Italian pronunciation, and thermal/memory behavior still require physical-device verification.
 - Voice cloning is only for the user's own voice or a voice for which explicit permission has been obtained.
-- Voice reference audio and derived profile files are app-private. Do not assume those files are encrypted at rest.
+- Imported voice source audio, prepared reference audio, and speaker embeddings are encrypted at rest with AES-256-GCM using a non-exportable Android Keystore key. Profile (`zh` / `it` / `mix`) and asset kind are authenticated as additional data. Temporary plaintext exists only while decoding/preparing/extracting and is deleted in `finally` cleanup; this is app-level protection, not a guarantee against a compromised/rooted device.
 
 ### Streaming and cancellation
 
@@ -75,7 +75,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Model inference and encrypted memory are designed to run on-device after required model/assets are downloaded.
 - Initial model weights, TTS/model assets, and the optional TEN VAD native library require network access.
 - Speech recognition privacy/offline behavior depends on the Android recognition provider.
-- Conversation memory is encrypted at rest using Android Keystore. Voice reference/profile files are app-private but are not documented as encrypted at rest.
+- Conversation memory and voice source/prepared/embedding files are encrypted at rest using Android Keystore. Short-lived plaintext working files are created only during local audio preparation and native inference, then removed.
 - No cloud memory synchronization or plaintext on-disk search index is implemented.
 - Android backup is disabled. Uninstalling or clearing app data removes local memory and voice profiles.
 
@@ -83,7 +83,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Standard Android workflow runs JVM unit tests and builds a Debug APK.
 - The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
-- Android API 35 emulator instrumentation tests cover Android Keystore encryption, legacy migration, authentication/tampering, missing-key behavior, atomic memory commands, and recent-context retention.
+- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, and recent-context retention. The latest run executed 23 instrumentation tests successfully; CI wrapper status handling is being corrected so the workflow reports that result accurately.
 - CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
 - Never uninstall an existing installation merely to work around a signing mismatch before backing up any user data; uninstalling clears app-private memory and voice profiles.
