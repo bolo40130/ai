@@ -98,21 +98,47 @@ jobs:
             diag="${RUNNER_TEMP}/android-test-diagnostics"
             mkdir -p "$diag"
             gradle assembleDebug assembleDebugAndroidTest testDebugUnitTest --no-daemon
-            adb wait-for-device
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb start-server
+            adb devices -l > "$diag/adb-before-recovery.txt" 2>&1 || true
+            serial=""
+            for attempt in $(seq 1 24); do
+              adb reconnect offline >/dev/null 2>&1 || true
+              serial="$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}')"
+              if [[ -n "$serial" ]]; then break; fi
+              adb kill-server >/dev/null 2>&1 || true
+              adb start-server >/dev/null 2>&1 || true
+              sleep 5
+            done
+            if [[ -z "$serial" ]]; then
+              adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
+              echo "No online emulator after ADB recovery attempts."
+              exit 1
+            fi
+            booted=""
+            for attempt in $(seq 1 60); do
+              booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              if [[ "$booted" == "1" ]]; then break; fi
+              sleep 5
+            done
+            if [[ "$booted" != "1" ]]; then
+              adb -s "$serial" logcat -d -v threadtime > "$diag/boot-logcat.txt" 2>&1 || true
+              echo "Emulator did not finish booting."
+              exit 1
+            fi
+            adb -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
+            adb -s "$serial" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             set +e
-            timeout --signal=TERM --kill-after=30s 20m adb shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+            timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
             test_status=$?
             set -e
             cat "$diag/instrumentation.txt"
             if ! grep -Eq "^OK \\([0-9]+ tests?\\)$" "$diag/instrumentation.txt"; then
               test_status=1
             fi
-            adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
-            timeout 30s adb logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
-            timeout 30s adb shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
-            timeout 30s adb shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
+            adb -s "$serial" devices -l > "$diag/adb-devices.txt" 2>&1 || true
+            timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
+            timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
+            timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
             exit "$test_status"
 
       - name: Upload instrumentation diagnostics

@@ -31,12 +31,35 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     fun isInstalled(): Boolean {
         val marker = File(modelDirectory, ".verified")
-        if (!marker.isFile || marker.readText().trim() != ARCHIVE_SHA_MARKER) return false
-        return runCatching { WhisperModelFiles.fromDirectory(modelDirectory) }.isSuccess
+        if (!marker.isFile) return false
+        val metadata = marker.readLines().mapNotNull { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
+        }.toMap()
+        if (metadata["archive"]?.matches(Regex("[a-fA-F0-9]{64}")) != true) return false
+        val files = runCatching { WhisperModelFiles.fromDirectory(modelDirectory) }.getOrNull() ?: return false
+        return metadata["encoder"]?.substringBefore(':') == files.encoder.length().toString() &&
+            metadata["decoder"]?.substringBefore(':') == files.decoder.length().toString() &&
+            metadata["tokens"]?.substringBefore(':') == files.tokens.length().toString()
     }
 
-    fun installedModel(): WhisperModelFiles? =
-        if (isInstalled()) WhisperModelFiles.fromDirectory(modelDirectory) else null
+    fun installedModel(): WhisperModelFiles? {
+        if (!isInstalled()) return null
+        val marker = File(modelDirectory, ".verified")
+        val metadata = marker.readLines().mapNotNull { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
+        }.toMap()
+        val files = WhisperModelFiles.fromDirectory(modelDirectory)
+        val valid = listOf(
+            "encoder" to files.encoder,
+            "decoder" to files.decoder,
+            "tokens" to files.tokens
+        ).all { (key, file) ->
+            metadata[key]?.substringAfter(':')?.equals(sha256(file), ignoreCase = true) == true
+        }
+        return files.takeIf { valid }
+    }
 
     fun install(onProgress: (AsrInstallProgress) -> Unit = {}): WhisperModelFiles {
         cancelled = false
@@ -73,7 +96,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             check(extracted.encoder.length() in 1..MAX_MODEL_FILE_BYTES)
             check(extracted.decoder.length() in 1..MAX_MODEL_FILE_BYTES)
             check(extracted.tokens.length() in 1..MAX_MODEL_FILE_BYTES)
-            File(staging, ".verified").writeText(ARCHIVE_SHA_MARKER)
+            File(staging, ".verified").writeText(
+                "archive=" + expectedArchiveSha + "\n" +
+                    "encoder=" + extracted.encoder.length() + ":" + sha256(extracted.encoder) + "\n" +
+                    "decoder=" + extracted.decoder.length() + ":" + sha256(extracted.decoder) + "\n" +
+                    "tokens=" + extracted.tokens.length() + ":" + sha256(extracted.tokens) + "\n"
+            )
 
             checkNotCancelled()
             previous.deleteRecursively()
@@ -86,7 +114,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             previous.deleteRecursively()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
-            return WhisperModelFiles.fromDirectory(modelDirectory)
+            return installedModel() ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
         } catch (error: Exception) {
             staging.deleteRecursively()
             if (!modelDirectory.exists() && previous.exists()) previous.renameTo(modelDirectory)
@@ -223,7 +251,6 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
-        private const val ARCHIVE_SHA_MARKER = "upstream-checksum-manifest-verified"
         private const val MAX_MODEL_FILE_BYTES = 100L * 1024L * 1024L
         private const val MAX_CHECKSUM_BYTES = 1024 * 1024
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L

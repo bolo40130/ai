@@ -46,10 +46,13 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ### Speech input and playback
 
-- Speech input currently uses Android's `SpeechRecognizer` service.
-- The app requests Chinese/Italian language switching on Android 14+ when the installed recognition provider supports it, but this does **not** guarantee reliable code-switch recognition or offline operation.
-- On-device recognition is used when Android reports it is available. Otherwise the system recognizer is asked to prefer offline operation; the recognition provider may still use network services.
-- A standalone offline Chinese/Italian ASR engine is the next P0 implementation target. The selected engine and model must pass mixed-language test clips and ROG Phone 7 performance tests before being called complete.
+- The default speech-input path is a dedicated local sherpa-onnx 2.0.3 runtime using multilingual Whisper tiny INT8; it does not depend on Android's cloud/system speech provider.
+- The approximately 116.2 MB model is downloaded on first use. The upstream checksum manifest is SHA-256 pinned; the archive digest is checked before extraction, only the encoder, decoder and token table are extracted, and publication uses a staging directory with rollback.
+- Model files live in app-private storage. After the model is installed, microphone capture and recognition can run without a network connection.
+- Capture uses mono 16 kHz PCM in bounded memory, with a 90-second maximum and no plaintext recording file. Energy-based VAD trims long silence and divides speech into bounded segments.
+- Recognition modes are Auto Chinese/Italian, Chinese-only and Italian-only. Auto mode detects a language independently for each segment; this is a practical mixed-language strategy, **not a guarantee of word-level code-switch accuracy inside one uninterrupted segment**.
+- Results are inserted into the input field for review; the app does not automatically send unverified transcription to the chat model.
+- The offline runtime and UI are integrated in code, but recognition accuracy, cold-start time, thermal behavior and true airplane-mode operation still require a test on the ROG Phone 7 before this feature can be marked accepted.
 - Text replies can be read with Android system TTS.
 - Optional sentence-segment streaming playback is available. Latency and playback quality depend on the phone and installed TTS voice.
 
@@ -75,7 +78,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Model inference and encrypted memory are designed to run on-device after required model/assets are downloaded.
 - Initial model weights, TTS/model assets, and the optional TEN VAD native library require network access.
-- Speech recognition privacy/offline behavior depends on the Android recognition provider until the standalone offline ASR engine is integrated.
+- Offline speech recognition is local after the Whisper model is downloaded. Initial model download requires network access; the app's offline ASR path does not send microphone audio to a recognition provider.
 - Conversation memory and voice source/prepared/embedding files are encrypted at rest using Android Keystore. Short-lived plaintext working files are created only during local audio preparation and native inference, then removed.
 - No cloud memory synchronization or plaintext on-disk search index is implemented.
 - Android backup is disabled. Uninstalling or clearing app data removes local memory and voice profiles.
@@ -85,7 +88,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Standard Android workflow runs JVM unit tests and builds a Debug APK.
 - The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
 - Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, and recent-context retention.
-- The latest UTP-based instrumentation run built both APKs but failed before executing tests: Android Gradle's UTP installer incorrectly rejected the API 34 emulator while attempting split-APK installation. No test assertion failure was reported. The workflow is being changed to install the two APKs with `adb` and invoke AndroidX's instrumentation runner directly.
+- The instrumentation workflow installs the app and test APK directly with `adb` and invokes AndroidX's runner. A recent run failed before assertions because the API 34 emulator repeatedly appeared as `offline` to ADB; this is tracked as an emulator/ADB startup failure, not a reported test assertion failure. The workflow includes ADB reconnection and boot-completion checks.
 - CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
 - Never uninstall an existing installation merely to work around a signing mismatch before backing up any user data; uninstalling clears app-private memory and voice profiles.

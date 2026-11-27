@@ -1412,6 +1412,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
         asrRecorder.start(
             onComplete = { samples ->
+                if (activityDestroyed) return@start
                 asrBusy = true
                 runOnUiThread {
                     if (!activityDestroyed) {
@@ -2077,6 +2078,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
         }
+    }
+
+    override fun onStop() {
+        if (asrRecorder.isRecording() || asrBusy) {
+            asrCancelled = true
+            asrRecorder.stop()
+            if (::asrStatus.isInitialized) {
+                asrStatus.text = "应用切到后台，已停止录音并请求取消识别。"
+            }
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {

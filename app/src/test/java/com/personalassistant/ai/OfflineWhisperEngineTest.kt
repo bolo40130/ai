@@ -91,6 +91,6 @@ class OfflineWhisperEngineTest {
         val result = OfflineSpeechChunker.stitch(listOf("Buongiorno", "come stai?"))
         assertTrue(result.contains("Buongiorno"))
         assertTrue(result.contains("come stai?"))
-        assertFalse(result.contains("Buongiorno come stai?").not())
+        assertTrue(result.contains("Buongiorno come stai?"))
     }
 }

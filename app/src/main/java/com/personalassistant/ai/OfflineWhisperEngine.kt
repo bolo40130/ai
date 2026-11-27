@@ -94,11 +94,7 @@ class OfflineWhisperEngine(
         }
 
         val started = System.nanoTime()
-        val segments = if (mode == SpeechRecognitionMode.AUTO_MIXED) {
-            OfflineSpeechChunker.split(samples)
-        } else {
-            listOf(samples)
-        }.ifEmpty { listOf(samples) }
+        val segments = OfflineSpeechChunker.split(samples).ifEmpty { listOf(samples) }
 
         val transcripts = mutableListOf<String>()
         val languages = linkedSetOf<String>()
