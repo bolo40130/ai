@@ -2488,12 +2488,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }) { result ->
                     backupBusy = false
+                    if (restoring && result.isSuccess) AppStorageCoordinator.notifyRestoreCompleted()
                     if (activityDestroyed || isFinishing || isDestroyed) return@execute
                     result.fold(
                         onSuccess = { _ ->
                             if (restoring) {
-                                AppStorageCoordinator.notifyRestoreCompleted()
-                                if (!activityDestroyed) engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机。"
+                                engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机。"
                             } else {
                                 engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
                             }
