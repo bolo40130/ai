@@ -1008,11 +1008,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
         val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
-        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
+        val embeddingFile = voiceEmbeddingFile(profile)
         try {
-            if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 768L) {
+            if (nativeTtsReady && embeddingFile.isFile) {
+                val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
+                require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
                 val embedding = FloatArray(192)
-                ByteBuffer.wrap(embeddingFile.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
+                ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
+                embeddingBytes.fill(0)
                 val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
                     ?: throw IllegalStateException("原生语音生成失败")
                 if (epoch != streamEpoch) return
