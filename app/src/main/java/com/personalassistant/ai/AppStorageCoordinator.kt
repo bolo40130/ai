@@ -24,6 +24,8 @@ internal object AppStorageCoordinator {
     }
 
     @Volatile var backupRestoreInProgress: Boolean = false
+    @Volatile var restoreRecoveryInProgress: Boolean = false
+    @Volatile var backupRecoveryFailed: Boolean = false
     @Volatile var voiceImportInProgress: Boolean = false
     @Volatile var voicePrepareInProgress: Boolean = false
     @Volatile var nativeTtsInProgress: Boolean = false
