@@ -1322,7 +1322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 temporary.delete()
                 voicePrefs.edit()
                     .putString("imported_file_name_$language", targetName)
-                    .putString("imported_display_name_$language", displayName)
+                    .putString("imported_display_name_$language", "$displayName（已加密）")
                     .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
                     .putLong("imported_duration_ms_$language", durationMs).apply()
                 runOnUiThread { voiceImportInProgress = false; refreshVoiceSampleStatus() }
@@ -1356,8 +1356,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voicePrepareInProgress = true
                 voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
                 verifyExecutor.execute {
+                    val decodedSource = File(voiceDirectory, "voice_source_$language.tmp")
+                    val preparedPlain = File(voiceDirectory, "voice_prepared_$language.tmp.wav")
                     try {
-                        val result = VoiceAudioPreprocessor.prepare(source, preparedVoiceFile(language), applicationContext)
+                        if (voiceVault.isEncrypted(source)) {
+                            voiceVault.decryptFile(source, decodedSource, language, "source")
+                        } else {
+                            source.copyTo(decodedSource, overwrite = true)
+                        }
+                        val result = VoiceAudioPreprocessor.prepare(decodedSource, preparedPlain, applicationContext)
+                        voiceVault.encryptFile(preparedPlain, preparedVoiceFile(language), language, "prepared")
+                        if (!voiceVault.isEncrypted(source)) {
+                            val migrated = File(voiceDirectory, "imported_reference_$language.venc")
+                            voiceVault.encryptFile(source, migrated, language, "source")
+                            voicePrefs.edit()
+                                .putString("imported_file_name_$language", migrated.name)
+                                .putString("imported_display_name_$language", (voicePrefs.getString("imported_display_name_$language", source.name) ?: source.name) + "（已加密）")
+                                .apply()
+                            if (source != migrated) source.delete()
+                        }
                         voiceEmbeddingFile(language).delete()
                         voicePrefs.edit()
                             .putLong("prepared_duration_ms_$language", result.outputDurationMs)
@@ -1378,6 +1395,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             voicePrepareInProgress = false
                             voiceStatus.text = "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}"
                         }
+                    } finally {
+                        decodedSource.delete()
+                        preparedPlain.delete()
                     }
                 }
             }
@@ -1500,12 +1520,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     val previous = importedVoiceFile(language)
                     val stored = File(voiceDirectory, "recorded_reference_$language.venc")
+                    val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
+                        (VoiceSampleRecorder.SAMPLE_RATE * 2L)
                     voiceVault.encryptFile(file, stored, language, "source")
                     file.delete()
                     preparedVoiceFile(language).delete()
                     voiceEmbeddingFile(language).delete()
-                    val durationMs = ((stored.length() - 44L).coerceAtLeast(0L) * 1000L) /
-                        (VoiceSampleRecorder.SAMPLE_RATE * 2L)
                     voicePrefs.edit()
                         .putString("imported_file_name_$language", stored.name)
                         .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音（已加密）")
