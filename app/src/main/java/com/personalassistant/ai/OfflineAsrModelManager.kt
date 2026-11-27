@@ -259,10 +259,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val READ_TIMEOUT_MS = 90_000
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
-            require(fileName.isNotBlank() && '/' !in fileName && '\\\\' !in fileName) {
+            require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestPattern = Regex("^\\\\s*([a-fA-F0-9]{64})\\\\s+\\\\*?(.+?)\\\\s*$")
+            val digestPattern = Regex("""^\s*([a-fA-F0-9]{64})\s+\*?(.+?)\s*$""")
             val matches = manifest.lineSequence().mapNotNull { line ->
                 val match = digestPattern.matchEntire(line) ?: return@mapNotNull null
                 val listedName = match.groupValues[2].substringAfterLast('/').trim()
