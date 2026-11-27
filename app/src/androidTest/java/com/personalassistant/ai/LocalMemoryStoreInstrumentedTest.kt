@@ -250,6 +250,24 @@ class LocalMemoryStoreInstrumentedTest {
         assertTrue(keyStore().containsAlias(KEY_ALIAS))
     }
 
+    @Test
+    fun contextKeepsRecentTurnsAlongsideOlderRelevantHistory() {
+        store.add("user", "Older detail: ristorante vocabulary and ordering phrases.")
+
+        repeat(16) { index ->
+            store.add("user", "Unrelated recent topic number $index.")
+        }
+        store.add("user", "Recent update should remain available.")
+        store.add("assistant", "Recent reply should remain available too.")
+
+        val context = store.contextForModel("ristorante")
+
+        assertTrue(context.contains("Older detail: ristorante vocabulary"))
+        assertTrue(context.contains("Recent update should remain available"))
+        assertTrue(context.contains("Recent reply should remain available too"))
+        assertFalse(context.contains("Older unrelated item"))
+    }
+
     private fun message(role: String, content: String): JSONObject =
         JSONObject().put("role", role).put("content", content).put("time", 1L)
 
