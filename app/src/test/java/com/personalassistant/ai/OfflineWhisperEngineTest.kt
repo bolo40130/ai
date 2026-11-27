@@ -140,4 +140,28 @@ class OfflineWhisperEngineTest {
         assertTrue(result.contains("come stai?"))
         assertTrue(result.contains("Buongiorno come stai?"))
     }
+    @Test
+    fun asrInferenceGateRejectsDestroyedBackgroundAndCancelledSessions() {
+        assertTrue(AsrInferenceGate.shouldEnqueue(false, true, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(true, true, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(false, false, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(false, true, true))
+    }
+
+    @Test
+    fun clonedPlaybackWaitEndsWhenAudioCompletesStopsOrIsCancelled() {
+        assertTrue(
+            AudioPlaybackWaitPolicy.shouldWait(7L, 7L, true, 100L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 7L, true, 200L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 7L, false, 100L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 8L, false, 0L, 200L)
+        )
+    }
+
 }
