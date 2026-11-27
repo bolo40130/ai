@@ -22,7 +22,8 @@ class PortableAppBackup(
     private val voiceDirectory: File,
     private val memoryStore: LocalMemoryStore,
     private val voicePreferences: SharedPreferences,
-    private val voiceVault: VoiceSampleVault
+    private val voiceVault: VoiceSampleVault,
+    private val restoreFaultInjector: ((String) -> Unit)? = null
 ) {
     fun createEncryptedBackup(destination: File, password: CharArray) {
         val work = File(cacheDirectory, "portable-backup-create").apply { deleteRecursively(); check(mkdirs()) }
@@ -211,12 +212,16 @@ class PortableAppBackup(
             journalData = snapshot
             journalWritten = true
 
-            finalFiles.forEach { (target, stagedFile) ->
+            finalFiles.entries.forEachIndexed { index, entry ->
+                val (target, stagedFile) = entry
                 if (stagedFile == null) {
                     if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧声音档案。")
                 } else {
                     Files.move(stagedFile.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 }
+                // A deterministic fault seam lets instrumentation prove that a
+                // failure after a partial multi-file commit restores the old state.
+                restoreFaultInjector?.invoke("after-file-${index + 1}")
             }
             val editor = voicePreferences.edit()
             for ((key, value) in newPrefs) putPreference(editor, key, value)
