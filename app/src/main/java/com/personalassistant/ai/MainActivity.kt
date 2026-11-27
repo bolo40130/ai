@@ -23,6 +23,7 @@ import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -39,6 +40,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -87,6 +90,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
+    private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
@@ -1099,6 +1103,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // Track may already be stopped or released.
         }
         try { tts?.stop() } catch (_: Throwable) {}
+        pendingTtsUtterances.values.forEach { it.countDown() }
+        pendingTtsUtterances.clear()
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
@@ -1219,14 +1225,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Queue a language-tagged utterance; avoid racing global setLanguage() in mixed speech. */
+    /** Queue one language-tagged fallback utterance and wait for completion to bound TTS backlog. */
     private fun enqueueStreamingSystemSpeech(text: String, languageTag: String, epoch: Long, utteranceId: String) {
+        if (epoch != streamEpoch) return
+        val id = "$utteranceId-$epoch-${SystemClock.elapsedRealtimeNanos()}"
+        val completion = CountDownLatch(1)
+        pendingTtsUtterances[id] = completion
         runOnUiThread {
-            if (epoch != streamEpoch) return@runOnUiThread
+            if (epoch != streamEpoch) {
+                pendingTtsUtterances.remove(id)?.countDown()
+                return@runOnUiThread
+            }
             val parameters = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, languageTag.replace('-', '_'))
             }
-            tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, utteranceId)
+            val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, id) ?: TextToSpeech.ERROR
+            if (result == TextToSpeech.ERROR) pendingTtsUtterances.remove(id)?.countDown()
+        }
+        try {
+            // Speech worker only: never block the main thread. A timeout prevents a
+            // broken OEM TTS engine from permanently stalling streamed output.
+            completion.await(20, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            pendingTtsUtterances.remove(id)?.countDown()
         }
     }
     private fun showConversationHistory() {
@@ -3069,6 +3092,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                }
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                }
+            })
         }
     }
 
