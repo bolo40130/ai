@@ -2117,8 +2117,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample() {
-        if (voiceImportInProgress || voicePrepareInProgress) {
-            voiceStatus.text = "请等待声音文件处理完成，再删除样本。"
+        if (backupBusy || voiceImportInProgress || voicePrepareInProgress) {
+            voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除样本。"
             return
         }
         if (voiceRecorder.isActive()) {
