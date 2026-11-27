@@ -46,15 +46,16 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ### Speech input and playback
 
-- Speech input uses Android's SpeechRecognizer service.
-- The app can select Italian or Chinese recognition language. Reliable automatic Chinese–Italian code-switch recognition is **not yet guaranteed**; mixed-language typed chat is supported.
+- Speech input currently uses Android's `SpeechRecognizer` service.
+- The app requests Chinese/Italian language switching on Android 14+ when the installed recognition provider supports it, but this does **not** guarantee reliable code-switch recognition or offline operation.
 - On-device recognition is used when Android reports it is available. Otherwise the system recognizer is asked to prefer offline operation; the recognition provider may still use network services.
+- A standalone offline Chinese/Italian ASR engine is the next P0 implementation target. The selected engine and model must pass mixed-language test clips and ROG Phone 7 performance tests before being called complete.
 - Text replies can be read with Android system TTS.
 - Optional sentence-segment streaming playback is available. Latency and playback quality depend on the phone and installed TTS voice.
 
 ### Voice reference profiles and cloning runtime
 
-- Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed Chinese–Italian (`mix`).
+- Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed (`mix`).
 - Audio can be recorded or imported through Android's document picker. Imported audio is limited to 5 minutes and 100 MB.
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
 - The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
@@ -74,7 +75,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Model inference and encrypted memory are designed to run on-device after required model/assets are downloaded.
 - Initial model weights, TTS/model assets, and the optional TEN VAD native library require network access.
-- Speech recognition privacy/offline behavior depends on the Android recognition provider.
+- Speech recognition privacy/offline behavior depends on the Android recognition provider until the standalone offline ASR engine is integrated.
 - Conversation memory and voice source/prepared/embedding files are encrypted at rest using Android Keystore. Short-lived plaintext working files are created only during local audio preparation and native inference, then removed.
 - No cloud memory synchronization or plaintext on-disk search index is implemented.
 - Android backup is disabled. Uninstalling or clearing app data removes local memory and voice profiles.
@@ -83,10 +84,19 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Standard Android workflow runs JVM unit tests and builds a Debug APK.
 - The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
-- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, and recent-context retention. The latest run executed 23 instrumentation tests successfully; CI wrapper status handling is being corrected so the workflow reports that result accurately.
+- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, and recent-context retention.
+- The latest UTP-based instrumentation run built both APKs but failed before executing tests: Android Gradle's UTP installer incorrectly rejected the API 34 emulator while attempting split-APK installation. No test assertion failure was reported. The workflow is being changed to install the two APKs with `adb` and invoke AndroidX's instrumentation runner directly.
 - CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
 - Never uninstall an existing installation merely to work around a signing mismatch before backing up any user data; uninstalling clears app-private memory and voice profiles.
+
+## Next P0/P1 work
+
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The next implementation stage adds a dedicated local bilingual ASR engine, followed by real-device voice-cloning validation, semantic memory, encrypted backup/restore, model management, latency/thermal instrumentation, and the learning-system improvements.
+
+See:
+- [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
+- [Bilingual ASR v1 implementation plan](docs/superpowers/plans/2026-11-27-bilingual-asr-v1-plan.md)
 
 ## Main documentation
 
