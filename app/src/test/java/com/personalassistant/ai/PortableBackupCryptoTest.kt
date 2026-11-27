@@ -52,7 +52,7 @@ class PortableBackupCryptoTest {
         val destination = File(directory, "restored.zip").apply { writeText("keep old data") }
         PortableBackupCrypto.encryptFile(source, encrypted, "correct horse battery".toCharArray())
         val bytes = encrypted.readBytes()
-        bytes[5] = 0
+        bytes[6] = 0
         encrypted.writeBytes(bytes)
 
         try {

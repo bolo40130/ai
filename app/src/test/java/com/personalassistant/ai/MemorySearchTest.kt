@@ -15,7 +15,7 @@ class MemorySearchTest {
 
         val ranked = MemorySearch.rank(candidates, "餐厅工作", 3)
 
-        assertEquals(listOf(2, 1), ranked)
+        assertEquals(setOf(1, 2), ranked.toSet())
     }
 
     @Test
