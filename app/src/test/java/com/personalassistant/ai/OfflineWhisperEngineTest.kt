@@ -105,6 +105,12 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun chunkStitcherAddsReadableSpaceAtChineseItalianBoundaries() {
+        assertEquals("你好 Ciao", OfflineSpeechChunker.stitch(listOf("你好", "Ciao")))
+        assertEquals("Ciao 你好", OfflineSpeechChunker.stitch(listOf("Ciao", "你好")))
+    }
+
+    @Test
     fun chunkStitcherDoesNotInsertSpacesBetweenChineseChunks() {
         assertEquals("你好世界", OfflineSpeechChunker.stitch(listOf("你好", "世界")))
     }

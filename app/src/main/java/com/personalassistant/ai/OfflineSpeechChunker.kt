@@ -100,8 +100,10 @@ object OfflineSpeechChunker {
             if (output.isNotEmpty()) {
                 val last = output.last()
                 val first = next.first()
-                val needsSpace = first.isLetterOrDigit() &&
-                    last.code < 0x2E80 && first.code < 0x2E80 && !last.isWhitespace()
+                val lastIsHan = Character.UnicodeScript.of(last.code) == Character.UnicodeScript.HAN
+                val firstIsHan = Character.UnicodeScript.of(first.code) == Character.UnicodeScript.HAN
+                val needsSpace = last.isLetterOrDigit() && first.isLetterOrDigit() &&
+                    (!lastIsHan || !firstIsHan)
                 if (needsSpace) output.append(' ')
             }
             output.append(next)

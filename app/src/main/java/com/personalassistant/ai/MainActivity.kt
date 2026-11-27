@@ -1613,10 +1613,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                                 memoryStore.italianLearningSnapshot()
                                             },
                                             onSuccess = { progress ->
-                                                asrStatus.text += " · 累计 " + progress.sessions + " 次，平均 " +
+                                                asrStatus.text = asrStatus.text.toString() +
+                                                    " · 累计 " + progress.sessions + " 次，平均 " +
                                                     progress.averageAccuracyPercent + "%"
                                             },
-                                            onFailure = { asrStatus.text += " · 本次成绩未能保存到本机错题本。" }
+                                            onFailure = {
+                                                asrStatus.text = asrStatus.text.toString() + " · 本次成绩未能保存到本机错题本。"
+                                            }
                                         )
                                     } else {
                                         val audioDurationMs = samples.size * 1000L / 16000L
