@@ -94,8 +94,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             downloadArchive(archive, onProgress)
             onProgress(AsrInstallProgress("Verifying downloaded model"))
             val actualSha = sha256(archive)
-            check(actualSha.equals(expectedArchiveSha, ignoreCase = true)) {
-                "Whisper archive SHA-256 mismatch. The downloaded file was rejected."
+            if (!actualSha.equals(expectedArchiveSha, ignoreCase = true)) {
+                archive.delete()
+                throw IllegalStateException("Whisper archive SHA-256 mismatch. The downloaded file was rejected.")
             }
 
             staging.deleteRecursively()
@@ -123,14 +124,15 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 throw IllegalStateException("Cannot publish the verified ASR model")
             }
             previous.deleteRecursively()
+            val installed = installedModel()
+                ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
+            archive.delete()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
-            return installedModel() ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
+            return installed
         } catch (error: Exception) {
             staging.deleteRecursively()
             if (!modelDirectory.exists() && previous.exists()) previous.renameTo(modelDirectory)
             throw error
-        } finally {
-            archive.delete()
         }
     }
 
@@ -172,39 +174,69 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         destination: File,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
-        destination.delete()
+        // Preserve partial data after network failure or cancellation; the pinned
+        // SHA-256 remains the final authority before any archive is extracted.
+        if (destination.length() > ARCHIVE_BYTES) destination.delete()
+        var offset = destination.length()
+        if (offset == ARCHIVE_BYTES) {
+            onProgress(AsrInstallProgress("Verifying existing Whisper download", offset, ARCHIVE_BYTES))
+            return
+        }
+
         val connection = URL(ARCHIVE_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
         activeConnection = connection
         try {
             checkNotCancelled()
             connection.connect()
+            val response = connection.responseCode
+            if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
+                val range = connection.getHeaderField("Content-Range")
+                val match = CONTENT_RANGE_PATTERN.matchEntire(range.orEmpty())
+                    ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
+                val rangeStart = match.groupValues[1].toLong()
+                val rangeEnd = match.groupValues[2].toLong()
+                val rangeTotal = match.groupValues[3].toLong()
+                require(rangeStart == offset && rangeEnd >= rangeStart && rangeTotal == ARCHIVE_BYTES) {
+                    "Server returned a mismatched Whisper resume range"
+                }
+            } else if (response == HttpURLConnection.HTTP_OK) {
+                // A mirror may ignore Range. Restart from byte zero rather than append.
+                offset = 0L
+            } else {
+                throw IllegalStateException("Unexpected HTTP response while downloading Whisper model: $response")
+            }
+
             val announcedLength = connection.contentLengthLong
+            val expectedRemaining = ARCHIVE_BYTES - offset
             if (announcedLength > 0L) {
-                require(announcedLength == ARCHIVE_BYTES) { "Unexpected Whisper archive size" }
+                require(announcedLength == expectedRemaining) { "Unexpected Whisper archive response size" }
             }
             connection.inputStream.use { input ->
-                FileOutputStream(destination).use { output ->
+                FileOutputStream(destination, offset > 0L).use { output ->
                     val buffer = ByteArray(64 * 1024)
-                    var total = 0L
+                    var received = 0L
                     while (true) {
                         checkNotCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
-                        total += count
-                        require(total <= ARCHIVE_BYTES) { "Whisper archive exceeded its expected size" }
+                        received += count
+                        require(received <= expectedRemaining) { "Whisper archive exceeded its expected size" }
                         output.write(buffer, 0, count)
+                        val total = offset + received
                         if (total % (512 * 1024) < count) {
                             onProgress(AsrInstallProgress("Downloading Whisper model", total, ARCHIVE_BYTES))
                         }
                     }
                     output.fd.sync()
-                    require(total == ARCHIVE_BYTES) { "Whisper archive download was incomplete" }
+                    require(received == expectedRemaining) { "Whisper archive download was incomplete" }
                 }
             }
+            require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
         } finally {
             if (activeConnection === connection) activeConnection = null
             connection.disconnect()
@@ -273,6 +305,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes (\\d+)-(\\d+)/(\\d+)""")
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
