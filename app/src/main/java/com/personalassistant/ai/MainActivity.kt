@@ -978,18 +978,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             message,
             memoryContext = memoryContext,
             onChunk = { chunk ->
-                val isFirstToken = answer.isEmpty()
-                answer.append(chunk)
                 val now = SystemClock.elapsedRealtime()
+                var isFirstToken = false
+                var visibleText: String? = null
+                synchronized(answer) {
+                    isFirstToken = answer.isEmpty()
+                    answer.append(chunk)
+                    // Snapshot only when a UI refresh is due, not for every native token.
+                    if (isFirstToken || now - lastUiUpdateAt >= 50L) {
+                        lastUiUpdateAt = now
+                        visibleText = answer.toString()
+                    }
+                }
                 val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
                 // Coalesce rapid native token callbacks to at most ~20 UI refreshes/sec.
                 // Always flush final text in onDone/onError/onCancelled.
-                if (isFirstToken || now - lastUiUpdateAt >= 50L) {
-                    lastUiUpdateAt = now
-                    val visibleText = answer.toString()
+                visibleText?.let { snapshot ->
                     runOnUiThread {
                         if (activityDestroyed) return@runOnUiThread
-                        replyBubble.text = visibleText
+                        replyBubble.text = snapshot
                         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                         engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                     }
@@ -1000,7 +1007,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onDone = {
-                val complete = answer.toString().trim()
+                val complete = synchronized(answer) { answer.toString().trim() }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (complete.isNotBlank() && responseEpoch == streamEpoch) {
@@ -1017,7 +1024,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onError = { error ->
-                val partial = answer.toString().trim()
+                val partial = synchronized(answer) { answer.toString().trim() }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (partial.isNotBlank() && responseEpoch == streamEpoch) {
@@ -1036,7 +1043,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onCancelled = {
                 synchronized(speechBuffer) { speechBuffer.clear() }
-                val partial = answer.toString().trim()
+                val partial = synchronized(answer) { answer.toString().trim() }
                 if (partial.isNotBlank()) {
                     runMemoryTask({ memoryStore.add("assistant", partial) }, {})
                     lastAssistantReply = partial
