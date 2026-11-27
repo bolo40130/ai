@@ -401,6 +401,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showLongTermMemories() }
         })
         root.addView(Button(this).apply {
+            text = "对话历史 · 搜索 / 删除 / 新对话"
+            setOnClickListener { showConversationHistory() }
+        })
+        root.addView(Button(this).apply {
             text = "加密备份 / 恢复（记忆 + 三种声音档案）"
             setOnClickListener { showPortableBackupMenu() }
         })
@@ -1146,6 +1150,102 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_fallback")
             }
         }
+    }
+
+    private fun showConversationHistory() {
+        if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
+            engineStatus.text = "请等待当前回复或数据操作完成后再管理对话。"
+            return
+        }
+        val search = EditText(this).apply {
+            hint = "搜索对话内容（留空显示全部）"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("本机对话历史")
+            .setMessage("历史记录保存在本机加密记忆中。开始新对话会清空对话历史，但保留长期记忆、词汇本和学习进度。")
+            .setView(search)
+            .setPositiveButton("搜索") { _, _ ->
+                showConversationHistoryResults(search.text.toString().trim())
+            }
+            .setNeutralButton("开始新对话") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("清空对话历史并开始新对话？")
+                    .setMessage("此操作只清除对话消息，不会删除长期记忆、词汇本、语法纠错记录或声音档案。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("开始") { _, _ ->
+                        runMemoryTask(
+                            operation = {
+                                memoryStore.clearConversationHistory()
+                                memoryStore.contextForModel()
+                            },
+                            onSuccess = { context ->
+                                localEngine.resetConversation(context) { status ->
+                                    runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                                }
+                                conversation.removeAllViews()
+                                lastAssistantReply = ""
+                                addViewMessage("已开始新对话。长期记忆和学习资料仍然保留。", false)
+                            }
+                        )
+                    }
+                    .show()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showConversationHistoryResults(query: String) {
+        runMemoryTask(
+            operation = {
+                memoryStore.history().mapIndexedNotNull { index, message ->
+                    if (query.isBlank() || message.content.contains(query, ignoreCase = true)) {
+                        index to message
+                    } else null
+                }
+            },
+            onSuccess = { results ->
+                if (results.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("对话搜索")
+                        .setMessage("没有找到匹配的对话内容。")
+                        .setPositiveButton("关闭", null)
+                        .show()
+                    return@runMemoryTask
+                }
+                val labels = results.map { (_, message) ->
+                    val role = if (message.role == "user") "我" else "助手"
+                    val preview = message.content.replace("\n", " ").take(64)
+                    "$role：$preview"
+                }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("对话历史 · \${results.size} 条")
+                    .setItems(labels) { _, which ->
+                        val (index, message) = results[which]
+                        AlertDialog.Builder(this)
+                            .setTitle(if (message.role == "user") "我的消息" else "助手回复")
+                            .setMessage(message.content)
+                            .setPositiveButton("关闭", null)
+                            .setNeutralButton("删除此条") { _, _ ->
+                                runMemoryTask(
+                                    operation = {
+                                        memoryStore.deleteConversationMessage(index)
+                                        memoryStore.contextForModel()
+                                    },
+                                    onSuccess = { context ->
+                                        localEngine.resetConversation(context) { status ->
+                                            runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                                        }
+                                        showConversationHistoryResults(query)
+                                    }
+                                )
+                            }
+                            .show()
+                    }
+                    .setNegativeButton("关闭", null)
+                    .show()
+            }
+        )
     }
 
     private fun showLongTermMemories() {
