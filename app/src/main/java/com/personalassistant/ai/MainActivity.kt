@@ -231,7 +231,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "主题：$learningFocus"
             isEnabled = learningModeEnabled
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再更换学习主题。"
                     return@setOnClickListener
                 }
@@ -1825,7 +1825,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
-        if (voiceImportInProgress || backupBusy) {
+        if (voiceImportInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份或恢复，请稍后再导入声音。"
             return
         }
@@ -1884,7 +1884,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun prepareVoiceReference() {
         val language = selectedVoiceLanguage
-        if (voicePrepareInProgress || backupBusy) {
+        if (voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份或恢复，请稍后再处理声音档案。"
             return
         }
@@ -2348,7 +2348,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "检测到未完成的恢复且自动回滚失败。请重启应用重试；在恢复成功前，数据操作已锁定。"
             return
         }
-        if (backupBusy || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
         }

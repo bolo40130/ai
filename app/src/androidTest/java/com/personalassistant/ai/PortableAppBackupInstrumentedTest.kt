@@ -44,11 +44,13 @@ class PortableAppBackupInstrumentedTest {
             it.edit().clear().commit()
         }
         store = LocalMemoryStore(context)
+        store.clear()
         vault = VoiceSampleVault(context)
     }
 
     @After
     fun tearDown() {
+        store.clear()
         directory.deleteRecursively()
         prefs.edit().clear().commit()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -190,6 +192,58 @@ class PortableAppBackupInstrumentedTest {
         val decoded = File(directory, "rollback-decoded.wav")
         vault.decryptFile(oldSource, decoded, "zh", "source")
         assertArrayEquals(sourceBytes, decoded.readBytes())
+    }
+
+    @Test
+    fun interruptedRestoreJournalRollsBackFilesPreferencesAndMemory() {
+        store.remember("恢复前的记忆")
+        val oldMemory = store.exportSnapshotForBackup()
+        val sourceBytes = ByteArray(1024) { (it * 5).toByte() }
+        val sourcePlain = File(directory, "journal-source.wav").apply { writeBytes(sourceBytes) }
+        val oldSource = File(voice, "existing-zh-source.venc")
+        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
+        prefs.edit()
+            .putString("imported_file_name_zh", oldSource.name)
+            .putString("imported_display_name_zh", "回滚前声音")
+            .commit()
+
+        val rollback = File(voice, ".portable-restore-rollback").apply { mkdirs() }
+        oldSource.copyTo(File(rollback, "old_0.bin"), overwrite = true)
+        val fileMappings = org.json.JSONArray().put(
+            JSONObject()
+                .put("target", oldSource.name)
+                .put("hadOld", true)
+                .put("backup", "old_0.bin")
+        )
+        val oldPreferences = JSONObject()
+            .put("imported_file_name_zh", JSONObject().put("type", "string").put("value", oldSource.name))
+            .put("imported_display_name_zh", JSONObject().put("type", "string").put("value", "回滚前声音"))
+        val journal = JSONObject()
+            .put("format", 1)
+            .put("committed", false)
+            .put("memorySnapshot", oldMemory)
+            .put("preferences", oldPreferences)
+            .put("files", fileMappings)
+
+        oldSource.delete()
+        oldSource.writeBytes(byteArrayOf(1, 2, 3, 4))
+        prefs.edit().putString("imported_file_name_zh", "partial.venc").commit()
+        store.remember("恢复过程中新增的记忆")
+        val journalFile = File(voice, ".portable-restore-journal.venc")
+        journalFile.writeBytes(vault.encryptBytes(journal.toString().toByteArray(Charsets.UTF_8), "mix", "source"))
+
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        assertTrue(backup.recoverInterruptedRestore())
+        assertTrue(store.facts().contains("恢复前的记忆"))
+        assertTrue(!store.facts().contains("恢复过程中新增的记忆"))
+        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
+        assertEquals("回滚前声音", prefs.getString("imported_display_name_zh", null))
+        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
+        val decoded = File(directory, "journal-recovered.wav")
+        vault.decryptFile(oldSource, decoded, "zh", "source")
+        assertArrayEquals(sourceBytes, decoded.readBytes())
+        assertTrue(!journalFile.exists())
+        assertTrue(!rollback.exists())
     }
 
     private fun wavBytes(sampleCount: Int): ByteArray {
