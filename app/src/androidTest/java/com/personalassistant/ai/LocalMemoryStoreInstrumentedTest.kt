@@ -271,6 +271,38 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun vocabularyNotebookPersistsEncryptedCardsAndSchedulesReviews() {
+        assertTrue(store.addVocabulary("prenotazione", "预订", "Vorrei fare una prenotazione."))
+        assertFalse(store.addVocabulary("prenotazione", "预订", "Duplicated card"))
+        val first = store.dueVocabulary().single()
+        assertEquals("prenotazione", first.italian)
+
+        val reviewed = store.reviewVocabulary(first.id, VocabularyGrade.GOOD, 1_800_000_000_000L)!!
+        assertEquals(1, reviewed.intervalDays)
+        assertEquals(1, reviewed.repetitions)
+        assertTrue(reviewed.dueAt > 1_800_000_000_000L)
+
+        val reloaded = LocalMemoryStore(context).vocabulary().single()
+        assertEquals(reviewed, reloaded)
+        assertTrue(encryptedFile().isFile)
+        assertFalse(encryptedFile().readText(Charsets.UTF_8).contains("prenotazione"))
+        assertFalse(encryptedFile().readText(Charsets.UTF_8).contains("预订"))
+    }
+
+    @Test
+    fun vocabularyAgainGradeCreatesShortRetryAndCanBeDeleted() {
+        store.addVocabulary("biglietto", "车票")
+        val card = store.vocabulary().single()
+        val reviewed = store.reviewVocabulary(card.id, VocabularyGrade.AGAIN, 1_800_000_000_000L)!!
+
+        assertEquals(1_800_000_000_000L + VocabularyReview.AGAIN_DELAY_MS, reviewed.dueAt)
+        assertEquals(1, reviewed.lapses)
+        assertEquals(0, reviewed.repetitions)
+        assertTrue(store.removeVocabulary(card.id))
+        assertTrue(store.vocabulary().isEmpty())
+    }
+
+    @Test
     fun contextKeepsRecentTurnsAlongsideOlderRelevantHistory() {
         store.add("user", "Older detail: ristorante vocabulary and ordering phrases.")
         store.add("user", "Older unrelated item should not appear.")
