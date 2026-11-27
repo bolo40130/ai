@@ -1275,6 +1275,155 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun asrModeLabel(mode: SpeechRecognitionMode): String = when (mode) {
+        SpeechRecognitionMode.AUTO_MIXED -> "自动中意"
+        SpeechRecognitionMode.CHINESE -> "中文识别"
+        SpeechRecognitionMode.ITALIAN -> "Italiano"
+    }
+
+    private fun chooseAsrMode() {
+        val modes = arrayOf("自动检测中文 / 意大利语", "只识别中文", "只识别意大利语")
+        val selected = when (asrMode) {
+            SpeechRecognitionMode.AUTO_MIXED -> 0
+            SpeechRecognitionMode.CHINESE -> 1
+            SpeechRecognitionMode.ITALIAN -> 2
+        }
+        AlertDialog.Builder(this).setTitle("离线语音识别语言")
+            .setSingleChoiceItems(modes, selected) { dialog, which ->
+                asrMode = when (which) {
+                    1 -> SpeechRecognitionMode.CHINESE
+                    2 -> SpeechRecognitionMode.ITALIAN
+                    else -> SpeechRecognitionMode.AUTO_MIXED
+                }
+                asrPrefs.edit().putString("mode", asrMode.name).apply()
+                asrModeButton.text = asrModeLabel(asrMode)
+                dialog.dismiss()
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun installOfflineAsrModel() {
+        if (asrBusy || asrRecorder.isRecording()) {
+            asrStatus.text = "请先结束当前录音或识别，再安装模型。"
+            return
+        }
+        if (asrModelManager.isInstalled()) {
+            asrStatus.text = "Whisper tiny 多语言模型已校验并安装。可在断网状态下识别。"
+            asrDownloadButton.text = "离线模型已安装"
+            return
+        }
+        asrDownloadButton.isEnabled = false
+        asrDownloadButton.text = "正在下载…"
+        asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
+        asrExecutor.execute {
+            try {
+                asrModelManager.install { progress ->
+                    mainHandler.post {
+                        if (activityDestroyed) return@post
+                        asrStatus.text = if (progress.totalBytes > 0L) {
+                            val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt()
+                            progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）"
+                        } else progress.phase
+                    }
+                }
+                runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "离线模型已安装"
+                    asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "重试下载离线模型"
+                    asrStatus.text = "离线模型安装失败：" + (error.message ?: "未知错误")
+                }
+            }
+        }
+    }
+
+    private fun toggleOfflineAsrRecording() {
+        when {
+            asrRecorder.isRecording() -> {
+                speechInputButton.text = "正在整理录音…"
+                asrStatus.text = "录音已停止，正在准备本地识别…"
+                asrRecorder.stop()
+            }
+            asrBusy -> {
+                asrCancelled = true
+                speechInputButton.text = "正在取消…"
+                asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
+            }
+            else -> startOfflineAsrRecording()
+        }
+    }
+
+    private fun startOfflineAsrRecording() {
+        if (!asrModelManager.isInstalled()) {
+            asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
+            addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            return
+        }
+        if (asrBusy || asrRecorder.isRecording()) return
+        asrCancelled = false
+        val selectedMode = asrMode
+        speechInputButton.text = "⏹ 停止录音"
+        asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
+        asrRecorder.start(
+            onComplete = { samples ->
+                asrBusy = true
+                runOnUiThread {
+                    if (!activityDestroyed) {
+                        speechInputButton.text = "取消识别"
+                        asrStatus.text = "录音完成（" + (samples.size / 16000.0) + " 秒），正在本机识别…"
+                    }
+                }
+                asrExecutor.execute {
+                    try {
+                        if (asrCancelled) throw InterruptedException("Recognition cancelled")
+                        val files = asrModelManager.installedModel()
+                            ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
+                        val engine = asrEngine ?: OfflineWhisperEngine(files, numThreads = 4).also { asrEngine = it }
+                        val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
+                        if (asrCancelled || activityDestroyed) {
+                            runOnUiThread { if (!activityDestroyed) asrStatus.text = "识别已取消。" }
+                        } else {
+                            runOnUiThread {
+                                if (activityDestroyed) return@runOnUiThread
+                                if (result.text.isNotBlank()) {
+                                    input.setText(result.text)
+                                    input.setSelection(input.text.length)
+                                    asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } + " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms。请检查文字后再发送。"
+                                } else asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                asrStatus.text = if (error is InterruptedException) "识别已取消。" else "离线识别失败：" + (error.message ?: "未知错误")
+                            }
+                        }
+                    } finally {
+                        asrBusy = false
+                        asrCancelled = false
+                        runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
+                    }
+                }
+            },
+            onError = { message ->
+                runOnUiThread {
+                    if (!activityDestroyed) {
+                        speechInputButton.text = "🎙 离线识别"
+                        asrStatus.text = "录音失败：" + message
+                    }
+                }
+            }
+        )
+    }
     private fun startSpeechInput() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
