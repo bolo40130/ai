@@ -3,6 +3,7 @@ package com.personalassistant.ai
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.Os
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -129,11 +130,12 @@ class VoiceSampleVault(context: Context) {
                 writer(stream)
                 stream.fd.sync()
             }
-            if (target.exists() && !target.delete()) {
-                throw IllegalStateException("无法替换旧的声音文件。")
-            }
-            if (!temporary.renameTo(target)) {
-                throw IllegalStateException("无法安全保存声音文件。")
+            // POSIX rename on the same app-storage filesystem atomically replaces
+            // an existing target. Never delete the previous valid file before commit.
+            try {
+                Os.rename(temporary.absolutePath, target.absolutePath)
+            } catch (error: Exception) {
+                throw IllegalStateException("无法安全保存声音文件；旧文件已保留。", error)
             }
         } finally {
             temporary.delete()
