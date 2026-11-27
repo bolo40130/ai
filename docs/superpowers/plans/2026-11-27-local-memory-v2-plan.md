@@ -51,3 +51,16 @@ Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
 - [ ] Package memory, vocabulary, voice references, and profile metadata into a versioned archive.
 - [ ] Add SAF create/open flows, password confirmation, restore staging, rollback and Android instrumentation coverage.
 - [ ] Verify cross-device restore, wrong-password rejection, corrupt archive rollback, and interrupted restore recovery.
+
+
+## Task 4 — Portable encrypted backup
+- [x] Add an Android-Keystore-independent PBKDF2-HMAC-SHA256 + AES-GCM file envelope.
+- [x] Authenticate the full backup header and bound accepted KDF parameters and archive sizes.
+- [x] Decrypt to a temporary file and publish only after GCM authentication succeeds.
+- [x] Add validated memory snapshot export/import and re-encrypt restored data with the destination device's Keystore key.
+- [x] Package memory, vocabulary, original/prepared voice samples, 192-d embeddings and profile metadata into a versioned archive.
+- [x] Stage and verify restored voice assets before replacing profile files; rollback profile files, preferences and memory on handled failures.
+- [ ] Add SAF create/open flows and password entry; do not persist the backup password.
+- [ ] Add Android instrumentation tests for end-to-end backup/restore, wrong password, corrupted ZIP, and failure rollback.
+- [ ] Verify cross-device restore and interrupted-process recovery on physical Android devices.
+- Model weights are intentionally excluded; they are reproducible downloads and too large for routine personal backups.
