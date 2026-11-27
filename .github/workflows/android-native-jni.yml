@@ -59,6 +59,11 @@ jobs:
           git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
 
+          # Upstream wires a host Cargo build to this imported target. The Android
+          # workflow supplies its own ARM64 static archive, so drop only that host
+          # dependency while keeping the pinned upstream target and headers intact.
+          sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
+
       - name: Cross-compile ZONOS3 text normalizer for Android arm64
         shell: bash
         run: |
