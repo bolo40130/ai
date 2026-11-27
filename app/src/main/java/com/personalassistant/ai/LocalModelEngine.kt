@@ -45,6 +45,7 @@ class LocalModelEngine(context: Context) {
         private set
     @Volatile private var activeCancellation: AtomicBoolean? = null
     @Volatile private var activeConversationForGeneration: Conversation? = null
+    private val closeRequested = AtomicBoolean(false)
 
     /** Change the conversation's teaching policy without changing model weights or saved memory. */
     fun configureLearningMode(
@@ -197,27 +198,35 @@ class LocalModelEngine(context: Context) {
                 // cancelProcess() poisons the current native session. Rebuild the
                 // conversation from the latest encrypted memory snapshot before the
                 // UI is told that cancellation is complete and another turn is allowed.
-                worker.execute {
-                    var recoveryError: Throwable? = null
-                    try {
-                        if (conversation === activeConversation) {
-                            try { activeConversation.close() } catch (_: Exception) {}
-                            val activeEngine = engine
-                                ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
-                            // The next turn supplies a fresh encrypted-memory context in its prompt.
-                            // Keep the rebuilt system instruction lean to avoid duplicating this turn.
-                            conversation = createConversation(activeEngine)
+                try {
+                    worker.execute {
+                        var recoveryError: Throwable? = null
+                        try {
+                            if (conversation === activeConversation) {
+                                try { activeConversation.close() } catch (_: Exception) {}
+                                val activeEngine = engine
+                                    ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                // Each new turn injects one fresh encrypted-memory snapshot.
+                                conversation = createConversation(activeEngine)
+                            }
+                        } catch (error: Throwable) {
+                            recoveryError = error
+                            isReady = false
+                        } finally {
+                            isGenerating = false
+                            activeCancellation = null
+                            activeConversationForGeneration = null
                         }
-                    } catch (error: Throwable) {
-                        recoveryError = error
-                        isReady = false
-                    } finally {
-                        isGenerating = false
-                        activeCancellation = null
-                        activeConversationForGeneration = null
+                        if (recoveryError == null) onCancelled.invoke()
+                        else onError.invoke(recoveryError)
                     }
-                    if (recoveryError == null) onCancelled.invoke()
-                    else onError.invoke(recoveryError)
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // Activity teardown may have shut down the worker after queuing
+                    // native cancellation but before LiteRT-LM reports completion.
+                    isGenerating = false
+                    activeCancellation = null
+                    activeConversationForGeneration = null
+                    onCancelled.invoke()
                 }
             }
 
@@ -295,18 +304,27 @@ class LocalModelEngine(context: Context) {
     }
 
     fun close() {
+        if (!closeRequested.compareAndSet(false, true)) return
         // Do not leave native decoding running while the Activity is being torn down.
         val active = activeConversationForGeneration
         if (isGenerating && active != null) {
             runCatching { active.cancelProcess() }
         }
-        worker.execute {
-            releaseResources()
-            activeModelPath = null
+        try {
+            worker.execute {
+                releaseResources()
+                activeModelPath = null
+                activeConversationForGeneration = null
+                activeCancellation = null
+                isGenerating = false
+                worker.shutdown()
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // A concurrent close already shut the executor down. Keep teardown idempotent.
+            isReady = false
+            isGenerating = false
             activeConversationForGeneration = null
             activeCancellation = null
-            isGenerating = false
-            worker.shutdown()
         }
     }
 }
