@@ -10,11 +10,23 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.MessageCallback
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Serializes LiteRT-LM access on one worker and exposes token/chunk callbacks.
  * The UI never waits for model initialization or decoding.
  */
+data class ModelPerformanceMetrics(
+    val timeToFirstChunkMs: Long?,
+    val totalMs: Long,
+    val chunkCount: Int,
+    val characterCount: Int
+) {
+    val charactersPerSecond: Double
+        get() = if (totalMs <= 0L) 0.0 else characterCount * 1000.0 / totalMs
+}
+
 class LocalModelEngine(context: Context) {
     private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor()
@@ -156,7 +168,8 @@ class LocalModelEngine(context: Context) {
         onChunk: (String) -> Unit,
         onDone: () -> Unit,
         onError: (Throwable) -> Unit,
-        onCancelled: () -> Unit = {}
+        onCancelled: () -> Unit = {},
+        onMetrics: (ModelPerformanceMetrics) -> Unit = {}
     ) {
         worker.execute {
             val activeConversation = conversation
@@ -169,6 +182,10 @@ class LocalModelEngine(context: Context) {
                 return@execute
             }
             isGenerating = true
+            val startedAt = SystemClock.elapsedRealtime()
+            val firstChunkAt = AtomicLong(0L)
+            val chunkCount = AtomicInteger(0)
+            val characterCount = AtomicInteger(0)
             val completed = AtomicBoolean(false)
             val cancelled = AtomicBoolean(false)
             activeCancellation = cancelled
@@ -208,13 +225,31 @@ class LocalModelEngine(context: Context) {
                 isGenerating = false
                 activeCancellation = null
                 activeConversationForGeneration = null
-                if (error == null) onDone.invoke() else onError.invoke(error)
+                if (error == null) {
+                    onDone.invoke()
+                    val firstAt = firstChunkAt.get()
+                    runCatching {
+                        onMetrics(
+                            ModelPerformanceMetrics(
+                                timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
+                                totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+                                chunkCount = chunkCount.get(),
+                                characterCount = characterCount.get()
+                            )
+                        )
+                    }
+                } else onError.invoke(error)
             }
 
             val callback = object : MessageCallback {
                 override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                     val chunk = message.toString()
-                    if (chunk.isNotEmpty() && !cancelled.get()) onChunk(chunk)
+                    if (chunk.isNotEmpty() && !cancelled.get()) {
+                        firstChunkAt.compareAndSet(0L, SystemClock.elapsedRealtime())
+                        chunkCount.incrementAndGet()
+                        characterCount.addAndGet(chunk.length)
+                        onChunk(chunk)
+                    }
                 }
                 override fun onDone() {
                     if (cancelled.get()) finishCancelled() else finishNormally()

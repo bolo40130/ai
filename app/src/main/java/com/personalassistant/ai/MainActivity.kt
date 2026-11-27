@@ -387,6 +387,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showPortableBackupMenu() }
         })
         root.addView(Button(this).apply {
+            text = "设备性能诊断"
+            setOnClickListener { showDevicePerformanceDiagnostics() }
+        })
+        root.addView(Button(this).apply {
             text = "意大利语词汇本 · 今日复习"
             setOnClickListener { showVocabularyNotebook() }
         })
@@ -894,7 +898,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         memorySendInProgress = true
-        val requestedAt = SystemClock.elapsedRealtime()
         engineStatus.text = "正在安全读取本机记忆…"
         val replyBubble = addViewMessage("正在准备对话上下文…", false)
         runMemoryTask(
@@ -904,11 +907,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onSuccess = { memoryContext ->
                 replyBubble.text = ""
-                startStreamingMessage(message, memoryContext, replyBubble, requestedAt)
+                startStreamingMessage(message, memoryContext, replyBubble)
             },
             onFailure = {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
-                startStreamingMessage(message, "", replyBubble, requestedAt)
+                startStreamingMessage(message, "", replyBubble)
             }
         )
     }
@@ -916,13 +919,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startStreamingMessage(
         message: String,
         memoryContext: String,
-        replyBubble: TextView,
-        requestedAt: Long
+        replyBubble: TextView
     ) {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
-        currentStreamStartedAt = requestedAt
+        currentStreamStartedAt = SystemClock.elapsedRealtime()
         firstAudioReported = false
         val responseEpoch = streamEpoch
         cancelButton.isEnabled = true
@@ -987,6 +989,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memorySendInProgress = false
                     cancelButton.isEnabled = false
                     engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
+                }
+            },
+            onMetrics = { metrics ->
+                runOnUiThread {
+                    if (!activityDestroyed) {
+                        val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
+                        engineStatus.text = "推理性能：首段 " + first + " · 总计 " + metrics.totalMs +
+                            " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒"
+                    }
                 }
             }
         )
@@ -2218,6 +2229,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
             }
         }
+    }
+
+
+    private fun showDevicePerformanceDiagnostics() {
+        val pssMb = android.os.Debug.getPss() / 1024.0
+        val runtime = Runtime.getRuntime()
+        val heapUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024.0 * 1024.0)
+        val heapMaxMb = runtime.maxMemory() / (1024.0 * 1024.0)
+        val thermal = if (Build.VERSION.SDK_INT >= 29) {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            when (power.currentThermalStatus) {
+                android.os.PowerManager.THERMAL_STATUS_NONE -> "正常"
+                android.os.PowerManager.THERMAL_STATUS_LIGHT -> "轻微"
+                android.os.PowerManager.THERMAL_STATUS_MODERATE -> "中等"
+                android.os.PowerManager.THERMAL_STATUS_SEVERE -> "严重"
+                android.os.PowerManager.THERMAL_STATUS_CRITICAL -> "临界"
+                android.os.PowerManager.THERMAL_STATUS_EMERGENCY -> "紧急"
+                android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "系统热关机"
+                else -> "未知"
+            }
+        } else "系统版本不提供热状态"
+        val report = "进程 PSS：%.1f MB\\nJava 堆：%.1f / %.1f MB\\n系统热状态：%s\\n本地聊天模型：%s\\n离线 ASR：%s\\n原生 TTS：%s".format(
+            Locale.ROOT, pssMb, heapUsedMb, heapMaxMb, thermal,
+            if (localEngine.isReady) "已加载" else "未加载",
+            if (asrEngine != null) "已加载" else "未加载",
+            if (nativeTtsReady) "已加载" else "未加载"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("设备性能快照")
+            .setMessage(report + "\\n\\n这是瞬时快照，不是长时间 CPU/功耗测试。")
+            .setPositiveButton("关闭", null)
+            .show()
     }
 
     private fun showPortableBackupMenu() {
