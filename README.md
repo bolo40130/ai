@@ -30,6 +30,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
 - A local vocabulary notebook supports Italian terms, Chinese meanings, optional example sentences, due-date review, deletion, and an SM-2-inspired Again / Hard / Good / Easy schedule. Vocabulary data is stored in the encrypted local memory store.\n- A learning dashboard reports practice count, average ASR text-match score, due vocabulary, and a conservative repetition-based mastery estimate. Learner-confirmed grammar corrections can be saved, reviewed and cleared in the encrypted memory store; the app does not automatically trust every model correction.
+- An adaptive daily Italian study plan creates four short tasks for vocabulary, shadowing, grammar and role-play. It adjusts focus using due vocabulary, recent shadowing errors and learner-confirmed corrections; daily targets are 10/20/30 minutes, with encrypted task completion and streaks. Missed days do not accumulate overdue tasks, and no notification permission is required.
 
 ### Conversation and long-term memory
 

@@ -105,6 +105,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Add an encrypted Italian shadowing error notebook with target/recognized text and scores.
 - [x] Add encrypted practice-session count and average text-match progress statistics.
 - [x] Add learner-confirmed encrypted grammar-correction history and basic vocabulary mastery statistics.
+- [x] Add an adaptive encrypted daily Italian study plan with adjustable 10/20/30-minute targets, four daily tasks, task completion, streak tracking and no accumulated missed-day debt.
+- [ ] Validate daily-plan behavior and UI on the final-head emulator and ROG Phone 7.
 
 ### 5. Architecture and UX
 

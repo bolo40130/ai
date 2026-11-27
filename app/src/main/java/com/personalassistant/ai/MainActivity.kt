@@ -420,6 +420,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "意大利语学习进度 · 语法纠错记录"
             setOnClickListener { showItalianLearningDashboard() }
         })
+        root.addView(Button(this).apply {
+            text = "意大利语主动学习计划 · 今日任务"
+            setOnClickListener { showItalianStudyPlan() }
+        })
 
         root.addView(Button(this).apply {
             text = "清除本机记忆"
@@ -1304,6 +1308,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         )
+    }
+
+    private fun showItalianStudyPlan() {
+        runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
+    }
+
+    private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
+        val report = "今日目标：${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedMinutes}/${plan.totalMinutes} 分钟\n" +
+            "任务进度：${plan.completedTasks}/${plan.tasks.size}\n" +
+            "连续完成：${plan.streakDays} 天 · 累计完成：${plan.totalCompletedDays} 天\n\n" +
+            "计划根据词汇到期情况、跟读薄弱点和已确认的语法纠错调整；错过一天不会累积欠账。"
+        val labels = plan.tasks.map { task ->
+            (if (task.id in plan.completedTaskIds) "✓ " else "○ ") + "${task.minutes} 分钟 · ${task.title}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("今日意大利语主动学习计划").setMessage(report)
+            .setItems(labels) { _, which ->
+                val task=plan.tasks[which]
+                val done=task.id in plan.completedTaskIds
+                AlertDialog.Builder(this).setTitle(task.title)
+                    .setMessage("${task.minutes} 分钟\n\n${task.description}")
+                    .setNegativeButton("返回计划",null)
+                    .setNeutralButton(if(done) "已完成" else "开始练习") { _,_ ->
+                        if(!done) {
+                            if(task.id=="vocabulary") showVocabularyNotebook()
+                            else {
+                                input.setText(task.starterPrompt)
+                                input.setSelection(input.text.length)
+                                engineStatus.text="已准备好今日练习内容，发送后即可开始。"
+                            }
+                        }
+                    }
+                    .setPositiveButton(if(done) "关闭" else "标记完成") { _,_ ->
+                        if(!done) runMemoryTask(
+                            operation={memoryStore.completeItalianStudyTask(task.id)},
+                            onSuccess={updated -> renderItalianStudyPlan(updated)}
+                        )
+                    }.show()
+            }
+            .setPositiveButton("调整每日目标") { _,_ -> chooseItalianStudyTarget(plan.dailyMinutes) }
+            .setNegativeButton("关闭",null).show()
+    }
+
+    private fun chooseItalianStudyTarget(currentMinutes:Int) {
+        val choices=arrayOf("10 分钟 · 轻量","20 分钟 · 标准","30 分钟 · 深入")
+        val minutes=intArrayOf(10,20,30)
+        AlertDialog.Builder(this).setTitle("每日学习时间")
+            .setSingleChoiceItems(choices,minutes.indexOf(currentMinutes).coerceAtLeast(0)) { dialog,which ->
+                runMemoryTask(operation={memoryStore.setItalianStudyDailyMinutes(minutes[which])},onSuccess={updated ->
+                    dialog.dismiss(); renderItalianStudyPlan(updated)
+                })
+            }.setNegativeButton("取消",null).show()
     }
 
     private fun showItalianLearningDashboard() {

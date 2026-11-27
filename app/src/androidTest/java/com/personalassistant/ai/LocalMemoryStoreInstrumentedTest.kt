@@ -463,4 +463,29 @@ class LocalMemoryStoreInstrumentedTest {
         private const val LEGACY_FILE_NAME = "private_memory_v2.json"
         private const val PREFERENCES_NAME = "private_conversation_memory"
     }
+    @Test
+    fun activeItalianStudyPlanPersistsDailyTasksAndCompletionAcrossStoreInstances() {
+        val now=System.currentTimeMillis()
+        val first=store.italianStudyPlan(now)
+        assertEquals(20,first.totalMinutes); assertEquals(4,first.tasks.size); assertEquals(0,first.completedTasks)
+        val one=store.completeItalianStudyTask(first.tasks.first().id,now)
+        assertEquals(1,one.completedTasks)
+        val reopened=LocalMemoryStore(context).italianStudyPlan(now)
+        assertEquals(1,reopened.completedTasks); assertEquals(first.dateKey,reopened.dateKey)
+        reopened.tasks.filterNot { it.id in reopened.completedTaskIds }.forEach { store.completeItalianStudyTask(it.id,now) }
+        val done=LocalMemoryStore(context).italianStudyPlan(now)
+        assertTrue(done.isComplete); assertEquals(1,done.streakDays); assertEquals(1,done.totalCompletedDays)
+    }
+
+    @Test
+    fun activeItalianStudyPlanResetsTasksNextDayAndSupportsAdjustableGoal() {
+        val now=System.currentTimeMillis()
+        val first=store.italianStudyPlan(now)
+        val nextDay=java.util.Calendar.getInstance().apply { timeInMillis=now; add(java.util.Calendar.DAY_OF_YEAR,1) }.timeInMillis
+        val next=LocalMemoryStore(context).italianStudyPlan(nextDay)
+        assertEquals(0,next.completedTasks); assertTrue(next.dateKey!=first.dateKey)
+        val adjusted=store.setItalianStudyDailyMinutes(10,nextDay)
+        assertEquals(10,adjusted.dailyMinutes); assertEquals(10,adjusted.totalMinutes); assertEquals(4,adjusted.tasks.size)
+    }
+
 }

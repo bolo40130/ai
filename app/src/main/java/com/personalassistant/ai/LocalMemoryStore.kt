@@ -247,6 +247,67 @@ class LocalMemoryStore(context: Context) {
 
     /** Store a learner-confirmed correction in the encrypted memory snapshot. */
     @Synchronized
+    @Synchronized
+    fun italianStudyPlan(now: Long = System.currentTimeMillis()): ItalianStudyPlanState {
+        val root = readRoot()
+        val date = ItalianStudyPlanner.dateKey(now)
+        val stored = root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val storedDate = stored.optString("dateKey")
+        val completed = if (storedDate == date) stored.optJSONArray("completedTaskIds") ?: JSONArray() else JSONArray()
+        val dailyMinutes = ItalianStudyPlanner.normalizeDailyMinutes(stored.optInt("dailyMinutes", 20))
+        if (storedDate != date || !root.has("italianStudyPlan")) {
+            stored.put("dailyMinutes", dailyMinutes).put("dateKey", date).put("completedTaskIds", completed)
+            root.put("italianStudyPlan", stored)
+            writeRoot(root)
+        }
+        return buildItalianStudyPlanState(root, stored, completed, now, dailyMinutes)
+    }
+
+    @Synchronized
+    fun setItalianStudyDailyMinutes(minutes: Int, now: Long = System.currentTimeMillis()): ItalianStudyPlanState {
+        require(minutes in setOf(10,20,30)) { "每日学习目标只能选择 10、20 或 30 分钟。" }
+        val root=readRoot()
+        val date=ItalianStudyPlanner.dateKey(now)
+        val stored=root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val completed=if(stored.optString("dateKey")==date) stored.optJSONArray("completedTaskIds") ?: JSONArray() else JSONArray()
+        stored.put("dailyMinutes",minutes).put("dateKey",date).put("completedTaskIds",completed)
+        root.put("italianStudyPlan",stored); writeRoot(root)
+        return buildItalianStudyPlanState(root,stored,completed,now,minutes)
+    }
+
+    @Synchronized
+    fun completeItalianStudyTask(taskId:String,now:Long=System.currentTimeMillis()):ItalianStudyPlanState {
+        val state=italianStudyPlan(now)
+        require(state.tasks.any { it.id==taskId }) { "今日学习任务不存在。" }
+        if(taskId in state.completedTaskIds) return state
+        val root=readRoot()
+        val stored=root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val completed=stored.optJSONArray("completedTaskIds") ?: JSONArray()
+        completed.put(taskId); stored.put("completedTaskIds",completed)
+        val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
+        if(state.tasks.all { it.id in ids } && stored.optString("lastCompletedDate")!=state.dateKey) {
+            val previous=stored.optString("lastCompletedDate")
+            val streak=if(previous==ItalianStudyPlanner.previousDateKey(now)) stored.optInt("streakDays",0)+1 else 1
+            stored.put("streakDays",streak).put("totalCompletedDays",stored.optInt("totalCompletedDays",0)+1).put("lastCompletedDate",state.dateKey)
+        }
+        root.put("italianStudyPlan",stored); writeRoot(root)
+        return buildItalianStudyPlanState(root,stored,completed,now,state.dailyMinutes)
+    }
+
+    private fun buildItalianStudyPlanState(root:JSONObject,stored:JSONObject,completed:JSONArray,now:Long,dailyMinutes:Int):ItalianStudyPlanState {
+        val progress=root.optJSONObject("italianLearning") ?: JSONObject()
+        val vocabulary=root.optJSONArray("vocabulary") ?: JSONArray()
+        val due=(0 until vocabulary.length()).count { n -> vocabulary.optJSONObject(n)?.optLong("dueAt",Long.MAX_VALUE)?.let { it<=now }==true }
+        val errors=root.optJSONArray("italianErrors") ?: JSONArray()
+        val corrections=root.optJSONArray("italianCorrections") ?: JSONArray()
+        val sessions=progress.optInt("sessions",0)
+        val average=if(sessions>0) (progress.optDouble("totalAccuracy",0.0)/sessions).toInt().coerceIn(0,100) else 0
+        val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
+        return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
+            stored.optInt("streakDays",0).coerceAtLeast(0),stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
+            ItalianStudyPlanner.tasks(dailyMinutes,due,average,errors.length(),corrections.length(),now))
+    }
+
     fun recordItalianGrammarCorrection(
         original: String,
         corrected: String,
@@ -257,6 +318,19 @@ class LocalMemoryStore(context: Context) {
         val note = explanation.trim().take(MAX_ITALIAN_EXPLANATION_CHARS)
         require(before.isNotBlank() && after.isNotBlank()) { "请同时填写原句和正确表达。" }
         val root = readRoot()
+        val studyPlan = root.optJSONObject("italianStudyPlan")
+        if (studyPlan != null) {
+            require(studyPlan.optInt("dailyMinutes",-1) in setOf(10,20,30)) { "每日学习目标无效" }
+            require(studyPlan.optString("dateKey").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习计划日期无效" }
+            require(studyPlan.optInt("streakDays",0) in 0..1_000_000) { "学习连续天数无效" }
+            require(studyPlan.optInt("totalCompletedDays",0) in 0..1_000_000) { "学习完成天数无效" }
+            require(studyPlan.optString("lastCompletedDate").isEmpty() || studyPlan.optString("lastCompletedDate").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习完成日期无效" }
+            val completed=studyPlan.optJSONArray("completedTaskIds") ?: JSONArray()
+            require(completed.length()<=4) { "每日学习任务数量无效" }
+            val allowed=setOf("vocabulary","shadowing","grammar","roleplay")
+            val seen=mutableSetOf<String>()
+            for(n in 0 until completed.length()) { val id=completed.optString(n); require(id in allowed && seen.add(id)) { "每日学习任务记录无效" } }
+        }
         val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
         corrections.put(JSONObject()
             .put("original", before)
@@ -667,6 +741,9 @@ class LocalMemoryStore(context: Context) {
         }
         if (root.has("italianCorrections") && root.optJSONArray("italianCorrections") == null) {
             throw IllegalStateException("意大利语语法纠错记录格式无效")
+        }
+        if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
+            throw IllegalStateException("意大利语主动学习计划格式无效")
         }
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
