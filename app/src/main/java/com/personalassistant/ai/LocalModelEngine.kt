@@ -245,9 +245,17 @@ class LocalModelEngine(context: Context) {
     }
 
     fun close() {
+        // Do not leave native decoding running while the Activity is being torn down.
+        val active = activeConversationForGeneration
+        if (isGenerating && active != null) {
+            runCatching { active.cancelProcess() }
+        }
         worker.execute {
             releaseResources()
             activeModelPath = null
+            activeConversationForGeneration = null
+            activeCancellation = null
+            isGenerating = false
             worker.shutdown()
         }
     }
