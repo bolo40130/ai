@@ -68,7 +68,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Deterministic Chinese/Italian/English normalization.
 - [x] Corpus-aware BM25, Chinese unigrams/bigrams, accent normalization, phrase bonus and recency.
 - [x] Search only decrypted in-memory candidates; no disk index.
-- [ ] Add bilingual query expansion from the user's saved vocabulary.
+- [x] Add bilingual query expansion from learner-confirmed saved vocabulary pairs.
 - [ ] Evaluate multilingual vector retrieval model/tokenizer candidates. Do not ship an AVX512-only ONNX model or an unverified tokenizer.
 - [ ] If a vector model is selected, measure ARM64 compatibility, memory, cold-start and retrieval quality on ROG Phone 7 before enabling it.
 - [ ] Add explicit memory deletion/search UX and verify cache/index invalidation.
@@ -88,8 +88,9 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] UI streaming and first-chunk latency measurement.
 - [x] First-audio timing path and ASR elapsed-time/segment count.
 - [x] UI/audio cancellation and stale-chunk suppression.
-- [ ] Add model TTFT, total generation time and output throughput metrics at the engine boundary.
-- [ ] Add process PSS, Java heap, CPU and Android thermal-state diagnostics.
+- [x] Add model TTFT, total generation time and character throughput metrics at the engine boundary.
+- [x] Add process PSS, Java heap and Android thermal-state snapshot diagnostics.
+- [ ] Add continuous CPU and battery/power profiling on the target device.
 - [ ] Verify a hard native inference cancellation path; current LiteRT-LM callback cancellation may allow underlying decode to finish.
 - [ ] Benchmark chat, ASR and TTS separately and together under thermal load.
 
@@ -98,9 +99,10 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Chinese/Italian teaching mode with simple natural Italian and gentle correction.
 - [x] Practical topic paths including restaurant/customer service, daily life, shopping, public services, transport and grammar.
 - [x] Encrypted vocabulary notebook with spaced review.
-- [ ] Add pronunciation shadowing with a clearly labelled ASR text-match score (not phoneme-level assessment).
-- [ ] Add an Italian error notebook and learner-confirmed correction history.
-- [ ] Add study-session and vocabulary progress statistics.
+- [x] Add pronunciation shadowing with a clearly labelled ASR text-match score (not phoneme-level assessment).
+- [x] Add an encrypted Italian shadowing error notebook with target/recognized text and scores.
+- [x] Add encrypted practice-session count and average text-match progress statistics.
+- [ ] Add learner-confirmed grammar-correction history and vocabulary mastery statistics.
 
 ### 5. Architecture and UX
 

@@ -61,6 +61,7 @@ class PortableAppBackupInstrumentedTest {
     fun roundTripsMemoryVocabularyAndAllEncryptedVoiceAssetKinds() {
         store.remember("我正在学习意大利语")
         store.addVocabulary("Buongiorno", "早上好", "Buongiorno, vorrei un tavolo.")
+        store.recordItalianShadowing("Buongiorno, vorrei un tavolo.", "Buongiorno, vorrei tavolo.", 90)
         val sourceBytes = ByteArray(4096) { (it * 7).toByte() }
         val sourcePlain = File(directory, "source.wav").apply { writeBytes(sourceBytes) }
         val sourceEncrypted = File(voice, "original-zh.venc")
@@ -101,6 +102,10 @@ class PortableAppBackupInstrumentedTest {
 
         assertTrue(store.facts().contains("我正在学习意大利语"))
         assertEquals("Buongiorno", store.vocabulary().single().italian)
+        val learning = store.italianLearningSnapshot()
+        assertEquals(1, learning.sessions)
+        assertEquals(90, learning.lastAccuracyPercent)
+        assertEquals(1, learning.errors.size)
         val restoredSource = File(voice, prefs.getString("imported_file_name_zh", null)!!)
         val restoredPrepared = File(voice, "voice_reference_zh_prepared.venc")
         val restoredEmbedding = File(voice, "voice_embedding_zh.venc")

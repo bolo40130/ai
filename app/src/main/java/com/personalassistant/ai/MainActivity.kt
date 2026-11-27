@@ -1429,13 +1429,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onSuccess = { progress ->
                 val message = buildString {
                     append("跟读次数：").append(progress.sessions)
-                    append("\\n平均文字匹配度：").append(progress.averageAccuracyPercent).append("%")
-                    progress.lastAccuracyPercent?.let { append("\\n最近一次：").append(it).append("%") }
-                    append("\\n错题记录：").append(progress.errors.size).append(" 条（最多显示最近 10 条）")
+                    append('\n').append("平均文字匹配度：").append(progress.averageAccuracyPercent).append("%")
+                    progress.lastAccuracyPercent?.let { append('\n').append("最近一次：").append(it).append("%") }
+                    append('\n').append("错题记录：").append(progress.errors.size).append(" 条（最多显示最近 10 条）")
                     for (error in progress.errors) {
-                        append("\\n\\n目标：").append(error.expected)
-                        append("\\n识别：").append(error.recognized.ifBlank { "未识别到文字" })
-                        append("\\n匹配度：").append(error.accuracyPercent).append("%")
+                        append('\n').append('\n').append("目标：").append(error.expected)
+                        append('\n').append("识别：").append(error.recognized.ifBlank { "未识别到文字" })
+                        append('\n').append("匹配度：").append(error.accuracyPercent).append("%")
                     }
                 }
                 val dialog = AlertDialog.Builder(this)
@@ -1594,7 +1594,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             onFailure = { asrStatus.text += " · 本次成绩未能保存到本机错题本。" }
                                         )
                                     } else {
-                                        asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } + " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms。请检查文字后再发送。"
+                                        val audioDurationMs = samples.size * 1000L / 16000L
+                                    val realTimeFactor = if (audioDurationMs > 0L) result.elapsedMs.toDouble() / audioDurationMs else 0.0
+                                    asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } +
+                                        " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms · RTF " +
+                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) + "。请检查文字后再发送。"
                                     }
                                 } else {
                                     finishPronunciationPractice()
@@ -2250,7 +2254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "未知"
             }
         } else "系统版本不提供热状态"
-        val report = "进程 PSS：%.1f MB\\nJava 堆：%.1f / %.1f MB\\n系统热状态：%s\\n本地聊天模型：%s\\n离线 ASR：%s\\n原生 TTS：%s".format(
+        val report = "进程 PSS：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
             Locale.ROOT, pssMb, heapUsedMb, heapMaxMb, thermal,
             if (localEngine.isReady) "已加载" else "未加载",
             if (asrEngine != null) "已加载" else "未加载",
@@ -2258,7 +2262,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         AlertDialog.Builder(this)
             .setTitle("设备性能快照")
-            .setMessage(report + "\\n\\n这是瞬时快照，不是长时间 CPU/功耗测试。")
+            .setMessage(report + "\n\n这是瞬时快照，不是长时间 CPU/功耗测试。")
             .setPositiveButton("关闭", null)
             .show()
     }

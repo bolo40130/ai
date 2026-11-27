@@ -38,7 +38,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Existing Iteration 28 version 1 encrypted stores remain readable and upgrade on their next successful write. Legacy JSON and SharedPreferences migration removes plaintext only after the encrypted replacement is written and verified.
 - Storage is bounded to 500 messages (up to 3,000 characters each) and 100 explicit facts (up to 500 characters each).
 - Context selection keeps the most recent 16 messages and can add up to 6 relevant older messages and 8 relevant facts, subject to a 4,500-character context limit.
-- Local retrieval uses corpus-aware BM25 ranking, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. It runs only over decrypted in-memory candidates; no plaintext index is persisted. This is stronger lexical retrieval, not neural embedding/vector search.
+- Local retrieval uses corpus-aware BM25 ranking, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. It runs only over decrypted in-memory candidates; no plaintext index is persisted. Saved vocabulary pairs also expand a Chinese query to its Italian counterpart (and vice versa). This is cross-language lexical retrieval, not neural embedding/vector search.
 - Supported explicit remember/forget commands are available in Chinese, English, and Italian.
 - Disk operations run on a process-wide serial background worker. A decrypted snapshot cache exists only in process memory; no plaintext search index is written to disk.
 - Authentication, key, and schema errors fail closed. Existing encrypted data is not silently replaced with an empty store.
@@ -97,7 +97,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Next P0/P1 work
 
-The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 memory ranking and language-aware TTS normalization are now implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; process-death-safe restore recovery; vector retrieval only after a tokenizer/model is proven ARM64-compatible; model resume/switch/delete UX; full latency/throughput/thermal metrics and verified hard cancellation; Italian pronunciation practice, error notebook and progress tracking; and modularization/accessibility review.
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization and Italian shadowing/error notebook are now implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; process-death-safe restore recovery; vector retrieval only after a tokenizer/model is proven ARM64-compatible; model resume/switch/delete UX; continuous CPU/battery profiling and verified hard cancellation; grammar-correction history and vocabulary mastery statistics; and modularization/accessibility review.
 
 See:
 - [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
