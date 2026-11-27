@@ -1,0 +1,57 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class VocabularyReviewTest {
+    private val now = 1_800_000_000_000L
+    private val fresh = VocabularyCard(
+        id = "one",
+        italian = "prenotazione",
+        chinese = "预订",
+        example = "Vorrei fare una prenotazione.",
+        createdAt = now,
+        dueAt = now,
+        intervalDays = 0,
+        repetitions = 0,
+        lapses = 0,
+        easeFactor = 2.5
+    )
+
+    @Test
+    fun againSchedulesShortRetryAndRecordsLapse() {
+        val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
+        assertEquals(0, result.intervalDays)
+        assertEquals(0, result.repetitions)
+        assertEquals(1, result.lapses)
+        assertEquals(2.3, result.easeFactor, 0.0001)
+    }
+
+    @Test
+    fun goodUsesOneThenThreeDaysBeforeEaseBasedGrowth() {
+        val first = VocabularyReview.schedule(fresh, VocabularyGrade.GOOD, now)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.GOOD, now)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.GOOD, now)
+
+        assertEquals(1, first.intervalDays)
+        assertEquals(3, second.intervalDays)
+        assertEquals(8, third.intervalDays)
+    }
+
+    @Test
+    fun easyIncreasesEaseAndSchedulesLongerInterval() {
+        val result = VocabularyReview.schedule(fresh, VocabularyGrade.EASY, now)
+        assertEquals(4, result.intervalDays)
+        assertEquals(2.65, result.easeFactor, 0.0001)
+    }
+
+    @Test
+    fun hardNeverSchedulesEarlierThanThePreviousInterval() {
+        val mature = fresh.copy(intervalDays = 5, repetitions = 4)
+        val result = VocabularyReview.schedule(mature, VocabularyGrade.HARD, now)
+        assertEquals(6, result.intervalDays)
+        assertEquals(now + 6 * VocabularyReview.DAY_MS, result.dueAt)
+        assertEquals(1, result.repetitions - mature.repetitions)
+    }
+}
