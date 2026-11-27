@@ -54,8 +54,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceButton: Button
-    private var voiceImportInProgress = false
-    private var voicePrepareInProgress = false
+    private var voiceImportInProgress: Boolean
+        get() = AppStorageCoordinator.voiceImportInProgress
+        set(value) { AppStorageCoordinator.voiceImportInProgress = value }
+    private var voicePrepareInProgress: Boolean
+        get() = AppStorageCoordinator.voicePrepareInProgress
+        set(value) { AppStorageCoordinator.voicePrepareInProgress = value }
     private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
@@ -78,8 +82,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
-    @Volatile private var backupBusy = false
-    @Volatile private var nativeTtsBusy = false
+    private var backupBusy: Boolean
+        get() = AppStorageCoordinator.backupRestoreInProgress
+        set(value) { AppStorageCoordinator.backupRestoreInProgress = value }
+    private var nativeTtsBusy: Boolean
+        get() = AppStorageCoordinator.nativeTtsInProgress
+        set(value) { AppStorageCoordinator.nativeTtsInProgress = value }
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
     private lateinit var asrModeButton: Button
