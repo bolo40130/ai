@@ -539,8 +539,7 @@ class LocalMemoryStore(context: Context) {
             "相关历史对话：\n" + selected.joinToString("\n") {
                 "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
             }
-        return listOf(factText, historyText).filter { it.isNotBlank() }
-            .joinToString("\n\n").takeLast(MAX_CONTEXT_CHARS)
+        return MemoryContextComposer.compose(factText, historyText, MAX_CONTEXT_CHARS)
     }
 
     @Synchronized
