@@ -89,6 +89,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         get() = AppStorageCoordinator.nativeTtsInProgress
         set(value) { AppStorageCoordinator.nativeTtsInProgress = value }
     private var lastSeenRestoreGeneration = 0L
+    private var initialMemoryLoaded = false
+    private var initialMemoryLoadQueued = false
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
@@ -520,8 +522,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         AppStorageCoordinator.addRestoreListener(restoreListener)
         refreshRestoredConversationIfNeeded()
-        AppStorageCoordinator.addRestoreListener(restoreListener)
-        refreshRestoredConversationIfNeeded()
         refreshVoiceSampleStatus()
         if (speakerEncoderFile.exists()) {
             speakerEncoderButton.text = "校验说话人特征模型（约 45 MB）"
@@ -529,36 +529,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
         activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
 
-        runMemoryTask(
-            operation = {
-                val history = memoryStore.history()
-                val context = memoryStore.contextForModel()
-                history to context
-            },
-            onSuccess = { (savedHistory, context) ->
-                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
-                    runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
-                }
-                if (savedHistory.isEmpty()) {
-                    addViewMessage(
-                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
-                        false
-                    )
-                    addViewMessage(
-                        "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
-                        false
-                    )
-                } else {
-                    savedHistory.takeLast(80).forEach { saved ->
-                        addViewMessage(saved.content, saved.role == "user")
-                        if (saved.role == "assistant") lastAssistantReply = saved.content
-                    }
-                }
-            },
-            onFailure = {
-                addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请先查看顶部状态提示。", false)
-            }
-        )
+        // Initial encrypted history/context loading is queued after restore recovery completes.
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -2542,8 +2513,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun refreshRestoredConversationIfNeeded() {
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized) return
+        if (!initialMemoryLoaded) {
+            loadInitialMemoryContext()
+            return
+        }
         val generation = AppStorageCoordinator.restoreGeneration
-        if (generation <= lastSeenRestoreGeneration || backupBusy || AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized) return
+        if (generation <= lastSeenRestoreGeneration) return
         lastSeenRestoreGeneration = generation
         runMemoryTask(
             operation = { memoryStore.contextForModel() },
@@ -2553,6 +2529,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onFailure = { engineStatus.text = "恢复后刷新记忆上下文失败；本地加密数据仍保留。" }
+        )
+    }
+
+    private fun loadInitialMemoryContext() {
+        if (initialMemoryLoaded || initialMemoryLoadQueued || backupBusy ||
+            AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized
+        ) return
+        initialMemoryLoadQueued = true
+        runMemoryTask(
+            operation = {
+                val history = memoryStore.history()
+                val context = memoryStore.contextForModel()
+                history to context
+            },
+            onSuccess = { (savedHistory, context) ->
+                initialMemoryLoadQueued = false
+                initialMemoryLoaded = true
+                lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                    runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                }
+                if (savedHistory.isEmpty()) {
+                    addViewMessage(
+                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                        false
+                    )
+                    addViewMessage(
+                        "首次使用需要下载一次本地语言模型。下载完成后，聊天推理在手机本地运行。",
+                        false
+                    )
+                } else {
+                    savedHistory.takeLast(80).forEach { saved ->
+                        addViewMessage(saved.content, saved.role == "user")
+                        if (saved.role == "assistant") lastAssistantReply = saved.content
+                    }
+                }
+            },
+            onFailure = {
+                initialMemoryLoadQueued = false
+                addViewMessage("本机记忆暂时无法读取，原加密数据已保留。请先查看顶部状态提示。", false)
+            }
         )
     }
 
