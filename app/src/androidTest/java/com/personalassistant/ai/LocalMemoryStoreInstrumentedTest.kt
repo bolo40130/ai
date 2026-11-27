@@ -269,6 +269,23 @@ class LocalMemoryStoreInstrumentedTest {
         assertFalse(context.contains("Older unrelated item"))
     }
 
+    @Test
+    fun retrievesOlderRelevantMessageAtItsCorrectOriginalHistoryIndex() {
+        store.add("user", "Older unrelated detail must stay excluded.")
+        store.add("user", "Another unrelated historical note.")
+        store.add("user", "Distinctive ristorante phrase needed for retrieval.")
+
+        repeat(18) { index ->
+            store.add("user", "Recent unrelated conversation $index.")
+        }
+
+        val context = store.contextForModel("ristorante")
+
+        assertTrue(context.contains("Distinctive ristorante phrase needed for retrieval."))
+        assertFalse(context.contains("Older unrelated detail must stay excluded."))
+        assertFalse(context.contains("Another unrelated historical note."))
+    }
+
     private fun message(role: String, content: String): JSONObject =
         JSONObject().put("role", role).put("content", content).put("time", 1L)
 
