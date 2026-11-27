@@ -41,3 +41,13 @@ Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
 - Run native-enabled JNI workflow for final head.
 - Review final diff for callback ordering, lifecycle races, encryption compatibility and accidental plaintext persistence.
 - Report CI results and clearly state that ROG Phone 7 / Android Keystore physical-device testing was not performed.
+
+
+## Task 4 — Portable encrypted backup foundation
+- [x] Add an Android-Keystore-independent PBKDF2-HMAC-SHA256 + AES-GCM file envelope.
+- [x] Authenticate the full backup header and bound accepted KDF parameters and archive sizes.
+- [x] Decrypt to a temporary file and publish only after GCM authentication succeeds.
+- [x] Add portable snapshot export/import APIs that revalidate and re-encrypt memory with the destination device's Keystore key.
+- [ ] Package memory, vocabulary, voice references, and profile metadata into a versioned archive.
+- [ ] Add SAF create/open flows, password confirmation, restore staging, rollback and Android instrumentation coverage.
+- [ ] Verify cross-device restore, wrong-password rejection, corrupt archive rollback, and interrupted restore recovery.

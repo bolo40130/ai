@@ -34,6 +34,26 @@ class LocalMemoryStore(context: Context) {
     private var cachedRootJson: String? = null
     private var cacheLoaded = false
 
+    /** Export a validated snapshot for password-protected portable backup. */
+    @Synchronized
+    fun exportSnapshotForBackup(): String {
+        val snapshot = readRoot().toString()
+        require(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
+            "本机记忆数据超过备份大小限制。"
+        }
+        return snapshot
+    }
+
+    /** Restore through the normal authenticated local-store writer and destination Keystore key. */
+    @Synchronized
+    fun restoreSnapshotFromBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的记忆数据为空或超过大小限制。"
+        }
+        val root = validateRoot(JSONObject(snapshot))
+        writeRoot(root)
+    }
+
     @Synchronized
     fun add(role: String, content: String) {
         if (content.isBlank() || (role != "user" && role != "assistant")) return
@@ -544,6 +564,7 @@ class LocalMemoryStore(context: Context) {
         private const val LEGACY_FORMAT_VERSION = 1
         private const val FORMAT_VERSION = 2
         private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
+        private const val MAX_BACKUP_SNAPSHOT_BYTES = 8 * 1024 * 1024
         private const val MAX_MESSAGES = 500
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
