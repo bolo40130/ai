@@ -138,7 +138,7 @@ class PortableAppBackupInstrumentedTest {
     }
 
     @Test
-    fun malformedMemorySnapshotRollsBackVoiceFilesAndPreferences() {
+    fun malformedMemorySnapshotDoesNotMutateVoiceFilesOrPreferences() {
         store.remember("恢复前保留的数据")
         val sourceBytes = ByteArray(2048) { (it * 13).toByte() }
         val sourcePlain = File(directory, "rollback-source.wav").apply { writeBytes(sourceBytes) }

@@ -48,6 +48,7 @@ class PortableAppBackup(
                         try {
                             voiceVault.decryptFile(prepared, plain, language, "prepared")
                             require(plain.length() in 45..MAX_PREPARED_BYTES)
+                            validatePreparedWav(plain)
                             putFile(zip, "voice/" + language + "/prepared.wav", plain)
                             profile.put("hasPrepared", true)
                         } finally { plain.delete() }
@@ -321,7 +322,7 @@ class PortableAppBackup(
 
     private fun safeVoiceFile(name: String): File {
         require(name.isNotBlank() && name != "." && name != ".." &&
-            !name.contains("/") && !name.contains("\\\\")) { "声音档案文件名无效。" }
+            !name.contains("/") && !name.contains(92.toChar())) { "声音档案文件名无效。" }
         val root = voiceDirectory.canonicalFile
         val candidate = File(root, name).canonicalFile
         require(candidate.parentFile == root) { "声音档案路径超出本地档案目录。" }
