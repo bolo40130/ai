@@ -77,7 +77,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Text responses are streamed into the UI.
 - Optional sentence-aware TTS playback segments Italian abbreviations and decimal numbers to reduce unnatural splits.
-- The Stop control immediately stops UI/audio playback and suppresses late chunks. LiteRT-LM's current async callback path does not expose a verified hard cancellation handle, so underlying decoding may continue until the callback completes.
+- The Stop control stops audio playback immediately, calls LiteRT-LM `Conversation.cancelProcess()` for the active generation, suppresses late chunks, and rebuilds the conversation before the next turn. Cancellation timing and native resource release still require device-level stress testing.
 
 ## Privacy and network behavior
 
@@ -100,7 +100,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Next P0/P1 work
 
-The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization and Italian shadowing/error notebook are now implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; process-death-safe restore recovery; vector retrieval only after a tokenizer/model is proven ARM64-compatible; model resume/switch/delete UX; continuous CPU/battery profiling and verified hard cancellation; grammar-correction history and vocabulary mastery statistics; and modularization/accessibility review.
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization, Italian shadowing/error notebook, learner-confirmed grammar-correction history and encrypted restore-recovery journal are implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; model pause/resume/switch/delete UX; continuous CPU/battery profiling and cancellation stress testing; optional vector retrieval only after an ARM64-compatible tokenizer/model is proven; and modularization/accessibility review.
 
 See:
 - [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
