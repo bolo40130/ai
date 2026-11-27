@@ -116,7 +116,7 @@ jobs:
             fi
             booted=""
             for attempt in $(seq 1 60); do
-              booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | awk 'NF {print $1; exit}')"
               if [[ "$booted" == "1" ]]; then break; fi
               sleep 5
             done
