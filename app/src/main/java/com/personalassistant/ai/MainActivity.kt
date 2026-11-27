@@ -945,7 +945,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             cancelButton.isEnabled = false
             engineStatus.text = "已停止语音播放"
         } else {
-            engineStatus.text = "正在停止输出…（底层模型可能完成当前解码后才释放资源）"
+            engineStatus.text = "正在取消本地模型推理并恢复对话会话…"
         }
     }
 
