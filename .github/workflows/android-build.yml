@@ -145,7 +145,7 @@ jobs:
         with:
           name: android-instrumentation-diagnostics
           path: |
-            ${{ runner.temp }}/android-test-diagnostics/
+            ${{ github.workspace }}/.ci/android-test-diagnostics/
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
