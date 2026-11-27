@@ -75,6 +75,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
+    private lateinit var asrStatus: TextView
+    private lateinit var asrDownloadButton: Button
+    private lateinit var asrModeButton: Button
+    private lateinit var speechInputButton: Button
+    private val asrRecorder = OfflineAsrRecorder()
+    private val asrExecutor = Executors.newSingleThreadExecutor()
+    private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
+    private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
+    @Volatile private var asrBusy = false
+    @Volatile private var asrCancelled = false
+    private var asrMode = SpeechRecognitionMode.AUTO_MIXED
+    private var asrEngine: OfflineWhisperEngine? = null
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
@@ -147,6 +159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
         )
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
+        asrMode = runCatching { SpeechRecognitionMode.valueOf(asrPrefs.getString("mode", SpeechRecognitionMode.AUTO_MIXED.name) ?: SpeechRecognitionMode.AUTO_MIXED.name) }.getOrDefault(SpeechRecognitionMode.AUTO_MIXED)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
         localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
@@ -252,6 +265,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { installModel() }
         }
         root.addView(downloadButton)
+
+        root.addView(TextView(this).apply {
+            text = "离线语音识别（断网可用）"
+            textSize = 18f
+            setPadding(0, 12, 0, 2)
+        })
+        asrStatus = TextView(this).apply {
+            textSize = 13f
+            text = if (asrModelManager.isInstalled()) "Whisper tiny 多语言模型已安装。识别音频只在本机处理。" else "首次使用需下载约 116 MB 的中意多语言模型；下载后可断网识别。"
+        }
+        root.addView(asrStatus)
+        val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        asrModeButton = Button(this).apply {
+            text = asrModeLabel(asrMode)
+            setOnClickListener { chooseAsrMode() }
+        }
+        asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        asrDownloadButton = Button(this).apply {
+            text = if (asrModelManager.isInstalled()) "离线模型已安装" else "下载离线识别模型"
+            setOnClickListener { installOfflineAsrModel() }
+        }
+        asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(asrControls)
 
         root.addView(TextView(this).apply {
             text = "我的声音（仅保存在本机）"
@@ -387,11 +423,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxLines = 3
         }
         controls.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        controls.addView(Button(this).apply {
-            text = "🎙"
-            contentDescription = "Speech input"
-            setOnClickListener { startSpeechInput() }
-        })
+        speechInputButton = Button(this).apply {
+            text = "🎙 离线识别"
+            contentDescription = "Start or stop local offline speech recognition"
+            setOnClickListener { toggleOfflineAsrRecording() }
+        }
+        controls.addView(speechInputButton)
         controls.addView(Button(this).apply {
             text = "朗读"
             contentDescription = "Read the latest assistant reply aloud"
@@ -1530,9 +1567,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                startSpeechInput()
+                startOfflineAsrRecording()
             } else {
-                addViewMessage("需要麦克风权限才能使用语音输入。", false)
+                addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
+                asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
             }
         } else if (requestCode == VOICE_RECORD_PERMISSION_REQUEST) {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2043,6 +2081,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         activityDestroyed = true
+        asrCancelled = true
+        asrRecorder.close()
+        asrModelManager.cancel()
+        asrExecutor.execute { runCatching { asrEngine?.close() }; asrEngine = null }
+        asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
