@@ -333,6 +333,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "查看 / 管理长期记忆"
             setOnClickListener { showLongTermMemories() }
         })
+        root.addView(Button(this).apply {
+            text = "意大利语词汇本 · 今日复习"
+            setOnClickListener { showVocabularyNotebook() }
+        })
 
         root.addView(Button(this).apply {
             text = "清除本机记忆"
@@ -1103,6 +1107,134 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         )
+    }
+
+    private fun showVocabularyNotebook() {
+        runMemoryTask(
+            operation = { memoryStore.vocabulary() },
+            onSuccess = { cards ->
+                val now = System.currentTimeMillis()
+                val dueCount = cards.count { it.dueAt <= now }
+                val labels = cards.map { card ->
+                    val due = if (card.dueAt <= now) "今日复习 · " else "之后复习 · "
+                    "$due${card.italian} — ${card.chinese}"
+                }.toTypedArray()
+                val builder = AlertDialog.Builder(this)
+                    .setTitle("意大利语词汇本（今日待复习：$dueCount）")
+                    .setItems(labels) { _, which -> showVocabularyRecall(cards[which]) }
+                    .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
+                    .setNegativeButton("关闭", null)
+                if (cards.isEmpty()) builder.setMessage("还没有词汇卡片。可以把正在学习的意大利语单词加入词汇本。")
+                builder.show()
+            }
+        )
+    }
+
+    private fun showAddVocabularyDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 0)
+        }
+        val italian = EditText(this).apply {
+            hint = "意大利语单词或短语"
+            singleLine = true
+        }
+        val chinese = EditText(this).apply {
+            hint = "中文释义"
+            singleLine = true
+        }
+        val example = EditText(this).apply {
+            hint = "意大利语例句（可选）"
+            minLines = 2
+            maxLines = 3
+        }
+        layout.addView(italian)
+        layout.addView(chinese)
+        layout.addView(example)
+        AlertDialog.Builder(this)
+            .setTitle("添加到意大利语词汇本")
+            .setView(layout)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val word = italian.text.toString().trim()
+                        val meaning = chinese.text.toString().trim()
+                        if (word.length < 2 || meaning.isBlank()) {
+                            engineStatus.text = "请填写意大利语词条和中文释义。"
+                            return@setOnClickListener
+                        }
+                        runMemoryTask(
+                            operation = { memoryStore.addVocabulary(word, meaning, example.text.toString()) },
+                            onSuccess = { added ->
+                                if (added) {
+                                    dialog.dismiss()
+                                    engineStatus.text = "已将“$word”保存到加密词汇本。"
+                                    showVocabularyNotebook()
+                                } else {
+                                    engineStatus.text = "这个词条已经存在，或内容不完整。"
+                                }
+                            }
+                        )
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showVocabularyRecall(card: VocabularyCard) {
+        AlertDialog.Builder(this)
+            .setTitle("先回忆中文意思：${card.italian}")
+            .setMessage(
+                if (card.example.isBlank()) "先在心里回忆它的意思，再查看答案。"
+                else "例句：${card.example}\n\n先在心里回忆它的意思，再查看答案。"
+            )
+            .setNegativeButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+            .setPositiveButton("显示中文释义") { _, _ -> showVocabularyAnswer(card) }
+            .show()
+    }
+
+    private fun showVocabularyAnswer(card: VocabularyCard) {
+        val grades = arrayOf("忘记了（10 分钟后再复习）", "有点困难", "记得", "很熟悉")
+        val values = arrayOf(
+            VocabularyGrade.AGAIN,
+            VocabularyGrade.HARD,
+            VocabularyGrade.GOOD,
+            VocabularyGrade.EASY
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${card.italian} — ${card.chinese}")
+            .setMessage(
+                (if (card.example.isBlank()) "" else "例句：${card.example}\n\n") +
+                    "当前复习间隔：${card.intervalDays} 天 · 已复习：${card.repetitions} 次 · 遗忘：${card.lapses} 次"
+            )
+            .setItems(grades) { _, which ->
+                runMemoryTask(
+                    operation = { memoryStore.reviewVocabulary(card.id, values[which]) },
+                    onSuccess = { updated ->
+                        if (updated != null) {
+                            engineStatus.text = "已更新“${card.italian}”的复习计划。"
+                            showVocabularyNotebook()
+                        }
+                    }
+                )
+            }
+            .setNeutralButton("删除词条") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("确定删除“${card.italian}”吗？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除") { _, _ ->
+                        runMemoryTask(
+                            operation = { memoryStore.removeVocabulary(card.id) },
+                            onSuccess = { showVocabularyNotebook() }
+                        )
+                    }
+                    .show()
+            }
+            .setNegativeButton("稍后", null)
+            .show()
     }
 
     /** Keep encrypted-memory failures visible without crashing the chat UI or overwriting data. */
