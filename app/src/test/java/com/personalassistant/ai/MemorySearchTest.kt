@@ -49,8 +49,17 @@ class MemorySearchTest {
         val once = MemorySearch.score("Studio italiano ogni giorno.", "italiano")
         val repeated = MemorySearch.score("Studio italiano ogni giorno.", "italiano italiano italiano")
 
-        assertEquals(once, repeated)
+        assertEquals(once, repeated, 0.0000001)
         assertTrue(once > 0)
+    }
+
+    @Test
+    fun bm25PenalizesLongUnrelatedDocuments() {
+        val candidates = listOf(
+            MemorySearch.Candidate("sushi"),
+            MemorySearch.Candidate("sushi " + "unrelated ".repeat(80))
+        )
+        assertEquals(listOf(0, 1), MemorySearch.rank(candidates, "sushi", 2))
     }
 
     @Test
