@@ -1423,9 +1423,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrExecutor.execute {
                     try {
                         if (asrCancelled) throw InterruptedException("Recognition cancelled")
-                        val files = asrModelManager.installedModel()
-                            ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
-                        val engine = asrEngine ?: OfflineWhisperEngine(files, numThreads = 4).also { asrEngine = it }
+                        val engine = asrEngine ?: run {
+                            // Hash the model files only on first load, not before every recording.
+                            val files = asrModelManager.installedModel()
+                                ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
+                            OfflineWhisperEngine(files, numThreads = 4).also { asrEngine = it }
+                        }
                         val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
                         if (asrCancelled || activityDestroyed) {
                             runOnUiThread { if (!activityDestroyed) asrStatus.text = "识别已取消。" }

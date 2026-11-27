@@ -81,8 +81,13 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
-    fun chunkStitcherRemovesOverlappingText() {
-        assertEquals("Ciao mondo你好", OfflineSpeechChunker.stitch(listOf("Ciao mondo", "mondo你好")))
+    fun chunkStitcherPreservesRepeatedWordsAcrossNonOverlappingChunks() {
+        assertEquals("Ciao mondo mondo你好", OfflineSpeechChunker.stitch(listOf("Ciao mondo", "mondo你好")))
+    }
+
+    @Test
+    fun chunkStitcherDoesNotInsertSpacesBetweenChineseChunks() {
+        assertEquals("你好世界", OfflineSpeechChunker.stitch(listOf("你好", "世界")))
     }
 
     @Test

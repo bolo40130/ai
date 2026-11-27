@@ -91,29 +91,20 @@ object OfflineSpeechChunker {
     }
 
     fun stitch(transcripts: List<String>): String {
+        // Audio chunks are currently split at silence and do not overlap.
+        // Never deduplicate matching text: repeated words can be genuine speech.
         val output = StringBuilder()
         for (raw in transcripts) {
             val next = raw.trim()
             if (next.isEmpty()) continue
-            val current = output.toString()
-            val maxOverlap = minOf(32, current.length, next.length)
-            var overlap = 0
-            for (size in maxOverlap downTo 2) {
-                if (current.takeLast(size).equals(next.take(size), ignoreCase = true)) {
-                    overlap = size
-                    break
-                }
-            }
-            val remainder = next.drop(overlap)
-            if (remainder.isEmpty()) continue
             if (output.isNotEmpty()) {
                 val last = output.last()
-                val first = remainder.first()
+                val first = next.first()
                 val needsSpace = first.isLetterOrDigit() &&
                     last.code < 0x2E80 && first.code < 0x2E80 && !last.isWhitespace()
                 if (needsSpace) output.append(' ')
             }
-            output.append(remainder)
+            output.append(next)
         }
         return output.toString().trim()
     }
