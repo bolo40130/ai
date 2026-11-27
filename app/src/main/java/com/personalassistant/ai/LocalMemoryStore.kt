@@ -159,10 +159,12 @@ class LocalMemoryStore(context: Context) {
             query,
             MAX_RELEVANT_MESSAGES
         )
-        val relevant = relevantIndexes.map { index ->
-            older[index].copy(content = older[index].content.take(800))
+        // Keep the recent conversation window even when older messages are ranked.
+        // Select by original history index so legacy timestamps cannot reorder the dialogue.
+        val relevantIndexSet = relevantIndexes.toSet()
+        val selected = if (query.isBlank()) recent else all.filterIndexed { index, _ ->
+            index >= older.size || index in relevantIndexSet
         }
-        val selected = if (query.isBlank()) recent else relevant
         val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {
             val indexes = MemorySearch.rank(
                 facts.map { MemorySearch.Candidate(it) },
