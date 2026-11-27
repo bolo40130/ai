@@ -305,7 +305,15 @@ class LocalMemoryStore(context: Context) {
         val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
         return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
             stored.optInt("streakDays",0).coerceAtLeast(0),stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
-            ItalianStudyPlanner.tasks(dailyMinutes,due,average,errors.length(),corrections.length(),now))
+            ItalianStudyPlanner.tasks(
+                dailyMinutes, due, average,
+                (0 until errors.length()).count { index ->
+                    errors.optJSONObject(index)?.optLong("time", 0L)?.let {
+                        it >= now - 7L * 24L * 60L * 60L * 1000L && it <= now
+                    } == true
+                },
+                corrections.length(), now
+            ))
     }
 
     fun recordItalianGrammarCorrection(
