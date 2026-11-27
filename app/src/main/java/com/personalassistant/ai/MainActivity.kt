@@ -33,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -75,6 +76,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private var activeRecognizer: SpeechRecognizer? = null
+    private var pendingBackupPassword: CharArray? = null
+    private var pendingBackupRestore = false
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
     private lateinit var asrModeButton: Button
@@ -368,6 +371,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
             setOnClickListener { showLongTermMemories() }
+        })
+        root.addView(Button(this).apply {
+            text = "加密备份 / 恢复（记忆 + 三种声音档案）"
+            setOnClickListener { showPortableBackupMenu() }
         })
         root.addView(Button(this).apply {
             text = "意大利语词汇本 · 今日复习"
@@ -2065,10 +2072,142 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+
+    private fun showPortableBackupMenu() {
+        if (localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+            engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("本机加密备份")
+            .setItems(arrayOf("创建加密备份", "从备份恢复")) { _, which ->
+                showBackupPasswordDialog(restoring = which == 1)
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showBackupPasswordDialog(restoring: Boolean) {
+        val password = EditText(this).apply {
+            hint = "备份密码（至少 12 个字符）"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val confirm = if (restoring) null else EditText(this).apply {
+            hint = "再次输入备份密码"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 0)
+            addView(password)
+            if (confirm != null) addView(confirm)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (restoring) "输入备份密码" else "设置备份密码")
+            .setMessage("密码不会上传或保存在应用中。忘记密码将无法恢复备份。备份包含对话记忆、词汇本和三种声音档案，不包含大型模型文件。")
+            .setView(layout)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("继续", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val first = password.text.toString()
+                val second = confirm?.text?.toString()
+                if (first.length < 12 || (!restoring && first != second)) {
+                    engineStatus.text = if (restoring) "备份密码至少需要 12 个字符。" else "密码至少 12 个字符，并且两次输入必须一致。"
+                    return@setOnClickListener
+                }
+                pendingBackupPassword?.fill(0.toChar())
+                pendingBackupPassword = first.toCharArray()
+                pendingBackupRestore = restoring
+                password.text.clear()
+                confirm?.text?.clear()
+                dialog.dismiss()
+                val intent = if (restoring) {
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                    }
+                } else {
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "PersonalAI-Backup.paib")
+                    }
+                }
+                startActivityForResult(intent, if (restoring) BACKUP_RESTORE_REQUEST else BACKUP_CREATE_REQUEST)
+            }
+        }
+        dialog.show()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VOICE_AUDIO_PICK_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let { importVoiceAudio(it, selectedVoiceLanguage) }
+            return
+        }
+        if (requestCode == BACKUP_CREATE_REQUEST || requestCode == BACKUP_RESTORE_REQUEST) {
+            val password = pendingBackupPassword
+            val restoring = pendingBackupRestore
+            pendingBackupPassword = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                password?.fill(0.toChar())
+                return
+            }
+            if (password == null) return
+            val uri = data.data!!
+            verifyExecutor.execute {
+                val transfer = File(cacheDir, "portable-backup-transfer.paib")
+                try {
+                    val backup = PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
+                    if (restoring) {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(transfer).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 512L * 1024L * 1024L) { "备份文件超过 512 MB。" }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.fd.sync()
+                            }
+                        } ?: throw IllegalStateException("无法读取备份文件。")
+                        backup.restoreEncryptedBackup(transfer, password)
+                    } else {
+                        backup.createEncryptedBackup(transfer, password)
+                        contentResolver.openOutputStream(uri, "w")?.use { output ->
+                            FileInputStream(transfer).use { it.copyTo(output, 64 * 1024) }
+                        } ?: throw IllegalStateException("无法写入备份文件。")
+                    }
+                    val context = if (restoring) memoryStore.contextForModel() else ""
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            if (restoring) {
+                                localEngine.resetConversation(context) { status ->
+                                    runOnUiThread {
+                                        if (!activityDestroyed) engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机；" + status
+                                    }
+                                }
+                            } else {
+                                engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) engineStatus.text = "备份操作失败：" + (error.message ?: "未知错误")
+                    }
+                } finally {
+                    password.fill(0.toChar())
+                    transfer.delete()
+                }
+            }
             return
         }
         if (requestCode == SPEECH_REQUEST && resultCode == RESULT_OK) {
@@ -2096,6 +2235,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         activityDestroyed = true
+        pendingBackupPassword?.fill(0.toChar())
+        pendingBackupPassword = null
         asrCancelled = true
         asrRecorder.close()
         asrModelManager.cancel()
@@ -2139,6 +2280,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val AUDIO_PERMISSION_REQUEST = 4103
         private const val VOICE_RECORD_PERMISSION_REQUEST = 4104
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
+        private const val BACKUP_CREATE_REQUEST = 4106
+        private const val BACKUP_RESTORE_REQUEST = 4107
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val STREAM_TTS_CHUNK_CHARS = 90
