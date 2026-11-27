@@ -112,6 +112,18 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadSpeakerEncoder(
+    JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_loaded) {
+        spk_free(g_model);
+        g_loaded = false;
+        g_model_path.clear();
+        LOGI("MECT-B2 speaker encoder unloaded");
+    }
+}
+
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     JNIEnv *env, jclass, jstring wav_path) {
