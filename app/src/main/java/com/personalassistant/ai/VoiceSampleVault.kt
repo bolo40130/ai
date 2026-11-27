@@ -52,9 +52,8 @@ class VoiceSampleVault(context: Context) {
         }
         FileInputStream(source).use { input ->
             val magic = ByteArray(MAGIC.size)
-            require(input.read(magic) == magic.size && magic.contentEquals(MAGIC)) {
-                "加密声音文件格式不受支持。"
-            }
+            readFully(input, magic)
+            require(magic.contentEquals(MAGIC)) { "加密声音文件格式不受支持。" }
             require(input.read() == VERSION.toInt()) { "加密声音文件版本不受支持。" }
             val iv = ByteArray(IV_BYTES)
             var offset = 0
@@ -107,9 +106,19 @@ class VoiceSampleVault(context: Context) {
         return runCatching {
             FileInputStream(file).use { input ->
                 val prefix = ByteArray(MAGIC.size)
-                input.read(prefix) == prefix.size && prefix.contentEquals(MAGIC)
+                readFully(input, prefix)
+                prefix.contentEquals(MAGIC)
             }
         }.getOrDefault(false)
+    }
+
+    private fun readFully(input: FileInputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = input.read(target, offset, target.size - offset)
+            if (count < 0) throw IllegalArgumentException("加密声音文件头不完整。")
+            offset += count
+        }
     }
 
     private fun writeAtomically(target: File, writer: (FileOutputStream) -> Unit) {
