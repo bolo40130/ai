@@ -48,7 +48,7 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val changed = rememberInRoot(root, clean)
         if (changed) writeRoot(root)
-        return true
+        return changed
     }
 
     /** Persist the explicit fact and its command in one encrypted file replacement. */
@@ -57,10 +57,10 @@ class LocalMemoryStore(context: Context) {
         val clean = fact.trim().take(MAX_FACT_CHARS)
         if (clean.length < 2) return false
         val root = readRoot()
-        rememberInRoot(root, clean)
+        val added = rememberInRoot(root, clean)
         appendMessage(root, "user", commandMessage)
         writeRoot(root)
-        return true
+        return added
     }
 
     @Synchronized
