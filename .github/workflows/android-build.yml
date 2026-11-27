@@ -48,8 +48,13 @@ jobs:
           retention-days: 30
 
   android-instrumented:
-    timeout-minutes: 35
+    timeout-minutes: 45
     runs-on: ubuntu-latest
+    # GitHub-hosted runners may not expose KVM. Explicitly allow the
+    # Android emulator's TCG software CPU backend instead of letting the
+    # emulator exit immediately when acceleration is unavailable.
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -80,4 +85,5 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-boot-timeout: 900
           script: gradle connectedDebugAndroidTest --no-daemon
