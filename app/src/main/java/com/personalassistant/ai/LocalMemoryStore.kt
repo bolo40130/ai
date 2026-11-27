@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import java.util.UUID
 
 /**
  * Private, encrypted, file-backed memory. Conversation content and explicit facts are
@@ -131,6 +132,111 @@ class LocalMemoryStore(context: Context) {
         val facts = readRoot().optJSONArray("facts") ?: return emptyList()
         return (0 until facts.length()).map { facts.optString(it) }.filter { it.isNotBlank() }
     }
+
+    /** Save a learner-confirmed Italian word in the encrypted local vocabulary notebook. */
+    @Synchronized
+    fun addVocabulary(italian: String, chinese: String, example: String = ""): Boolean {
+        val word = italian.trim().take(MAX_VOCAB_WORD_CHARS)
+        val meaning = chinese.trim().take(MAX_VOCAB_MEANING_CHARS)
+        val sentence = example.trim().take(MAX_VOCAB_EXAMPLE_CHARS)
+        if (word.length < 2 || meaning.isBlank()) return false
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val duplicate = (0 until cards.length()).any { index ->
+            val card = cards.optJSONObject(index) ?: return@any false
+            card.optString("italian").equals(word, ignoreCase = true) &&
+                card.optString("chinese").equals(meaning, ignoreCase = true)
+        }
+        if (duplicate) return false
+        val now = System.currentTimeMillis()
+        cards.put(
+            JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("italian", word)
+                .put("chinese", meaning)
+                .put("example", sentence)
+                .put("createdAt", now)
+                .put("dueAt", now)
+                .put("intervalDays", 0)
+                .put("repetitions", 0)
+                .put("lapses", 0)
+                .put("easeFactor", 2.5)
+        )
+        while (cards.length() > MAX_VOCABULARY_CARDS) cards.remove(0)
+        root.put("vocabulary", cards)
+        writeRoot(root)
+        return true
+    }
+
+    @Synchronized
+    fun vocabulary(): List<VocabularyCard> {
+        val cards = readRoot().optJSONArray("vocabulary") ?: return emptyList()
+        return (0 until cards.length()).mapNotNull { index ->
+            cards.optJSONObject(index)?.let(::parseVocabularyCard)
+        }.sortedBy { it.dueAt }
+    }
+
+    @Synchronized
+    fun dueVocabulary(now: Long = System.currentTimeMillis(), limit: Int = 20): List<VocabularyCard> =
+        vocabulary().filter { it.dueAt <= now }.take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
+
+    @Synchronized
+    fun reviewVocabulary(
+        id: String,
+        grade: VocabularyGrade,
+        now: Long = System.currentTimeMillis()
+    ): VocabularyCard? {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: return null
+        for (index in 0 until cards.length()) {
+            val item = cards.optJSONObject(index) ?: continue
+            if (item.optString("id") != id) continue
+            val updated = VocabularyReview.schedule(parseVocabularyCard(item), grade, now)
+            cards.put(index, vocabularyJson(updated))
+            root.put("vocabulary", cards)
+            writeRoot(root)
+            return updated
+        }
+        return null
+    }
+
+    @Synchronized
+    fun removeVocabulary(id: String): Boolean {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: return false
+        val index = (0 until cards.length()).firstOrNull {
+            cards.optJSONObject(it)?.optString("id") == id
+        } ?: return false
+        cards.remove(index)
+        root.put("vocabulary", cards)
+        writeRoot(root)
+        return true
+    }
+
+    private fun parseVocabularyCard(item: JSONObject): VocabularyCard = VocabularyCard(
+        id = item.getString("id"),
+        italian = item.getString("italian"),
+        chinese = item.getString("chinese"),
+        example = item.optString("example", ""),
+        createdAt = item.getLong("createdAt"),
+        dueAt = item.getLong("dueAt"),
+        intervalDays = item.getInt("intervalDays"),
+        repetitions = item.getInt("repetitions"),
+        lapses = item.getInt("lapses"),
+        easeFactor = item.getDouble("easeFactor")
+    )
+
+    private fun vocabularyJson(card: VocabularyCard): JSONObject = JSONObject()
+        .put("id", card.id)
+        .put("italian", card.italian)
+        .put("chinese", card.chinese)
+        .put("example", card.example)
+        .put("createdAt", card.createdAt)
+        .put("dueAt", card.dueAt)
+        .put("intervalDays", card.intervalDays)
+        .put("repetitions", card.repetitions)
+        .put("lapses", card.lapses)
+        .put("easeFactor", card.easeFactor)
 
     @Synchronized
     fun history(): List<Message> {
@@ -366,12 +472,17 @@ class LocalMemoryStore(context: Context) {
         if (root.has("facts") && root.optJSONArray("facts") == null) {
             throw IllegalStateException("记忆数据的 facts 字段格式无效")
         }
+        if (root.has("vocabulary") && root.optJSONArray("vocabulary") == null) {
+            throw IllegalStateException("记忆数据的 vocabulary 字段格式无效")
+        }
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
         val facts = root.optJSONArray("facts") ?: JSONArray().also { root.put("facts", it) }
+        val vocabulary = root.optJSONArray("vocabulary") ?: JSONArray().also { root.put("vocabulary", it) }
         require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
         require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
+        require(vocabulary.length() <= MAX_VOCABULARY_CARDS) { "词汇卡片数量超出安全上限" }
         for (index in 0 until messages.length()) {
             val item = messages.optJSONObject(index)
                 ?: throw IllegalStateException("记忆对话第 $index 项格式无效")
@@ -387,6 +498,18 @@ class LocalMemoryStore(context: Context) {
             require(fact is String && fact.isNotBlank() && fact.length <= MAX_FACT_CHARS) {
                 "长期记忆第 $index 项格式无效"
             }
+        }
+        for (index in 0 until vocabulary.length()) {
+            val item = vocabulary.optJSONObject(index)
+                ?: throw IllegalStateException("词汇卡片第 $index 项格式无效")
+            require(item.optString("id").isNotBlank()) { "词汇卡片 ID 无效" }
+            require(item.optString("italian").length in 2..MAX_VOCAB_WORD_CHARS) { "意大利语词条无效" }
+            require(item.optString("chinese").isNotBlank() && item.optString("chinese").length <= MAX_VOCAB_MEANING_CHARS) { "词汇中文释义无效" }
+            require(item.optString("example").length <= MAX_VOCAB_EXAMPLE_CHARS) { "词汇例句过长" }
+            require(item.optLong("createdAt", -1L) >= 0L && item.optLong("dueAt", -1L) >= 0L) { "词汇复习时间无效" }
+            require(item.optInt("intervalDays", -1) >= 0 && item.optInt("repetitions", -1) >= 0 && item.optInt("lapses", -1) >= 0) { "词汇复习进度无效" }
+            val ease = item.optDouble("easeFactor", Double.NaN)
+            require(ease.isFinite() && ease in 1.3..3.0) { "词汇难度系数无效" }
         }
         return root
     }
@@ -425,6 +548,10 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
+        private const val MAX_VOCABULARY_CARDS = 500
+        private const val MAX_VOCAB_WORD_CHARS = 100
+        private const val MAX_VOCAB_MEANING_CHARS = 200
+        private const val MAX_VOCAB_EXAMPLE_CHARS = 500
         private const val RECENT_MESSAGES = 16
         private const val MAX_RELEVANT_MESSAGES = 6
         private const val MAX_RELEVANT_FACTS = 8
