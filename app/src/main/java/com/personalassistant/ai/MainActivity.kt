@@ -2559,6 +2559,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
         activityDestroyed = true
+        if (pendingBackupPassword != null) backupBusy = false
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
         finishPronunciationPractice()

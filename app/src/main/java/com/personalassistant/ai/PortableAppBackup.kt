@@ -305,7 +305,7 @@ class PortableAppBackup(
 
     private fun restorePreferences(encoded: JSONObject) {
         val editor = voicePreferences.edit()
-        profilePreferenceKeys().forEach(editor::remove)
+        profilePreferenceKeys().forEach { editor.remove(it) }
         val keys = encoded.keys()
         while (keys.hasNext()) {
             val key = keys.next()

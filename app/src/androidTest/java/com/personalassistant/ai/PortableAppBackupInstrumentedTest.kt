@@ -34,6 +34,8 @@ class PortableAppBackupInstrumentedTest {
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().context
+        File(context.filesDir, "private_memory_v3.enc").delete()
+        File(context.filesDir, "private_memory_v2.json").delete()
         directory = File(context.filesDir, "portable-backup-instrumented").apply {
             deleteRecursively()
             mkdirs()
@@ -51,6 +53,8 @@ class PortableAppBackupInstrumentedTest {
     @After
     fun tearDown() {
         store.clear()
+        File(context.filesDir, "private_memory_v3.enc").delete()
+        File(context.filesDir, "private_memory_v2.json").delete()
         directory.deleteRecursively()
         prefs.edit().clear().commit()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
