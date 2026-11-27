@@ -69,7 +69,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 14742923
-          packages: platform-tools emulator system-images;android-30;google_apis;x86_64
+          packages: platform-tools emulator system-images;android-34;google_apis;x86_64
 
       - name: Prepare Gradle 8.9 and process instrumentation manifest
         uses: gradle/gradle-build-action@v3
@@ -89,13 +89,13 @@ jobs:
       - name: Run Android Keystore and migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 -cores 2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 3072 -cores 4
           script: |
             set +e
             gradle connectedDebugAndroidTest --no-daemon
