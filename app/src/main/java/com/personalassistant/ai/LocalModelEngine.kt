@@ -131,6 +131,9 @@ class LocalModelEngine(context: Context) {
             candidate.initialize()
             candidate
         } catch (_: Exception) {
+            // GPU initialization can fail after allocating native resources. Close the
+            // partial candidate before attempting the CPU fallback to avoid RAM/GPU leaks.
+            runCatching { candidate.close() }
             null
         }
     }
