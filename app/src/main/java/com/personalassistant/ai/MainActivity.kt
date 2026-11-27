@@ -1428,7 +1428,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voicePrepareInProgress = true
         voiceStatus.text = "正在加载原生 MECT-B2 引擎并提取${voiceLanguageLabel(language)}特征…"
         verifyExecutor.execute {
+            val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
             try {
+                voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
                     sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
                 if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
@@ -1439,7 +1441,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                 }
                 val embedding = try {
-                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wav.absolutePath)
+                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
                         ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
                 } finally {
                     // The encoder is needed only for this one extraction; do not retain
@@ -1450,15 +1452,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                 }
                 val output = voiceEmbeddingFile(language)
-                val temporary = File(output.parentFile, output.name + ".tmp")
                 val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
                 embedding.forEach { bytes.putFloat(it) }
-                temporary.writeBytes(bytes.array())
-                if (output.exists()) output.delete()
-                if (!temporary.renameTo(output)) {
-                    temporary.copyTo(output, overwrite = true)
-                    temporary.delete()
-                }
+                val encrypted = voiceVault.encryptBytes(bytes.array(), language, "embedding")
+                val temporary = File(output.parentFile, output.name + ".tmp")
+                temporary.writeBytes(encrypted)
+                if (output.exists() && !output.delete()) throw IllegalStateException("无法替换旧的说话人特征。")
+                if (!temporary.renameTo(output)) throw IllegalStateException("无法安全保存加密的说话人特征。")
                 runOnUiThread {
                     voicePrepareInProgress = false
                     voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。"
@@ -1473,6 +1473,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voicePrepareInProgress = false
                     voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
                 }
+            } finally {
+                wavPlain.delete()
             }
         }
     }
@@ -1631,13 +1633,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             hasChinese -> "zh"
             else -> "it"
         }
-        val embeddingFile = File(voiceDirectory, "voice_embedding_${profile}.f32")
-        if (nativeTtsReady && embeddingFile.isFile && embeddingFile.length() == 192L * 4L) {
+        val embeddingFile = voiceEmbeddingFile(profile)
+        if (nativeTtsReady && embeddingFile.isFile) {
             engineStatus.text = "正在使用你的${voiceLanguageLabel(profile)}声音生成语音…"
             verifyExecutor.execute {
                 try {
+                    val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
+                    require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
                     val embedding = FloatArray(192)
-                    ByteBuffer.wrap(embeddingFile.readBytes())
+                    ByteBuffer.wrap(embeddingBytes)
                         .order(ByteOrder.LITTLE_ENDIAN)
                         .asFloatBuffer()
                         .get(embedding)
