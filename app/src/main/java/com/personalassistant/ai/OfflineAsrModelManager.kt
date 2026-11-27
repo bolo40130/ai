@@ -305,7 +305,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
-        private val CONTENT_RANGE_PATTERN = Regex("""bytes (\\d+)-(\\d+)/(\\d+)""")
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes (\d+)-(\d+)/(\d+)""")
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
