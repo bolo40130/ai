@@ -89,6 +89,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var asrBusy = false
     @Volatile private var asrCancelled = false
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
+    @Volatile private var pronunciationTarget: String? = null
+    private var previousPronunciationMode: SpeechRecognitionMode? = null
     private var asrEngine: OfflineWhisperEngine? = null
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
@@ -254,6 +256,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         root.addView(learningControls)
+        root.addView(Button(this).apply {
+            text = "意大利语跟读练习"
+            setOnClickListener { showPronunciationPracticeDialog() }
+        })
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
@@ -1350,6 +1356,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }.setNegativeButton("取消", null).show()
     }
 
+
+    private fun showPronunciationPracticeDialog() {
+        val sentence = EditText(this).apply {
+            setText("Buongiorno, vorrei un tavolo per due.")
+            hint = "输入或修改意大利语练习句"
+            minLines = 2
+            maxLines = 4
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("意大利语跟读")
+            .setMessage("先听意大利语示范，再按离线识别按钮朗读。结果是识别文字匹配度，不是音素级发音评分。")
+            .setView(sentence)
+            .setNeutralButton("播放示范", null)
+            .setPositiveButton("开始跟读", null)
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val text = sentence.text.toString().trim()
+                if (text.isBlank()) {
+                    engineStatus.text = "请先输入一句意大利语。"
+                    return@setOnClickListener
+                }
+                val result = tts?.setLanguage(Locale.ITALIAN) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engineStatus.text = "系统意大利语语音不可用；仍可进行离线识别跟读。"
+                } else {
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "italian-shadowing-demo")
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = sentence.text.toString().trim().take(200)
+                if (text.length < 2) {
+                    engineStatus.text = "练习句至少需要两个字符。"
+                    return@setOnClickListener
+                }
+                if (asrBusy || asrRecorder.isRecording() || localEngine.isGenerating || memorySendInProgress) {
+                    engineStatus.text = "请先结束当前录音或对话，再开始跟读。"
+                    return@setOnClickListener
+                }
+                previousPronunciationMode = asrMode
+                pronunciationTarget = text
+                asrMode = SpeechRecognitionMode.ITALIAN
+                asrModeButton.text = asrModeLabel(asrMode)
+                input.setText(text)
+                asrStatus.text = "跟读目标已设置。请关闭此窗口，再点击“离线识别”开始朗读。"
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun finishPronunciationPractice() {
+        pronunciationTarget = null
+        val previous = previousPronunciationMode
+        previousPronunciationMode = null
+        if (previous != null) {
+            asrMode = previous
+            if (::asrModeButton.isInitialized) asrModeButton.text = asrModeLabel(asrMode)
+        }
+    }
+
     private fun installOfflineAsrModel() {
         if (asrBusy || asrRecorder.isRecording()) {
             asrStatus.text = "请先结束当前录音或识别，再安装模型。"
@@ -1409,6 +1477,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startOfflineAsrRecording() {
         if (!asrModelManager.isInstalled()) {
+            finishPronunciationPractice()
             asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
             addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
             return
@@ -1443,20 +1512,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
                         if (asrCancelled || activityDestroyed) {
-                            runOnUiThread { if (!activityDestroyed) asrStatus.text = "识别已取消。" }
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    finishPronunciationPractice()
+                                    asrStatus.text = "识别已取消。"
+                                }
+                            }
                         } else {
                             runOnUiThread {
                                 if (activityDestroyed) return@runOnUiThread
                                 if (result.text.isNotBlank()) {
                                     input.setText(result.text)
                                     input.setSelection(input.text.length)
-                                    asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } + " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms。请检查文字后再发送。"
-                                } else asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                    val target = pronunciationTarget
+                                    if (target != null) {
+                                        val score = PronunciationScorer.compare(target, result.text)
+                                        finishPronunciationPractice()
+                                        asrStatus.text = "跟读文字匹配度：" + score.accuracyPercent + "%（替换 " +
+                                            score.substitutions + " · 漏词 " + score.deletions + " · 多词 " +
+                                            score.insertions + "）。这是 ASR 文字比较，不是音素级评分。"
+                                    } else {
+                                        asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } + " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms。请检查文字后再发送。"
+                                    }
+                                } else {
+                                    finishPronunciationPractice()
+                                    asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                }
                             }
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             if (!activityDestroyed) {
+                                finishPronunciationPractice()
                                 asrStatus.text = if (error is InterruptedException) "识别已取消。" else "离线识别失败：" + (error.message ?: "未知错误")
                             }
                         }
@@ -1470,6 +1557,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onError = { message ->
                 runOnUiThread {
                     if (!activityDestroyed) {
+                        finishPronunciationPractice()
                         speechInputButton.text = "🎙 离线识别"
                         asrStatus.text = "录音失败：" + message
                     }
@@ -2255,6 +2343,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityDestroyed = true
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
+        finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
         asrModelManager.cancel()
