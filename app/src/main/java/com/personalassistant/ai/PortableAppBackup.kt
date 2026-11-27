@@ -101,6 +101,7 @@ class PortableAppBackup(
             journalTemp.delete()
             return false
         }
+        require(journal.length() in 1L..MAX_RESTORE_JOURNAL_BYTES) { "恢复日志大小无效。" }
         val journalData = JSONObject(
             voiceVault.decryptBytes(journal.readBytes(), "mix", "source").toString(Charsets.UTF_8)
         )
@@ -261,10 +262,16 @@ class PortableAppBackup(
     }
 
     private fun rollbackFromJournal(data: JSONObject, rollback: File) {
+        val memorySnapshot = data.getString("memorySnapshot")
+        memoryStore.validateSnapshotForBackup(memorySnapshot)
         val files = data.optJSONArray("files") ?: throw IllegalStateException("恢复日志缺少文件清单。")
+        require(files.length() in 1..12) { "恢复日志中的文件数量无效。" }
+        val seenTargets = mutableSetOf<String>()
         for (index in 0 until files.length()) {
             val item = files.getJSONObject(index)
-            val target = safeVoiceFile(item.getString("target"))
+            val targetName = item.getString("target")
+            require(seenTargets.add(targetName)) { "恢复日志包含重复目标文件。" }
+            val target = safeVoiceFile(targetName)
             if (item.optBoolean("hadOld", false)) {
                 val backupName = item.getString("backup")
                 require(backupName == "old_" + index + ".bin") { "恢复日志中的回滚文件名无效。" }
@@ -276,7 +283,7 @@ class PortableAppBackup(
             }
         }
         restorePreferences(data.optJSONObject("preferences") ?: JSONObject())
-        memoryStore.restoreSnapshotFromBackup(data.getString("memorySnapshot"))
+        memoryStore.restoreSnapshotFromBackup(memorySnapshot)
     }
 
     private fun encodePreferences(values: Map<String, Any?>): JSONObject {
@@ -302,6 +309,7 @@ class PortableAppBackup(
         val keys = encoded.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            require(key in profilePreferenceKeys()) { "恢复日志包含未知的声音档案设置。" }
             val item = encoded.getJSONObject(key)
             val value: Any = when (item.getString("type")) {
                 "string" -> item.getString("value")
@@ -511,6 +519,7 @@ class PortableAppBackup(
         private const val RESTORE_JOURNAL_VERSION = 1
         private const val RESTORE_JOURNAL_NAME = ".portable-restore-journal.venc"
         private const val RESTORE_ROLLBACK_DIRECTORY = ".portable-restore-rollback"
+        private const val MAX_RESTORE_JOURNAL_BYTES = 10L * 1024L * 1024L
         private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
         private const val MAX_SOURCE_BYTES = 100L * 1024L * 1024L
         private const val MAX_PREPARED_BYTES = 4L * 1024L * 1024L
