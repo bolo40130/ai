@@ -97,6 +97,39 @@ class VoiceSampleVaultInstrumentedTest {
         assertTrue(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(KEY_ALIAS))
     }
 
+    @Test
+    fun atomicallyReplacesExistingEncryptedVoiceFile() {
+        val target = File(directory, "profile.venc")
+        val previous = "old private voice sample".toByteArray()
+        val replacement = ByteArray(256 * 1024 + 19) { (it * 17).toByte() }
+        target.writeBytes(vault.encryptBytes(previous, "zh", "source"))
+        val source = File(directory, "replacement.wav").apply { writeBytes(replacement) }
+
+        vault.encryptFile(source, target, "zh", "source")
+
+        val restored = File(directory, "restored.wav")
+        vault.decryptFile(target, restored, "zh", "source")
+        assertArrayEquals(replacement, restored.readBytes())
+        assertFalse(File(directory, "profile.venc.tmp").exists())
+    }
+
+    @Test
+    fun failedEncryptionDoesNotAlterExistingVoiceFile() {
+        val target = File(directory, "profile.venc")
+        val existing = vault.encryptBytes("keep this voice".toByteArray(), "it", "source")
+        target.writeBytes(existing)
+        val empty = File(directory, "empty.wav").apply { writeBytes(byteArrayOf()) }
+
+        try {
+            vault.encryptFile(empty, target, "it", "source")
+            throw AssertionError("Empty source must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: invalid input must not touch the existing encrypted asset.
+        }
+
+        assertArrayEquals(existing, target.readBytes())
+    }
+
     companion object {
         private const val KEY_ALIAS = "personal_ai_voice_samples_aes_gcm_v1"
     }
