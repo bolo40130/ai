@@ -164,4 +164,20 @@ class OfflineWhisperEngineTest {
         )
     }
 
+    @Test
+    fun mixedVoiceTextUsesIndependentChineseAndItalianSegments() {
+        val segments = VoiceLanguageSegmenter.split("你好， Ciao come stai?")
+        assertEquals(listOf("zh", "it"), segments.map { it.language })
+        assertEquals("你好， ", segments.first().text)
+        assertEquals("Ciao come stai?", segments.last().text)
+    }
+
+    @Test
+    fun mixedVoiceTextKeepsNumbersAndPunctuationWithTheirLanguageRun() {
+        val segments = VoiceLanguageSegmenter.split("Ciao 2026！你好。")
+        assertEquals(listOf("it", "zh"), segments.map { it.language })
+        assertEquals("Ciao 2026！", segments.first().text)
+        assertEquals("你好。", segments.last().text)
+    }
+
 }
