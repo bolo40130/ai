@@ -29,6 +29,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         cancelled = true
     }
 
+    /** Clear a previous cancellation before a new worker task is enqueued. */
+    fun resetCancellation() {
+        cancelled = false
+    }
+
     fun isInstalled(): Boolean {
         val marker = File(modelDirectory, ".verified")
         if (!marker.isFile) return false
@@ -62,7 +67,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     fun install(onProgress: (AsrInstallProgress) -> Unit = {}): WhisperModelFiles {
-        cancelled = false
+        // Cancellation is reset by the caller before enqueueing work. Do not reset
+        // here: Activity destruction may cancel a task before this worker starts.
         val parent = modelDirectory.absoluteFile.parentFile
             ?: throw IllegalStateException("ASR model directory has no parent")
         if (!parent.exists() && !parent.mkdirs()) {

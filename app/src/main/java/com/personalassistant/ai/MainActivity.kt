@@ -1747,6 +1747,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
         asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
+        asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
         asrExecutor.execute {
             try {
