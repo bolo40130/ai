@@ -391,6 +391,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { installTtsModels() }
         }
         root.addView(ttsModelButton)
+        root.addView(Button(this).apply {
+            text = "模型管理 · 查看空间 / 删除 / 重新下载"
+            setOnClickListener { showModelManagement() }
+        })
 
         root.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
@@ -2289,6 +2293,103 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun showModelManagement() {
+        val chat = modelFile
+        val asrDirectory = File(filesDir, "asr/whisper-tiny")
+        val speaker = speakerEncoderFile
+        val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
+        val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
+        val entries = listOf(
+            "本地聊天模型" to chat,
+            "离线中意语音识别模型" to asrDirectory,
+            "说话人特征模型（MECT-B2）" to speaker,
+            "声音合成主模型（ZONOS3）" to backbone,
+            "声音合成解码器（Keep2）" to decoder
+        )
+        val available = runCatching {
+            StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L)
+        }.getOrDefault(-1L)
+        val labels = entries.map { (name, file) ->
+            val exists = file.exists()
+            val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                else if (file.isFile) file.length() else 0L
+            val state = if (exists && bytes > 0L) "已下载" else "未安装"
+            "$name · $state · \${bytes / (1024L * 1024L)} MB"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("本地模型管理（可用空间：\${available} MB）")
+            .setItems(labels) { _, which ->
+                val (name, file) = entries[which]
+                if (!file.exists()) {
+                    engineStatus.text = "$name 尚未安装，无需删除。"
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("删除$name？")
+                        .setMessage("删除后不会影响加密记忆和声音档案；需要时可以重新下载模型。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("删除") { _, _ -> deleteManagedModel(which, file, name) }
+                        .show()
+                }
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun deleteManagedModel(index: Int, file: File, name: String) {
+        if (asrBusy || nativeTtsBusy || localEngine.isGenerating || voiceImportInProgress ||
+            voicePrepareInProgress || backupBusy || memorySendInProgress) {
+            engineStatus.text = "当前有模型推理、音频或数据操作，暂时不能删除模型。"
+            return
+        }
+        fun deleteOnWorker(release: () -> Unit = {}) {
+            verifyExecutor.execute {
+                val deleted = try {
+                    release()
+                    if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete()
+                } catch (_: Throwable) { false }
+                runOnUiThread {
+                    if (!activityDestroyed) {
+                        engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
+                        else "$name 删除失败；原文件仍保留，请稍后重试。"
+                    }
+                }
+            }
+        }
+        when (index) {
+            0 -> localEngine.unload { unloaded ->
+                if (!unloaded) {
+                    runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
+                } else deleteOnWorker()
+            }
+            1 -> {
+                asrEngine?.close()
+                asrEngine = null
+                deleteOnWorker()
+            }
+            2 -> {
+                if (activeSpeakerEncoderDownloadId >= 0L) {
+                    downloadManager.remove(activeSpeakerEncoderDownloadId)
+                    activeSpeakerEncoderDownloadId = -1L
+                }
+                deleteOnWorker()
+            }
+            3, 4 -> {
+                if (activeBackboneDownloadId >= 0L) {
+                    downloadManager.remove(activeBackboneDownloadId)
+                    activeBackboneDownloadId = -1L
+                }
+                if (activeDecoderDownloadId >= 0L) {
+                    downloadManager.remove(activeDecoderDownloadId)
+                    activeDecoderDownloadId = -1L
+                }
+                deleteOnWorker {
+                    if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                    nativeTtsReady = false
+                }
+            }
+        }
+    }
 
     private fun showDevicePerformanceDiagnostics() {
         val pssMb = android.os.Debug.getPss() / 1024.0
