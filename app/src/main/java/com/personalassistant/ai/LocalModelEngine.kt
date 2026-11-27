@@ -186,7 +186,9 @@ class LocalModelEngine(context: Context) {
                             try { activeConversation.close() } catch (_: Exception) {}
                             val activeEngine = engine
                                 ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
-                            conversation = createConversation(activeEngine, memoryContext)
+                            // The next turn supplies a fresh encrypted-memory context in its prompt.
+                            // Keep the rebuilt system instruction lean to avoid duplicating this turn.
+                            conversation = createConversation(activeEngine)
                         }
                     } catch (error: Throwable) {
                         recoveryError = error
