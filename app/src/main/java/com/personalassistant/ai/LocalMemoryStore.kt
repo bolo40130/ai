@@ -21,6 +21,21 @@ import java.util.UUID
  * and read back successfully. If decryption fails, reads/writes fail closed rather
  * than silently replacing the user's existing encrypted data with an empty store.
  */
+data class ItalianLearningError(
+    val expected: String,
+    val recognized: String,
+    val accuracyPercent: Int,
+    val timestamp: Long
+)
+
+data class ItalianLearningSnapshot(
+    val sessions: Int,
+    val averageAccuracyPercent: Int,
+    val lastAccuracyPercent: Int?,
+    val lastPracticedAt: Long,
+    val errors: List<ItalianLearningError>
+)
+
 class LocalMemoryStore(context: Context) {
     data class Message(val role: String, val content: String, val timestamp: Long = 0L)
 
@@ -152,6 +167,67 @@ class LocalMemoryStore(context: Context) {
     fun facts(): List<String> {
         val facts = readRoot().optJSONArray("facts") ?: return emptyList()
         return (0 until facts.length()).map { facts.optString(it) }.filter { it.isNotBlank() }
+    }
+
+    /** Store shadowing progress and low-match examples in the encrypted memory snapshot. */
+    @Synchronized
+    fun recordItalianShadowing(expected: String, recognized: String, accuracyPercent: Int) {
+        val target = expected.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val actual = recognized.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        require(target.isNotBlank() && accuracyPercent in 0..100) { "跟读练习记录无效。" }
+        val root = readRoot()
+        val progress = root.optJSONObject("italianLearning") ?: JSONObject()
+        val sessions = progress.optInt("sessions", 0) + 1
+        val totalAccuracy = progress.optDouble("totalAccuracy", 0.0) + accuracyPercent
+        progress.put("sessions", sessions)
+            .put("totalAccuracy", totalAccuracy)
+            .put("lastAccuracy", accuracyPercent)
+            .put("lastPracticedAt", System.currentTimeMillis())
+        root.put("italianLearning", progress)
+
+        val errors = root.optJSONArray("italianErrors") ?: JSONArray()
+        if (accuracyPercent < 100) {
+            errors.put(JSONObject()
+                .put("expected", target)
+                .put("recognized", actual)
+                .put("accuracy", accuracyPercent)
+                .put("time", System.currentTimeMillis()))
+            while (errors.length() > MAX_ITALIAN_ERRORS) errors.remove(0)
+        }
+        root.put("italianErrors", errors)
+        writeRoot(root)
+    }
+
+    @Synchronized
+    fun italianLearningSnapshot(): ItalianLearningSnapshot {
+        val root = readRoot()
+        val progress = root.optJSONObject("italianLearning") ?: JSONObject()
+        val sessions = progress.optInt("sessions", 0).coerceAtLeast(0)
+        val totalAccuracy = progress.optDouble("totalAccuracy", 0.0).coerceAtLeast(0.0)
+        val errors = root.optJSONArray("italianErrors") ?: JSONArray()
+        val parsedErrors = (0 until errors.length()).mapNotNull { index ->
+            val item = errors.optJSONObject(index) ?: return@mapNotNull null
+            ItalianLearningError(
+                expected = item.optString("expected"),
+                recognized = item.optString("recognized"),
+                accuracyPercent = item.optInt("accuracy", 0),
+                timestamp = item.optLong("time", 0L)
+            )
+        }.takeLast(10).asReversed()
+        return ItalianLearningSnapshot(
+            sessions = sessions,
+            averageAccuracyPercent = if (sessions == 0) 0 else (totalAccuracy / sessions).toInt().coerceIn(0, 100),
+            lastAccuracyPercent = if (progress.has("lastAccuracy")) progress.optInt("lastAccuracy") else null,
+            lastPracticedAt = progress.optLong("lastPracticedAt", 0L),
+            errors = parsedErrors
+        )
+    }
+
+    @Synchronized
+    fun clearItalianLearningErrors() {
+        val root = readRoot()
+        root.put("italianErrors", JSONArray())
+        writeRoot(root)
     }
 
     /** Save a learner-confirmed Italian word in the encrypted local vocabulary notebook. */
@@ -497,6 +573,12 @@ class LocalMemoryStore(context: Context) {
         if (root.has("vocabulary") && root.optJSONArray("vocabulary") == null) {
             throw IllegalStateException("记忆数据的 vocabulary 字段格式无效")
         }
+        if (root.has("italianLearning") && root.optJSONObject("italianLearning") == null) {
+            throw IllegalStateException("意大利语学习进度格式无效")
+        }
+        if (root.has("italianErrors") && root.optJSONArray("italianErrors") == null) {
+            throw IllegalStateException("意大利语错题本格式无效")
+        }
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
@@ -520,6 +602,24 @@ class LocalMemoryStore(context: Context) {
             require(fact is String && fact.isNotBlank() && fact.length <= MAX_FACT_CHARS) {
                 "长期记忆第 $index 项格式无效"
             }
+        }
+        val learning = root.optJSONObject("italianLearning")
+        if (learning != null) {
+            require(learning.optInt("sessions", -1) in 0..1_000_000) { "意大利语练习次数无效" }
+            val totalAccuracy = learning.optDouble("totalAccuracy", Double.NaN)
+            require(totalAccuracy.isFinite() && totalAccuracy >= 0.0) { "意大利语学习准确度统计无效" }
+            if (learning.has("lastAccuracy")) require(learning.optInt("lastAccuracy", -1) in 0..100)
+            require(learning.optLong("lastPracticedAt", 0L) >= 0L)
+        }
+        val italianErrors = root.optJSONArray("italianErrors") ?: JSONArray()
+        require(italianErrors.length() <= MAX_ITALIAN_ERRORS) { "意大利语错题记录超出安全上限" }
+        for (index in 0 until italianErrors.length()) {
+            val item = italianErrors.optJSONObject(index)
+                ?: throw IllegalStateException("意大利语错题第 $index 项格式无效")
+            require(item.optString("expected").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("recognized").length <= MAX_ITALIAN_TEXT_CHARS)
+            require(item.optInt("accuracy", -1) in 0..99)
+            require(item.optLong("time", -1L) >= 0L)
         }
         for (index in 0 until vocabulary.length()) {
             val item = vocabulary.optJSONObject(index)
@@ -572,6 +672,8 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
         private const val MAX_VOCABULARY_CARDS = 500
+        private const val MAX_ITALIAN_ERRORS = 100
+        private const val MAX_ITALIAN_TEXT_CHARS = 200
         private const val MAX_VOCAB_WORD_CHARS = 100
         private const val MAX_VOCAB_MEANING_CHARS = 200
         private const val MAX_VOCAB_EXAMPLE_CHARS = 500

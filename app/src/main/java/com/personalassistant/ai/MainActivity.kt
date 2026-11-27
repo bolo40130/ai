@@ -260,6 +260,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "意大利语跟读练习"
             setOnClickListener { showPronunciationPracticeDialog() }
         })
+        root.addView(Button(this).apply {
+            text = "学习进度 / 错题本"
+            setOnClickListener { showItalianLearningProgress() }
+        })
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
@@ -1408,6 +1412,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun showItalianLearningProgress() {
+        runMemoryTask(
+            operation = { memoryStore.italianLearningSnapshot() },
+            onSuccess = { progress ->
+                val message = buildString {
+                    append("跟读次数：").append(progress.sessions)
+                    append("\\n平均文字匹配度：").append(progress.averageAccuracyPercent).append("%")
+                    progress.lastAccuracyPercent?.let { append("\\n最近一次：").append(it).append("%") }
+                    append("\\n错题记录：").append(progress.errors.size).append(" 条（最多显示最近 10 条）")
+                    for (error in progress.errors) {
+                        append("\\n\\n目标：").append(error.expected)
+                        append("\\n识别：").append(error.recognized.ifBlank { "未识别到文字" })
+                        append("\\n匹配度：").append(error.accuracyPercent).append("%")
+                    }
+                }
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle("意大利语学习进度")
+                    .setMessage(message)
+                    .setPositiveButton("关闭", null)
+                    .setNeutralButton("清空错题本", null)
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        runMemoryTask(
+                            operation = { memoryStore.clearItalianLearningErrors() },
+                            onSuccess = { dialog.dismiss(); engineStatus.text = "错题本已清空，学习进度保留。" },
+                            onFailure = { engineStatus.text = "清空错题本失败。" }
+                        )
+                    }
+                }
+                dialog.show()
+            },
+            onFailure = { engineStatus.text = "无法读取意大利语学习记录。" }
+        )
+    }
+
     private fun finishPronunciationPractice() {
         pronunciationTarget = null
         val previous = previousPronunciationMode
@@ -1531,6 +1571,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         asrStatus.text = "跟读文字匹配度：" + score.accuracyPercent + "%（替换 " +
                                             score.substitutions + " · 漏词 " + score.deletions + " · 多词 " +
                                             score.insertions + "）。这是 ASR 文字比较，不是音素级评分。"
+                                        runMemoryTask(
+                                            operation = {
+                                                memoryStore.recordItalianShadowing(target, result.text, score.accuracyPercent)
+                                                memoryStore.italianLearningSnapshot()
+                                            },
+                                            onSuccess = { progress ->
+                                                asrStatus.text += " · 累计 " + progress.sessions + " 次，平均 " +
+                                                    progress.averageAccuracyPercent + "%"
+                                            },
+                                            onFailure = { asrStatus.text += " · 本次成绩未能保存到本机错题本。" }
+                                        )
                                     } else {
                                         asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } + " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms。请检查文字后再发送。"
                                     }
