@@ -177,8 +177,14 @@ class LocalMemoryStore(context: Context) {
         require(target.isNotBlank() && accuracyPercent in 0..100) { "跟读练习记录无效。" }
         val root = readRoot()
         val progress = root.optJSONObject("italianLearning") ?: JSONObject()
-        val sessions = progress.optInt("sessions", 0) + 1
-        val totalAccuracy = progress.optDouble("totalAccuracy", 0.0) + accuracyPercent
+        val previousSessions = progress.optInt("sessions", 0).coerceIn(0, MAX_LEARNING_SESSIONS)
+        val previousTotal = progress.optDouble("totalAccuracy", 0.0).coerceAtLeast(0.0)
+        val sessions = (previousSessions + 1).coerceAtMost(MAX_LEARNING_SESSIONS)
+        val totalAccuracy = if (previousSessions < MAX_LEARNING_SESSIONS) {
+            previousTotal + accuracyPercent
+        } else {
+            (previousTotal - previousTotal / previousSessions + accuracyPercent).coerceIn(0.0, MAX_LEARNING_SESSIONS * 100.0)
+        }
         progress.put("sessions", sessions)
             .put("totalAccuracy", totalAccuracy)
             .put("lastAccuracy", accuracyPercent)
@@ -607,7 +613,9 @@ class LocalMemoryStore(context: Context) {
         if (learning != null) {
             require(learning.optInt("sessions", -1) in 0..1_000_000) { "意大利语练习次数无效" }
             val totalAccuracy = learning.optDouble("totalAccuracy", Double.NaN)
-            require(totalAccuracy.isFinite() && totalAccuracy >= 0.0) { "意大利语学习准确度统计无效" }
+            require(totalAccuracy.isFinite() && totalAccuracy in 0.0..(learning.optInt("sessions", 0).coerceAtLeast(0) * 100.0)) {
+                "意大利语学习准确度统计无效"
+            }
             if (learning.has("lastAccuracy")) require(learning.optInt("lastAccuracy", -1) in 0..100)
             require(learning.optLong("lastPracticedAt", 0L) >= 0L)
         }
@@ -673,6 +681,7 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_FACT_CHARS = 500
         private const val MAX_VOCABULARY_CARDS = 500
         private const val MAX_ITALIAN_ERRORS = 100
+        private const val MAX_LEARNING_SESSIONS = 1_000_000
         private const val MAX_ITALIAN_TEXT_CHARS = 200
         private const val MAX_VOCAB_WORD_CHARS = 100
         private const val MAX_VOCAB_MEANING_CHARS = 200

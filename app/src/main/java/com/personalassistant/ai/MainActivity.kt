@@ -78,6 +78,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
+    @Volatile private var backupBusy = false
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
     private lateinit var asrModeButton: Button
@@ -194,7 +195,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -1324,6 +1325,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onSuccess: (T) -> Unit,
         onFailure: ((Exception) -> Unit)? = null
     ) {
+        if (backupBusy) {
+            val error = IllegalStateException("加密备份或恢复正在进行，请稍后重试。")
+            if (onFailure != null) onFailure(error)
+            else if (::engineStatus.isInitialized) engineStatus.text = error.message
+            return
+        }
         try {
             memoryExecutor.execute(operation) { result ->
                 if (activityDestroyed || isFinishing || isDestroyed) return@execute
@@ -1775,7 +1782,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
-        if (voiceImportInProgress) return
+        if (voiceImportInProgress || backupBusy) {
+            voiceStatus.text = "正在进行备份或恢复，请稍后再导入声音。"
+            return
+        }
         voiceImportInProgress = true
         voiceStatus.text = "正在导入${voiceLanguageLabel(language)}音频并检查文件…"
         verifyExecutor.execute {
@@ -1831,7 +1841,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun prepareVoiceReference() {
         val language = selectedVoiceLanguage
-        if (voicePrepareInProgress) return
+        if (voicePrepareInProgress || backupBusy) {
+            voiceStatus.text = "正在进行备份或恢复，请稍后再处理声音档案。"
+            return
+        }
         val source = importedVoiceFile(language)
         if (source == null) {
             voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
@@ -2268,7 +2281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showPortableBackupMenu() {
-        if (localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
         }
@@ -2363,6 +2376,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             if (password == null) return
             val uri = data.data!!
+            backupBusy = true
+            engineStatus.text = if (restoring) "正在验证并恢复加密备份，请勿关闭应用…" else "正在创建并写入加密备份…"
             verifyExecutor.execute {
                 val transfer = File(cacheDir, "portable-backup-transfer.paib")
                 try {
@@ -2410,6 +2425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } finally {
                     password.fill(0.toChar())
                     transfer.delete()
+                    runOnUiThread { if (!activityDestroyed) backupBusy = false }
                 }
             }
             return
