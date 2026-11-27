@@ -326,19 +326,6 @@ class LocalMemoryStore(context: Context) {
         val note = explanation.trim().take(MAX_ITALIAN_EXPLANATION_CHARS)
         require(before.isNotBlank() && after.isNotBlank()) { "请同时填写原句和正确表达。" }
         val root = readRoot()
-        val studyPlan = root.optJSONObject("italianStudyPlan")
-        if (studyPlan != null) {
-            require(studyPlan.optInt("dailyMinutes",-1) in setOf(10,20,30)) { "每日学习目标无效" }
-            require(studyPlan.optString("dateKey").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习计划日期无效" }
-            require(studyPlan.optInt("streakDays",0) in 0..1_000_000) { "学习连续天数无效" }
-            require(studyPlan.optInt("totalCompletedDays",0) in 0..1_000_000) { "学习完成天数无效" }
-            require(studyPlan.optString("lastCompletedDate").isEmpty() || studyPlan.optString("lastCompletedDate").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习完成日期无效" }
-            val completed=studyPlan.optJSONArray("completedTaskIds") ?: JSONArray()
-            require(completed.length()<=4) { "每日学习任务数量无效" }
-            val allowed=setOf("vocabulary","shadowing","grammar","roleplay")
-            val seen=mutableSetOf<String>()
-            for(n in 0 until completed.length()) { val id=completed.optString(n); require(id in allowed && seen.add(id)) { "每日学习任务记录无效" } }
-        }
         val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
         corrections.put(JSONObject()
             .put("original", before)
@@ -786,6 +773,19 @@ class LocalMemoryStore(context: Context) {
             }
             if (learning.has("lastAccuracy")) require(learning.optInt("lastAccuracy", -1) in 0..100)
             require(learning.optLong("lastPracticedAt", 0L) >= 0L)
+        }
+        val studyPlan = root.optJSONObject("italianStudyPlan")
+        if (studyPlan != null) {
+            require(studyPlan.optInt("dailyMinutes",-1) in setOf(10,20,30)) { "每日学习目标无效" }
+            require(studyPlan.optString("dateKey").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习计划日期无效" }
+            require(studyPlan.optInt("streakDays",0) in 0..1_000_000) { "学习连续天数无效" }
+            require(studyPlan.optInt("totalCompletedDays",0) in 0..1_000_000) { "学习完成天数无效" }
+            require(studyPlan.optString("lastCompletedDate").isEmpty() || studyPlan.optString("lastCompletedDate").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习完成日期无效" }
+            val completed=studyPlan.optJSONArray("completedTaskIds") ?: JSONArray()
+            require(completed.length()<=4) { "每日学习任务数量无效" }
+            val allowed=setOf("vocabulary","shadowing","grammar","roleplay")
+            val seen=mutableSetOf<String>()
+            for(n in 0 until completed.length()) { val id=completed.optString(n); require(id in allowed && seen.add(id)) { "每日学习任务记录无效" } }
         }
         val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
         require(corrections.length() <= MAX_ITALIAN_CORRECTIONS) { "语法纠错记录超出安全上限" }
