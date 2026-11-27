@@ -282,6 +282,19 @@ class LocalModelEngine(context: Context) {
         usingGpu = false
     }
 
+    /** Release the loaded chat model while keeping the worker reusable for a later reload. */
+    fun unload(onComplete: (Boolean) -> Unit = {}) {
+        worker.execute {
+            if (isGenerating) {
+                onComplete(false)
+            } else {
+                releaseResources()
+                activeModelPath = null
+                onComplete(true)
+            }
+        }
+    }
+
     fun close() {
         // Do not leave native decoding running while the Activity is being torn down.
         val active = activeConversationForGeneration
