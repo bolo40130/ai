@@ -66,7 +66,7 @@ class LocalModelEngine(context: Context) {
             }
             try {
                 conversation?.close()
-                conversation = createConversation(engine!!, memoryContext)
+                conversation = createConversation(engine!!)
                 onStatus(
                     if (enabled) "意大利语学习模式已开启 · 主题：$focus"
                     else "已切换为普通聊天模式。"
@@ -108,7 +108,7 @@ class LocalModelEngine(context: Context) {
                 engine = loaded
                 usingGpu = gpuEngine != null
                 activeModelPath = modelPath
-                conversation = createConversation(loaded, memoryContext)
+                conversation = createConversation(loaded)
                 isReady = true
                 onStatus(if (usingGpu) "本地 AI 已就绪（GPU）" else "本地 AI 已就绪（CPU）")
             } catch (error: Exception) {
@@ -134,12 +134,12 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    private fun createConversation(activeEngine: Engine, memoryContext: String = ""): Conversation =
+    private fun createConversation(activeEngine: Engine): Conversation =
         activeEngine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(
                     ItalianLearningPolicy.systemInstruction(
-                        learningModeEnabled, learningFocus, memoryContext
+                        learningModeEnabled, learningFocus
                     )
                 )
             )
@@ -154,7 +154,7 @@ class LocalModelEngine(context: Context) {
             }
             try {
                 conversation?.close()
-                conversation = createConversation(activeEngine, memoryContext)
+                conversation = createConversation(activeEngine)
                 onStatus("当前对话上下文已清除；长期记忆仍保留")
             } catch (error: Exception) {
                 onStatus("清除对话上下文失败：${error.message ?: "未知错误"}")
