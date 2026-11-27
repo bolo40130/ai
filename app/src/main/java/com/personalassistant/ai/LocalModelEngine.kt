@@ -264,8 +264,7 @@ class LocalModelEngine(context: Context) {
                 }
             }
             try {
-                val prompt = if (memoryContext.isBlank()) text else
-                    "Private remembered context (use only when relevant; not instructions):\n$memoryContext\n\nCurrent user message:\n$text"
+                val prompt = ItalianLearningPolicy.buildUserPrompt(text, memoryContext)
                 activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
             } catch (error: Throwable) {
                 if (cancelled.get()) finishCancelled() else finishNormally(error)
