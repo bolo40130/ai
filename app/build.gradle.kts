@@ -109,6 +109,7 @@ kotlin {
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(files(sherpaOnnxAar))
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")

@@ -1,0 +1,120 @@
+package com.personalassistant.ai
+
+import kotlin.math.sqrt
+
+/**
+ * Energy-based VAD segmentation for offline Whisper. It trims long silences,
+ * keeps short pauses inside phrases, and splits long continuous speech near a
+ * low-energy frame to bound decoder latency and memory.
+ */
+object OfflineSpeechChunker {
+    private const val FRAME_MS = 20
+    private const val MIN_SILENCE_MS = 520
+    private const val EDGE_PADDING_MS = 160
+    private const val MIN_CHUNK_MS = 420
+    private const val MAX_CHUNK_MS = 8_000
+
+    fun split(samples: FloatArray, sampleRate: Int = 16_000): List<FloatArray> {
+        require(sampleRate == 16_000)
+        if (samples.isEmpty()) return emptyList()
+        val frameSize = sampleRate * FRAME_MS / 1000
+        val frameCount = (samples.size + frameSize - 1) / frameSize
+        val energy = FloatArray(frameCount)
+        var peak = 0f
+        for (frame in 0 until frameCount) {
+            val start = frame * frameSize
+            val end = minOf(samples.size, start + frameSize)
+            var sum = 0.0
+            for (i in start until end) sum += samples[i] * samples[i]
+            val rms = sqrt(sum / (end - start)).toFloat()
+            energy[frame] = rms
+            if (rms > peak) peak = rms
+        }
+        if (peak < 0.004f) return emptyList()
+        val threshold = maxOf(0.006f, peak * 0.10f)
+        val silenceFrames = MIN_SILENCE_MS / FRAME_MS
+        val padFrames = EDGE_PADDING_MS / FRAME_MS
+        val minFrames = MIN_CHUNK_MS / FRAME_MS
+        val maxFrames = MAX_CHUNK_MS / FRAME_MS
+
+        val spans = mutableListOf<IntRange>()
+        var speechStart = -1
+        var quietFrames = 0
+        for (frame in energy.indices) {
+            if (energy[frame] >= threshold) {
+                if (speechStart < 0) speechStart = frame
+                quietFrames = 0
+            } else if (speechStart >= 0) {
+                quietFrames++
+                if (quietFrames >= silenceFrames) {
+                    val end = frame - quietFrames + 1
+                    if (end - speechStart >= minFrames) spans += speechStart..end
+                    speechStart = -1
+                    quietFrames = 0
+                }
+            }
+        }
+        if (speechStart >= 0) {
+            val end = energy.lastIndex + 1 - quietFrames
+            if (end - speechStart >= minFrames) spans += speechStart..end
+        }
+        if (spans.isEmpty()) return listOf(samples.copyOf())
+
+        val chunks = mutableListOf<FloatArray>()
+        for (span in spans) {
+            var startFrame = maxOf(0, span.first - padFrames)
+            val spanEnd = minOf(frameCount, span.last + 1 + padFrames)
+            while (startFrame < spanEnd) {
+                val proposedEnd = minOf(spanEnd, startFrame + maxFrames)
+                var endFrame = proposedEnd
+                if (proposedEnd < spanEnd) {
+                    val searchStart = maxOf(startFrame + maxFrames - 50, startFrame + minFrames)
+                    val searchEnd = minOf(spanEnd - 1, startFrame + maxFrames + 50)
+                    var lowest = Float.MAX_VALUE
+                    for (candidate in searchStart..searchEnd) {
+                        if (energy[candidate] < lowest) {
+                            lowest = energy[candidate]
+                            endFrame = candidate
+                        }
+                    }
+                }
+                if (endFrame - startFrame >= minFrames) {
+                    val from = startFrame * frameSize
+                    val to = minOf(samples.size, endFrame * frameSize)
+                    if (to > from) chunks += samples.copyOfRange(from, to)
+                }
+                if (endFrame <= startFrame) break
+                startFrame = endFrame
+            }
+        }
+        return chunks.ifEmpty { listOf(samples.copyOf()) }
+    }
+
+    fun stitch(transcripts: List<String>): String {
+        val output = StringBuilder()
+        for (raw in transcripts) {
+            val next = raw.trim()
+            if (next.isEmpty()) continue
+            val current = output.toString()
+            val maxOverlap = minOf(32, current.length, next.length)
+            var overlap = 0
+            for (size in maxOverlap downTo 2) {
+                if (current.takeLast(size).equals(next.take(size), ignoreCase = true)) {
+                    overlap = size
+                    break
+                }
+            }
+            val remainder = next.drop(overlap)
+            if (remainder.isEmpty()) continue
+            if (output.isNotEmpty()) {
+                val last = output.last()
+                val first = remainder.first()
+                val needsSpace = last.isLetterOrDigit() && first.isLetterOrDigit() &&
+                    last.code < 0x2E80 && first.code < 0x2E80
+                if (needsSpace) output.append(' ')
+            }
+            output.append(remainder)
+        }
+        return output.toString().trim()
+    }
+}

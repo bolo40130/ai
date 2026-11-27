@@ -7,11 +7,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
 
-/**
- * Local Whisper multilingual tiny INT8 inference.
- * Call from a dedicated worker thread. The native recognizer is stateful and
- * serial access is enforced by this class. Audio must be mono Float PCM at 16 kHz.
- */
 enum class SpeechRecognitionMode(val languageHint: String) {
     AUTO_MIXED("zh,it"),
     CHINESE("zh"),
@@ -28,20 +23,14 @@ data class WhisperModelFiles(
         fun fromDirectory(directory: File): WhisperModelFiles {
             require(directory.isDirectory) { "ASR model directory is missing" }
             val files = WhisperModelFiles(
-                directory = directory,
-                encoder = File(directory, "tiny-encoder.int8.onnx"),
-                decoder = File(directory, "tiny-decoder.int8.onnx"),
-                tokens = File(directory, "tiny-tokens.txt")
+                directory,
+                File(directory, OfflineAsrModelManager.ENCODER_NAME),
+                File(directory, OfflineAsrModelManager.DECODER_NAME),
+                File(directory, OfflineAsrModelManager.TOKENS_NAME)
             )
-            require(files.encoder.isFile && files.encoder.length() > 0L) {
-                "Whisper encoder is missing or empty"
-            }
-            require(files.decoder.isFile && files.decoder.length() > 0L) {
-                "Whisper decoder is missing or empty"
-            }
-            require(files.tokens.isFile && files.tokens.length() > 0L) {
-                "Whisper tokens are missing or empty"
-            }
+            require(files.encoder.isFile && files.encoder.length() > 0L) { "Whisper encoder is missing or empty" }
+            require(files.decoder.isFile && files.decoder.length() > 0L) { "Whisper decoder is missing or empty" }
+            require(files.tokens.isFile && files.tokens.length() > 0L) { "Whisper tokens are missing or empty" }
             return files
         }
     }
@@ -50,9 +39,14 @@ data class WhisperModelFiles(
 data class OfflineTranscript(
     val text: String,
     val detectedLanguage: String,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    val segmentCount: Int = 1
 )
 
+/**
+ * Local Whisper multilingual tiny INT8 inference. Native decode is synchronous;
+ * cancellation is observed between VAD segments and before/after each decode.
+ */
 class OfflineWhisperEngine(
     private val files: WhisperModelFiles,
     private val numThreads: Int = 4
@@ -61,7 +55,7 @@ class OfflineWhisperEngine(
     @Volatile private var closed = false
 
     init {
-        require(numThreads in 1..8) { "ASR thread count must be between 1 and 8" }
+        require(numThreads in 1..8)
         recognizer = OfflineRecognizer(
             config = OfflineRecognizerConfig(
                 featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
@@ -85,27 +79,50 @@ class OfflineWhisperEngine(
     }
 
     @Synchronized
-    fun transcribe(samples: FloatArray, mode: SpeechRecognitionMode): OfflineTranscript {
+    fun transcribe(
+        samples: FloatArray,
+        mode: SpeechRecognitionMode,
+        isCancelled: () -> Boolean = { false }
+    ): OfflineTranscript {
         check(!closed) { "ASR engine is closed" }
         require(samples.isNotEmpty()) { "Audio is empty" }
-        require(samples.size <= 16000 * 120) { "Audio exceeds the 120-second safety limit" }
-        require(samples.all { it.isFinite() }) { "Audio contains invalid samples" }
+        require(samples.size <= 16000 * OfflineAsrRecorder.MAX_DURATION_SECONDS) {
+            "Audio exceeds the 90-second safety limit"
+        }
+        require(samples.all { it.isFinite() && it in -1.0f..1.0f }) {
+            "Audio contains invalid PCM samples"
+        }
 
         val started = System.nanoTime()
-        val stream = recognizer.createStream()
-        try {
-            stream.setOption("language_candidates", mode.languageHint)
-            stream.acceptWaveform(samples, sampleRate = 16000)
-            recognizer.decode(stream)
-            val result = recognizer.getResult(stream)
-            return OfflineTranscript(
-                text = result.text.trim(),
-                detectedLanguage = result.lang,
-                elapsedMs = (System.nanoTime() - started) / 1_000_000L
-            )
-        } finally {
-            stream.release()
+        val segments = if (mode == SpeechRecognitionMode.AUTO_MIXED) {
+            OfflineSpeechChunker.split(samples)
+        } else {
+            listOf(samples)
+        }.ifEmpty { listOf(samples) }
+
+        val transcripts = mutableListOf<String>()
+        val languages = linkedSetOf<String>()
+        for (segment in segments) {
+            check(!isCancelled()) { "Speech recognition cancelled" }
+            val stream = recognizer.createStream()
+            try {
+                stream.setOption("language_candidates", mode.languageHint)
+                stream.acceptWaveform(segment, sampleRate = 16000)
+                recognizer.decode(stream)
+                check(!isCancelled()) { "Speech recognition cancelled" }
+                val result = recognizer.getResult(stream)
+                if (result.text.isNotBlank()) transcripts += result.text.trim()
+                if (result.lang.isNotBlank()) languages += result.lang
+            } finally {
+                stream.release()
+            }
         }
+        return OfflineTranscript(
+            text = OfflineSpeechChunker.stitch(transcripts),
+            detectedLanguage = languages.joinToString("+"),
+            elapsedMs = (System.nanoTime() - started) / 1_000_000L,
+            segmentCount = segments.size
+        )
     }
 
     @Synchronized

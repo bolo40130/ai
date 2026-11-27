@@ -3,7 +3,9 @@ package com.personalassistant.ai
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineWhisperEngineTest {
@@ -26,7 +28,7 @@ class OfflineWhisperEngineTest {
     fun modelCatalogRejectsPartialModel() {
         val directory = Files.createTempDirectory("whisper-partial-").toFile()
         try {
-            File(directory, "tiny-encoder.int8.onnx").writeBytes(byteArrayOf(1))
+            File(directory, OfflineAsrModelManager.ENCODER_NAME).writeBytes(byteArrayOf(1))
             assertThrows(IllegalArgumentException::class.java) {
                 WhisperModelFiles.fromDirectory(directory)
             }
@@ -39,11 +41,56 @@ class OfflineWhisperEngineTest {
     fun modelCatalogAcceptsCompleteModelFiles() {
         val directory = Files.createTempDirectory("whisper-complete-").toFile()
         try {
-            listOf("tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt")
-                .forEach { File(directory, it).writeBytes(byteArrayOf(1, 2, 3)) }
+            listOf(
+                OfflineAsrModelManager.ENCODER_NAME,
+                OfflineAsrModelManager.DECODER_NAME,
+                OfflineAsrModelManager.TOKENS_NAME
+            ).forEach { File(directory, it).writeBytes(byteArrayOf(1, 2, 3)) }
             assertEquals(directory, WhisperModelFiles.fromDirectory(directory).directory)
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun checksumParserRequiresMatchingFileAndDigest() {
+        val manifest = "abc".padEnd(64, '0') + "  other.tar.bz2\n" +
+            "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
+        assertEquals("c".padEnd(64, '1'), OfflineAsrModelManager.parseExpectedSha256(
+            manifest, OfflineAsrModelManager.ARCHIVE_NAME
+        ))
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "missing.tar.bz2")
+        }
+    }
+
+    @Test
+    fun silenceDoesNotProduceSpeechChunks() {
+        assertTrue(OfflineSpeechChunker.split(FloatArray(16_000)).isEmpty())
+    }
+
+    @Test
+    fun vadFindsSpeechAndDropsLongSilence() {
+        val samples = FloatArray(16_000 * 4)
+        for (i in 8_000 until 24_000) {
+            samples[i] = (if (i % 2 == 0) 0.22f else -0.22f)
+        }
+        val chunks = OfflineSpeechChunker.split(samples)
+        assertEquals(1, chunks.size)
+        assertTrue(chunks.first().size < samples.size)
+        assertTrue(chunks.first().isNotEmpty())
+    }
+
+    @Test
+    fun chunkStitcherRemovesOverlappingText() {
+        assertEquals("Ciao mondo你好", OfflineSpeechChunker.stitch(listOf("Ciao mondo", "mondo你好")))
+    }
+
+    @Test
+    fun chunkStitcherKeepsSeparateSentencesReadable() {
+        val result = OfflineSpeechChunker.stitch(listOf("Buongiorno", "come stai?"))
+        assertTrue(result.contains("Buongiorno"))
+        assertTrue(result.contains("come stai?"))
+        assertFalse(result.contains("Buongiorno come stai?").not())
     }
 }
