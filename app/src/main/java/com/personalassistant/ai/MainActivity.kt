@@ -377,9 +377,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener { extractVoiceEmbedding(language) }
             })
         }
+        // Keep exactly two source recordings: Chinese and Italian. Mixed speech
+        // switches between these profiles at text-segment boundaries.
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
-        addLanguageVoiceControls("mix", "中意混合")
 
         speakerEncoderButton = Button(this).apply {
             text = "下载说话人特征模型（约 45 MB）"
