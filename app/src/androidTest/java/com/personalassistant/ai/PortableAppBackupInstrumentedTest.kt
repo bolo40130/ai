@@ -199,6 +199,50 @@ class PortableAppBackupInstrumentedTest {
     }
 
     @Test
+    fun injectedMidCommitFailureRollsBackFilesPreferencesAndMemory() {
+        store.remember("恢复前已有记忆")
+        val sourceBytes = ByteArray(3072) { (it * 11).toByte() }
+        val sourcePlain = File(directory, "fault-source.wav").apply { writeBytes(sourceBytes) }
+        val oldSource = File(voice, "fault-existing-zh-source.venc")
+        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
+        prefs.edit()
+            .putString("imported_file_name_zh", oldSource.name)
+            .putString("imported_display_name_zh", "故障注入前的声音")
+            .putString("imported_mime_type_zh", "audio/wav")
+            .putLong("imported_duration_ms_zh", 9000L)
+            .commit()
+
+        val backupFile = File(cache, "fault-injection.paib")
+        val creator = PortableAppBackup(cache, voice, store, prefs, vault)
+        creator.createEncryptedBackup(backupFile, "fault injection backup password".toCharArray())
+        store.remember("恢复开始前新增的记忆")
+
+        val failingRestore = PortableAppBackup(
+            cache, voice, store, prefs, vault,
+            restoreFaultInjector = { step ->
+                if (step == "after-file-1") throw IllegalStateException("injected mid-commit failure")
+            }
+        )
+        try {
+            failingRestore.restoreEncryptedBackup(
+                backupFile, "fault injection backup password".toCharArray()
+            )
+            throw AssertionError("Injected restore failure must abort")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message?.contains("injected") == true)
+        }
+
+        assertTrue(store.facts().contains("恢复前已有记忆"))
+        assertTrue(store.facts().contains("恢复开始前新增的记忆"))
+        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
+        assertEquals("故障注入前的声音", prefs.getString("imported_display_name_zh", null))
+        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
+        val decoded = File(directory, "fault-recovered.wav")
+        vault.decryptFile(oldSource, decoded, "zh", "source")
+        assertArrayEquals(sourceBytes, decoded.readBytes())
+    }
+
+    @Test
     fun interruptedRestoreJournalRollsBackFilesPreferencesAndMemory() {
         store.remember("恢复前的记忆")
         val oldMemory = store.exportSnapshotForBackup()
