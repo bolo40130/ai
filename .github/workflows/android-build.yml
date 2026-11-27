@@ -98,20 +98,18 @@ jobs:
             diag="${RUNNER_TEMP}/android-test-diagnostics"
             mkdir -p "$diag"
             gradle assembleDebug assembleDebugAndroidTest testDebugUnitTest --no-daemon
-            adb start-server
-            adb devices -l > "$diag/adb-before-recovery.txt" 2>&1 || true
-            serial=""
-            for attempt in $(seq 1 24); do
-              adb reconnect offline >/dev/null 2>&1 || true
-              serial="$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}')"
-              if [[ -n "$serial" ]]; then break; fi
-              adb kill-server >/dev/null 2>&1 || true
-              adb start-server >/dev/null 2>&1 || true
+            # Let android-emulator-runner own the ADB server. Repeatedly killing
+            # it during first boot can keep the emulator in the offline state.
+            serial="emulator-5554"
+            online=""
+            for attempt in $(seq 1 60); do
+              state="$(adb devices | awk -v serial="$serial" '$1 == serial {print $2; exit}')"
+              if [[ "$state" == "device" ]]; then online="yes"; break; fi
               sleep 5
             done
-            if [[ -z "$serial" ]]; then
+            if [[ "$online" != "yes" ]]; then
               adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
-              echo "No online emulator after ADB recovery attempts."
+              echo "Emulator did not become online within five minutes."
               exit 1
             fi
             booted=""
