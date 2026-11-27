@@ -83,7 +83,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
     private var backupBusy: Boolean
-        get() = AppStorageCoordinator.backupRestoreInProgress
+        get() = AppStorageCoordinator.backupRestoreInProgress || AppStorageCoordinator.restoreRecoveryInProgress
         set(value) { AppStorageCoordinator.backupRestoreInProgress = value }
     private var nativeTtsBusy: Boolean
         get() = AppStorageCoordinator.nativeTtsInProgress
@@ -206,7 +206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -491,6 +491,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(controls)
 
         setContentView(root)
+        AppStorageCoordinator.restoreRecoveryInProgress = true
+        try {
+            memoryExecutor.execute({
+                PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
+                    .recoverInterruptedRestore()
+            }) { result ->
+                AppStorageCoordinator.restoreRecoveryInProgress = false
+                result.fold(
+                    onSuccess = { recovered ->
+                        AppStorageCoordinator.backupRecoveryFailed = false
+                        if (recovered) AppStorageCoordinator.notifyRestoreCompleted()
+                        else refreshRestoredConversationIfNeeded()
+                    },
+                    onFailure = { error ->
+                        AppStorageCoordinator.backupRecoveryFailed = true
+                        engineStatus.text = "检测到上次恢复未完成，自动回滚失败。请勿修改记忆和声音档案。原因：" +
+                            (error.message ?: "未知错误")
+                    }
+                )
+            }
+        } catch (error: Exception) {
+            AppStorageCoordinator.restoreRecoveryInProgress = false
+            AppStorageCoordinator.backupRecoveryFailed = true
+            engineStatus.text = "无法启动恢复检查，数据操作已锁定：" + (error.message ?: "未知错误")
+        }
+        AppStorageCoordinator.addRestoreListener(restoreListener)
+        refreshRestoredConversationIfNeeded()
         AppStorageCoordinator.addRestoreListener(restoreListener)
         refreshRestoredConversationIfNeeded()
         refreshVoiceSampleStatus()
@@ -1338,8 +1365,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onSuccess: (T) -> Unit,
         onFailure: ((Exception) -> Unit)? = null
     ) {
-        if (backupBusy) {
-            val error = IllegalStateException("加密备份或恢复正在进行，请稍后重试。")
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+            val error = IllegalStateException(
+                if (AppStorageCoordinator.backupRecoveryFailed) "上次恢复尚未成功回滚，数据操作已锁定。请重启应用重试恢复。"
+                else "加密备份或恢复正在进行，请稍后重试。"
+            )
             if (onFailure != null) onFailure(error)
             else if (::engineStatus.isInitialized) engineStatus.text = error.message
             return
@@ -2130,7 +2160,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample() {
-        if (backupBusy || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
             voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除样本。"
             return
         }
@@ -2160,8 +2190,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakText(text: String) {
-        if (backupBusy) {
-            engineStatus.text = "正在进行加密备份或恢复，暂时无法生成克隆语音。"
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+            engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
+                "上次恢复尚未成功回滚，暂时锁定克隆语音操作。"
+            else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
             return
         }
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
@@ -2312,6 +2344,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showPortableBackupMenu() {
+        if (AppStorageCoordinator.backupRecoveryFailed) {
+            engineStatus.text = "检测到未完成的恢复且自动回滚失败。请重启应用重试；在恢复成功前，数据操作已锁定。"
+            return
+        }
         if (backupBusy || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
@@ -2500,7 +2536,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun refreshRestoredConversationIfNeeded() {
         val generation = AppStorageCoordinator.restoreGeneration
-        if (generation <= lastSeenRestoreGeneration || backupBusy || !::memoryStore.isInitialized) return
+        if (generation <= lastSeenRestoreGeneration || backupBusy || AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized) return
         lastSeenRestoreGeneration = generation
         runMemoryTask(
             operation = { memoryStore.contextForModel() },
