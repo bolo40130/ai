@@ -81,6 +81,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechQueueExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(2)
     )
+    @Volatile private var activeSpeechBuffer: StringBuilder? = null
+    @Volatile private var activeSpeechFlushRequested: AtomicBoolean? = null
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
@@ -965,6 +967,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
+        activeSpeechBuffer = speechBuffer
+        activeSpeechFlushRequested = speechFlushRequested
         var lastUiUpdateAt = 0L
         currentStreamStartedAt = SystemClock.elapsedRealtime()
         firstAudioReported = false
@@ -1071,6 +1075,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun cancelSpeechPlayback() {
         streamEpoch += 1L
+        // Drop queued segments from the cancelled response; a currently running native
+        // synthesis call will observe the changed epoch before it can play audio.
+        speechQueueExecutor.queue.clear()
+        activeSpeechBuffer = null
+        activeSpeechFlushRequested = null
         // AudioTrack.write() runs under audioTrackLock and may block while PCM is
         // consumed. Stop must not wait for that lock, otherwise a long segment
         // could finish before the Stop control takes effect.
@@ -1132,8 +1141,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         try {
                             if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
                         } finally {
-                            if (epoch == streamEpoch) {
-                                drainSpeechSegments(buffer, flushRequested.get(), epoch, flushRequested)
+                            // A previous response may have occupied the worker when a
+                            // new response began. Always wake the currently active buffer.
+                            val currentBuffer = activeSpeechBuffer
+                            val currentFlush = activeSpeechFlushRequested
+                            if (currentBuffer != null && currentFlush != null) {
+                                drainSpeechSegments(currentBuffer, currentFlush.get(), streamEpoch, currentFlush)
                             }
                         }
                     }
