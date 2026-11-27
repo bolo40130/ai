@@ -2166,29 +2166,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 verifyExecutor.execute {
                     try {
-                    val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
-                    require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
-                    val embedding = FloatArray(192)
-                    ByteBuffer.wrap(embeddingBytes)
-                        .order(ByteOrder.LITTLE_ENDIAN)
-                        .asFloatBuffer()
-                        .get(embedding)
-                    val languageCode = when {
-                        hasChinese && hasLatin -> "mixed"
-                        hasChinese -> "cmn"
-                        else -> "it"
-                    }
-                    val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
-                        ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
-                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                    playClonedAudio(audio)
-                    runOnUiThread { engineStatus.text = "已使用你的${voiceLanguageLabel(profile)}声音完成朗读。" }
-                } catch (error: Throwable) {
-                    runOnUiThread {
-                        val fallbackLanguage = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                        tts?.setLanguage(fallbackLanguage)
-                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
-                        engineStatus.text = "克隆语音暂不可用，已切换系统语音：${error.message ?: "原生合成错误"}"
+                        val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
+                        require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
+                        val embedding = FloatArray(192)
+                        ByteBuffer.wrap(embeddingBytes)
+                            .order(ByteOrder.LITTLE_ENDIAN)
+                            .asFloatBuffer()
+                            .get(embedding)
+                        val languageCode = when {
+                            hasChinese && hasLatin -> "mixed"
+                            hasChinese -> "cmn"
+                            else -> "it"
+                        }
+                        val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                            ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                        playClonedAudio(audio)
+                        runOnUiThread {
+                            if (!activityDestroyed) engineStatus.text =
+                                "已使用你的" + voiceLanguageLabel(profile) + "声音完成朗读。"
+                        }
+                    } catch (error: Throwable) {
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                val fallbackLanguage = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                                tts?.setLanguage(fallbackLanguage)
+                                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
+                                engineStatus.text = "克隆语音暂不可用，已切换系统语音：" +
+                                    (error.message ?: "原生合成错误")
+                            }
+                        }
                     } finally {
                         nativeTtsBusy = false
                     }
@@ -2207,7 +2214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (nativeTtsReady && !embeddingFile.isFile) {
-            engineStatus.text = "尚未准备${voiceLanguageLabel(profile)}声音档案，暂时使用系统语音朗读。"
+            engineStatus.text = "尚未准备" + voiceLanguageLabel(profile) + "声音档案，暂时使用系统语音朗读。"
         }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
     }
