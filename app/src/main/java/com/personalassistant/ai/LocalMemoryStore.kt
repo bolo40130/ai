@@ -247,7 +247,6 @@ class LocalMemoryStore(context: Context) {
 
     /** Store a learner-confirmed correction in the encrypted memory snapshot. */
     @Synchronized
-    @Synchronized
     fun italianStudyPlan(now: Long = System.currentTimeMillis()): ItalianStudyPlanState {
         val root = readRoot()
         val date = ItalianStudyPlanner.dateKey(now)
@@ -739,6 +738,11 @@ class LocalMemoryStore(context: Context) {
         }
         if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
             throw IllegalStateException("意大利语主动学习计划格式无效")
+        }
+        root.optJSONObject("italianStudyPlan")?.let { plan ->
+            if (plan.has("completedTaskIds") && plan.optJSONArray("completedTaskIds") == null) {
+                throw IllegalStateException("每日学习任务记录格式无效")
+            }
         }
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
