@@ -24,9 +24,13 @@ data class AsrInstallProgress(
  */
 class OfflineAsrModelManager(private val modelDirectory: File) {
     @Volatile private var cancelled = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     fun cancel() {
         cancelled = true
+        // Disconnect an in-flight HTTP read instead of waiting for the 90-second
+        // socket timeout. The cancellation flag also covers the pre-connect race.
+        runCatching { activeConnection?.disconnect() }
     }
 
     /** Clear a previous cancellation before a new worker task is enqueued. */
@@ -136,7 +140,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        activeConnection = connection
         try {
+            checkNotCancelled()
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -157,6 +163,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             return bytes.toString(Charsets.UTF_8)
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
         }
     }
@@ -171,7 +178,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        activeConnection = connection
         try {
+            checkNotCancelled()
             connection.connect()
             val announcedLength = connection.contentLengthLong
             if (announcedLength > 0L) {
@@ -197,6 +206,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
             }
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
         }
     }
