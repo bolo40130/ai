@@ -871,7 +871,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         if (localEngine.isGenerating || memorySendInProgress) {
-            engineStatus.text = "上一条回复或记忆操作仍在处理中，请稍候。"
+            engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
+                "加密备份或恢复检查尚未完成，暂时无法发送消息。"
+            else "上一条回复或记忆操作仍在处理中，请稍候。"
             return
         }
         val message = input.text.toString().trim()
@@ -2495,6 +2497,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         },
                         onFailure = { error ->
+                            if (error is RestoreRecoveryRequiredException) {
+                                AppStorageCoordinator.backupRecoveryFailed = true
+                            }
                             engineStatus.text = "备份操作失败：" + (error.message ?: "未知错误")
                         }
                     )

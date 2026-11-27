@@ -40,7 +40,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Stage and verify encrypted voice assets before replacing profile files; handled failures restore old files, preferences and memory.
 - [x] JVM cryptographic tests and Android instrumentation tests for memory/vocabulary/voice round-trip and wrong-password rejection.
 - [ ] Final-head instrumentation tests must pass.
-- [ ] Add injected mid-commit failure and process-death recovery tests; verify cross-device restore.
+- [x] Add an encrypted Keystore-authenticated restore journal, persistent encrypted rollback copies, startup recovery and an Android instrumentation test simulating process death.
+- [ ] Add injected mid-commit failure and verify cross-device restore on two physical devices.
 - Security note: without the user-supplied password, the portable backup cannot be decrypted.
 
 ### 4. Data security and lifecycle
@@ -50,7 +51,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Fail-closed handling for memory authentication/schema errors.
 - [x] Decrypted memory/search state is process-memory only; no plaintext persistent index.
 - [x] Activity destruction cancels/cleans active ASR capture and native handles through serialized workers.
-- [ ] Test Activity recreation, low storage, permission denial, OOM, interrupted downloads, process death during restore, and no data loss on ROG Phone 7.
+- [x] Add process-death restore recovery and Activity-recreation-safe process-wide operation guards.
+- [ ] Test low storage, permission denial, OOM, interrupted downloads, and no data loss on ROG Phone 7.
 - [ ] Review all plaintext temporary-file paths and verify cleanup on each failure branch.
 
 ### 5. Physical device acceptance
