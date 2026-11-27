@@ -1695,15 +1695,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
-        // Queue native model release behind any in-flight model work. The JNI mutex
-        // serializes this with generation, and shutdown() lets the release task finish.
-        if (nativeTtsReady) {
-            nativeTtsReady = false
-            verifyExecutor.execute {
-                runCatching {
-                    if (NativeVoiceEngine.ensureLibraryLoaded()) {
-                        NativeVoiceEngine.nativeUnloadTtsRuntime()
-                    }
+        // Queue native model release behind any in-flight model work, including a
+        // load that has not yet reported readiness to the UI. The JNI mutex serializes
+        // release with generation; both unload methods are safe when already unloaded.
+        nativeTtsReady = false
+        verifyExecutor.execute {
+            runCatching {
+                if (NativeVoiceEngine.ensureLibraryLoaded()) {
+                    NativeVoiceEngine.nativeUnloadTtsRuntime()
+                    NativeVoiceEngine.nativeUnloadSpeakerEncoder()
                 }
             }
         }
