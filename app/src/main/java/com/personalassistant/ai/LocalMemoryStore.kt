@@ -44,6 +44,15 @@ class LocalMemoryStore(context: Context) {
         return snapshot
     }
 
+    /** Validate a portable snapshot without mutating the current encrypted store. */
+    @Synchronized
+    fun validateSnapshotForBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的记忆数据为空或超过大小限制。"
+        }
+        validateRoot(JSONObject(snapshot))
+    }
+
     /** Restore through the normal authenticated local-store writer and destination Keystore key. */
     @Synchronized
     fun restoreSnapshotFromBackup(snapshot: String) {

@@ -70,6 +70,7 @@ class PortableAppBackup(
                     profile.put("preparedDurationMs", voicePreferences.getLong("prepared_duration_ms_" + language, 0L))
                     profile.put("preparedStartSeconds", voicePreferences.getInt("prepared_start_seconds_" + language, 0))
                     profile.put("preparedVoicedRatio", voicePreferences.getFloat("prepared_voiced_ratio_" + language, 0f).toDouble())
+                    validateProfileMetadata(profile)
                     manifest.getJSONObject("profiles").put(language, profile)
                 }
                 putBytes(zip, "manifest.json", manifest.toString().toByteArray(Charsets.UTF_8))
@@ -94,12 +95,14 @@ class PortableAppBackup(
             val profileData = LANGUAGES.associateWith { language ->
                 profiles.optJSONObject(language) ?: throw IllegalArgumentException("缺少声音档案清单：" + language)
             }
+            val memorySnapshot = memoryFile.readText(Charsets.UTF_8)
+            memoryStore.validateSnapshotForBackup(memorySnapshot)
             validateProfileEntries(entries, profileData)
-            restoreTransaction(memoryFile, entries, profileData, work)
+            restoreTransaction(memorySnapshot, entries, profileData, work)
         } finally { work.deleteRecursively() }
     }
 
-    private fun restoreTransaction(memoryFile: File, entries: Map<String, File>, profiles: Map<String, JSONObject>, work: File) {
+    private fun restoreTransaction(memorySnapshot: String, entries: Map<String, File>, profiles: Map<String, JSONObject>, work: File) {
         val oldMemory = memoryStore.exportSnapshotForBackup()
         val prefsKeys = LANGUAGES.flatMap { language ->
             listOf("imported_file_name_" + language, "imported_display_name_" + language,
@@ -121,7 +124,7 @@ class PortableAppBackup(
                     File(voiceDirectory, "voice_reference_" + language + "_prepared.venc"),
                     File(voiceDirectory, "voice_embedding_" + language + ".venc")
                 )
-                val oldSource = oldSourceName?.let { File(voiceDirectory, it) }
+                val oldSource = oldSourceName?.let(::safeVoiceFile)
                 if (oldSource != null && oldSource != targets[0] && oldSource.isFile) finalFiles.putIfAbsent(oldSource, null)
                 val stagedAssets = listOf(entries["voice/" + language + "/source.bin"],
                     entries["voice/" + language + "/prepared.wav"], entries["voice/" + language + "/embedding.bin"])
@@ -167,7 +170,7 @@ class PortableAppBackup(
             val editor = voicePreferences.edit()
             for ((key, value) in newPrefs) putPreference(editor, key, value)
             check(editor.commit()) { "无法保存恢复后的声音档案设置。" }
-            memoryStore.restoreSnapshotFromBackup(memoryFile.readText(Charsets.UTF_8))
+            memoryStore.restoreSnapshotFromBackup(memorySnapshot)
         } catch (error: Exception) {
             runCatching { memoryStore.restoreSnapshotFromBackup(oldMemory) }
             val editor = voicePreferences.edit()
@@ -207,19 +210,46 @@ class PortableAppBackup(
             require(embedding == null || embedding.length() == EMBEDDING_BYTES)
             require(prepared == null || source != null)
             require(embedding == null || prepared != null)
-            if (prepared != null) {
-                FileInputStream(prepared).use { input ->
-                    val header = ByteArray(12)
-                    var offset = 0
-                    while (offset < header.size) {
-                        val count = input.read(header, offset, header.size - offset)
-                        if (count < 0) throw IllegalArgumentException("WAV 文件头不完整。")
-                        offset += count
-                    }
-                    require(String(header, 0, 4) == "RIFF" && String(header, 8, 4) == "WAVE")
-                }
-            }
+            validateProfileMetadata(profile)
+            if (prepared != null) validatePreparedWav(prepared)
             if (embedding != null) validateEmbedding(embedding)
+        }
+    }
+
+    private fun validateProfileMetadata(profile: JSONObject) {
+        require(profile.optString("displayName", "").length <= 256) { "声音档案名称过长。" }
+        require(profile.optString("mimeType", "audio/*").length <= 128) { "声音档案 MIME 类型过长。" }
+        require(profile.optLong("durationMs", 0L) in 0L..300_000L) { "原始声音时长元数据无效。" }
+        require(profile.optLong("preparedDurationMs", 0L) in 0L..60_000L) { "准备声音时长元数据无效。" }
+        require(profile.optInt("preparedStartSeconds", 0) in 0..300) { "声音片段起点元数据无效。" }
+        require(profile.optDouble("preparedVoicedRatio", 0.0) in 0.0..1.0) { "声音有效片段比例无效。" }
+    }
+
+    private fun validatePreparedWav(file: File) {
+        val header = ByteArray(44)
+        FileInputStream(file).use { input ->
+            var offset = 0
+            while (offset < header.size) {
+                val count = input.read(header, offset, header.size - offset)
+                if (count < 0) throw IllegalArgumentException("WAV 文件头不完整。")
+                offset += count
+            }
+        }
+        fun intAt(offset: Int): Int =
+            (header[offset].toInt() and 0xff) or
+                ((header[offset + 1].toInt() and 0xff) shl 8) or
+                ((header[offset + 2].toInt() and 0xff) shl 16) or
+                ((header[offset + 3].toInt() and 0xff) shl 24)
+        fun shortAt(offset: Int): Int =
+            (header[offset].toInt() and 0xff) or ((header[offset + 1].toInt() and 0xff) shl 8)
+        require(String(header, 0, 4) == "RIFF" && String(header, 8, 4) == "WAVE")
+        require(String(header, 12, 4) == "fmt " && intAt(16) == 16)
+        require(shortAt(20) == 1 && shortAt(22) == 1 && intAt(24) == 16000)
+        require(intAt(28) == 32000 && shortAt(32) == 2 && shortAt(34) == 16)
+        require(String(header, 36, 4) == "data")
+        val dataBytes = intAt(40).toLong() and 0xffffffffL
+        require(dataBytes in 2L..(16000L * 60L * 2L) && file.length() == 44L + dataBytes) {
+            "WAV 必须是完整的 16 kHz、单声道、16-bit PCM，且不超过 60 秒。"
         }
     }
 
@@ -286,7 +316,16 @@ class PortableAppBackup(
 
     private fun importedFile(language: String): File? {
         val name = voicePreferences.getString("imported_file_name_" + language, null) ?: return null
-        return File(voiceDirectory, name).takeIf { it.isFile }
+        return safeVoiceFile(name).takeIf { it.isFile }
+    }
+
+    private fun safeVoiceFile(name: String): File {
+        require(name.isNotBlank() && name != "." && name != ".." &&
+            !name.contains("/") && !name.contains("\\\\")) { "声音档案文件名无效。" }
+        val root = voiceDirectory.canonicalFile
+        val candidate = File(root, name).canonicalFile
+        require(candidate.parentFile == root) { "声音档案路径超出本地档案目录。" }
+        return candidate
     }
 
     private fun putBytes(zip: ZipOutputStream, name: String, bytes: ByteArray) {
