@@ -253,6 +253,7 @@ class LocalMemoryStoreInstrumentedTest {
     @Test
     fun contextKeepsRecentTurnsAlongsideOlderRelevantHistory() {
         store.add("user", "Older detail: ristorante vocabulary and ordering phrases.")
+        store.add("user", "Older unrelated item should not appear.")
 
         repeat(16) { index ->
             store.add("user", "Unrelated recent topic number $index.")
