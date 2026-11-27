@@ -1237,7 +1237,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return@runOnUiThread
             }
             val parameters = Bundle().apply {
-                putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, languageTag.replace('-', '_'))
+                putString("language", languageTag.replace('-', '_'))
             }
             val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, id) ?: TextToSpeech.ERROR
             if (result == TextToSpeech.ERROR) pendingTtsUtterances.remove(id)?.countDown()
