@@ -1407,12 +1407,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val labels = items.map { "\${it.original} → \${it.corrected}" }.toTypedArray()
                 AlertDialog.Builder(this)
-                    .setTitle("语法纠错历史（最近 \${items.size} 条）")
+                    .setTitle("语法纠错历史（最近 ${items.size} 条）")
                     .setItems(labels) { _, which ->
                         val item = items[which]
                         AlertDialog.Builder(this)
                             .setTitle(item.corrected)
-                            .setMessage("原句：\${item.original}\n\n中文说明：\${item.explanation.ifBlank { "未添加说明" }}")
+                            .setMessage("原句：${item.original}\n\n中文说明：${item.explanation.ifBlank { "未添加说明" }}")
                             .setPositiveButton("关闭", null)
                             .setNeutralButton("删除全部历史") { _, _ ->
                                 runMemoryTask(
