@@ -1871,7 +1871,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
-                if (activityDestroyed || !asrActivityForeground || asrCancelled) return@start
+                if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) return@start
                 asrBusy = true
                 runOnUiThread {
                     if (!activityDestroyed) {
@@ -2545,6 +2545,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
     private fun playClonedAudio(audio: FloatArray, waitUntilPlayed: Boolean = true) {
+        val playbackEpoch = streamEpoch
+        if (playbackEpoch != streamEpoch) return
         val minBuffer = AudioTrack.getMinBufferSize(
             44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -2579,14 +2581,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
             var offset = 0
             while (offset < pcm.size) {
+                // A Stop action changes the epoch and stops the track. Do not keep
+                // feeding PCM into a stopped/reused AudioTrack after cancellation.
+                if (playbackEpoch != streamEpoch) return
                 val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
-                if (written < 0) throw IllegalStateException("AudioTrack 写入失败：$written")
-                if (written == 0) continue
+                if (written < 0) {
+                    if (playbackEpoch != streamEpoch) return
+                    throw IllegalStateException("AudioTrack 写入失败：$written")
+                }
+                if (written == 0) {
+                    if (playbackEpoch != streamEpoch) return
+                    continue
+                }
                 offset += written
             }
             if (waitUntilPlayed) {
                 val targetHead = startHead + pcm.size
-                while (track.playbackHeadPosition.toLong() < targetHead) Thread.sleep(8L)
+                // AudioTrack.pause()/flush()/stop() may reset playbackHeadPosition
+                // to zero. Waiting only for targetHead can then block forever and
+                // hold audioTrackLock through Activity destruction.
+                val deadline = SystemClock.elapsedRealtime() + pcm.size * 1000L / 44_100L + 5_000L
+                while (
+                    AudioPlaybackWaitPolicy.shouldWait(
+                        playbackEpoch,
+                        streamEpoch,
+                        track.playState == AudioTrack.PLAYSTATE_PLAYING,
+                        track.playbackHeadPosition.toLong(),
+                        targetHead
+                    ) && SystemClock.elapsedRealtime() < deadline
+                ) {
+                    Thread.sleep(8L)
+                }
             }
         }
     }
