@@ -38,11 +38,13 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Existing Iteration 28 version 1 encrypted stores remain readable and upgrade on their next successful write. Legacy JSON and SharedPreferences migration removes plaintext only after the encrypted replacement is written and verified.
 - Storage is bounded to 500 messages (up to 3,000 characters each) and 100 explicit facts (up to 500 characters each).
 - Context selection keeps the most recent 16 messages and can add up to 6 relevant older messages and 8 relevant facts, subject to a 4,500-character context limit.
-- Local keyword retrieval supports Chinese character/bigram matching, Italian accent normalization, English terms, and mixed Chinese/Italian queries. This is deterministic keyword ranking, not semantic/vector search.
+- Local retrieval uses corpus-aware BM25 ranking, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. It runs only over decrypted in-memory candidates; no plaintext index is persisted. This is stronger lexical retrieval, not neural embedding/vector search.
 - Supported explicit remember/forget commands are available in Chinese, English, and Italian.
 - Disk operations run on a process-wide serial background worker. A decrypted snapshot cache exists only in process memory; no plaintext search index is written to disk.
 - Authentication, key, and schema errors fail closed. Existing encrypted data is not silently replaced with an empty store.
-- Android backup is disabled. Clearing app data or uninstalling removes local memory and voice profiles. The Keystore key is not exported with the encrypted memory file.
+- Android Auto Backup is disabled, but the app now provides an explicit portable encrypted backup through the system document picker. The archive includes memory, vocabulary, original/prepared voice audio, 192-d speaker embeddings and the three profile settings. It is encrypted independently with PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM, so it can be restored on another device; restored app data is re-encrypted with that device's Android Keystore key.
+- The backup password is never saved by the app. A password of at least 12 characters is required; losing it makes the backup unrecoverable. The archive excludes large model weights, which can be downloaded again. Restore replaces the current local memory, vocabulary and voice profiles after explicit user action. Wrong-password and malformed-data paths fail before publishing plaintext; handled restore errors roll back the profile files, preferences and memory. Process-death recovery during a multi-file restore remains a verification item.
+- Without a manual backup, clearing app data or uninstalling still removes local memory and voice profiles. The Android Keystore key is never exported.
 
 ### Speech input and playback
 
@@ -63,7 +65,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
 - The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
 - TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
-- The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries.
+- The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries. Mandarin (cmn) and Italian (it) text normalization use the pinned upstream ZONOS3 normalizer before synthesis; mixed-script segments preserve both scripts without forcing one grammar.
 - A successful native build proves that the JNI libraries were compiled and packaged; it does **not** prove that voice cloning or synthesis works on the phone. Native library loading, model assets, voice similarity, Chinese/Italian pronunciation, and thermal/memory behavior still require physical-device verification.
 - Voice cloning is only for the user's own voice or a voice for which explicit permission has been obtained.
 - Imported voice source audio, prepared reference audio, and speaker embeddings are encrypted at rest with AES-256-GCM using a non-exportable Android Keystore key. Profile (`zh` / `it` / `mix`) and asset kind are authenticated as additional data. Temporary plaintext exists only while decoding/preparing/extracting and is deleted in `finally` cleanup; this is app-level protection, not a guarantee against a compromised/rooted device.
@@ -87,7 +89,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Standard Android workflow runs JVM unit tests and builds a Debug APK.
 - The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
-- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, and recent-context retention.
+- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, recent-context retention, portable memory/vocabulary/voice backup restore, wrong-password rejection and malformed-data non-mutation.
 - The instrumentation workflow installs the app and test APK directly with `adb` and invokes AndroidX's runner. A recent run failed before assertions because the API 34 emulator repeatedly appeared as `offline` to ADB; this is tracked as an emulator/ADB startup failure, not a reported test assertion failure. The workflow includes ADB reconnection and boot-completion checks.
 - CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
@@ -95,7 +97,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Next P0/P1 work
 
-The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The next implementation stage adds a dedicated local bilingual ASR engine, followed by real-device voice-cloning validation, semantic memory, encrypted backup/restore, model management, latency/thermal instrumentation, and the learning-system improvements.
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 memory ranking and language-aware TTS normalization are now implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; process-death-safe restore recovery; vector retrieval only after a tokenizer/model is proven ARM64-compatible; model resume/switch/delete UX; full latency/throughput/thermal metrics and verified hard cancellation; Italian pronunciation practice, error notebook and progress tracking; and modularization/accessibility review.
 
 See:
 - [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
@@ -110,3 +112,4 @@ See:
 - [Italian learning mode](ITALIAN_LEARNING_MODE_STAGE26.md)
 - [Local memory v2 design](docs/superpowers/specs/2026-11-27-local-memory-v2-design.md)
 - [Local memory v2 implementation plan](docs/superpowers/plans/2026-11-27-local-memory-v2-plan.md)
+- [P0/P1 final delivery roadmap](docs/superpowers/plans/2026-11-27-final-delivery-roadmap.md)

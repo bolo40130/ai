@@ -1,0 +1,121 @@
+# P0/P1 final delivery roadmap
+
+This roadmap is the delivery checklist for the single integrated branch and final APK. Code presence, CI success, and ROG Phone 7 hardware acceptance are tracked separately.
+
+## P0 — release blockers
+
+### 1. Independent offline Chinese / Italian ASR
+
+- [x] sherpa-onnx 2.0.3 pinned ARM64 runtime; Whisper tiny multilingual INT8 model.
+- [x] Pinned upstream checksum manifest and archive SHA-256 verification.
+- [x] Allow-listed regular-file extraction, staging, atomic publish and rollback.
+- [x] Local 16 kHz mono AudioRecord capture, in-memory only, maximum 90 seconds.
+- [x] VAD chunking, zh / it / auto-mixed modes, editable transcript before send.
+- [x] Model download progress, cancellation and free-space checks.
+- [x] Unit coverage for checksum parsing, VAD bounds, silence handling and repeated-word stitching.
+- [ ] Final-head CI and emulator instrumentation must pass.
+- [ ] ROG Phone 7 airplane-mode, Chinese/Italian/mixed WER, cold-start, real-time factor, memory, thermal and battery tests.
+- Limitation: auto-mixed detection is per VAD segment, not word-level code-switching inside one uninterrupted segment. Interrupted model downloads restart; byte-range resume is not yet implemented.
+
+### 2. Voice reference and cloning pipeline
+
+- [x] Separate Chinese (zh), Italian (it) and mixed (mix) reference profiles.
+- [x] Import audio up to five minutes / 100 MB; internal high-quality reference segment is capped at 60 seconds.
+- [x] Local audio decode, mono conversion, resampling, VAD and quality gates.
+- [x] AES-256-GCM encryption for source audio, prepared audio and 192-d speaker embeddings; profile and asset-kind AAD.
+- [x] Pinned ZONOS3-Mini native speaker encoder and TTS runtime, separate from the chat model.
+- [x] Mandarin and Italian text normalization through the pinned upstream ZONOS3 text normalizer; mixed-script segments avoid a single-language grammar.
+- [ ] Native JNI + Rust text-normalizer ARM64 build and packaging must pass on final head.
+- [ ] ROG Phone 7 must load models, import each profile, generate and play Chinese/Italian/mixed speech, and verify voice similarity, pronunciation, memory and thermal behavior.
+- Permission rule: only the user's own voice or a voice with explicit permission.
+
+### 3. Portable encrypted backup and restore
+
+- [x] Portable envelope independent of Android Keystore: PBKDF2-HMAC-SHA256 (310,000 iterations) + AES-256-GCM.
+- [x] Authenticated header, bounded KDF parameters and 512 MB archive cap.
+- [x] Memory and vocabulary snapshot export/import; destination device re-encrypts data with its own Keystore key.
+- [x] Versioned archive includes all three voice profiles, original/prepared audio, embeddings and metadata; model weights are excluded.
+- [x] SAF create/open flows; password confirmation on creation; password is not persisted.
+- [x] Allow-listed ZIP entries, bounded extraction, duplicate/path rejection, WAV/embedding/profile metadata validation.
+- [x] Stage and verify encrypted voice assets before replacing profile files; handled failures restore old files, preferences and memory.
+- [x] JVM cryptographic tests and Android instrumentation tests for memory/vocabulary/voice round-trip and wrong-password rejection.
+- [ ] Final-head instrumentation tests must pass.
+- [ ] Add injected mid-commit failure and process-death recovery tests; verify cross-device restore.
+- Security note: without the user-supplied password, the portable backup cannot be decrypted.
+
+### 4. Data security and lifecycle
+
+- [x] Memory and voice profile data encrypted at rest with Android Keystore.
+- [x] Memory envelope v2 authenticates metadata with AES-GCM AAD; v1 compatibility retained.
+- [x] Fail-closed handling for memory authentication/schema errors.
+- [x] Decrypted memory/search state is process-memory only; no plaintext persistent index.
+- [x] Activity destruction cancels/cleans active ASR capture and native handles through serialized workers.
+- [ ] Test Activity recreation, low storage, permission denial, OOM, interrupted downloads, process death during restore, and no data loss on ROG Phone 7.
+- [ ] Review all plaintext temporary-file paths and verify cleanup on each failure branch.
+
+### 5. Physical device acceptance
+
+- [ ] Install the final integrated Debug APK on ROG Phone 7.
+- [ ] Verify first-time downloads and airplane-mode operation after installation.
+- [ ] Test chat streaming, ASR, TTS, all voice profiles, backup/restore and Italian learning.
+- [ ] Record app PSS/RAM, cold-start, TTFT, output throughput, ASR real-time factor, first audio, CPU/thermal state and battery impact.
+- [ ] Only after these checks may P0 be marked accepted.
+
+## P1 — quality and completeness
+
+### 1. Local memory retrieval
+
+- [x] Deterministic Chinese/Italian/English normalization.
+- [x] Corpus-aware BM25, Chinese unigrams/bigrams, accent normalization, phrase bonus and recency.
+- [x] Search only decrypted in-memory candidates; no disk index.
+- [ ] Add bilingual query expansion from the user's saved vocabulary.
+- [ ] Evaluate multilingual vector retrieval model/tokenizer candidates. Do not ship an AVX512-only ONNX model or an unverified tokenizer.
+- [ ] If a vector model is selected, measure ARM64 compatibility, memory, cold-start and retrieval quality on ROG Phone 7 before enabling it.
+- [ ] Add explicit memory deletion/search UX and verify cache/index invalidation.
+
+### 2. Model management
+
+- [x] Separate local chat, ASR and voice-cloning model assets.
+- [x] SHA-256 verification for model artifacts; ASR archive extraction uses staging and rollback.
+- [x] GPU-first / CPU fallback for the local chat runtime.
+- [ ] Add unified model inventory, storage estimate and per-model status.
+- [ ] Add safe delete/reinstall and model-version compatibility checks.
+- [ ] Add byte-resume for ASR downloads only with validated HTTP Range/ETag behavior.
+- [ ] Test low-storage and network interruption recovery.
+
+### 3. Performance and cancellation
+
+- [x] UI streaming and first-chunk latency measurement.
+- [x] First-audio timing path and ASR elapsed-time/segment count.
+- [x] UI/audio cancellation and stale-chunk suppression.
+- [ ] Add model TTFT, total generation time and output throughput metrics at the engine boundary.
+- [ ] Add process PSS, Java heap, CPU and Android thermal-state diagnostics.
+- [ ] Verify a hard native inference cancellation path; current LiteRT-LM callback cancellation may allow underlying decode to finish.
+- [ ] Benchmark chat, ASR and TTS separately and together under thermal load.
+
+### 4. Italian learning
+
+- [x] Chinese/Italian teaching mode with simple natural Italian and gentle correction.
+- [x] Practical topic paths including restaurant/customer service, daily life, shopping, public services, transport and grammar.
+- [x] Encrypted vocabulary notebook with spaced review.
+- [ ] Add pronunciation shadowing with a clearly labelled ASR text-match score (not phoneme-level assessment).
+- [ ] Add an Italian error notebook and learner-confirmed correction history.
+- [ ] Add study-session and vocabulary progress statistics.
+
+### 5. Architecture and UX
+
+- [x] Core ASR, memory, encryption, voice vault and backup logic separated into dedicated classes.
+- [ ] Split the remaining MainActivity orchestration into lifecycle-aware components/ViewModels.
+- [ ] Standardize loading, retry, cancellation, error and empty states.
+- [ ] Review accessibility, large text, screen reader labels and permission explanations.
+- [ ] Add unified settings and model management screen.
+
+## Final delivery gates
+
+- [ ] All required CI jobs pass on one final commit; cancelled or superseded runs do not count.
+- [ ] Code review of the full diff, dependency provenance, privacy and lifecycle paths.
+- [ ] PR is made ready for review and squash-merged only after required checks pass.
+- [ ] Build and publish one integrated Debug APK artifact from the merged mainline.
+- [ ] Provide exact commit, PR/merge link, artifact link, checksums and test report.
+- [ ] State clearly which ROG Phone 7 acceptance items still require the user's physical device; do not claim remote hardware testing.
+- Production signing requires a user-controlled signing key and is separate from the Debug APK deliverable.
