@@ -88,6 +88,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var nativeTtsBusy: Boolean
         get() = AppStorageCoordinator.nativeTtsInProgress
         set(value) { AppStorageCoordinator.nativeTtsInProgress = value }
+    private var lastSeenRestoreGeneration = 0L
+    private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
     private lateinit var asrModeButton: Button
@@ -489,6 +491,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(controls)
 
         setContentView(root)
+        AppStorageCoordinator.addRestoreListener(restoreListener)
+        refreshRestoredConversationIfNeeded()
         refreshVoiceSampleStatus()
         if (speakerEncoderFile.exists()) {
             speakerEncoderButton.text = "校验说话人特征模型（约 45 MB）"
@@ -2437,7 +2441,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 FileInputStream(transfer).use { it.copyTo(output, 64 * 1024) }
                             } ?: throw IllegalStateException("无法写入备份文件。")
                         }
-                        if (restoring) memoryStore.contextForModel() else ""
+                        Unit
                     } finally {
                         password.fill(0.toChar())
                         transfer.delete()
@@ -2446,13 +2450,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     backupBusy = false
                     if (activityDestroyed || isFinishing || isDestroyed) return@execute
                     result.fold(
-                        onSuccess = { context ->
+                        onSuccess = { _ ->
                             if (restoring) {
-                                localEngine.resetConversation(context) { status ->
-                                    runOnUiThread {
-                                        if (!activityDestroyed) engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机；" + status
-                                    }
-                                }
+                                AppStorageCoordinator.notifyRestoreCompleted()
+                                if (!activityDestroyed) engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机。"
                             } else {
                                 engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
                             }
@@ -2492,7 +2493,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshRestoredConversationIfNeeded()
+    }
+
+    private fun refreshRestoredConversationIfNeeded() {
+        val generation = AppStorageCoordinator.restoreGeneration
+        if (generation <= lastSeenRestoreGeneration || backupBusy || !::memoryStore.isInitialized) return
+        lastSeenRestoreGeneration = generation
+        runMemoryTask(
+            operation = { memoryStore.contextForModel() },
+            onSuccess = { context ->
+                localEngine.resetConversation(context) { status ->
+                    runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                }
+            },
+            onFailure = { engineStatus.text = "恢复后刷新记忆上下文失败；本地加密数据仍保留。" }
+        )
+    }
+
     override fun onDestroy() {
+        AppStorageCoordinator.removeRestoreListener(restoreListener)
         activityDestroyed = true
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
