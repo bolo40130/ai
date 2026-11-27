@@ -41,7 +41,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] JVM cryptographic tests and Android instrumentation tests for memory/vocabulary/voice round-trip and wrong-password rejection.
 - [ ] Final-head instrumentation tests must pass.
 - [x] Add an encrypted Keystore-authenticated restore journal, persistent encrypted rollback copies, startup recovery and an Android instrumentation test simulating process death.
-- [ ] Add injected mid-commit failure and verify cross-device restore on two physical devices.
+- [x] Add deterministic injected mid-commit failure test and verify in CI; cross-device restore on two physical devices remains pending.
 - Security note: without the user-supplied password, the portable backup cannot be decrypted.
 
 ### 4. Data security and lifecycle
@@ -73,15 +73,15 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Add bilingual query expansion from learner-confirmed saved vocabulary pairs.
 - [ ] Evaluate multilingual vector retrieval model/tokenizer candidates. Do not ship an AVX512-only ONNX model or an unverified tokenizer.
 - [ ] If a vector model is selected, measure ARM64 compatibility, memory, cold-start and retrieval quality on ROG Phone 7 before enabling it.
-- [ ] Add explicit memory deletion/search UX and verify cache/index invalidation.
+- [x] Add explicit memory deletion/search UX and verify cache/index invalidation; neural vector retrieval remains a separately gated experiment.
 
 ### 2. Model management
 
 - [x] Separate local chat, ASR and voice-cloning model assets.
 - [x] SHA-256 verification for model artifacts; ASR archive extraction uses staging and rollback.
 - [x] GPU-first / CPU fallback for the local chat runtime.
-- [ ] Add unified model inventory, storage estimate and per-model status.
-- [ ] Add safe delete/reinstall and model-version compatibility checks.
+- [x] Add unified model inventory, approximate storage estimate and per-model file status.
+- [x] Add guarded model deletion and reuse existing download flows for reinstall.\n- [ ] Add explicit model-version compatibility checks and cryptographic status display in the inventory.
 - [ ] Add byte-resume for ASR downloads only with validated HTTP Range/ETag behavior.
 - [ ] Test low-storage and network interruption recovery.
 
@@ -104,12 +104,12 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Add pronunciation shadowing with a clearly labelled ASR text-match score (not phoneme-level assessment).
 - [x] Add an encrypted Italian shadowing error notebook with target/recognized text and scores.
 - [x] Add encrypted practice-session count and average text-match progress statistics.
-- [ ] Add learner-confirmed grammar-correction history and vocabulary mastery statistics.
+- [x] Add learner-confirmed encrypted grammar-correction history and basic vocabulary mastery statistics.
 
 ### 5. Architecture and UX
 
 - [x] Core ASR, memory, encryption, voice vault and backup logic separated into dedicated classes.
-- [ ] Split the remaining MainActivity orchestration into lifecycle-aware components/ViewModels.
+- [ ] Split the remaining MainActivity orchestration into lifecycle-aware components/ViewModels.\n- [x] Add encrypted conversation history search/deletion and a new-chat action that preserves facts, vocabulary and learning progress.
 - [ ] Standardize loading, retry, cancellation, error and empty states.
 - [ ] Review accessibility, large text, screen reader labels and permission explanations.
 - [ ] Add unified settings and model management screen.
