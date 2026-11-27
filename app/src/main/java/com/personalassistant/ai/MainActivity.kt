@@ -958,6 +958,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
+        var lastUiUpdateAt = 0L
         currentStreamStartedAt = SystemClock.elapsedRealtime()
         firstAudioReported = false
         val responseEpoch = streamEpoch
@@ -968,12 +969,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onChunk = { chunk ->
                 val isFirstToken = answer.isEmpty()
                 answer.append(chunk)
-                val firstTokenMs = if (isFirstToken) SystemClock.elapsedRealtime() - currentStreamStartedAt else 0L
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    replyBubble.text = answer.toString()
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
+                val now = SystemClock.elapsedRealtime()
+                val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
+                // Coalesce rapid native token callbacks to at most ~20 UI refreshes/sec.
+                // Always flush final text in onDone/onError/onCancelled.
+                if (isFirstToken || now - lastUiUpdateAt >= 50L) {
+                    lastUiUpdateAt = now
+                    val visibleText = answer.toString()
+                    runOnUiThread {
+                        if (activityDestroyed) return@runOnUiThread
+                        replyBubble.text = visibleText
+                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                        engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
+                    }
                 }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                     speechBuffer.append(chunk)
@@ -990,6 +998,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
+                    replyBubble.text = complete
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     memorySendInProgress = false
                     cancelButton.isEnabled = streamingVoiceEnabled
                     engineStatus.text = "本地 AI 已就绪"
@@ -1007,6 +1017,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed) return@runOnUiThread
                     memorySendInProgress = false
                     if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
+                    else replyBubble.text = partial
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     cancelButton.isEnabled = false
                     engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
                 }
@@ -1021,6 +1033,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     memorySendInProgress = false
+                    if (partial.isNotBlank()) replyBubble.text = partial
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     cancelButton.isEnabled = false
                     engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
                 }
