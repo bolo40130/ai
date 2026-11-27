@@ -102,6 +102,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
     @Volatile private var asrCancelled = false
+    @Volatile private var asrActivityForeground = true
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
     @Volatile private var pronunciationTarget: String? = null
     private var previousPronunciationMode: SpeechRecognitionMode? = null
@@ -1868,7 +1869,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
         asrRecorder.start(
             onComplete = { samples ->
-                if (activityDestroyed) return@start
+                // AudioRecord may finish on its worker just after onStop(). Do not
+                // enqueue native inference for a backgrounded or cancelled session.
+                if (activityDestroyed || !asrActivityForeground || asrCancelled) return@start
                 asrBusy = true
                 runOnUiThread {
                     if (!activityDestroyed) {
@@ -2897,8 +2900,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onStop() {
+        // Mark the Activity inactive before stopping AudioRecord. Its completion
+        // callback can race with this lifecycle transition on another thread.
+        asrActivityForeground = false
+        asrCancelled = true
         if (asrRecorder.isRecording() || asrBusy) {
-            asrCancelled = true
             asrRecorder.stop()
             if (::asrStatus.isInitialized) {
                 asrStatus.text = "应用切到后台，已停止录音并请求取消识别。"
@@ -2909,6 +2915,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        asrActivityForeground = true
+        if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isRecording()) {
+            speechInputButton.text = "🎙 离线识别"
+        }
         refreshRestoredConversationIfNeeded()
     }
 
