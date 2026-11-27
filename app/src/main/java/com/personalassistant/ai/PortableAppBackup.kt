@@ -14,6 +14,8 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** Portable encrypted backup for memory, vocabulary and all three voice profiles. */
+internal class RestoreRecoveryRequiredException(message: String, cause: Throwable) : IllegalStateException(message, cause)
+
 class PortableAppBackup(
     private val cacheDirectory: File,
     private val voiceDirectory: File,
@@ -81,6 +83,35 @@ class PortableAppBackup(
         } finally { work.deleteRecursively() }
     }
 
+
+    /**
+     * Recover a restore transaction interrupted by process death.
+     * The journal is encrypted with the device Keystore key; voice rollback assets are
+     * already encrypted files. Re-running rollback is safe and idempotent.
+     */
+    fun recoverInterruptedRestore(): Boolean {
+        voiceDirectory.mkdirs()
+        val journal = File(voiceDirectory, RESTORE_JOURNAL_NAME)
+        val rollback = File(voiceDirectory, RESTORE_ROLLBACK_DIRECTORY)
+        val stage = File(voiceDirectory, ".restore-stage")
+        val journalTemp = File(voiceDirectory, RESTORE_JOURNAL_NAME + ".tmp")
+        if (!journal.isFile) {
+            rollback.deleteRecursively()
+            stage.deleteRecursively()
+            journalTemp.delete()
+            return false
+        }
+        val journalData = JSONObject(
+            voiceVault.decryptBytes(journal.readBytes(), "mix", "source").toString(Charsets.UTF_8)
+        )
+        require(journalData.optInt("format", -1) == RESTORE_JOURNAL_VERSION)
+        if (!journalData.optBoolean("committed", false)) {
+            rollbackFromJournal(journalData, rollback)
+        }
+        cleanupRestoreJournal()
+        return true
+    }
+
     fun restoreEncryptedBackup(source: File, password: CharArray) {
         val work = File(cacheDirectory, "portable-backup-restore").apply { deleteRecursively(); check(mkdirs()) }
         try {
@@ -105,17 +136,16 @@ class PortableAppBackup(
 
     private fun restoreTransaction(memorySnapshot: String, entries: Map<String, File>, profiles: Map<String, JSONObject>, work: File) {
         val oldMemory = memoryStore.exportSnapshotForBackup()
-        val prefsKeys = LANGUAGES.flatMap { language ->
-            listOf("imported_file_name_" + language, "imported_display_name_" + language,
-                "imported_mime_type_" + language, "imported_duration_ms_" + language,
-                "prepared_duration_ms_" + language, "prepared_start_seconds_" + language, "prepared_voiced_ratio_" + language)
-        }
+        val prefsKeys = profilePreferenceKeys()
         val oldPrefs = prefsKeys.associateWith { voicePreferences.all[it] }
-        val rollback = File(work, "rollback").apply { mkdirs() }
+        val rollback = File(voiceDirectory, RESTORE_ROLLBACK_DIRECTORY)
+        rollback.deleteRecursively()
+        check(rollback.mkdirs()) { "无法创建恢复回滚目录。" }
         val finalFiles = linkedMapOf<File, File?>()
         val newPrefs = mutableMapOf<String, Any?>()
         val stageEncrypted = File(voiceDirectory, ".restore-stage").apply { deleteRecursively(); mkdirs() }
-        var filesTouched = false
+        var journalWritten = false
+        var journalData: JSONObject? = null
         try {
             for (language in LANGUAGES) {
                 val profile = profiles.getValue(language)
@@ -157,10 +187,28 @@ class PortableAppBackup(
                 newPrefs["prepared_voiced_ratio_" + language] = profile.optDouble("preparedVoicedRatio", 0.0).toFloat().takeIf { stagedAssets[1] != null }
             }
 
-            finalFiles.keys.forEachIndexed { index, file ->
-                if (file.isFile) file.copyTo(File(rollback, "old_" + index + ".bin"), overwrite = true)
+            val fileJournal = JSONArray()
+            finalFiles.keys.forEachIndexed { index, target ->
+                val backupName = "old_" + index + ".bin"
+                val hadOld = target.isFile
+                if (hadOld) copyFileAndSync(target, File(rollback, backupName))
+                fileJournal.put(
+                    JSONObject()
+                        .put("target", target.name)
+                        .put("hadOld", hadOld)
+                        .put("backup", if (hadOld) backupName else "")
+                )
             }
-            filesTouched = true
+            val snapshot = JSONObject()
+                .put("format", RESTORE_JOURNAL_VERSION)
+                .put("committed", false)
+                .put("memorySnapshot", oldMemory)
+                .put("preferences", encodePreferences(oldPrefs))
+                .put("files", fileJournal)
+            writeRestoreJournal(snapshot)
+            journalData = snapshot
+            journalWritten = true
+
             finalFiles.forEach { (target, stagedFile) ->
                 if (stagedFile == null) {
                     if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧声音档案。")
@@ -172,19 +220,138 @@ class PortableAppBackup(
             for ((key, value) in newPrefs) putPreference(editor, key, value)
             check(editor.commit()) { "无法保存恢复后的声音档案设置。" }
             memoryStore.restoreSnapshotFromBackup(memorySnapshot)
+
+            snapshot.put("committed", true)
+            writeRestoreJournal(snapshot)
+            cleanupRestoreJournal()
         } catch (error: Exception) {
-            runCatching { memoryStore.restoreSnapshotFromBackup(oldMemory) }
-            val editor = voicePreferences.edit()
-            for ((key, value) in oldPrefs) putPreference(editor, key, value)
-            runCatching { editor.commit() }
-            if (filesTouched) {
-                finalFiles.keys.forEachIndexed { index, file ->
-                    val backup = File(rollback, "old_" + index + ".bin")
-                    if (backup.isFile) backup.copyTo(file, overwrite = true) else file.delete()
+            if (journalWritten && journalData != null) {
+                try {
+                    rollbackFromJournal(journalData, rollback)
+                    cleanupRestoreJournal()
+                } catch (rollbackError: Exception) {
+                    rollbackError.addSuppressed(error)
+                    throw RestoreRecoveryRequiredException(
+                        "恢复中断，自动回滚未能完成。请勿修改声音档案；下次启动会再次尝试恢复。",
+                        rollbackError
+                    )
                 }
+            } else {
+                rollback.deleteRecursively()
             }
             throw error
-        } finally { stageEncrypted.deleteRecursively() }
+        } finally {
+            stageEncrypted.deleteRecursively()
+        }
+    }
+
+    private fun writeRestoreJournal(data: JSONObject) {
+        val journal = File(voiceDirectory, RESTORE_JOURNAL_NAME)
+        val temporary = File(voiceDirectory, RESTORE_JOURNAL_NAME + ".tmp")
+        val encrypted = voiceVault.encryptBytes(
+            data.toString().toByteArray(Charsets.UTF_8),
+            "mix",
+            "source"
+        )
+        FileOutputStream(temporary).use { output ->
+            output.write(encrypted)
+            output.fd.sync()
+        }
+        Files.move(temporary.toPath(), journal.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    private fun rollbackFromJournal(data: JSONObject, rollback: File) {
+        val files = data.optJSONArray("files") ?: throw IllegalStateException("恢复日志缺少文件清单。")
+        for (index in 0 until files.length()) {
+            val item = files.getJSONObject(index)
+            val target = safeVoiceFile(item.getString("target"))
+            if (item.optBoolean("hadOld", false)) {
+                val backupName = item.getString("backup")
+                require(backupName == "old_" + index + ".bin") { "恢复日志中的回滚文件名无效。" }
+                val backup = File(rollback, backupName)
+                require(backup.isFile) { "恢复日志缺少原始声音文件备份：" + backupName }
+                atomicCopy(backup, target)
+            } else if (target.exists() && !target.delete()) {
+                throw IllegalStateException("无法删除恢复过程中产生的声音文件：" + target.name)
+            }
+        }
+        restorePreferences(data.optJSONObject("preferences") ?: JSONObject())
+        memoryStore.restoreSnapshotFromBackup(data.getString("memorySnapshot"))
+    }
+
+    private fun encodePreferences(values: Map<String, Any?>): JSONObject {
+        val encoded = JSONObject()
+        for ((key, value) in values) {
+            if (value == null) continue
+            val item = JSONObject()
+            when (value) {
+                is String -> item.put("type", "string").put("value", value)
+                is Long -> item.put("type", "long").put("value", value)
+                is Int -> item.put("type", "int").put("value", value)
+                is Float -> item.put("type", "float").put("value", value.toDouble())
+                else -> throw IllegalArgumentException("声音档案偏好数据类型不受支持。")
+            }
+            encoded.put(key, item)
+        }
+        return encoded
+    }
+
+    private fun restorePreferences(encoded: JSONObject) {
+        val editor = voicePreferences.edit()
+        profilePreferenceKeys().forEach(editor::remove)
+        val keys = encoded.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = encoded.getJSONObject(key)
+            val value: Any = when (item.getString("type")) {
+                "string" -> item.getString("value")
+                "long" -> item.getLong("value")
+                "int" -> item.getInt("value")
+                "float" -> item.getDouble("value").toFloat()
+                else -> throw IllegalArgumentException("恢复日志中的偏好数据类型无效。")
+            }
+            putPreference(editor, key, value)
+        }
+        check(editor.commit()) { "无法恢复声音档案设置。" }
+    }
+
+    private fun profilePreferenceKeys(): List<String> = LANGUAGES.flatMap { language ->
+        listOf(
+            "imported_file_name_" + language,
+            "imported_display_name_" + language,
+            "imported_mime_type_" + language,
+            "imported_duration_ms_" + language,
+            "prepared_duration_ms_" + language,
+            "prepared_start_seconds_" + language,
+            "prepared_voiced_ratio_" + language
+        )
+    }
+
+    private fun copyFileAndSync(source: File, target: File) {
+        FileInputStream(source).use { input ->
+            FileOutputStream(target).use { output ->
+                input.copyTo(output, 64 * 1024)
+                output.fd.sync()
+            }
+        }
+    }
+
+    private fun atomicCopy(source: File, target: File) {
+        val temporary = File(voiceDirectory, ".rollback-" + target.name + ".tmp")
+        try {
+            copyFileAndSync(source, temporary)
+            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun cleanupRestoreJournal() {
+        val journal = File(voiceDirectory, RESTORE_JOURNAL_NAME)
+        if (journal.exists() && !journal.delete()) return
+        File(voiceDirectory, RESTORE_JOURNAL_NAME + ".tmp").delete()
+        File(voiceDirectory, RESTORE_ROLLBACK_DIRECTORY).deleteRecursively()
+        File(voiceDirectory, ".restore-stage").deleteRecursively()
     }
 
     private fun putPreference(editor: SharedPreferences.Editor, key: String, value: Any?) {
@@ -341,6 +508,9 @@ class PortableAppBackup(
 
     companion object {
         private const val FORMAT_VERSION = 1
+        private const val RESTORE_JOURNAL_VERSION = 1
+        private const val RESTORE_JOURNAL_NAME = ".portable-restore-journal.venc"
+        private const val RESTORE_ROLLBACK_DIRECTORY = ".portable-restore-rollback"
         private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
         private const val MAX_SOURCE_BYTES = 100L * 1024L * 1024L
         private const val MAX_PREPARED_BYTES = 4L * 1024L * 1024L
