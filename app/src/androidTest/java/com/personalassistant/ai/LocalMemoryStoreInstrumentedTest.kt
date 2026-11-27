@@ -219,6 +219,26 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun rememberReturnsFalseForDuplicateWithoutAddingAnotherFact() {
+        assertTrue(store.remember("喜欢寿司"))
+        assertFalse(store.remember("喜欢寿司"))
+
+        assertEquals(listOf("喜欢寿司"), store.facts())
+    }
+
+    @Test
+    fun rememberAndAddDuplicateKeepsCommandHistoryWithoutDuplicatingFact() {
+        assertTrue(store.rememberAndAdd("喜欢寿司", "记住：喜欢寿司"))
+        assertFalse(store.rememberAndAdd("喜欢寿司", "记住：我喜欢寿司"))
+
+        assertEquals(listOf("喜欢寿司"), store.facts())
+        assertEquals(
+            listOf("记住：喜欢寿司", "记住：我喜欢寿司"),
+            store.history().map { it.content }
+        )
+    }
+
+    @Test
     fun forgetAndAddRemovesMatchesAndPersistsCommandTogether() {
         store.remember("喜欢洋葱")
         store.add("user", "我喜欢洋葱")
