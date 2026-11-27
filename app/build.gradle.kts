@@ -13,6 +13,7 @@ android {
         applicationId = "com.personalassistant.ai"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 11
         versionName = "0.10.0"
 
