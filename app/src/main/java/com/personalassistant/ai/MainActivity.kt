@@ -1409,8 +1409,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                 }
-                val embedding = NativeVoiceEngine.nativeExtractSpeakerEmbedding(wav.absolutePath)
-                    ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                val embedding = try {
+                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wav.absolutePath)
+                        ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                } finally {
+                    // The encoder is needed only for this one extraction; do not retain
+                    // its model weights after the 192-d profile has been produced.
+                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
+                }
                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                 }
@@ -1689,6 +1695,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
+        // Queue native model release behind any in-flight model work. The JNI mutex
+        // serializes this with generation, and shutdown() lets the release task finish.
+        if (nativeTtsReady) {
+            nativeTtsReady = false
+            verifyExecutor.execute {
+                runCatching {
+                    if (NativeVoiceEngine.ensureLibraryLoaded()) {
+                        NativeVoiceEngine.nativeUnloadTtsRuntime()
+                    }
+                }
+            }
+        }
         verifyExecutor.shutdown()
         speechQueueExecutor.shutdownNow()
         audioPlaybackExecutor.shutdownNow()
