@@ -28,6 +28,8 @@ object NativeVoiceEngine {
     fun errorMessage(): String = loadError ?: "Native voice library is unavailable"
 
     @JvmStatic external fun nativeLoadSpeakerEncoder(modelPath: String): Boolean
+    /** Release the MECT-B2 encoder after extracting a profile embedding. */
+    @JvmStatic external fun nativeUnloadSpeakerEncoder()
     @JvmStatic external fun nativeExtractSpeakerEmbedding(wavPath: String): FloatArray?
 
     /** Load the pinned ZONOS3 backbone and keep2 decoder. Invoke off the UI thread. */
