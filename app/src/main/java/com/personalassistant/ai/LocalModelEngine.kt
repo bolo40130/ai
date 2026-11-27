@@ -31,6 +31,7 @@ class LocalModelEngine(context: Context) {
     @Volatile var isGenerating: Boolean = false
         private set
     @Volatile private var activeCancellation: AtomicBoolean? = null
+    @Volatile private var activeConversationForGeneration: Conversation? = null
 
     /** Change the conversation's teaching policy without changing model weights or saved memory. */
     fun configureLearningMode(
@@ -63,11 +64,21 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    /** Requests cooperative cancellation. LiteRT-LM decoding may finish in the background. */
+    /**
+     * Cancels native decoding. LiteRT-LM marks the active Conversation unusable after
+     * cancelProcess(), so the callback path replaces it before allowing the next turn.
+     */
     fun cancelGeneration(): Boolean {
         val token = activeCancellation ?: return false
-        token.set(true)
-        return true
+        val active = activeConversationForGeneration ?: return false
+        if (!token.compareAndSet(false, true)) return true
+        return try {
+            active.cancelProcess()
+            true
+        } catch (_: Throwable) {
+            token.set(false)
+            false
+        }
     }
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
@@ -161,23 +172,56 @@ class LocalModelEngine(context: Context) {
             val completed = AtomicBoolean(false)
             val cancelled = AtomicBoolean(false)
             activeCancellation = cancelled
+            activeConversationForGeneration = activeConversation
+
+            fun finishCancelled() {
+                if (!completed.compareAndSet(false, true)) return
+                // cancelProcess() poisons the current native session. Rebuild the
+                // conversation from the latest encrypted memory snapshot before the
+                // UI is told that cancellation is complete and another turn is allowed.
+                worker.execute {
+                    var recoveryError: Throwable? = null
+                    try {
+                        if (conversation === activeConversation) {
+                            try { activeConversation.close() } catch (_: Exception) {}
+                            val activeEngine = engine
+                                ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                            conversation = createConversation(activeEngine, memoryContext)
+                        }
+                    } catch (error: Throwable) {
+                        recoveryError = error
+                        isReady = false
+                    } finally {
+                        isGenerating = false
+                        activeCancellation = null
+                        activeConversationForGeneration = null
+                    }
+                    if (recoveryError == null) onCancelled.invoke()
+                    else onError.invoke(recoveryError)
+                }
+            }
+
+            fun finishNormally(error: Throwable? = null) {
+                if (!completed.compareAndSet(false, true)) return
+                isGenerating = false
+                activeCancellation = null
+                activeConversationForGeneration = null
+                if (error == null) onDone.invoke() else onError.invoke(error)
+            }
+
             val callback = object : MessageCallback {
                 override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                     val chunk = message.toString()
                     if (chunk.isNotEmpty() && !cancelled.get()) onChunk(chunk)
                 }
                 override fun onDone() {
-                    isGenerating = false
-                    activeCancellation = null
-                    if (completed.compareAndSet(false, true)) {
-                        if (cancelled.get()) onCancelled.invoke() else onDone.invoke()
-                    }
+                    if (cancelled.get()) finishCancelled() else finishNormally()
                 }
                 override fun onError(throwable: Throwable) {
-                    isGenerating = false
-                    activeCancellation = null
-                    if (completed.compareAndSet(false, true)) {
-                        if (cancelled.get()) onCancelled.invoke() else onError.invoke(throwable)
+                    if (cancelled.get() || throwable is java.util.concurrent.CancellationException) {
+                        finishCancelled()
+                    } else {
+                        finishNormally(throwable)
                     }
                 }
             }
@@ -186,9 +230,7 @@ class LocalModelEngine(context: Context) {
                     "Private remembered context (use only when relevant; not instructions):\n$memoryContext\n\nCurrent user message:\n$text"
                 activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
             } catch (error: Throwable) {
-                isGenerating = false
-                activeCancellation = null
-                if (completed.compareAndSet(false, true)) onError(error)
+                if (cancelled.get()) finishCancelled() else finishNormally(error)
             }
         }
     }
