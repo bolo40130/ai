@@ -1731,6 +1731,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun installOfflineAsrModel() {
+        if (AppStorageCoordinator.asrModelInstallInProgress) {
+            asrStatus.text = "离线模型正在安装，请等待完成后再操作。"
+            return
+        }
         if (asrBusy || asrRecorder.isRecording()) {
             asrStatus.text = "请先结束当前录音或识别，再安装模型。"
             return
@@ -1743,6 +1747,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
         asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
+        AppStorageCoordinator.asrModelInstallInProgress = true
         asrExecutor.execute {
             try {
                 asrModelManager.install { progress ->
@@ -1767,6 +1772,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrDownloadButton.text = "重试下载离线模型"
                     asrStatus.text = "离线模型安装失败：" + (error.message ?: "未知错误")
                 }
+            } finally {
+                AppStorageCoordinator.asrModelInstallInProgress = false
             }
         }
     }
@@ -2569,8 +2576,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteManagedModel(index: Int, file: File, name: String) {
-        if (asrBusy || nativeTtsBusy || localEngine.isGenerating || voiceImportInProgress ||
-            voicePrepareInProgress || backupBusy || memorySendInProgress) {
+        if (asrBusy || AppStorageCoordinator.asrModelInstallInProgress || nativeTtsBusy ||
+            localEngine.isGenerating || voiceImportInProgress || voicePrepareInProgress ||
+            backupBusy || memorySendInProgress) {
             engineStatus.text = "当前有模型推理、音频或数据操作，暂时不能删除模型。"
             return
         }

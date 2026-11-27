@@ -372,6 +372,73 @@ class LocalMemoryStoreInstrumentedTest {
         assertEquals("Sono pronto.", store.italianGrammarCorrections().single().corrected)
     }
 
+    @Test
+    fun readsV1EnvelopeAndUpgradesToV2OnNextWriteWithoutLosingData() {
+        // Create the current Keystore key, then encode a genuine pre-AAD v1 envelope.
+        store.remember("seed")
+        val key = keyStore().getKey(KEY_ALIAS, null) as SecretKey
+        val legacyRoot = JSONObject()
+            .put("messages", JSONArray().put(message("user", "v1 legacy conversation")))
+            .put("facts", JSONArray().put("v1 legacy fact"))
+        val encrypted = MemoryCrypto.encrypt(
+            legacyRoot.toString().toByteArray(Charsets.UTF_8),
+            key
+        )
+        encryptedFile().writeText(
+            JSONObject()
+                .put("version", 1)
+                .put("iv", Base64.encodeToString(encrypted.iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(encrypted.ciphertext, Base64.NO_WRAP))
+                .toString(),
+            Charsets.UTF_8
+        )
+
+        val reopened = LocalMemoryStore(context)
+        assertEquals("v1 legacy conversation", reopened.history().single().content)
+        assertEquals(listOf("v1 legacy fact"), reopened.facts())
+        assertEquals(1, JSONObject(encryptedFile().readText(Charsets.UTF_8)).getInt("version"))
+
+        reopened.remember("new v2 fact")
+        assertEquals(2, JSONObject(encryptedFile().readText(Charsets.UTF_8)).getInt("version"))
+        assertEquals(
+            listOf("v1 legacy fact", "new v2 fact"),
+            reopened.facts()
+        )
+    }
+
+    @Test
+    fun tamperedEnvelopeFailsClosedAndPreservesOriginalCiphertextFile() {
+        store.add("user", "must survive tampering detection")
+        val original = encryptedFile().readBytes()
+        val envelope = JSONObject(original.toString(Charsets.UTF_8))
+        val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+        ciphertext[ciphertext.lastIndex] = (ciphertext.last().toInt() xor 0x01).toByte()
+        envelope.put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+        encryptedFile().writeText(envelope.toString(), Charsets.UTF_8)
+        val tampered = encryptedFile().readBytes()
+
+        try {
+            LocalMemoryStore(context).history()
+            throw AssertionError("Tampered encrypted memory must fail closed")
+        } catch (_: IllegalStateException) {
+            // Expected: do not replace or reset data after authentication failure.
+        }
+        assertTrue(encryptedFile().isFile)
+        assertArrayEquals(tampered, encryptedFile().readBytes())
+    }
+
+    @Test
+    fun clearingMemoryInvalidatesPlaintextCacheImmediately() {
+        store.remember("temporary private fact")
+        assertEquals(listOf("temporary private fact"), store.facts())
+
+        store.clear()
+
+        assertFalse(encryptedFile().exists())
+        assertTrue(store.facts().isEmpty())
+        assertTrue(store.history().isEmpty())
+    }
+
     private fun message(role: String, content: String): JSONObject =
         JSONObject().put("role", role).put("content", content).put("time", 1L)
 

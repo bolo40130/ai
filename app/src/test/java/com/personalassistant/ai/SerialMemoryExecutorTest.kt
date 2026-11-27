@@ -58,4 +58,27 @@ class SerialMemoryExecutorTest {
         assertEquals(listOf(true, true), outcomes)
         queue.close()
     }
+    @Test
+    fun processWideQueuePreservesOrderAcrossActivityScopedWrappers() {
+        val direct = Executor { it.run() }
+        val firstActivityQueue = SerialMemoryExecutor.processWide(direct)
+        val recreatedActivityQueue = SerialMemoryExecutor.processWide(direct)
+        val finished = CountDownLatch(2)
+        val order = Collections.synchronizedList(mutableListOf<String>())
+
+        firstActivityQueue.execute({ order.add("before-recreation") }) { result ->
+            assertTrue(result.isSuccess)
+            finished.countDown()
+        }
+        firstActivityQueue.close()
+        recreatedActivityQueue.execute({ order.add("after-recreation") }) { result ->
+            assertTrue(result.isSuccess)
+            finished.countDown()
+        }
+
+        assertTrue("process-wide memory queue did not drain", finished.await(3, TimeUnit.SECONDS))
+        assertEquals(listOf("before-recreation", "after-recreation"), order)
+        recreatedActivityQueue.close()
+    }
+
 }

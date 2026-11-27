@@ -16,6 +16,7 @@ internal object AppStorageCoordinator {
     @Volatile var voiceImportInProgress: Boolean = false
     @Volatile var voicePrepareInProgress: Boolean = false
     @Volatile var nativeTtsInProgress: Boolean = false
+    @Volatile var asrModelInstallInProgress: Boolean = false
 
     @Synchronized
     fun beginRestoreRecovery(): Boolean {
