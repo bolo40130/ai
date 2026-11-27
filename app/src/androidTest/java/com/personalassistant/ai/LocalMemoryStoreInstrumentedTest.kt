@@ -357,6 +357,21 @@ class LocalMemoryStoreInstrumentedTest {
         assertTrue(store.italianGrammarCorrections().isEmpty())
     }
 
+    @Test
+    fun newConversationClearsOnlyMessagesAndPreservesLongTermLearningData() {
+        store.add("user", "old conversation message")
+        store.remember("长期事实保留")
+        store.addVocabulary("buongiorno", "早上好")
+        store.recordItalianGrammarCorrection("Io sono pronto.", "Sono pronto.")
+
+        store.clearConversationHistory()
+
+        assertTrue(store.history().isEmpty())
+        assertEquals(listOf("长期事实保留"), store.facts())
+        assertEquals("buongiorno", store.vocabulary().single().italian)
+        assertEquals("Sono pronto.", store.italianGrammarCorrections().single().corrected)
+    }
+
     private fun message(role: String, content: String): JSONObject =
         JSONObject().put("role", role).put("content", content).put("time", 1L)
 
