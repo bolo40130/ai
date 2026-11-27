@@ -781,7 +781,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memorySendInProgress = false
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
-                        else "内容太短，未保存。",
+                        else "内容太短或已存在，没有重复保存。",
                         false
                     )
                 },
