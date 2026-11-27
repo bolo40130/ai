@@ -24,6 +24,10 @@ object ItalianStudyPlanner {
         val c=Calendar.getInstance().apply { timeInMillis=now; add(Calendar.DAY_OF_YEAR,-1) }
         return dateKey(c.timeInMillis)
     }
+    fun effectiveStreakDays(storedStreak:Int,lastCompletedDate:String,now:Long):Int {
+        val today=dateKey(now)
+        return if(lastCompletedDate==today || lastCompletedDate==previousDateKey(now)) storedStreak.coerceAtLeast(0) else 0
+    }
     fun normalizeDailyMinutes(minutes:Int):Int=when { minutes<=10->10; minutes<=20->20; else->30 }
     fun tasks(dailyMinutes:Int,dueVocabularyCount:Int,averageAccuracyPercent:Int,recentErrorCount:Int,grammarCorrectionCount:Int,now:Long=System.currentTimeMillis()):List<ItalianStudyTask> {
         val target=normalizeDailyMinutes(dailyMinutes)

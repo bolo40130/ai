@@ -303,7 +303,8 @@ class LocalMemoryStore(context: Context) {
         val average=if(sessions>0) (progress.optDouble("totalAccuracy",0.0)/sessions).toInt().coerceIn(0,100) else 0
         val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
         return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
-            stored.optInt("streakDays",0).coerceAtLeast(0),stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
+            ItalianStudyPlanner.effectiveStreakDays(stored.optInt("streakDays",0),stored.optString("lastCompletedDate"),now),
+            stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
             ItalianStudyPlanner.tasks(
                 dailyMinutes, due, average,
                 (0 until errors.length()).count { index ->

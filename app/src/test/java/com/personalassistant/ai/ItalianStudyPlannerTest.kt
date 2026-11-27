@@ -21,6 +21,18 @@ class ItalianStudyPlannerTest {
         assertTrue(weak[2].title.contains("纠错")); assertTrue(healthy[0].title.contains("积累"))
         assertTrue(healthy[1].title.contains("发音")); assertTrue(healthy[2].title.contains("句型"))
     }
+    @Test fun streakRemainsActiveThroughTodayButResetsAfterAMissedDay() {
+        val now=1_798_000_000_000L
+        val yesterday=ItalianStudyPlanner.previousDateKey(now)
+        val today=ItalianStudyPlanner.dateKey(now)
+        val calendar=Calendar.getInstance().apply { timeInMillis=now; add(Calendar.DAY_OF_YEAR,-2) }
+        val twoDaysAgo=ItalianStudyPlanner.dateKey(calendar.timeInMillis)
+        assertEquals(6,ItalianStudyPlanner.effectiveStreakDays(6,today,now))
+        assertEquals(6,ItalianStudyPlanner.effectiveStreakDays(6,yesterday,now))
+        assertEquals(0,ItalianStudyPlanner.effectiveStreakDays(6,twoDaysAgo,now))
+        assertEquals(0,ItalianStudyPlanner.effectiveStreakDays(6,"",now))
+    }
+
     @Test fun dailyGoalIsBoundedAndDatesAdvanceWithoutAccumulatedMissedTasks() {
         assertEquals(10,ItalianStudyPlanner.normalizeDailyMinutes(5))
         assertEquals(20,ItalianStudyPlanner.normalizeDailyMinutes(20))
