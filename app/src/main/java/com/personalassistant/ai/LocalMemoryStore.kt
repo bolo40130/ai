@@ -52,6 +52,7 @@ class LocalMemoryStore(context: Context) {
         }
         val root = validateRoot(JSONObject(snapshot))
         writeRoot(root)
+        cleanupLegacySources()
     }
 
     @Synchronized

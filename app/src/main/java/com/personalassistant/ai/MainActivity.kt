@@ -1999,7 +1999,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .order(ByteOrder.LITTLE_ENDIAN)
                         .asFloatBuffer()
                         .get(embedding)
-                    val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                    val languageCode = when {
+                        hasChinese && hasLatin -> "mixed"
+                        hasChinese -> "cmn"
+                        else -> "it"
+                    }
+                    val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
                         ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                     if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
                     playClonedAudio(audio)

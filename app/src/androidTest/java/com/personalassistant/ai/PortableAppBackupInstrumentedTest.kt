@@ -6,6 +6,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.KeyStore
@@ -29,7 +33,7 @@ class PortableAppBackupInstrumentedTest {
 
     @Before
     fun setUp() {
-        context = InstrumentationRegistry.getInstrumentation().targetContext
+        context = InstrumentationRegistry.getInstrumentation().context
         directory = File(context.filesDir, "portable-backup-instrumented").apply {
             deleteRecursively()
             mkdirs()
@@ -131,6 +135,56 @@ class PortableAppBackupInstrumentedTest {
 
         assertTrue(store.facts().contains("当前设备上的数据"))
         assertTrue(store.facts().contains("恢复前新增的数据"))
+    }
+
+    @Test
+    fun malformedMemorySnapshotRollsBackVoiceFilesAndPreferences() {
+        store.remember("恢复前保留的数据")
+        val sourceBytes = ByteArray(2048) { (it * 13).toByte() }
+        val sourcePlain = File(directory, "rollback-source.wav").apply { writeBytes(sourceBytes) }
+        val oldSource = File(voice, "existing-zh-source.venc")
+        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
+        prefs.edit()
+            .putString("imported_file_name_zh", oldSource.name)
+            .putString("imported_display_name_zh", "原始中文声音")
+            .commit()
+
+        val malformedZip = File(cache, "malformed.zip")
+        ZipOutputStream(FileOutputStream(malformedZip)).use { zip ->
+            zip.putNextEntry(ZipEntry("memory.json"))
+            zip.write("{not valid json".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            val profiles = JSONObject()
+            for (language in listOf("zh", "it", "mix")) {
+                profiles.put(language, JSONObject()
+                    .put("hasSource", false)
+                    .put("hasPrepared", false)
+                    .put("hasEmbedding", false))
+            }
+            val manifest = JSONObject().put("format", 1).put("profiles", profiles)
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val encryptedBackup = File(cache, "malformed.paib")
+        val password = "rollback backup password".toCharArray()
+        PortableBackupCrypto.encryptFile(malformedZip, encryptedBackup, password)
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+
+        try {
+            backup.restoreEncryptedBackup(encryptedBackup, password)
+            throw AssertionError("Invalid memory JSON must abort the restore transaction")
+        } catch (_: Exception) {
+            // Expected: files, preferences and encrypted memory must be rolled back.
+        }
+
+        assertTrue(store.facts().contains("恢复前保留的数据"))
+        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
+        assertEquals("原始中文声音", prefs.getString("imported_display_name_zh", null))
+        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
+        val decoded = File(directory, "rollback-decoded.wav")
+        vault.decryptFile(oldSource, decoded, "zh", "source")
+        assertArrayEquals(sourceBytes, decoded.readBytes())
     }
 
     private fun wavBytes(sampleCount: Int): ByteArray {
