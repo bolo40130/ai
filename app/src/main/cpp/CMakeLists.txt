@@ -31,7 +31,9 @@ if(ANDROID)
         message(FATAL_ERROR "Pinned ZONOS3 source did not define zyphra-textnorm")
     endif()
     set_target_properties(zyphra-textnorm PROPERTIES IMPORTED_LOCATION "${TEXTNORM_ANDROID_LIB}")
-    remove_dependencies(zyphra-textnorm zyphra-textnorm-build)
+    # The pinned upstream target has a host-Cargo build dependency. The Android
+    # workflow removes that one dependency after checkout and supplies the ARM64
+    # static library through IMPORTED_LOCATION.
     target_sources(personal_ai_voice PRIVATE "${ZONOS3_GGML_DIR}/src/server/textnorm.cpp")
     target_include_directories(personal_ai_voice PRIVATE "${ZONOS3_GGML_DIR}/src/server")
     target_link_libraries(personal_ai_voice PRIVATE zyphra-textnorm)
