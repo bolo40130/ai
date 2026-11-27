@@ -108,4 +108,25 @@ class MemorySearchTest {
     fun keepsNegationAsAUsefulSearchTerm() {
         assertTrue(MemorySearch.score("Non voglio il formaggio.", "non formaggio") > 0)
     }
+    @Test
+    fun boundedContextPreservesExplicitFactsBeforeRecentHistory() {
+        val facts = "用户明确记住的信息：\n• 不吃洋葱\n• 喜欢简短例句"
+        val history = "相关历史对话：\n" + "旧对话。".repeat(30) + "最近一次讨论。"
+        val result = MemoryContextComposer.compose(facts, history, 100)
+
+        assertTrue(result.startsWith(facts))
+        assertTrue(result.contains("相关历史对话："))
+        assertTrue(result.endsWith("最近一次讨论。"))
+        assertTrue(result.length <= 100)
+    }
+
+    @Test
+    fun boundedContextKeepsUsefulHistoryWhenThereAreNoExplicitFacts() {
+        val history = "相关历史对话：\n" + "较早内容。".repeat(30) + "最新内容。"
+        val result = MemoryContextComposer.compose("", history, 45)
+
+        assertTrue(result.length <= 45)
+        assertTrue(result.endsWith("最新内容。"))
+    }
+
 }
