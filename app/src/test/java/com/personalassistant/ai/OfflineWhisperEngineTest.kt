@@ -90,6 +90,24 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun vadPreservesShortRepliesAlongsideLongerSpeech() {
+        val samples = FloatArray(16_000 * 4)
+        // A short 200 ms reply ("sì"/"no") followed by a longer utterance.
+        for (i in 4_800 until 8_000) {
+            samples[i] = if (i % 2 == 0) 0.22f else -0.22f
+        }
+        for (i in 24_000 until 40_000) {
+            samples[i] = if (i % 2 == 0) 0.22f else -0.22f
+        }
+
+        val chunks = OfflineSpeechChunker.split(samples)
+
+        assertEquals("The short first reply must not be discarded", 2, chunks.size)
+        assertTrue(chunks.first().size >= 120 * 16)
+        assertTrue(chunks.last().size >= 420 * 16)
+    }
+
+    @Test
     fun vadSplitsLongContinuousSpeechIntoBoundedChunks() {
         val samples = FloatArray(16_000 * 20) { index ->
             if (index % 2 == 0) 0.18f else -0.18f
