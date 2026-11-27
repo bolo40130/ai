@@ -401,6 +401,26 @@ class LocalMemoryStore(context: Context) {
         .put("lapses", card.lapses)
         .put("easeFactor", card.easeFactor)
 
+    /** Delete one persisted turn by its visible history index. */
+    @Synchronized
+    fun deleteConversationMessage(index: Int): Boolean {
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: return false
+        if (index !in 0 until messages.length()) return false
+        messages.remove(index)
+        root.put("messages", messages)
+        writeRoot(root)
+        return true
+    }
+
+    /** Start a clean chat while preserving explicit facts, vocabulary and learning progress. */
+    @Synchronized
+    fun clearConversationHistory() {
+        val root = readRoot()
+        root.put("messages", JSONArray())
+        writeRoot(root)
+    }
+
     @Synchronized
     fun history(): List<Message> {
         val messages = readRoot().optJSONArray("messages") ?: return emptyList()
