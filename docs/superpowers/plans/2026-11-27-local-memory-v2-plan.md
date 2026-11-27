@@ -61,6 +61,7 @@ Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
 - [x] Package memory, vocabulary, original/prepared voice samples, 192-d embeddings and profile metadata into a versioned archive.
 - [x] Stage and verify restored voice assets before replacing profile files; rollback profile files, preferences and memory on handled failures.
 - [ ] Add SAF create/open flows and password entry; do not persist the backup password.
-- [ ] Add Android instrumentation tests for end-to-end backup/restore, wrong password, corrupted ZIP, and failure rollback.
+- [x] Add Android instrumentation tests for end-to-end memory/vocabulary/voice-asset backup restore and wrong-password non-mutation.
+- [ ] Add malformed ZIP, injected mid-commit failure rollback, and interrupted-process recovery tests.
 - [ ] Verify cross-device restore and interrupted-process recovery on physical Android devices.
 - Model weights are intentionally excluded; they are reproducible downloads and too large for routine personal backups.
