@@ -3,6 +3,7 @@
 
 #include "zonos3.h"
 #include "zac.h"
+#include "server/textnorm.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@ zonos3_model g_backbone;
 zac_model g_decoder;
 bool g_backbone_loaded = false;
 bool g_decoder_loaded = false;
+zs::TextNormalizer g_text_normalizer;
 
 std::string java_string(JNIEnv *env, jstring value) {
     if (!value) return {};
@@ -85,9 +87,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadTtsRuntime(
  */
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
-    JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value) {
+    JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value, jstring language_value) {
     const std::string text = java_string(env, text_value);
-    if (text.empty() || !embedding_value || env->GetArrayLength(embedding_value) != 192) {
+    const std::string language = java_string(env, language_value);
+    if (text.empty() || (language != "cmn" && language != "it" && language != "mixed") ||
+        !embedding_value || env->GetArrayLength(embedding_value) != 192) {
         TTS_LOGE("TTS requires non-empty text and a 192-value speaker embedding");
         return nullptr;
     }
@@ -108,11 +112,14 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         return nullptr;
     }
 
+    // The upstream ZONOS3 language selector is a text-normalization grammar, not a language token.
+    // "mixed" deliberately keeps both scripts intact and only collapses line breaks.
+    const std::string normalized_text = g_text_normalizer.normalize(text, language);
     zonos3_prompt_options options;
     options.speaker_embedding = embedding.data();
     zonos3_prompt prompt;
     std::string prompt_error;
-    if (!zonos3_build_prompt(g_backbone, text, options, prompt, &prompt_error)) {
+    if (!zonos3_build_prompt(g_backbone, normalized_text, options, prompt, &prompt_error)) {
         TTS_LOGE("Could not build TTS prompt: %s", prompt_error.c_str());
         return nullptr;
     }

@@ -65,3 +65,10 @@ Files: new `MemorySearch.kt`, `LocalMemoryStore.kt`, `MemorySearchTest.kt`.
 - [ ] Add malformed ZIP, injected mid-commit failure rollback, and interrupted-process recovery tests.
 - [ ] Verify cross-device restore and interrupted-process recovery on physical Android devices.
 - Model weights are intentionally excluded; they are reproducible downloads and too large for routine personal backups.
+
+
+## Task 5 — Voice clone language correctness
+- [x] Keep separate zh / it / mix speaker embeddings and select the profile from each speech segment.
+- [x] Use the pinned upstream ZONOS3 text normalizer with the correct Mandarin (cmn) or Italian (it) grammar before prompt construction.
+- [x] Preserve mixed-script segments without forcing one language grammar.
+- [ ] Validate pronunciation and similarity with controlled Mandarin, Italian and mixed-language samples on ROG Phone 7.

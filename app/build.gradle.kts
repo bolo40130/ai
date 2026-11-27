@@ -11,6 +11,7 @@ plugins {
 }
 
 val zonos3Source = providers.gradleProperty("zonos3Source").orNull
+val textnormAndroidLib = providers.gradleProperty("textnormAndroidLib").orNull
 
 val sherpaOnnxAar = layout.buildDirectory.file("third_party/sherpa-onnx-2.0.3.aar")
 val downloadSherpaOnnxAar by tasks.registering {
@@ -74,6 +75,9 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments += "-DZONOS3_GGML_DIR=$zonos3Source"
+                    if (textnormAndroidLib != null) {
+                        arguments += "-DTEXTNORM_ANDROID_LIB=$textnormAndroidLib"
+                    }
                     targets += "personal_ai_voice"
                     cppFlags += "-std=c++17"
                 }

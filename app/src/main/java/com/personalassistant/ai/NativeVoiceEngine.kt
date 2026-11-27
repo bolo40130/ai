@@ -36,7 +36,7 @@ object NativeVoiceEngine {
     @JvmStatic external fun nativeLoadTtsRuntime(backbonePath: String, decoderPath: String): Boolean
 
     /** Generate mono float32 PCM at 44.1 kHz from text and one language profile embedding. */
-    @JvmStatic external fun nativeGenerateSpeech(text: String, speakerEmbedding: FloatArray): FloatArray?
+    @JvmStatic external fun nativeGenerateSpeech(text: String, speakerEmbedding: FloatArray, languageCode: String): FloatArray?
 
     /** Release decoder and backbone memory. */
     @JvmStatic external fun nativeUnloadTtsRuntime()

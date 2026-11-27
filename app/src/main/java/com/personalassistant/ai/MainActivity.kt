@@ -1060,7 +1060,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val embedding = FloatArray(192)
                 ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
                 embeddingBytes.fill(0)
-                val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding)
+                val languageCode = when {
+                    hasChinese && hasLatin -> "mixed"
+                    hasChinese -> "cmn"
+                    else -> "it"
+                }
+                val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
                     ?: throw IllegalStateException("原生语音生成失败")
                 if (epoch != streamEpoch) return
                 if (!firstAudioReported) {
@@ -2071,8 +2076,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
-
     private fun showPortableBackupMenu() {
         if (localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
@@ -2106,7 +2109,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (restoring) "输入备份密码" else "设置备份密码")
-            .setMessage("密码不会上传或保存在应用中。忘记密码将无法恢复备份。备份包含对话记忆、词汇本和三种声音档案，不包含大型模型文件。")
+            .setMessage(
+                if (restoring) "恢复会替换本机现有对话记忆、词汇本和三种声音档案。请先确认你选择的是正确的备份文件。密码不会上传或保存在应用中。"
+                else "备份包含对话记忆、词汇本和三种声音档案，不包含大型模型文件。密码不会上传或保存在应用中；忘记密码将无法恢复备份。"
+            )
             .setView(layout)
             .setNegativeButton("取消", null)
             .setPositiveButton("继续", null)
@@ -2137,12 +2143,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         putExtra(Intent.EXTRA_TITLE, "PersonalAI-Backup.paib")
                     }
                 }
-                startActivityForResult(intent, if (restoring) BACKUP_RESTORE_REQUEST else BACKUP_CREATE_REQUEST)
+                try {
+                    startActivityForResult(intent, if (restoring) BACKUP_RESTORE_REQUEST else BACKUP_CREATE_REQUEST)
+                } catch (error: Exception) {
+                    pendingBackupPassword?.fill(0.toChar())
+                    pendingBackupPassword = null
+                    engineStatus.text = "无法打开系统文件选择器：" + (error.message ?: "未知错误")
+                }
             }
         }
         dialog.show()
     }
 
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VOICE_AUDIO_PICK_REQUEST && resultCode == RESULT_OK) {
