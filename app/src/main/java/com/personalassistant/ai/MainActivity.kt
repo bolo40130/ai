@@ -81,7 +81,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechQueueExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(2)
     )
-    private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
@@ -1160,16 +1159,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             if (nativeTtsReady && embeddingFile.isFile) {
                 val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
-                require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
-                val embedding = FloatArray(192)
-                ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
-                embeddingBytes.fill(0)
-                // Mixed Chinese/Italian text has already been split into
-                // language-specific runs, each using its own speaker embedding.
+                val embedding = try {
+                    require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
+                    FloatArray(192).also {
+                        ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
+                    }
+                } finally {
+                    embeddingBytes.fill(0)
+                }
+                // Each language run uses its own speaker embedding.
                 val languageCode = if (hasChinese) "cmn" else "it"
-                val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
-                    ?: throw IllegalStateException("原生语音生成失败")
-                if (epoch != streamEpoch) return
+                val audio = try {
+                    NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                        ?: throw IllegalStateException("原生语音生成失败")
+                } finally {
+                    embedding.fill(0f)
+                }
+                if (epoch != streamEpoch) { audio.fill(0f); return }
                 if (!firstAudioReported) {
                     firstAudioReported = true
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
@@ -1179,31 +1185,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = false, expectedEpoch = epoch)
                 } catch (_: Throwable) {
-                    if (epoch == streamEpoch) runOnUiThread {
-                        if (epoch != streamEpoch) return@runOnUiThread
-                        val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                        tts?.setLanguage(language)
-                        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
-                    }
+                    if (epoch == streamEpoch) enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
+                } finally {
+                    audio.fill(0f)
                 }
             } else if (epoch == streamEpoch) {
-                runOnUiThread {
-                    if (epoch != streamEpoch) return@runOnUiThread
-                    val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                    tts?.setLanguage(language)
-                    tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_segment")
-                }
+                enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_segment")
             }
         } catch (_: Throwable) {
-            if (epoch == streamEpoch) runOnUiThread {
-                if (epoch != streamEpoch) return@runOnUiThread
-                val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                tts?.setLanguage(language)
-                tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_fallback")
-            }
+            if (epoch == streamEpoch) enqueueStreamingSystemSpeech(
+                text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_fallback"
+            )
         }
     }
 
+    /** Queue a language-tagged utterance; avoid racing global setLanguage() in mixed speech. */
+    private fun enqueueStreamingSystemSpeech(text: String, languageTag: String, epoch: Long, utteranceId: String) {
+        runOnUiThread {
+            if (epoch != streamEpoch) return@runOnUiThread
+            val parameters = Bundle().apply {
+                putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, languageTag.replace('-', '_'))
+            }
+            tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, utteranceId)
+        }
+    }
     private fun showConversationHistory() {
         if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
             engineStatus.text = "请等待当前回复或数据操作完成后再管理对话。"
@@ -3162,7 +3167,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         verifyExecutor.shutdown()
         speechQueueExecutor.shutdownNow()
-        audioPlaybackExecutor.shutdownNow()
         localEngine.close()
         activeRecognizer?.destroy()
         activeRecognizer = null
