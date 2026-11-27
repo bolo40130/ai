@@ -1,6 +1,7 @@
 package com.personalassistant.ai
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -8,7 +9,7 @@ import org.junit.Test
 class OfflineWhisperEngineTest {
     @Test
     fun recognitionModesKeepLanguageHintsIndependent() {
-        assertEquals("", SpeechRecognitionMode.AUTO_MIXED.languageHint)
+        assertEquals("zh,it", SpeechRecognitionMode.AUTO_MIXED.languageHint)
         assertEquals("zh", SpeechRecognitionMode.CHINESE.languageHint)
         assertEquals("it", SpeechRecognitionMode.ITALIAN.languageHint)
     }
@@ -23,7 +24,7 @@ class OfflineWhisperEngineTest {
 
     @Test
     fun modelCatalogRejectsPartialModel() {
-        val directory = createTempDir(prefix = "whisper-partial-")
+        val directory = Files.createTempDirectory("whisper-partial-").toFile()
         try {
             File(directory, "tiny-encoder.int8.onnx").writeBytes(byteArrayOf(1))
             assertThrows(IllegalArgumentException::class.java) {
@@ -36,7 +37,7 @@ class OfflineWhisperEngineTest {
 
     @Test
     fun modelCatalogAcceptsCompleteModelFiles() {
-        val directory = createTempDir(prefix = "whisper-complete-")
+        val directory = Files.createTempDirectory("whisper-complete-").toFile()
         try {
             listOf("tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt")
                 .forEach { File(directory, it).writeBytes(byteArrayOf(1, 2, 3)) }
