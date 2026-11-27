@@ -9,12 +9,11 @@ import java.io.File
 
 /**
  * Local Whisper multilingual tiny INT8 inference.
- *
  * Call from a dedicated worker thread. The native recognizer is stateful and
  * serial access is enforced by this class. Audio must be mono Float PCM at 16 kHz.
  */
 enum class SpeechRecognitionMode(val languageHint: String) {
-    AUTO_MIXED(""),
+    AUTO_MIXED("zh,it"),
     CHINESE("zh"),
     ITALIAN("it")
 }
@@ -95,11 +94,7 @@ class OfflineWhisperEngine(
         val started = System.nanoTime()
         val stream = recognizer.createStream()
         try {
-            when (mode) {
-                SpeechRecognitionMode.AUTO_MIXED -> stream.setOption("language_candidates", "zh,it")
-                SpeechRecognitionMode.CHINESE -> stream.setOption("language", "zh")
-                SpeechRecognitionMode.ITALIAN -> stream.setOption("language", "it")
-            }
+            stream.setOption("language_candidates", mode.languageHint)
             stream.acceptWaveform(samples, sampleRate = 16000)
             recognizer.decode(stream)
             val result = recognizer.getResult(stream)

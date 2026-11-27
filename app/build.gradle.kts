@@ -1,3 +1,10 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,37 +18,38 @@ val downloadSherpaOnnxAar by tasks.registering {
     outputs.file(output)
     doLast {
         val expectedSha256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
+        fun sha256(file: File): String =
+            MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                .joinToString("") { byte -> "%02x".format(byte) }
+
         if (output.isFile && output.length() > 0L) {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(output.readBytes()).joinToString("") { "%02x".format(it) }
-            if (digest == expectedSha256) return@doLast
+            if (sha256(output) == expectedSha256) return@doLast
             output.delete()
         }
         output.parentFile.mkdirs()
-        val temporary = java.io.File(output.parentFile, output.name + ".part")
-        val connection = java.net.URL(
+        val temporary = File(output.parentFile, output.name + ".part")
+        val connection = URL(
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar"
-        ).openConnection().apply {
-            connectTimeout = 30_000
-            readTimeout = 120_000
-            setRequestProperty("User-Agent", "PersonalAIAssistant-Gradle")
-        }
+        ).openConnection() as HttpURLConnection
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 120_000
+        connection.setRequestProperty("User-Agent", "PersonalAIAssistant-Gradle")
         try {
-            connection.getInputStream().use { input ->
+            connection.inputStream.use { input ->
                 temporary.outputStream().buffered().use { sink -> input.copyTo(sink) }
             }
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(temporary.readBytes()).joinToString("") { "%02x".format(it) }
+            val digest = sha256(temporary)
             check(digest == expectedSha256) {
                 "sherpa-onnx AAR SHA-256 mismatch: $digest"
             }
-            java.nio.file.Files.move(
+            Files.move(
                 temporary.toPath(),
                 output.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
             )
         } finally {
+            connection.disconnect()
             temporary.delete()
         }
     }
