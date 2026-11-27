@@ -491,30 +491,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(controls)
 
         setContentView(root)
-        AppStorageCoordinator.restoreRecoveryInProgress = true
-        try {
-            memoryExecutor.execute({
-                PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
-                    .recoverInterruptedRestore()
-            }) { result ->
-                AppStorageCoordinator.restoreRecoveryInProgress = false
-                result.fold(
-                    onSuccess = { recovered ->
-                        AppStorageCoordinator.backupRecoveryFailed = false
-                        if (recovered) AppStorageCoordinator.notifyRestoreCompleted()
-                        else refreshRestoredConversationIfNeeded()
-                    },
-                    onFailure = { error ->
-                        AppStorageCoordinator.backupRecoveryFailed = true
-                        engineStatus.text = "检测到上次恢复未完成，自动回滚失败。请勿修改记忆和声音档案。原因：" +
-                            (error.message ?: "未知错误")
-                    }
-                )
+        if (AppStorageCoordinator.beginRestoreRecovery()) {
+            try {
+                memoryExecutor.execute({
+                    PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
+                        .recoverInterruptedRestore()
+                }) { result ->
+                    result.fold(
+                        onSuccess = { recovered ->
+                            AppStorageCoordinator.backupRecoveryFailed = false
+                            AppStorageCoordinator.completeRestoreRecovery(recovered)
+                        },
+                        onFailure = { error ->
+                            AppStorageCoordinator.backupRecoveryFailed = true
+                            AppStorageCoordinator.completeRestoreRecovery(false)
+                            if (!activityDestroyed) {
+                                engineStatus.text = "检测到上次恢复未完成，自动回滚失败。请勿修改记忆和声音档案。原因：" +
+                                    (error.message ?: "未知错误")
+                            }
+                        }
+                    )
+                }
+            } catch (error: Exception) {
+                AppStorageCoordinator.backupRecoveryFailed = true
+                AppStorageCoordinator.completeRestoreRecovery(false)
+                engineStatus.text = "无法启动恢复检查，数据操作已锁定：" + (error.message ?: "未知错误")
             }
-        } catch (error: Exception) {
-            AppStorageCoordinator.restoreRecoveryInProgress = false
-            AppStorageCoordinator.backupRecoveryFailed = true
-            engineStatus.text = "无法启动恢复检查，数据操作已锁定：" + (error.message ?: "未知错误")
         }
         AppStorageCoordinator.addRestoreListener(restoreListener)
         refreshRestoredConversationIfNeeded()

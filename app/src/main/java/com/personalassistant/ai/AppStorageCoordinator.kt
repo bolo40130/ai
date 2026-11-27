@@ -6,12 +6,34 @@ package com.personalassistant.ai
  */
 internal object AppStorageCoordinator {
     private val restoreListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
     @Volatile var restoreGeneration: Long = 0L
         private set
+    @Volatile var backupRestoreInProgress: Boolean = false
+    @Volatile var restoreRecoveryInProgress: Boolean = false
+        private set
+    @Volatile var backupRecoveryFailed: Boolean = false
+    @Volatile var voiceImportInProgress: Boolean = false
+    @Volatile var voicePrepareInProgress: Boolean = false
+    @Volatile var nativeTtsInProgress: Boolean = false
+
+    @Synchronized
+    fun beginRestoreRecovery(): Boolean {
+        if (restoreRecoveryInProgress) return false
+        restoreRecoveryInProgress = true
+        return true
+    }
+
+    @Synchronized
+    fun completeRestoreRecovery(recovered: Boolean) {
+        if (recovered) restoreGeneration += 1L
+        restoreRecoveryInProgress = false
+        notifyListeners()
+    }
 
     fun addRestoreListener(listener: () -> Unit) {
         restoreListeners.add(listener)
-        listener()
+        runCatching { listener() }
     }
 
     fun removeRestoreListener(listener: () -> Unit) {
@@ -20,13 +42,10 @@ internal object AppStorageCoordinator {
 
     fun notifyRestoreCompleted() {
         restoreGeneration += 1L
-        restoreListeners.forEach { listener -> runCatching { listener() } }
+        notifyListeners()
     }
 
-    @Volatile var backupRestoreInProgress: Boolean = false
-    @Volatile var restoreRecoveryInProgress: Boolean = false
-    @Volatile var backupRecoveryFailed: Boolean = false
-    @Volatile var voiceImportInProgress: Boolean = false
-    @Volatile var voicePrepareInProgress: Boolean = false
-    @Volatile var nativeTtsInProgress: Boolean = false
+    private fun notifyListeners() {
+        restoreListeners.forEach { listener -> runCatching { listener() } }
+    }
 }
