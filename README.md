@@ -29,7 +29,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Selected topic and mode are stored locally.
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
-- A local vocabulary notebook supports Italian terms, Chinese meanings, optional example sentences, due-date review, deletion, and an SM-2-inspired Again / Hard / Good / Easy schedule. Vocabulary data is stored in the encrypted local memory store.
+- A local vocabulary notebook supports Italian terms, Chinese meanings, optional example sentences, due-date review, deletion, and an SM-2-inspired Again / Hard / Good / Easy schedule. Vocabulary data is stored in the encrypted local memory store.\n- A learning dashboard reports practice count, average ASR text-match score, due vocabulary, and a conservative repetition-based mastery estimate. Learner-confirmed grammar corrections can be saved, reviewed and cleared in the encrypted memory store; the app does not automatically trust every model correction.
 
 ### Conversation and long-term memory
 
@@ -39,7 +39,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Storage is bounded to 500 messages (up to 3,000 characters each) and 100 explicit facts (up to 500 characters each).
 - Context selection keeps the most recent 16 messages and can add up to 6 relevant older messages and 8 relevant facts, subject to a 4,500-character context limit.
 - Local retrieval uses corpus-aware BM25 ranking, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. It runs only over decrypted in-memory candidates; no plaintext index is persisted. Saved vocabulary pairs also expand a Chinese query to its Italian counterpart (and vice versa). This is cross-language lexical retrieval, not neural embedding/vector search.
-- Supported explicit remember/forget commands are available in Chinese, English, and Italian.
+- Supported explicit remember/forget commands are available in Chinese, English, and Italian.\n- Conversation history can be searched and individual turns deleted. Starting a new chat clears conversation messages while preserving explicit facts, vocabulary, grammar corrections and learning progress.
 - Disk operations run on a process-wide serial background worker. A decrypted snapshot cache exists only in process memory; no plaintext search index is written to disk.
 - Authentication, key, and schema errors fail closed. Existing encrypted data is not silently replaced with an empty store.
 - Android Auto Backup is disabled, but the app now provides an explicit portable encrypted backup through the system document picker. The archive includes memory, vocabulary, original/prepared voice audio, 192-d speaker embeddings and the three profile settings. It is encrypted independently with PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM, so it can be restored on another device; restored app data is re-encrypted with that device's Android Keystore key.
