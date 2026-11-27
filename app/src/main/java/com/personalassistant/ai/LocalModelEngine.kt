@@ -254,7 +254,8 @@ class LocalModelEngine(context: Context) {
             val callback = object : MessageCallback {
                 override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                     val chunk = message.toString()
-                    if (chunk.isNotEmpty() && !cancelled.get()) {
+                    // Native runtimes may deliver a late token after onDone; ignore it once the turn is terminal.
+                    if (chunk.isNotEmpty() && !cancelled.get() && !completed.get()) {
                         firstChunkAt.compareAndSet(0L, SystemClock.elapsedRealtime())
                         chunkCount.incrementAndGet()
                         characterCount.addAndGet(chunk.length)
