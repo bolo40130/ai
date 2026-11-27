@@ -79,6 +79,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
     @Volatile private var backupBusy = false
+    @Volatile private var nativeTtsBusy = false
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
     private lateinit var asrModeButton: Button
@@ -2147,6 +2148,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakText(text: String) {
+        if (backupBusy) {
+            engineStatus.text = "正在进行加密备份或恢复，暂时无法生成克隆语音。"
+            return
+        }
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
         val profile = when {
@@ -2156,9 +2161,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val embeddingFile = voiceEmbeddingFile(profile)
         if (nativeTtsReady && embeddingFile.isFile) {
-            engineStatus.text = "正在使用你的${voiceLanguageLabel(profile)}声音生成语音…"
-            verifyExecutor.execute {
-                try {
+            engineStatus.text = "正在使用你的" + voiceLanguageLabel(profile) + "声音生成语音…"
+            nativeTtsBusy = true
+            try {
+                verifyExecutor.execute {
+                    try {
                     val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
                     require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
                     val embedding = FloatArray(192)
@@ -2182,8 +2189,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         tts?.setLanguage(fallbackLanguage)
                         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
                         engineStatus.text = "克隆语音暂不可用，已切换系统语音：${error.message ?: "原生合成错误"}"
+                    } finally {
+                        nativeTtsBusy = false
                     }
                 }
+            } catch (error: Exception) {
+                nativeTtsBusy = false
+                engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
             }
             return
         }
@@ -2281,7 +2293,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showPortableBackupMenu() {
-        if (backupBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
         }
@@ -2332,6 +2344,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 pendingBackupPassword?.fill(0.toChar())
                 pendingBackupPassword = first.toCharArray()
                 pendingBackupRestore = restoring
+                backupBusy = true
                 password.text.clear()
                 confirm?.text?.clear()
                 dialog.dismiss()
@@ -2352,6 +2365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (error: Exception) {
                     pendingBackupPassword?.fill(0.toChar())
                     pendingBackupPassword = null
+                    backupBusy = false
                     engineStatus.text = "无法打开系统文件选择器：" + (error.message ?: "未知错误")
                 }
             }
@@ -2372,41 +2386,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             pendingBackupPassword = null
             if (resultCode != RESULT_OK || data?.data == null) {
                 password?.fill(0.toChar())
+                backupBusy = false
                 return
             }
-            if (password == null) return
+            if (password == null) {
+                backupBusy = false
+                return
+            }
             val uri = data.data!!
-            backupBusy = true
             engineStatus.text = if (restoring) "正在验证并恢复加密备份，请勿关闭应用…" else "正在创建并写入加密备份…"
-            verifyExecutor.execute {
-                val transfer = File(cacheDir, "portable-backup-transfer.paib")
-                try {
-                    val backup = PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
-                    if (restoring) {
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(transfer).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var total = 0L
-                                while (true) {
-                                    val count = input.read(buffer)
-                                    if (count < 0) break
-                                    total += count
-                                    require(total <= 512L * 1024L * 1024L) { "备份文件超过 512 MB。" }
-                                    output.write(buffer, 0, count)
+            try {
+                memoryExecutor.execute({
+                    val transfer = File(cacheDir, "portable-backup-transfer.paib")
+                    try {
+                        val backup = PortableAppBackup(cacheDir, voiceDirectory, memoryStore, voicePrefs, voiceVault)
+                        if (restoring) {
+                            contentResolver.openInputStream(uri)?.use { input ->
+                                FileOutputStream(transfer).use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= 512L * 1024L * 1024L) { "备份文件超过 512 MB。" }
+                                        output.write(buffer, 0, count)
+                                    }
+                                    output.fd.sync()
                                 }
-                                output.fd.sync()
-                            }
-                        } ?: throw IllegalStateException("无法读取备份文件。")
-                        backup.restoreEncryptedBackup(transfer, password)
-                    } else {
-                        backup.createEncryptedBackup(transfer, password)
-                        contentResolver.openOutputStream(uri, "w")?.use { output ->
-                            FileInputStream(transfer).use { it.copyTo(output, 64 * 1024) }
-                        } ?: throw IllegalStateException("无法写入备份文件。")
+                            } ?: throw IllegalStateException("无法读取备份文件。")
+                            backup.restoreEncryptedBackup(transfer, password)
+                        } else {
+                            backup.createEncryptedBackup(transfer, password)
+                            contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                FileInputStream(transfer).use { it.copyTo(output, 64 * 1024) }
+                            } ?: throw IllegalStateException("无法写入备份文件。")
+                        }
+                        if (restoring) memoryStore.contextForModel() else ""
+                    } finally {
+                        password.fill(0.toChar())
+                        transfer.delete()
                     }
-                    val context = if (restoring) memoryStore.contextForModel() else ""
-                    runOnUiThread {
-                        if (!activityDestroyed) {
+                }) { result ->
+                    backupBusy = false
+                    if (activityDestroyed || isFinishing || isDestroyed) return@execute
+                    result.fold(
+                        onSuccess = { context ->
                             if (restoring) {
                                 localEngine.resetConversation(context) { status ->
                                     runOnUiThread {
@@ -2416,17 +2441,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             } else {
                                 engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
                             }
+                        },
+                        onFailure = { error ->
+                            engineStatus.text = "备份操作失败：" + (error.message ?: "未知错误")
                         }
-                    }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        if (!activityDestroyed) engineStatus.text = "备份操作失败：" + (error.message ?: "未知错误")
-                    }
-                } finally {
-                    password.fill(0.toChar())
-                    transfer.delete()
-                    runOnUiThread { if (!activityDestroyed) backupBusy = false }
+                    )
                 }
+            } catch (error: Exception) {
+                password.fill(0.toChar())
+                backupBusy = false
+                engineStatus.text = "无法启动备份任务：" + (error.message ?: "未知错误")
             }
             return
         }
