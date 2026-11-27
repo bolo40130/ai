@@ -412,6 +412,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "意大利语词汇本 · 今日复习"
             setOnClickListener { showVocabularyNotebook() }
         })
+        root.addView(Button(this).apply {
+            text = "意大利语学习进度 · 语法纠错记录"
+            setOnClickListener { showItalianLearningDashboard() }
+        })
 
         root.addView(Button(this).apply {
             text = "清除本机记忆"
@@ -1195,6 +1199,134 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     }
                                 }
                             }
+                        )
+                    }
+                    .show()
+            }
+        )
+    }
+
+    private fun showItalianLearningDashboard() {
+        runMemoryTask(
+            operation = {
+                Triple(
+                    memoryStore.italianLearningSnapshot(),
+                    memoryStore.vocabulary(),
+                    memoryStore.italianGrammarCorrections(10)
+                )
+            },
+            onSuccess = { (progress, cards, corrections) ->
+                val due = cards.count { it.dueAt <= System.currentTimeMillis() }
+                val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
+                val report = "跟读练习：\${progress.sessions} 次\n" +
+                    "平均文本匹配度：\${progress.averageAccuracyPercent}%\n" +
+                    "词汇卡片：\${cards.size} 张 · 今日待复习：\${due} 张\n" +
+                    "初步熟练词汇：\${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
+                    "已保存语法纠错：\${corrections.size} 条最近记录"
+                AlertDialog.Builder(this)
+                    .setTitle("意大利语学习进度")
+                    .setMessage(report)
+                    .setItems(arrayOf("查看语法纠错历史", "记录一条已确认的语法纠错", "打开今日词汇复习")) { _, which ->
+                        when (which) {
+                            0 -> showGrammarCorrectionHistory()
+                            1 -> showGrammarCorrectionDialog()
+                            2 -> showVocabularyNotebook()
+                        }
+                    }
+                    .setNegativeButton("关闭", null)
+                    .show()
+            }
+        )
+    }
+
+    private fun showGrammarCorrectionDialog() {
+        val original = EditText(this).apply {
+            hint = "我原来怎么说（意大利语）"
+            minLines = 1
+            maxLines = 2
+        }
+        val corrected = EditText(this).apply {
+            hint = "确认后的自然表达（意大利语）"
+            minLines = 1
+            maxLines = 2
+        }
+        val explanation = EditText(this).apply {
+            hint = "中文解释（可选）"
+            minLines = 1
+            maxLines = 3
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 0)
+            addView(original)
+            addView(corrected)
+            addView(explanation)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("记录一条已确认的语法纠错")
+            .setMessage("只保存你确认正确的修改，不会自动把模型可能出错的建议写入学习记录。")
+            .setView(layout)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val before = original.text.toString().trim()
+                val after = corrected.text.toString().trim()
+                if (before.isBlank() || after.isBlank()) {
+                    engineStatus.text = "请填写原句和正确表达。"
+                    return@setOnClickListener
+                }
+                runMemoryTask(
+                    operation = {
+                        memoryStore.recordItalianGrammarCorrection(
+                            before, after, explanation.text.toString()
+                        )
+                    },
+                    onSuccess = {
+                        dialog.dismiss()
+                        engineStatus.text = "已保存到加密语法纠错记录。"
+                    }
+                )
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showGrammarCorrectionHistory() {
+        runMemoryTask(
+            operation = { memoryStore.italianGrammarCorrections(50) },
+            onSuccess = { items ->
+                if (items.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("语法纠错历史")
+                        .setMessage("还没有已确认的纠错记录。")
+                        .setPositiveButton("关闭", null)
+                        .show()
+                    return@runMemoryTask
+                }
+                val labels = items.map { "\${it.original} → \${it.corrected}" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("语法纠错历史（最近 \${items.size} 条）")
+                    .setItems(labels) { _, which ->
+                        val item = items[which]
+                        AlertDialog.Builder(this)
+                            .setTitle(item.corrected)
+                            .setMessage("原句：\${item.original}\n\n中文说明：\${item.explanation.ifBlank { "未添加说明" }}")
+                            .setPositiveButton("关闭", null)
+                            .setNeutralButton("删除全部历史") { _, _ ->
+                                runMemoryTask(
+                                    operation = { memoryStore.clearItalianGrammarCorrections() },
+                                    onSuccess = { engineStatus.text = "语法纠错历史已清除。" }
+                                )
+                            }
+                            .show()
+                    }
+                    .setNegativeButton("关闭", null)
+                    .setNeutralButton("清除历史") { _, _ ->
+                        runMemoryTask(
+                            operation = { memoryStore.clearItalianGrammarCorrections() },
+                            onSuccess = { engineStatus.text = "语法纠错历史已清除。" }
                         )
                     }
                     .show()
