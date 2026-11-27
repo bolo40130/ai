@@ -1144,7 +1144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val chinese = EditText(this).apply {
             hint = "中文释义"
-            singleLine = true
+            setSingleLine(true)
         }
         val example = EditText(this).apply {
             hint = "意大利语例句（可选）"
