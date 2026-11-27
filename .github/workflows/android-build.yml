@@ -86,4 +86,24 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 900
-          script: gradle connectedDebugAndroidTest --no-daemon
+          script: |
+            set +e
+            gradle connectedDebugAndroidTest --no-daemon
+            test_status=$?
+            mkdir -p "${RUNNER_TEMP}/android-test-diagnostics"
+            adb logcat -d -v threadtime > "${RUNNER_TEMP}/android-test-diagnostics/logcat.txt" 2>&1
+            adb shell dumpsys activity instrumentation > "${RUNNER_TEMP}/android-test-diagnostics/instrumentation.txt" 2>&1
+            adb shell dumpsys meminfo > "${RUNNER_TEMP}/android-test-diagnostics/meminfo.txt" 2>&1
+            exit "$test_status"
+
+      - name: Upload instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumentation-diagnostics
+          path: |
+            ${{ runner.temp }}/android-test-diagnostics/
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 14
