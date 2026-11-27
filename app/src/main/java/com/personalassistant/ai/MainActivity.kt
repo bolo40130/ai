@@ -1519,26 +1519,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceRecorder.start(
             output,
             onComplete = { file ->
-                runOnUiThread {
-                    val previous = importedVoiceFile(language)
-                    val stored = File(voiceDirectory, "recorded_reference_$language.venc")
-                    val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
-                        (VoiceSampleRecorder.SAMPLE_RATE * 2L)
-                    voiceVault.encryptFile(file, stored, language, "source")
-                    file.delete()
-                    preparedVoiceFile(language).delete()
-                    voiceEmbeddingFile(language).delete()
-                    voicePrefs.edit()
-                        .putString("imported_file_name_$language", stored.name)
-                        .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音（已加密）")
-                        .putString("imported_mime_type_$language", "audio/wav")
-                        .putLong("imported_duration_ms_$language", durationMs)
-                        .remove("prepared_duration_ms_$language")
-                        .apply()
-                    previous?.takeIf { it != stored }?.delete()
-                    voiceButton.isEnabled = true
-                    refreshVoiceSampleStatus()
-                    voiceStatus.text = "${voiceLanguageLabel(language)}录音已加密保存在本机（16 kHz 单声道 WAV）。现在可以执行“准备声音”并提取特征。"
+                voiceImportInProgress = true
+                verifyExecutor.execute {
+                    try {
+                        val previous = importedVoiceFile(language)
+                        val stored = File(voiceDirectory, "recorded_reference_$language.venc")
+                        val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
+                            (VoiceSampleRecorder.SAMPLE_RATE * 2L)
+                        voiceVault.encryptFile(file, stored, language, "source")
+                        file.delete()
+                        preparedVoiceFile(language).delete()
+                        voiceEmbeddingFile(language).delete()
+                        voicePrefs.edit()
+                            .putString("imported_file_name_$language", stored.name)
+                            .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音（已加密）")
+                            .putString("imported_mime_type_$language", "audio/wav")
+                            .putLong("imported_duration_ms_$language", durationMs)
+                            .remove("prepared_duration_ms_$language")
+                            .apply()
+                        previous?.takeIf { it != stored }?.delete()
+                        runOnUiThread {
+                            voiceImportInProgress = false
+                            voiceButton.isEnabled = true
+                            refreshVoiceSampleStatus()
+                            voiceStatus.text = "${voiceLanguageLabel(language)}录音已加密保存在本机（16 kHz 单声道 WAV）。现在可以执行“准备声音”并提取特征。"
+                        }
+                    } catch (error: Exception) {
+                        file.delete()
+                        runOnUiThread {
+                            voiceImportInProgress = false
+                            voiceButton.isEnabled = true
+                            voiceStatus.text = "声音加密保存失败：${error.message ?: "未知错误"}"
+                        }
+                    }
                 }
             },
             onError = { message ->
