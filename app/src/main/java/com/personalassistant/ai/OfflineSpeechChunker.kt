@@ -12,6 +12,9 @@ object OfflineSpeechChunker {
     private const val MIN_SILENCE_MS = 520
     private const val EDGE_PADDING_MS = 160
     private const val MIN_CHUNK_MS = 420
+    // Preserve short but meaningful replies (e.g. "sì", "no", "嗯") when a
+    // longer utterance occurs in the same recording.
+    private const val MIN_SPEECH_MS = 120
     private const val MAX_CHUNK_MS = 8_000
 
     fun split(samples: FloatArray, sampleRate: Int = 16_000): List<FloatArray> {
@@ -35,6 +38,7 @@ object OfflineSpeechChunker {
         val silenceFrames = MIN_SILENCE_MS / FRAME_MS
         val padFrames = EDGE_PADDING_MS / FRAME_MS
         val minFrames = MIN_CHUNK_MS / FRAME_MS
+        val minSpeechFrames = MIN_SPEECH_MS / FRAME_MS
         val maxFrames = MAX_CHUNK_MS / FRAME_MS
 
         val spans = mutableListOf<IntRange>()
@@ -48,7 +52,7 @@ object OfflineSpeechChunker {
                 quietFrames++
                 if (quietFrames >= silenceFrames) {
                     val end = frame - quietFrames + 1
-                    if (end - speechStart >= minFrames) spans += speechStart..end
+                    if (end - speechStart >= minSpeechFrames) spans += speechStart..end
                     speechStart = -1
                     quietFrames = 0
                 }
@@ -56,7 +60,7 @@ object OfflineSpeechChunker {
         }
         if (speechStart >= 0) {
             val end = energy.lastIndex + 1 - quietFrames
-            if (end - speechStart >= minFrames) spans += speechStart..end
+            if (end - speechStart >= minSpeechFrames) spans += speechStart..end
         }
         if (spans.isEmpty()) return listOf(samples.copyOf())
 
@@ -78,7 +82,7 @@ object OfflineSpeechChunker {
                         }
                     }
                 }
-                if (endFrame - startFrame >= minFrames) {
+                if (endFrame - startFrame >= minSpeechFrames) {
                     val from = startFrame * frameSize
                     val to = minOf(samples.size, endFrame * frameSize)
                     if (to > from) chunks += samples.copyOfRange(from, to)
