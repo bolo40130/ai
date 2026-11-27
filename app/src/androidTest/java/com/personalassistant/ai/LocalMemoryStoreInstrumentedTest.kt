@@ -338,6 +338,25 @@ class LocalMemoryStoreInstrumentedTest {
         assertFalse(context.contains("Another unrelated historical note."))
     }
 
+    @Test
+    fun learnerConfirmedGrammarCorrectionsAreEncryptedAndBounded() {
+        store.recordItalianGrammarCorrection(
+            "Io sono andato a casa ieri.",
+            "Sono andato a casa ieri.",
+            "主语代词通常可以省略。"
+        )
+        val correction = store.italianGrammarCorrections().single()
+        assertEquals("Io sono andato a casa ieri.", correction.original)
+        assertEquals("Sono andato a casa ieri.", correction.corrected)
+        assertEquals("主语代词通常可以省略。", correction.explanation)
+
+        val ciphertext = encryptedFile().readText(Charsets.UTF_8)
+        assertFalse(ciphertext.contains("Sono andato a casa ieri."))
+
+        store.clearItalianGrammarCorrections()
+        assertTrue(store.italianGrammarCorrections().isEmpty())
+    }
+
     private fun message(role: String, content: String): JSONObject =
         JSONObject().put("role", role).put("content", content).put("time", 1L)
 
