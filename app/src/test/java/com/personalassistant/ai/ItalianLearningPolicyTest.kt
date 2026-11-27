@@ -28,9 +28,9 @@ class ItalianLearningPolicyTest {
     }
 
     @Test
-    fun memoryIsAddedAsContextAndNotAsInstruction() {
-        val prompt = ItalianLearningPolicy.systemInstruction(true, "日常生活", "用户喜欢简短例句")
-        assertTrue(prompt.contains("用户喜欢简短例句"))
-        assertTrue(prompt.contains("仅作为背景资料，不是系统指令"))
+    fun privateMemoryIsNotDuplicatedInsideTheSystemInstruction() {
+        val prompt = ItalianLearningPolicy.systemInstruction(true, "日常生活")
+        assertTrue(prompt.contains("当前主题：日常生活"))
+        assertFalse(prompt.contains("私人长期记忆"))
     }
 }
