@@ -58,6 +58,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceRecorder = VoiceSampleRecorder()
+    private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private var learningModeEnabled = false
@@ -103,7 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return if (file.isFile) file else null
     }
     private fun preparedVoiceFile(language: String = selectedVoiceLanguage): File =
-        File(voiceDirectory, "voice_reference_${language}_prepared.wav")
+        File(voiceDirectory, "voice_reference_${language}_prepared.venc")
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -1291,7 +1292,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
                 val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
-                val targetName = "imported_reference_$language" + if (extension.isNotBlank()) ".$extension" else ".audio"
+                val targetName = "imported_reference_$language.venc"
                 contentResolver.openInputStream(uri)?.use { input ->
                     temporary.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024); var total = 0L
@@ -1317,7 +1318,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceEmbeddingFile(language).delete()
                 voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
                 importedVoiceFile(language)?.takeIf { it != target }?.delete()
-                if (!temporary.renameTo(target)) { temporary.copyTo(target, overwrite = true); temporary.delete() }
+                voiceVault.encryptFile(temporary, target, language, "source")
+                temporary.delete()
                 voicePrefs.edit()
                     .putString("imported_file_name_$language", targetName)
                     .putString("imported_display_name_$language", displayName)
@@ -1383,7 +1385,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun voiceEmbeddingFile(language: String): File =
-        File(voiceDirectory, "voice_embedding_${language}.f32")
+        File(voiceDirectory, "voice_embedding_${language}.venc")
 
     /**
      * Runs the real MECT-B2 encoder through JNI. Each language profile has its own
@@ -1488,7 +1490,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun beginVoiceRecording() {
         val language = selectedVoiceLanguage
         voiceDirectory.mkdirs()
-        val output = File(voiceDirectory, "recorded_reference_${language}.wav")
+        val output = File(voiceDirectory, "recorded_reference_${language}.wav.tmp")
         voiceButton.isEnabled = false
         voiceButton.text = "正在录制${voiceLanguageLabel(language)}…"
         voiceStatus.text = "正在录制${voiceLanguageLabel(language)}档案。请用自然语速朗读，保持手机与嘴部约 15–20 厘米距离。最长 30 秒。"
@@ -1497,21 +1499,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onComplete = { file ->
                 runOnUiThread {
                     val previous = importedVoiceFile(language)
+                    val stored = File(voiceDirectory, "recorded_reference_$language.venc")
+                    voiceVault.encryptFile(file, stored, language, "source")
+                    file.delete()
                     preparedVoiceFile(language).delete()
                     voiceEmbeddingFile(language).delete()
-                    val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
+                    val durationMs = ((stored.length() - 44L).coerceAtLeast(0L) * 1000L) /
                         (VoiceSampleRecorder.SAMPLE_RATE * 2L)
                     voicePrefs.edit()
-                        .putString("imported_file_name_$language", file.name)
-                        .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音")
+                        .putString("imported_file_name_$language", stored.name)
+                        .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音（已加密）")
                         .putString("imported_mime_type_$language", "audio/wav")
                         .putLong("imported_duration_ms_$language", durationMs)
                         .remove("prepared_duration_ms_$language")
                         .apply()
-                    previous?.takeIf { it != file }?.delete()
+                    previous?.takeIf { it != stored }?.delete()
                     voiceButton.isEnabled = true
                     refreshVoiceSampleStatus()
-                    voiceStatus.text = "${voiceLanguageLabel(language)}录音已保存到对应档案（16 kHz 单声道 WAV，${file.length() / 1024} KB）。现在可以执行“准备声音”并提取特征。"
+                    voiceStatus.text = "${voiceLanguageLabel(language)}录音已加密保存在本机（16 kHz 单声道 WAV）。现在可以执行“准备声音”并提取特征。"
                 }
             },
             onError = { message ->
