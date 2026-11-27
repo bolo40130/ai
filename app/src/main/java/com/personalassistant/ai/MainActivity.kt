@@ -1314,17 +1314,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs < 1_000L) throw IllegalArgumentException("音频太短，请选择至少 1 秒的文件。")
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
                 val target = File(voiceDirectory, targetName)
+                val previous = importedVoiceFile(language)
+                voiceVault.encryptFile(temporary, target, language, "source")
+                temporary.delete()
                 preparedVoiceFile(language).delete()
                 voiceEmbeddingFile(language).delete()
                 voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
-                importedVoiceFile(language)?.takeIf { it != target }?.delete()
-                voiceVault.encryptFile(temporary, target, language, "source")
-                temporary.delete()
                 voicePrefs.edit()
                     .putString("imported_file_name_$language", targetName)
                     .putString("imported_display_name_$language", "$displayName（已加密）")
                     .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
                     .putLong("imported_duration_ms_$language", durationMs).apply()
+                previous?.takeIf { it != target }?.delete()
                 runOnUiThread { voiceImportInProgress = false; refreshVoiceSampleStatus() }
             } catch (error: Exception) {
                 temporary.delete()
@@ -1452,13 +1453,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                 }
                 val output = voiceEmbeddingFile(language)
+                val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
                 val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
                 embedding.forEach { bytes.putFloat(it) }
-                val encrypted = voiceVault.encryptBytes(bytes.array(), language, "embedding")
-                val temporary = File(output.parentFile, output.name + ".tmp")
-                temporary.writeBytes(encrypted)
-                if (output.exists() && !output.delete()) throw IllegalStateException("无法替换旧的说话人特征。")
-                if (!temporary.renameTo(output)) throw IllegalStateException("无法安全保存加密的说话人特征。")
+                plainEmbedding.writeBytes(bytes.array())
+                try {
+                    voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
+                } finally {
+                    plainEmbedding.delete()
+                }
                 runOnUiThread {
                     voicePrepareInProgress = false
                     voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。"
