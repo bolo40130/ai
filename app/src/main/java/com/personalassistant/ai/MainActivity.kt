@@ -38,7 +38,11 @@ import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
@@ -73,7 +77,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
     @Volatile private var streamEpoch = 0L
-    private val speechQueueExecutor = Executors.newSingleThreadExecutor()
+    // Two pending segments maximum; synthesis and playback share one paced worker.
+    private val speechQueueExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(2)
+    )
     private val audioPlaybackExecutor = Executors.newSingleThreadExecutor()
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
@@ -958,6 +965,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
+        val speechFlushRequested = AtomicBoolean(false)
         var lastUiUpdateAt = 0L
         currentStreamStartedAt = SystemClock.elapsedRealtime()
         firstAudioReported = false
@@ -984,14 +992,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    speechBuffer.append(chunk)
-                    drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch)
+                    synchronized(speechBuffer) { speechBuffer.append(chunk) }
+                    drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 }
             },
             onDone = {
                 val complete = answer.toString().trim()
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
-                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (complete.isNotBlank() && responseEpoch == streamEpoch) {
                     runMemoryTask({ memoryStore.add("assistant", complete) }, {})
                     lastAssistantReply = complete
@@ -1008,7 +1016,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onError = { error ->
                 val partial = answer.toString().trim()
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
-                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch)
+                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (partial.isNotBlank() && responseEpoch == streamEpoch) {
                     runMemoryTask({ memoryStore.add("assistant", partial) }, {})
                     lastAssistantReply = partial
@@ -1024,7 +1032,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onCancelled = {
-                speechBuffer.clear()
+                synchronized(speechBuffer) { speechBuffer.clear() }
                 val partial = answer.toString().trim()
                 if (partial.isNotBlank()) {
                     runMemoryTask({ memoryStore.add("assistant", partial) }, {})
@@ -1097,21 +1105,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return bubble
     }
 
-    private fun drainSpeechSegments(buffer: StringBuilder, flush: Boolean, epoch: Long = streamEpoch) {
-        while (buffer.isNotEmpty()) {
-            val boundary = SpeechSegmenter.nextBoundary(buffer)
-            val splitAt = when {
-                boundary != null -> boundary
-                flush -> buffer.length
-                buffer.length >= STREAM_TTS_CHUNK_CHARS ->
-                    SpeechSegmenter.fallbackBoundary(buffer, STREAM_TTS_CHUNK_CHARS)
-                else -> 0
-            }
-            if (splitAt <= 0) break
-            val segment = buffer.substring(0, splitAt).trim()
-            buffer.delete(0, splitAt)
-            if (segment.isNotBlank()) speechQueueExecutor.execute {
-                if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
+    private fun drainSpeechSegments(
+        buffer: StringBuilder,
+        flush: Boolean,
+        epoch: Long = streamEpoch,
+        flushRequested: AtomicBoolean
+    ) {
+        if (flush) flushRequested.set(true)
+        if (epoch != streamEpoch) return
+        synchronized(buffer) {
+            while (buffer.isNotEmpty() && speechQueueExecutor.queue.remainingCapacity() > 0) {
+                if (epoch != streamEpoch) return
+                val boundary = SpeechSegmenter.nextBoundary(buffer)
+                val splitAt = when {
+                    boundary != null -> boundary
+                    flushRequested.get() -> buffer.length
+                    buffer.length >= STREAM_TTS_CHUNK_CHARS ->
+                        SpeechSegmenter.fallbackBoundary(buffer, STREAM_TTS_CHUNK_CHARS)
+                    else -> 0
+                }
+                if (splitAt <= 0) break
+                val segment = buffer.substring(0, splitAt).trim()
+                buffer.delete(0, splitAt)
+                if (segment.isBlank()) continue
+                try {
+                    speechQueueExecutor.execute {
+                        try {
+                            if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
+                        } finally {
+                            if (epoch == streamEpoch) {
+                                drainSpeechSegments(buffer, flushRequested.get(), epoch, flushRequested)
+                            }
+                        }
+                    }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    break
+                }
             }
         }
     }
@@ -1146,16 +1175,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
                     runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
                 }
-                audioPlaybackExecutor.execute {
-                    if (epoch != streamEpoch) return@execute
-                    try { playClonedAudio(audio, waitUntilPlayed = false, expectedEpoch = epoch) }
-                    catch (_: Throwable) {
-                        if (epoch == streamEpoch) runOnUiThread {
-                            if (epoch != streamEpoch) return@runOnUiThread
-                            val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                            tts?.setLanguage(language)
-                            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
-                        }
+                // AudioTrack's blocking writes pace the next synthesis segment.
+                try {
+                    if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = false, expectedEpoch = epoch)
+                } catch (_: Throwable) {
+                    if (epoch == streamEpoch) runOnUiThread {
+                        if (epoch != streamEpoch) return@runOnUiThread
+                        val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                        tts?.setLanguage(language)
+                        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "stream_audio_fallback")
                     }
                 }
             } else if (epoch == streamEpoch) {
