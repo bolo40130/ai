@@ -1103,9 +1103,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speakStreamingSegment(text: String, epoch: Long) {
         if (epoch != streamEpoch) return
+        val segments = VoiceLanguageSegmenter.split(text)
+        if (segments.size > 1) {
+            segments.forEach { segment ->
+                if (epoch == streamEpoch) speakStreamingSegment(segment.text, epoch)
+            }
+            return
+        }
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
-        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
-        val profile = when { hasChinese && hasLatin -> "mix"; hasChinese -> "zh"; else -> "it" }
+        val profile = if (hasChinese) "zh" else "it"
         val embeddingFile = voiceEmbeddingFile(profile)
         try {
             if (nativeTtsReady && embeddingFile.isFile) {
@@ -1129,7 +1135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 audioPlaybackExecutor.execute {
                     if (epoch != streamEpoch) return@execute
-                    try { playClonedAudio(audio, waitUntilPlayed = false) }
+                    try { playClonedAudio(audio, waitUntilPlayed = false, expectedEpoch = epoch) }
                     catch (_: Throwable) {
                         if (epoch == streamEpoch) runOnUiThread {
                             if (epoch != streamEpoch) return@runOnUiThread
@@ -2476,13 +2482,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
             return
         }
-        val hasChinese = text.any { it.code in 0x4e00..0x9fff }
-        val hasLatin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
-        val profile = when {
-            hasChinese && hasLatin -> "mix"
-            hasChinese -> "zh"
-            else -> "it"
+        val segments = VoiceLanguageSegmenter.split(text)
+        val mixed = segments.map { it.language }.distinct().size > 1
+        val playbackEpoch = streamEpoch
+
+        if (mixed) {
+            val profilesReady = nativeTtsReady && segments.all {
+                voiceEmbeddingFile(it.language).isFile
+            }
+            if (profilesReady) {
+                engineStatus.text = "正在按中文和意大利语分别使用你的声音生成…"
+                nativeTtsBusy = true
+                try {
+                    verifyExecutor.execute {
+                        try {
+                            for (segment in segments) {
+                                if (playbackEpoch != streamEpoch || activityDestroyed) break
+                                val profile = segment.language
+                                val embeddingBytes = voiceVault.decryptBytes(
+                                    voiceEmbeddingFile(profile).readBytes(), profile, "embedding"
+                                )
+                                val embedding = try {
+                                    require(embeddingBytes.size == 192 * 4) {
+                                        "加密的说话人特征长度异常。"
+                                    }
+                                    FloatArray(192).also {
+                                        ByteBuffer.wrap(embeddingBytes)
+                                            .order(ByteOrder.LITTLE_ENDIAN)
+                                            .asFloatBuffer()
+                                            .get(it)
+                                    }
+                                } finally {
+                                    embeddingBytes.fill(0)
+                                }
+                                val languageCode = if (profile == "zh") "cmn" else "it"
+                                val audio = NativeVoiceEngine.nativeGenerateSpeech(
+                                    segment.text, embedding, languageCode
+                                ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                                if (playbackEpoch != streamEpoch) break
+                                playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                            }
+                            runOnUiThread {
+                                if (!activityDestroyed && playbackEpoch == streamEpoch) {
+                                    engineStatus.text = "已按中文和意大利语切换使用你的声音完成朗读。"
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            runOnUiThread {
+                                if (!activityDestroyed && playbackEpoch == streamEpoch) {
+                                    engineStatus.text = "混合语音生成失败：" +
+                                        (error.message ?: "原生合成错误")
+                                }
+                            }
+                        } finally {
+                            nativeTtsBusy = false
+                        }
+                    }
+                } catch (error: Exception) {
+                    nativeTtsBusy = false
+                    engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
+                }
+            } else {
+                // Use a language-specific system voice for each text run rather than
+                // sending an entire mixed sentence to one language's pronunciation model.
+                segments.forEach { segment ->
+                    val language = if (segment.language == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                    tts?.setLanguage(language)
+                    tts?.speak(segment.text, TextToSpeech.QUEUE_ADD, null, "assistant_mixed_fallback")
+                }
+                engineStatus.text = "中文或意大利语声音档案尚未全部准备，已按语言分段使用系统语音。"
+            }
+            return
         }
+
+        val segment = segments.firstOrNull() ?: return
+        val profile = segment.language
         val embeddingFile = voiceEmbeddingFile(profile)
         if (nativeTtsReady && embeddingFile.isFile) {
             engineStatus.text = "正在使用你的" + voiceLanguageLabel(profile) + "声音生成语音…"
@@ -2491,29 +2566,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 verifyExecutor.execute {
                     try {
                         val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
-                        require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
-                        val embedding = FloatArray(192)
-                        ByteBuffer.wrap(embeddingBytes)
-                            .order(ByteOrder.LITTLE_ENDIAN)
-                            .asFloatBuffer()
-                            .get(embedding)
-                        val languageCode = when {
-                            hasChinese && hasLatin -> "mixed"
-                            hasChinese -> "cmn"
-                            else -> "it"
+                        val embedding = try {
+                            require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
+                            FloatArray(192).also {
+                                ByteBuffer.wrap(embeddingBytes)
+                                    .order(ByteOrder.LITTLE_ENDIAN)
+                                    .asFloatBuffer()
+                                    .get(it)
+                            }
+                        } finally {
+                            embeddingBytes.fill(0)
                         }
+                        val languageCode = if (profile == "zh") "cmn" else "it"
                         val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
                             ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                         if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                        playClonedAudio(audio)
+                        if (playbackEpoch == streamEpoch) {
+                            playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                        }
                         runOnUiThread {
-                            if (!activityDestroyed) engineStatus.text =
+                            if (!activityDestroyed && playbackEpoch == streamEpoch) engineStatus.text =
                                 "已使用你的" + voiceLanguageLabel(profile) + "声音完成朗读。"
                         }
                     } catch (error: Throwable) {
                         runOnUiThread {
-                            if (!activityDestroyed) {
-                                val fallbackLanguage = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+                            if (!activityDestroyed && playbackEpoch == streamEpoch) {
+                                val fallbackLanguage = if (profile == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
                                 tts?.setLanguage(fallbackLanguage)
                                 tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
                                 engineStatus.text = "克隆语音暂不可用，已切换系统语音：" +
@@ -2531,7 +2609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val language = if (hasChinese) Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
+        val language = if (profile == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
         val result = tts?.setLanguage(language)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
@@ -2544,8 +2622,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
-    private fun playClonedAudio(audio: FloatArray, waitUntilPlayed: Boolean = true) {
-        val playbackEpoch = streamEpoch
+    private fun playClonedAudio(
+        audio: FloatArray,
+        waitUntilPlayed: Boolean = true,
+        expectedEpoch: Long = streamEpoch
+    ) {
+        val playbackEpoch = expectedEpoch
         if (playbackEpoch != streamEpoch) return
         val minBuffer = AudioTrack.getMinBufferSize(
             44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
