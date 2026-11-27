@@ -163,7 +163,7 @@ class LocalMemoryStore(context: Context) {
         // Select by original history index so legacy timestamps cannot reorder the dialogue.
         val relevantIndexSet = relevantIndexes.toSet()
         val selected = if (query.isBlank()) recent else all.filterIndexed { index, _ ->
-            index >= older.size || index in relevantIndexSet
+            index >= older.size || (index - older.size) in relevantIndexSet
         }
         val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {
             val indexes = MemorySearch.rank(
