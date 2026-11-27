@@ -71,11 +71,20 @@ jobs:
           cmdline-tools-version: 14742923
           packages: platform-tools emulator system-images;android-30;google_apis;x86_64
 
-      - name: Prepare Gradle 8.9
+      - name: Prepare Gradle 8.9 and process instrumentation manifest
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: tasks --no-daemon
+          arguments: :app:processDebugAndroidTestManifest tasks --no-daemon
+
+      - name: Verify AndroidX instrumentation runner is packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$(find app/build/intermediates -type f -name AndroidManifest.xml | grep 'debugAndroidTest' | head -n 1)"
+          test -n "$manifest"
+          grep -q 'androidx.test.runner.AndroidJUnitRunner' "$manifest"
+          echo "Verified instrumentation runner in $manifest"
 
       - name: Run Android Keystore and migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
