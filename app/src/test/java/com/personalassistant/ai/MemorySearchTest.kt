@@ -15,7 +15,7 @@ class MemorySearchTest {
 
         val ranked = MemorySearch.rank(candidates, "餐厅工作", 3)
 
-        assertEquals(setOf(1, 2), ranked.toSet())
+        assertEquals(listOf(2, 1), ranked)
     }
 
     @Test
@@ -42,6 +42,33 @@ class MemorySearchTest {
         val ranked = MemorySearch.rank(candidates, "ristorante 意大利语", 3)
 
         assertEquals(listOf(1), ranked)
+    }
+
+    @Test
+    fun learnerVocabularyExpandsChineseQueryToItalianRecall() {
+        val card = VocabularyCard(
+            id = "1",
+            italian = "Buongiorno",
+            chinese = "早上好",
+            example = "Buongiorno, vorrei un tavolo.",
+            createdAt = 1L,
+            dueAt = 1L,
+            intervalDays = 0,
+            repetitions = 0,
+            lapses = 0,
+            easeFactor = 2.5
+        )
+        val expanded = MemorySearch.expandQuery("早上好", listOf(card))
+        val ranked = MemorySearch.rank(
+            listOf(
+                MemorySearch.Candidate("Buongiorno, oggi lavoro al ristorante."),
+                MemorySearch.Candidate("Buona sera, a domani.")
+            ),
+            expanded,
+            2
+        )
+        assertTrue(expanded.contains("Buongiorno"))
+        assertEquals(listOf(0), ranked)
     }
 
     @Test

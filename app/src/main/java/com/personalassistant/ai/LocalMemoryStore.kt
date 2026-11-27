@@ -44,15 +44,6 @@ class LocalMemoryStore(context: Context) {
         return snapshot
     }
 
-    /** Validate a portable snapshot without mutating the current encrypted store. */
-    @Synchronized
-    fun validateSnapshotForBackup(snapshot: String) {
-        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
-            "备份中的记忆数据为空或超过大小限制。"
-        }
-        validateRoot(JSONObject(snapshot))
-    }
-
     /** Restore through the normal authenticated local-store writer and destination Keystore key. */
     @Synchronized
     fun restoreSnapshotFromBackup(snapshot: String) {
@@ -288,11 +279,12 @@ class LocalMemoryStore(context: Context) {
     fun contextForModel(query: String = ""): String {
         val all = history()
         val facts = facts()
+        val expandedQuery = if (query.isBlank()) query else MemorySearch.expandQuery(query, vocabulary())
         val recent = all.takeLast(RECENT_MESSAGES)
         val older = all.dropLast(recent.size)
         val relevantIndexes = if (query.isBlank()) emptyList() else MemorySearch.rank(
             older.map { MemorySearch.Candidate(it.content, it.timestamp) },
-            query,
+            expandedQuery,
             MAX_RELEVANT_MESSAGES
         )
         // Keep the recent conversation window even when older messages are ranked.
@@ -304,7 +296,7 @@ class LocalMemoryStore(context: Context) {
         val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {
             val indexes = MemorySearch.rank(
                 facts.map { MemorySearch.Candidate(it) },
-                query,
+                expandedQuery,
                 MAX_RELEVANT_FACTS
             )
             val scored = indexes.map { facts[it] }

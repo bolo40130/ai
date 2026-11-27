@@ -37,6 +37,22 @@ internal object MemorySearch {
         ).take(limit).map { it.index }
     }
 
+    /** Expand a bilingual query using only learner-confirmed vocabulary pairs. */
+    fun expandQuery(query: String, vocabulary: List<VocabularyCard>, maxExpansions: Int = 8): String {
+        if (query.isBlank() || maxExpansions <= 0) return query
+        val normalizedQuery = normalize(query)
+        val additions = vocabulary.asSequence().filter { card ->
+            val italian = normalize(card.italian)
+            val chinese = normalize(card.chinese)
+            (italian.length >= 2 && normalizedQuery.contains(italian)) ||
+                (chinese.length >= 2 && normalizedQuery.contains(chinese))
+        }.flatMap { sequenceOf(it.italian, it.chinese) }
+            .distinct()
+            .take(maxExpansions)
+            .toList()
+        return (listOf(query) + additions).distinct().joinToString(" ")
+    }
+
     /** Single-document BM25 score; duplicate query terms count once. */
     fun score(text: String, query: String): Double {
         val queryTerms = tokens(query)
