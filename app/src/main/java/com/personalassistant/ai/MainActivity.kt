@@ -1120,11 +1120,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val embedding = FloatArray(192)
                 ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(embedding)
                 embeddingBytes.fill(0)
-                val languageCode = when {
-                    hasChinese && hasLatin -> "mixed"
-                    hasChinese -> "cmn"
-                    else -> "it"
-                }
+                // Mixed Chinese/Italian text has already been split into
+                // language-specific runs, each using its own speaker embedding.
+                val languageCode = if (hasChinese) "cmn" else "it"
                 val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
                     ?: throw IllegalStateException("原生语音生成失败")
                 if (epoch != streamEpoch) return
