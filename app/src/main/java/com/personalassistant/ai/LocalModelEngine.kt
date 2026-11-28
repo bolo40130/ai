@@ -51,6 +51,8 @@ class LocalModelEngine(context: Context) {
     @Volatile private var activeCancellation: AtomicBoolean? = null
     @Volatile private var activeConversationForGeneration: Conversation? = null
     private val closeRequested = AtomicBoolean(false)
+    // Serializes the final "start native generation" decision with Activity teardown.
+    private val generationLifecycleLock = Any()
 
     /** Change the conversation's teaching policy without changing model weights or saved memory. */
     fun configureLearningMode(
@@ -231,42 +233,48 @@ class LocalModelEngine(context: Context) {
                 onError(error)
                 return@execute
             }
-            conversation = summaryConversation
             val cancelled = AtomicBoolean(false)
             val completed = AtomicBoolean(false)
             val output = StringBuilder()
-            activeCancellation = cancelled
-            activeConversationForGeneration = summaryConversation
-            // Publish the cancellation handle before exposing the busy state to the UI.
-            isGenerating = true
 
             fun finish(error: Throwable? = null, wasCancelled: Boolean = false) {
                 if (!completed.compareAndSet(false, true)) return
                 val cleanup = {
-                    var recoveryError: Throwable? = null
-                    try { summaryConversation.close() } catch (_: Throwable) {}
-                    if (conversation === summaryConversation) conversation = null
-                    // Recreate the normal chat session only while the Activity still owns this engine.
-                    // This releases the summary prompt/KV cache instead of keeping a second session alive.
-                    if (!closeRequested.get() && engine === activeEngine) {
-                        try {
-                            conversation = createConversation(activeEngine)
-                        } catch (failure: Throwable) {
-                            recoveryError = failure
-                            isReady = false
+                    // close() queues releaseResources() before this cleanup task. In that
+                    // case the teardown task owns the native session; do not close it twice
+                    // or recreate a chat conversation while the engine is being destroyed.
+                    if (closeRequested.get()) {
+                        if (activeConversationForGeneration === summaryConversation) {
+                            activeConversationForGeneration = null
+                            activeCancellation = null
+                            isGenerating = false
                         }
-                    }
-                    if (activeConversationForGeneration === summaryConversation) {
-                        activeConversationForGeneration = null
-                        activeCancellation = null
-                        isGenerating = false
-                    }
-                    when {
-                        wasCancelled -> onCancelled()
-                        recoveryError != null -> onError(recoveryError!!)
-                        error != null -> onError(error)
-                        output.toString().trim().length >= 20 -> onComplete(output.toString().trim())
-                        else -> onError(IllegalStateException("模型没有生成有效的摘要；原始对话未作任何更改。"))
+                        onCancelled()
+                    } else {
+                        var recoveryError: Throwable? = null
+                        try { summaryConversation.close() } catch (_: Throwable) {}
+                        if (conversation === summaryConversation) conversation = null
+                        // Release the summary KV cache and restore the ordinary chat session.
+                        if (engine === activeEngine) {
+                            try {
+                                conversation = createConversation(activeEngine)
+                            } catch (failure: Throwable) {
+                                recoveryError = failure
+                                isReady = false
+                            }
+                        }
+                        if (activeConversationForGeneration === summaryConversation) {
+                            activeConversationForGeneration = null
+                            activeCancellation = null
+                            isGenerating = false
+                        }
+                        when {
+                            wasCancelled -> onCancelled()
+                            recoveryError != null -> onError(recoveryError!!)
+                            error != null -> onError(error)
+                            output.toString().trim().length >= 20 -> onComplete(output.toString().trim())
+                            else -> onError(IllegalStateException("模型没有生成有效的摘要；原始对话未作任何更改。"))
+                        }
                     }
                 }
                 try {
@@ -314,7 +322,7 @@ class LocalModelEngine(context: Context) {
                     finish(wasCancelled = true)
                     return@execute
                 }
-                summaryConversation.sendMessageAsync(prompt, object : MessageCallback {
+                val callback = object : MessageCallback {
                     override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                         if (!cancelled.get() && !completed.get()) {
                             synchronized(output) { output.append(message.toString()) }
@@ -328,7 +336,40 @@ class LocalModelEngine(context: Context) {
                             finish(wasCancelled = true)
                         } else finish(error = throwable)
                     }
-                }, maxOutputToken = 384)
+                }
+
+                // Activity teardown and native generation startup must be mutually
+                // exclusive. close() takes the same lock before setting closeRequested.
+                val started = synchronized(generationLifecycleLock) {
+                    if (closeRequested.get() || shouldCancel() || cancelled.get()) {
+                        false
+                    } else {
+                        conversation = summaryConversation
+                        activeCancellation = cancelled
+                        activeConversationForGeneration = summaryConversation
+                        isGenerating = true
+                        summaryConversation.sendMessageAsync(prompt, callback, maxOutputToken = 384)
+                        true
+                    }
+                }
+                if (!started) {
+                    cancelled.set(true)
+                    if (closeRequested.get()) {
+                        // The session was never published to the engine; close it here.
+                        runCatching { summaryConversation.close() }
+                        onCancelled()
+                    } else {
+                        runCatching { summaryConversation.close() }
+                        if (conversation === summaryConversation) conversation = null
+                        try {
+                            conversation = createConversation(activeEngine)
+                            onCancelled()
+                        } catch (failure: Throwable) {
+                            isReady = false
+                            onError(failure)
+                        }
+                    }
+                }
             } catch (error: Throwable) {
                 finish(error = error, wasCancelled = cancelled.get())
             }
@@ -488,9 +529,13 @@ class LocalModelEngine(context: Context) {
     }
 
     fun close() {
-        if (!closeRequested.compareAndSet(false, true)) return
-        // Do not leave native decoding running while the Activity is being torn down.
-        val active = activeConversationForGeneration
+        // Do not let teardown pass between the final cancellation check and
+        // sendMessageAsync(): either generation starts first and is cancellable,
+        // or close wins and the generation task exits without starting native work.
+        val active = synchronized(generationLifecycleLock) {
+            if (!closeRequested.compareAndSet(false, true)) return
+            activeConversationForGeneration
+        }
         if (isGenerating && active != null) {
             runCatching { active.cancelProcess() }
         }
