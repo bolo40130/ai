@@ -2785,6 +2785,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } finally {
+                        // Recognition is complete (or cancelled); do not retain the
+                        // raw microphone PCM in the executor closure or heap longer
+                        // than necessary.
+                        samples.fill(0.0f)
                         asrBusy = false
                         asrCancelled = false
                         releaseOfflineAsrLease()
@@ -2792,6 +2796,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    samples.fill(0.0f)
                     asrBusy = false
                     releaseOfflineAsrLease()
                     runOnUiThread {
