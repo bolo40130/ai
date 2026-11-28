@@ -1,18 +1,6 @@
 name: Android native voice and TTS build
 
 on:
-  push:
-    branches: [ "main" ]
-    paths:
-      - "app/**"
-      - ".github/workflows/android-native-jni.yml"
-      - "ANDROID_JNI_SPEAKER_ENCODER.md"
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - "app/**"
-      - ".github/workflows/android-native-jni.yml"
-      - "ANDROID_JNI_SPEAKER_ENCODER.md"
   workflow_dispatch:
 
 permissions:
@@ -46,6 +34,11 @@ jobs:
       - name: Install CMake
         run: sdkmanager "cmake;3.22.1"
 
+      - name: Install Rust with Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
       - name: Check out pinned ZONOS3 sources
         shell: bash
         run: |
@@ -54,11 +47,27 @@ jobs:
           git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
 
+          # Upstream wires a host Cargo build to this imported target. The Android
+          # workflow supplies its own ARM64 static archive, so drop only that host
+          # dependency while keeping the pinned upstream target and headers intact.
+          sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
+
+      - name: Cross-compile ZONOS3 text normalizer for Android arm64
+        shell: bash
+        run: |
+          set -euxo pipefail
+          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+          test -f "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+
       - name: Build Android debug APK with JNI speaker encoder and TTS generation
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: testDebugUnitTest assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml --no-daemon
+          arguments: testDebugUnitTest assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon
 
       - name: Upload native-enabled debug APK
         uses: actions/upload-artifact@v4

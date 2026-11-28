@@ -1,0 +1,210 @@
+package com.personalassistant.ai
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OfflineWhisperEngineTest {
+    @Test
+    fun recognitionModesKeepLanguageHintsIndependent() {
+        assertEquals("zh,it", SpeechRecognitionMode.AUTO_MIXED.languageHint)
+        assertEquals("zh", SpeechRecognitionMode.CHINESE.languageHint)
+        assertEquals("it", SpeechRecognitionMode.ITALIAN.languageHint)
+    }
+
+    @Test
+    fun modelCatalogRejectsMissingDirectory() {
+        val missing = File(System.getProperty("java.io.tmpdir"), "missing-whisper-model-dir")
+        assertThrows(IllegalArgumentException::class.java) {
+            WhisperModelFiles.fromDirectory(missing)
+        }
+    }
+
+    @Test
+    fun modelCatalogRejectsPartialModel() {
+        val directory = Files.createTempDirectory("whisper-partial-").toFile()
+        try {
+            File(directory, OfflineAsrModelManager.ENCODER_NAME).writeBytes(byteArrayOf(1))
+            assertThrows(IllegalArgumentException::class.java) {
+                WhisperModelFiles.fromDirectory(directory)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun modelCatalogAcceptsCompleteModelFiles() {
+        val directory = Files.createTempDirectory("whisper-complete-").toFile()
+        try {
+            listOf(
+                OfflineAsrModelManager.ENCODER_NAME,
+                OfflineAsrModelManager.DECODER_NAME,
+                OfflineAsrModelManager.TOKENS_NAME
+            ).forEach { File(directory, it).writeBytes(byteArrayOf(1, 2, 3)) }
+            assertEquals(directory, WhisperModelFiles.fromDirectory(directory).directory)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun checksumParserRequiresMatchingFileAndDigest() {
+        val manifest = "abc".padEnd(64, '0') + "  other.tar.bz2\n" +
+            "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
+        assertEquals("c".padEnd(64, '1'), OfflineAsrModelManager.parseExpectedSha256(
+            manifest, OfflineAsrModelManager.ARCHIVE_NAME
+        ))
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "missing.tar.bz2")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "other.tar")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(
+                manifest + "\n" + "d".padEnd(64, '2') + "  sherpa-onnx-whisper-tiny.tar.bz2",
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        }
+    }
+
+    @Test
+    fun silenceDoesNotProduceSpeechChunks() {
+        assertTrue(OfflineSpeechChunker.split(FloatArray(16_000)).isEmpty())
+    }
+
+    @Test
+    fun vadRejectsOnlyShortTransientNoise() {
+        val samples = FloatArray(16_000)
+        // A 20 ms click exceeds the energy floor but is too short to be speech.
+        for (i in 4_000 until 4_320) {
+            samples[i] = if (i % 2 == 0) 0.9f else -0.9f
+        }
+        assertTrue(OfflineSpeechChunker.split(samples).isEmpty())
+    }
+
+    @Test
+    fun vadFindsSpeechAndDropsLongSilence() {
+        val samples = FloatArray(16_000 * 4)
+        for (i in 8_000 until 24_000) {
+            samples[i] = (if (i % 2 == 0) 0.22f else -0.22f)
+        }
+        val chunks = OfflineSpeechChunker.split(samples)
+        assertEquals(1, chunks.size)
+        assertTrue(chunks.first().size < samples.size)
+        assertTrue(chunks.first().isNotEmpty())
+    }
+
+    @Test
+    fun vadPreservesShortRepliesAlongsideLongerSpeech() {
+        val samples = FloatArray(16_000 * 4)
+        // A short 200 ms reply ("sì"/"no") followed by a longer utterance.
+        for (i in 4_800 until 8_000) {
+            samples[i] = if (i % 2 == 0) 0.22f else -0.22f
+        }
+        for (i in 24_000 until 40_000) {
+            samples[i] = if (i % 2 == 0) 0.22f else -0.22f
+        }
+
+        val chunks = OfflineSpeechChunker.split(samples)
+
+        assertEquals("The short first reply must not be discarded", 2, chunks.size)
+        assertTrue(chunks.first().size >= 120 * 16)
+        assertTrue(chunks.last().size >= 420 * 16)
+    }
+
+    @Test
+    fun vadDoesNotLetOneLoudTransientMaskQuieterSpeech() {
+        val samples = FloatArray(16_000 * 3)
+        // One 20 ms loud click, followed by a quieter 800 ms spoken phrase.
+        for (i in 8_000 until 8_320) {
+            samples[i] = if (i % 2 == 0) 0.9f else -0.9f
+        }
+        for (i in 24_000 until 36_800) {
+            samples[i] = if (i % 2 == 0) 0.04f else -0.04f
+        }
+
+        val chunks = OfflineSpeechChunker.split(samples)
+
+        assertTrue("The quieter phrase must survive a loud transient", chunks.isNotEmpty())
+        assertTrue(chunks.any { chunk -> chunk.any { kotlin.math.abs(it) in 0.039f..0.041f } })
+    }
+
+    @Test
+    fun vadSplitsLongContinuousSpeechIntoBoundedChunks() {
+        val samples = FloatArray(16_000 * 20) { index ->
+            if (index % 2 == 0) 0.18f else -0.18f
+        }
+        val chunks = OfflineSpeechChunker.split(samples)
+        assertTrue(chunks.size >= 3)
+        assertTrue(chunks.all { it.size <= 16_000 * 8 })
+    }
+
+    @Test
+    fun chunkStitcherPreservesRepeatedWordsAcrossNonOverlappingChunks() {
+        assertEquals("Ciao mondo mondo你好", OfflineSpeechChunker.stitch(listOf("Ciao mondo", "mondo你好")))
+    }
+
+    @Test
+    fun chunkStitcherAddsReadableSpaceAtChineseItalianBoundaries() {
+        assertEquals("你好 Ciao", OfflineSpeechChunker.stitch(listOf("你好", "Ciao")))
+        assertEquals("Ciao 你好", OfflineSpeechChunker.stitch(listOf("Ciao", "你好")))
+    }
+
+    @Test
+    fun chunkStitcherDoesNotInsertSpacesBetweenChineseChunks() {
+        assertEquals("你好世界", OfflineSpeechChunker.stitch(listOf("你好", "世界")))
+    }
+
+    @Test
+    fun chunkStitcherKeepsSeparateSentencesReadable() {
+        val result = OfflineSpeechChunker.stitch(listOf("Buongiorno", "come stai?"))
+        assertTrue(result.contains("Buongiorno"))
+        assertTrue(result.contains("come stai?"))
+        assertTrue(result.contains("Buongiorno come stai?"))
+    }
+    @Test
+    fun asrInferenceGateRejectsDestroyedBackgroundAndCancelledSessions() {
+        assertTrue(AsrInferenceGate.shouldEnqueue(false, true, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(true, true, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(false, false, false))
+        assertTrue(!AsrInferenceGate.shouldEnqueue(false, true, true))
+    }
+
+    @Test
+    fun clonedPlaybackWaitEndsWhenAudioCompletesStopsOrIsCancelled() {
+        assertTrue(
+            AudioPlaybackWaitPolicy.shouldWait(7L, 7L, true, 100L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 7L, true, 200L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 7L, false, 100L, 200L)
+        )
+        assertTrue(
+            !AudioPlaybackWaitPolicy.shouldWait(7L, 8L, false, 0L, 200L)
+        )
+    }
+
+    @Test
+    fun mixedVoiceTextUsesIndependentChineseAndItalianSegments() {
+        val segments = VoiceLanguageSegmenter.split("你好， Ciao come stai?")
+        assertEquals(listOf("zh", "it"), segments.map { it.language })
+        assertEquals("你好， ", segments.first().text)
+        assertEquals("Ciao come stai?", segments.last().text)
+    }
+
+    @Test
+    fun mixedVoiceTextKeepsNumbersAndPunctuationWithTheirLanguageRun() {
+        val segments = VoiceLanguageSegmenter.split("Ciao 2026！你好。")
+        assertEquals(listOf("it", "zh"), segments.map { it.language })
+        assertEquals("Ciao 2026！", segments.first().text)
+        assertEquals("你好。", segments.last().text)
+    }
+
+}

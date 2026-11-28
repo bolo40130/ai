@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import java.util.UUID
 
 /**
  * Private, encrypted, file-backed memory. Conversation content and explicit facts are
@@ -20,8 +21,46 @@ import javax.crypto.SecretKey
  * and read back successfully. If decryption fails, reads/writes fail closed rather
  * than silently replacing the user's existing encrypted data with an empty store.
  */
+data class ItalianLearningError(
+    val expected: String,
+    val recognized: String,
+    val accuracyPercent: Int,
+    val timestamp: Long
+)
+
+data class ItalianLearningSnapshot(
+    val sessions: Int,
+    val averageAccuracyPercent: Int,
+    val lastAccuracyPercent: Int?,
+    val lastPracticedAt: Long,
+    val errors: List<ItalianLearningError>
+)
+
+data class ItalianGrammarCorrection(
+    val original: String,
+    val corrected: String,
+    val explanation: String,
+    val timestamp: Long
+)
+
+/** A compact, independently retained checkpoint for a project or learning phase. */
+data class LocalStageSummary(
+    val id: String,
+    val title: String,
+    val content: String,
+    val tags: List<String>,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+data class ConversationCompactionBatch(
+    val messages: List<LocalMemoryStore.Message>,
+    val throughMessageId: String,
+    val previousSummary: String
+)
+
 class LocalMemoryStore(context: Context) {
-    data class Message(val role: String, val content: String)
+    data class Message(val role: String, val content: String, val timestamp: Long = 0L, val id: String = "")
 
     private val appContext = context.applicationContext
     private val storeFile = File(appContext.filesDir, "private_memory_v3.enc")
@@ -29,17 +68,45 @@ class LocalMemoryStore(context: Context) {
     private val legacyPreferences = appContext.getSharedPreferences(
         "private_conversation_memory", Context.MODE_PRIVATE
     )
+    // Ephemeral plaintext cache: never persisted, and invalidated after clear().
+    private var cachedRootJson: String? = null
+    private var cacheLoaded = false
+
+    /** Export a validated snapshot for password-protected portable backup. */
+    @Synchronized
+    fun exportSnapshotForBackup(): String {
+        val snapshot = readRoot().toString()
+        require(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
+            "本机记忆数据超过备份大小限制。"
+        }
+        return snapshot
+    }
+
+    /** Validate a portable or recovery snapshot without mutating the encrypted local store. */
+    @Synchronized
+    fun validateSnapshotForBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的记忆数据为空或超过大小限制。"
+        }
+        validateRoot(JSONObject(snapshot))
+    }
+
+    /** Restore through the normal authenticated local-store writer and destination Keystore key. */
+    @Synchronized
+    fun restoreSnapshotFromBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的记忆数据为空或超过大小限制。"
+        }
+        val root = validateRoot(JSONObject(snapshot))
+        writeRoot(root)
+        cleanupLegacySources()
+    }
 
     @Synchronized
     fun add(role: String, content: String) {
         if (content.isBlank() || (role != "user" && role != "assistant")) return
         val root = readRoot()
-        val messages = root.optJSONArray("messages") ?: JSONArray()
-        messages.put(JSONObject().put("role", role).put("content", content.take(MAX_MESSAGE_CHARS))
-            .put("time", System.currentTimeMillis()))
-        while (messages.length() > MAX_MESSAGES) messages.remove(0)
-        root.put("messages", messages)
-        writeRoot(root)
+        if (appendMessage(root, role, content)) writeRoot(root)
     }
 
     /** Store a fact only when the user explicitly asks the app to remember it. */
@@ -48,20 +115,70 @@ class LocalMemoryStore(context: Context) {
         val clean = fact.trim().take(MAX_FACT_CHARS)
         if (clean.length < 2) return false
         val root = readRoot()
-        val facts = root.optJSONArray("facts") ?: JSONArray()
-        for (i in 0 until facts.length()) {
-            if (facts.optString(i).equals(clean, ignoreCase = true)) return true
-        }
-        facts.put(clean)
-        while (facts.length() > MAX_FACTS) facts.remove(0)
-        root.put("facts", facts)
+        val changed = rememberInRoot(root, clean)
+        if (changed) writeRoot(root)
+        return changed
+    }
+
+    /** Persist the explicit fact and its command in one encrypted file replacement. */
+    @Synchronized
+    fun rememberAndAdd(fact: String, commandMessage: String): Boolean {
+        val clean = fact.trim().take(MAX_FACT_CHARS)
+        if (clean.length < 2) return false
+        val root = readRoot()
+        val added = rememberInRoot(root, clean)
+        appendMessage(root, "user", commandMessage)
         writeRoot(root)
-        return true
+        return added
     }
 
     @Synchronized
     fun forget(query: String): Int {
         val root = readRoot()
+        val removed = forgetInRoot(root, query)
+        writeRoot(root)
+        return removed
+    }
+
+    /** Remove matching memory and persist the forget command atomically. */
+    @Synchronized
+    fun forgetAndAdd(query: String, commandMessage: String): Int {
+        val root = readRoot()
+        val removed = forgetInRoot(root, query)
+        appendMessage(root, "user", commandMessage)
+        writeRoot(root)
+        return removed
+    }
+
+    private fun rememberInRoot(root: JSONObject, clean: String): Boolean {
+        val facts = root.optJSONArray("facts") ?: JSONArray()
+        if ((0 until facts.length()).any { facts.optString(it).equals(clean, ignoreCase = true) }) {
+            return false
+        }
+        facts.put(clean)
+        while (facts.length() > MAX_FACTS) facts.remove(0)
+        root.put("facts", facts)
+        return true
+    }
+
+    private fun appendMessage(root: JSONObject, role: String, content: String): Boolean {
+        if (content.isBlank() || (role != "user" && role != "assistant")) return false
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val previousTime = messages.optJSONObject(messages.length() - 1)?.optLong("time", 0L) ?: 0L
+        val timestamp = maxOf(System.currentTimeMillis(), previousTime + 1L)
+        messages.put(
+            JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("role", role)
+                .put("content", content.take(MAX_MESSAGE_CHARS))
+                .put("time", timestamp)
+        )
+        while (messages.length() > MAX_MESSAGES) messages.remove(0)
+        root.put("messages", messages)
+        return true
+    }
+
+    private fun forgetInRoot(root: JSONObject, query: String): Int {
         val facts = root.optJSONArray("facts") ?: JSONArray()
         val keptFacts = JSONArray()
         var removed = 0
@@ -71,21 +188,432 @@ class LocalMemoryStore(context: Context) {
         }
         val messages = root.optJSONArray("messages") ?: JSONArray()
         val keptMessages = JSONArray()
+        var removedConversationMessage = false
         for (i in 0 until messages.length()) {
             val item = messages.optJSONObject(i) ?: continue
             val content = item.optString("content")
-            if (query.isNotBlank() && content.contains(query, ignoreCase = true)) removed++ else keptMessages.put(item)
+            if (query.isNotBlank() && content.contains(query, ignoreCase = true)) {
+                removed++
+                removedConversationMessage = true
+            } else keptMessages.put(item)
         }
         root.put("facts", keptFacts)
         root.put("messages", keptMessages)
-        writeRoot(root)
+
+        // A summary can paraphrase a deleted turn without repeating the search phrase.
+        // If any source message was forgotten, discard the derived rolling summary and cursor.
+        if (removedConversationMessage) {
+            invalidateAutomaticCompaction(root)
+        }
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val keptSummaries = JSONArray()
+        var removedAutomaticSummary = false
+        for (index in 0 until summaries.length()) {
+            val item = summaries.optJSONObject(index) ?: continue
+            val tags = item.optJSONArray("tags") ?: JSONArray()
+            val searchable = buildString {
+                append(item.optString("title")).append('\n').append(item.optString("content"))
+                for (tagIndex in 0 until tags.length()) append('\n').append(tags.optString(tagIndex))
+            }
+            if (query.isBlank() || searchable.contains(query, ignoreCase = true)) {
+                removed++
+                if (item.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE) {
+                    removedAutomaticSummary = true
+                }
+            } else keptSummaries.put(item)
+        }
+        root.put("stageSummaries", keptSummaries)
+        if (removedAutomaticSummary) root.remove("conversationCompaction")
         return removed
+    }
+
+    private fun invalidateAutomaticCompaction(root: JSONObject) {
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val kept = JSONArray()
+        for (index in 0 until summaries.length()) {
+            val item = summaries.optJSONObject(index) ?: continue
+            if (item.optString("title") != AUTO_COMPACTION_SUMMARY_TITLE) kept.put(item)
+        }
+        root.put("stageSummaries", kept)
+        root.remove("conversationCompaction")
     }
 
     @Synchronized
     fun facts(): List<String> {
         val facts = readRoot().optJSONArray("facts") ?: return emptyList()
         return (0 until facts.length()).map { facts.optString(it) }.filter { it.isNotBlank() }
+    }
+
+    /** Save or update a named checkpoint without creating duplicate titles. */
+    @Synchronized
+    fun saveStageSummary(title: String, content: String, tags: List<String> = emptyList()): LocalStageSummary {
+        val cleanTitle = title.trim().take(MAX_STAGE_SUMMARY_TITLE_CHARS)
+        val cleanContent = content.trim().take(MAX_STAGE_SUMMARY_CHARS)
+        require(cleanTitle.length >= 2 && cleanContent.length >= 20) {
+            "阶段总结标题至少 2 个字符，内容至少 20 个字符。"
+        }
+        val cleanTags = tags.asSequence().map { it.trim().take(MAX_STAGE_SUMMARY_TAG_CHARS) }
+            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+            .take(MAX_STAGE_SUMMARY_TAGS).toList()
+        val root = readRoot()
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val existingIndex = (0 until summaries.length()).firstOrNull { index ->
+            summaries.optJSONObject(index)?.optString("title")?.equals(cleanTitle, ignoreCase = true) == true
+        }
+        val existing = existingIndex?.let { summaries.optJSONObject(it) }
+        val summary = JSONObject()
+            .put("id", existing?.optString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString())
+            .put("title", cleanTitle)
+            .put("content", cleanContent)
+            .put("tags", JSONArray(cleanTags))
+            .put("createdAt", existing?.optLong("createdAt", now) ?: now)
+            .put("updatedAt", now)
+        if (existingIndex != null) summaries.put(existingIndex, summary) else summaries.put(summary)
+        while (summaries.length() > MAX_STAGE_SUMMARIES) summaries.remove(0)
+        root.put("stageSummaries", summaries)
+        writeRoot(root)
+        return parseStageSummary(summary)
+    }
+
+    @Synchronized
+    fun stageSummaries(): List<LocalStageSummary> {
+        val summaries = readRoot().optJSONArray("stageSummaries") ?: return emptyList()
+        return (0 until summaries.length()).mapNotNull { summaries.optJSONObject(it)?.let(::parseStageSummary) }
+            .sortedByDescending { it.updatedAt }
+    }
+
+    @Synchronized
+    fun deleteStageSummary(id: String): Boolean {
+        val root = readRoot()
+        val summaries = root.optJSONArray("stageSummaries") ?: return false
+        val index = (0 until summaries.length()).firstOrNull {
+            summaries.optJSONObject(it)?.optString("id") == id
+        } ?: return false
+        summaries.remove(index)
+        root.put("stageSummaries", summaries)
+        writeRoot(root)
+        return true
+    }
+
+    private fun parseStageSummary(item: JSONObject): LocalStageSummary {
+        val tags = item.optJSONArray("tags") ?: JSONArray()
+        return LocalStageSummary(
+            id = item.optString("id"),
+            title = item.optString("title"),
+            content = item.optString("content"),
+            tags = (0 until tags.length()).map { tags.optString(it) }.filter { it.isNotBlank() },
+            createdAt = item.optLong("createdAt", 0L),
+            updatedAt = item.optLong("updatedAt", 0L)
+        )
+    }
+
+    /** Store shadowing progress and low-match examples in the encrypted memory snapshot. */
+    @Synchronized
+    fun recordItalianShadowing(expected: String, recognized: String, accuracyPercent: Int) {
+        val target = expected.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val actual = recognized.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        require(target.isNotBlank() && accuracyPercent in 0..100) { "跟读练习记录无效。" }
+        val root = readRoot()
+        val progress = root.optJSONObject("italianLearning") ?: JSONObject()
+        val previousSessions = progress.optInt("sessions", 0).coerceIn(0, MAX_LEARNING_SESSIONS)
+        val previousTotal = progress.optDouble("totalAccuracy", 0.0).coerceAtLeast(0.0)
+        val sessions = (previousSessions + 1).coerceAtMost(MAX_LEARNING_SESSIONS)
+        val totalAccuracy = if (previousSessions < MAX_LEARNING_SESSIONS) {
+            previousTotal + accuracyPercent
+        } else {
+            (previousTotal - previousTotal / previousSessions + accuracyPercent).coerceIn(0.0, MAX_LEARNING_SESSIONS * 100.0)
+        }
+        progress.put("sessions", sessions)
+            .put("totalAccuracy", totalAccuracy)
+            .put("lastAccuracy", accuracyPercent)
+            .put("lastPracticedAt", System.currentTimeMillis())
+        root.put("italianLearning", progress)
+
+        val errors = root.optJSONArray("italianErrors") ?: JSONArray()
+        if (accuracyPercent < 100) {
+            errors.put(JSONObject()
+                .put("expected", target)
+                .put("recognized", actual)
+                .put("accuracy", accuracyPercent)
+                .put("time", System.currentTimeMillis()))
+            while (errors.length() > MAX_ITALIAN_ERRORS) errors.remove(0)
+        }
+        root.put("italianErrors", errors)
+        writeRoot(root)
+    }
+
+    @Synchronized
+    fun italianLearningSnapshot(): ItalianLearningSnapshot {
+        val root = readRoot()
+        val progress = root.optJSONObject("italianLearning") ?: JSONObject()
+        val sessions = progress.optInt("sessions", 0).coerceAtLeast(0)
+        val totalAccuracy = progress.optDouble("totalAccuracy", 0.0).coerceAtLeast(0.0)
+        val errors = root.optJSONArray("italianErrors") ?: JSONArray()
+        val parsedErrors = (0 until errors.length()).mapNotNull { index ->
+            val item = errors.optJSONObject(index) ?: return@mapNotNull null
+            ItalianLearningError(
+                expected = item.optString("expected"),
+                recognized = item.optString("recognized"),
+                accuracyPercent = item.optInt("accuracy", 0),
+                timestamp = item.optLong("time", 0L)
+            )
+        }.takeLast(10).asReversed()
+        return ItalianLearningSnapshot(
+            sessions = sessions,
+            averageAccuracyPercent = if (sessions == 0) 0 else (totalAccuracy / sessions).toInt().coerceIn(0, 100),
+            lastAccuracyPercent = if (progress.has("lastAccuracy")) progress.optInt("lastAccuracy") else null,
+            lastPracticedAt = progress.optLong("lastPracticedAt", 0L),
+            errors = parsedErrors
+        )
+    }
+
+    /** Store a learner-confirmed correction in the encrypted memory snapshot. */
+    @Synchronized
+    fun italianStudyPlan(now: Long = System.currentTimeMillis()): ItalianStudyPlanState {
+        val root = readRoot()
+        val date = ItalianStudyPlanner.dateKey(now)
+        val stored = root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val storedDate = stored.optString("dateKey")
+        val completed = if (storedDate == date) stored.optJSONArray("completedTaskIds") ?: JSONArray() else JSONArray()
+        val dailyMinutes = ItalianStudyPlanner.normalizeDailyMinutes(stored.optInt("dailyMinutes", 20))
+        if (storedDate != date || !root.has("italianStudyPlan")) {
+            stored.put("dailyMinutes", dailyMinutes).put("dateKey", date).put("completedTaskIds", completed)
+            root.put("italianStudyPlan", stored)
+            writeRoot(root)
+        }
+        return buildItalianStudyPlanState(root, stored, completed, now, dailyMinutes)
+    }
+
+    @Synchronized
+    fun setItalianStudyDailyMinutes(minutes: Int, now: Long = System.currentTimeMillis()): ItalianStudyPlanState {
+        require(minutes in setOf(10,20,30)) { "每日学习目标只能选择 10、20 或 30 分钟。" }
+        val root=readRoot()
+        val date=ItalianStudyPlanner.dateKey(now)
+        val stored=root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val completed=if(stored.optString("dateKey")==date) stored.optJSONArray("completedTaskIds") ?: JSONArray() else JSONArray()
+        stored.put("dailyMinutes",minutes).put("dateKey",date).put("completedTaskIds",completed)
+        root.put("italianStudyPlan",stored); writeRoot(root)
+        return buildItalianStudyPlanState(root,stored,completed,now,minutes)
+    }
+
+    @Synchronized
+    fun completeItalianStudyTask(taskId:String,now:Long=System.currentTimeMillis()):ItalianStudyPlanState {
+        val state=italianStudyPlan(now)
+        require(state.tasks.any { it.id==taskId }) { "今日学习任务不存在。" }
+        if(taskId in state.completedTaskIds) return state
+        val root=readRoot()
+        val stored=root.optJSONObject("italianStudyPlan") ?: JSONObject()
+        val completed=stored.optJSONArray("completedTaskIds") ?: JSONArray()
+        completed.put(taskId); stored.put("completedTaskIds",completed)
+        val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
+        if(state.tasks.all { it.id in ids } && stored.optString("lastCompletedDate")!=state.dateKey) {
+            val previous=stored.optString("lastCompletedDate")
+            val streak=if(previous==ItalianStudyPlanner.previousDateKey(now)) stored.optInt("streakDays",0)+1 else 1
+            stored.put("streakDays",streak).put("totalCompletedDays",stored.optInt("totalCompletedDays",0)+1).put("lastCompletedDate",state.dateKey)
+        }
+        root.put("italianStudyPlan",stored); writeRoot(root)
+        return buildItalianStudyPlanState(root,stored,completed,now,state.dailyMinutes)
+    }
+
+    private fun buildItalianStudyPlanState(root:JSONObject,stored:JSONObject,completed:JSONArray,now:Long,dailyMinutes:Int):ItalianStudyPlanState {
+        val progress=root.optJSONObject("italianLearning") ?: JSONObject()
+        val vocabulary=root.optJSONArray("vocabulary") ?: JSONArray()
+        val due=(0 until vocabulary.length()).count { n -> vocabulary.optJSONObject(n)?.optLong("dueAt",Long.MAX_VALUE)?.let { it<=now }==true }
+        val errors=root.optJSONArray("italianErrors") ?: JSONArray()
+        val corrections=root.optJSONArray("italianCorrections") ?: JSONArray()
+        val sessions=progress.optInt("sessions",0)
+        val average=if(sessions>0) (progress.optDouble("totalAccuracy",0.0)/sessions).toInt().coerceIn(0,100) else 0
+        val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
+        return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
+            ItalianStudyPlanner.effectiveStreakDays(stored.optInt("streakDays",0),stored.optString("lastCompletedDate"),now),
+            stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
+            ItalianStudyPlanner.tasks(
+                dailyMinutes, due, average,
+                (0 until errors.length()).count { index ->
+                    errors.optJSONObject(index)?.optLong("time", 0L)?.let {
+                        it >= now - 7L * 24L * 60L * 60L * 1000L && it <= now
+                    } == true
+                },
+                corrections.length(), now
+            ))
+    }
+
+    fun recordItalianGrammarCorrection(
+        original: String,
+        corrected: String,
+        explanation: String = ""
+    ) {
+        val before = original.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val after = corrected.trim().take(MAX_ITALIAN_TEXT_CHARS)
+        val note = explanation.trim().take(MAX_ITALIAN_EXPLANATION_CHARS)
+        require(before.isNotBlank() && after.isNotBlank()) { "请同时填写原句和正确表达。" }
+        val root = readRoot()
+        val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
+        corrections.put(JSONObject()
+            .put("original", before)
+            .put("corrected", after)
+            .put("explanation", note)
+            .put("time", System.currentTimeMillis()))
+        while (corrections.length() > MAX_ITALIAN_CORRECTIONS) corrections.remove(0)
+        root.put("italianCorrections", corrections)
+        writeRoot(root)
+    }
+
+    @Synchronized
+    fun italianGrammarCorrections(limit: Int = 20): List<ItalianGrammarCorrection> {
+        val corrections = readRoot().optJSONArray("italianCorrections") ?: return emptyList()
+        return (0 until corrections.length()).mapNotNull { index ->
+            val item = corrections.optJSONObject(index) ?: return@mapNotNull null
+            ItalianGrammarCorrection(
+                original = item.optString("original"),
+                corrected = item.optString("corrected"),
+                explanation = item.optString("explanation"),
+                timestamp = item.optLong("time", 0L)
+            )
+        }.takeLast(limit.coerceIn(1, MAX_ITALIAN_CORRECTIONS)).asReversed()
+    }
+
+    @Synchronized
+    fun clearItalianGrammarCorrections() {
+        val root = readRoot()
+        root.put("italianCorrections", JSONArray())
+        writeRoot(root)
+    }
+
+    @Synchronized
+    fun clearItalianLearningErrors() {
+        val root = readRoot()
+        root.put("italianErrors", JSONArray())
+        writeRoot(root)
+    }
+
+    /** Save a learner-confirmed Italian word in the encrypted local vocabulary notebook. */
+    @Synchronized
+    fun addVocabulary(italian: String, chinese: String, example: String = ""): Boolean {
+        val word = italian.trim().take(MAX_VOCAB_WORD_CHARS)
+        val meaning = chinese.trim().take(MAX_VOCAB_MEANING_CHARS)
+        val sentence = example.trim().take(MAX_VOCAB_EXAMPLE_CHARS)
+        if (word.length < 2 || meaning.isBlank()) return false
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val duplicate = (0 until cards.length()).any { index ->
+            val card = cards.optJSONObject(index) ?: return@any false
+            card.optString("italian").equals(word, ignoreCase = true) &&
+                card.optString("chinese").equals(meaning, ignoreCase = true)
+        }
+        if (duplicate) return false
+        val now = System.currentTimeMillis()
+        cards.put(
+            JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("italian", word)
+                .put("chinese", meaning)
+                .put("example", sentence)
+                .put("createdAt", now)
+                .put("dueAt", now)
+                .put("intervalDays", 0)
+                .put("repetitions", 0)
+                .put("lapses", 0)
+                .put("easeFactor", 2.5)
+        )
+        while (cards.length() > MAX_VOCABULARY_CARDS) cards.remove(0)
+        root.put("vocabulary", cards)
+        writeRoot(root)
+        return true
+    }
+
+    @Synchronized
+    fun vocabulary(): List<VocabularyCard> {
+        val cards = readRoot().optJSONArray("vocabulary") ?: return emptyList()
+        return (0 until cards.length()).mapNotNull { index ->
+            cards.optJSONObject(index)?.let(::parseVocabularyCard)
+        }.sortedBy { it.dueAt }
+    }
+
+    @Synchronized
+    fun dueVocabulary(now: Long = System.currentTimeMillis(), limit: Int = 20): List<VocabularyCard> =
+        vocabulary().filter { it.dueAt <= now }.take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
+
+    @Synchronized
+    fun reviewVocabulary(
+        id: String,
+        grade: VocabularyGrade,
+        now: Long = System.currentTimeMillis()
+    ): VocabularyCard? {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: return null
+        for (index in 0 until cards.length()) {
+            val item = cards.optJSONObject(index) ?: continue
+            if (item.optString("id") != id) continue
+            val updated = VocabularyReview.schedule(parseVocabularyCard(item), grade, now)
+            cards.put(index, vocabularyJson(updated))
+            root.put("vocabulary", cards)
+            writeRoot(root)
+            return updated
+        }
+        return null
+    }
+
+    @Synchronized
+    fun removeVocabulary(id: String): Boolean {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: return false
+        val index = (0 until cards.length()).firstOrNull {
+            cards.optJSONObject(it)?.optString("id") == id
+        } ?: return false
+        cards.remove(index)
+        root.put("vocabulary", cards)
+        writeRoot(root)
+        return true
+    }
+
+    private fun parseVocabularyCard(item: JSONObject): VocabularyCard = VocabularyCard(
+        id = item.getString("id"),
+        italian = item.getString("italian"),
+        chinese = item.getString("chinese"),
+        example = item.optString("example", ""),
+        createdAt = item.getLong("createdAt"),
+        dueAt = item.getLong("dueAt"),
+        intervalDays = item.getInt("intervalDays"),
+        repetitions = item.getInt("repetitions"),
+        lapses = item.getInt("lapses"),
+        easeFactor = item.getDouble("easeFactor")
+    )
+
+    private fun vocabularyJson(card: VocabularyCard): JSONObject = JSONObject()
+        .put("id", card.id)
+        .put("italian", card.italian)
+        .put("chinese", card.chinese)
+        .put("example", card.example)
+        .put("createdAt", card.createdAt)
+        .put("dueAt", card.dueAt)
+        .put("intervalDays", card.intervalDays)
+        .put("repetitions", card.repetitions)
+        .put("lapses", card.lapses)
+        .put("easeFactor", card.easeFactor)
+
+    /** Delete one persisted turn by its visible history index. */
+    @Synchronized
+    fun deleteConversationMessage(index: Int): Boolean {
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: return false
+        if (index !in 0 until messages.length()) return false
+        messages.remove(index)
+        root.put("messages", messages)
+        // A derived summary may contain the deleted turn in paraphrased form.
+        invalidateAutomaticCompaction(root)
+        writeRoot(root)
+        return true
+    }
+
+    /** Start a clean chat while preserving explicit facts, vocabulary and learning progress. */
+    @Synchronized
+    fun clearConversationHistory() {
+        val root = readRoot()
+        root.put("messages", JSONArray())
+        invalidateAutomaticCompaction(root)
+        writeRoot(root)
     }
 
     @Synchronized
@@ -97,43 +625,197 @@ class LocalMemoryStore(context: Context) {
                 val role = item.optString("role")
                 val content = item.optString("content")
                 if ((role == "user" || role == "assistant") && content.isNotBlank()) {
-                    add(Message(role, content))
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
                 }
             }
         }
     }
 
-    /** Recent turns plus keyword-relevant older turns and explicit long-term facts. */
+    /**
+     * Return a bounded, not-yet-compacted block of older conversation messages.
+     * The newest turns are deliberately excluded so compaction never races the live chat window.
+     */
+    @Synchronized
+    fun pendingConversationCompaction(
+        keepRecent: Int = RECENT_MESSAGES,
+        maxMessages: Int = 80,
+        maxChars: Int = 10000
+    ): ConversationCompactionBatch? {
+        require(keepRecent in 2..100) { "保留的近期对话数量无效" }
+        require(maxMessages in 2..200) { "摘要批次大小无效" }
+        require(maxChars in 3000..24000) { "摘要字符预算无效" }
+        val root = readRoot()
+        val raw = root.optJSONArray("messages") ?: return null
+        val parsed = buildList {
+            for (index in 0 until raw.length()) {
+                val item = raw.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
+                }
+            }
+        }
+        val cursor = root.optJSONObject("conversationCompaction")
+        val cursorId = cursor?.optString("throughMessageId").orEmpty()
+        val cursorTime = cursor?.optLong("throughTime", 0L) ?: 0L
+        val cursorIndex = parsed.indexOfFirst { it.id == cursorId && cursorId.isNotBlank() }
+        val start = when {
+            cursorIndex >= 0 -> cursorIndex + 1
+            cursorTime > 0L -> parsed.indexOfFirst { it.timestamp > cursorTime }.let {
+                if (it >= 0) it else parsed.size
+            }
+            else -> 0
+        }
+        val end = (parsed.size - keepRecent).coerceAtLeast(0)
+        if (end - start < MIN_COMPACTION_MESSAGES) return null
+        val selected = ArrayList<Message>()
+        var usedChars = 0
+        for (candidate in parsed.subList(start, end).take(maxMessages)) {
+            if (usedChars + candidate.content.length > maxChars) break
+            selected.add(candidate)
+            usedChars += candidate.content.length
+        }
+        if (selected.size < MIN_COMPACTION_MESSAGES) return null
+        val previous = root.optJSONArray("stageSummaries")?.let { summaries ->
+            (0 until summaries.length()).mapNotNull { summaries.optJSONObject(it) }
+                .firstOrNull { it.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE }
+                ?.optString("content").orEmpty()
+        }.orEmpty()
+        return ConversationCompactionBatch(selected, selected.last().id, previous)
+    }
+
+    /**
+     * Atomically persist the merged rolling summary and advance its cursor.
+     * A failed write leaves both the previous summary and cursor untouched.
+     */
+    @Synchronized
+    fun commitConversationCompaction(summary: String, throughMessageId: String): Boolean {
+        val clean = summary.trim().take(MAX_STAGE_SUMMARY_CHARS)
+        if (clean.length < 20 || throughMessageId.isBlank()) return false
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: return false
+        val parsed = (0 until messages.length()).mapNotNull { index ->
+            messages.optJSONObject(index)?.let { item ->
+                Triple(messageId(item), item.optLong("time", 0L), index)
+            }
+        }
+        val target = parsed.firstOrNull { it.first == throughMessageId } ?: return false
+        if (target.third >= messages.length() - 2) return false
+        val current = root.optJSONObject("conversationCompaction")
+        val currentTime = current?.optLong("throughTime", 0L) ?: 0L
+        if (target.second < currentTime) return false
+
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val existingIndex = (0 until summaries.length()).firstOrNull { index ->
+            summaries.optJSONObject(index)?.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE
+        }
+        val existing = existingIndex?.let { summaries.optJSONObject(it) }
+        val saved = JSONObject()
+            .put("id", existing?.optString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString())
+            .put("title", AUTO_COMPACTION_SUMMARY_TITLE)
+            .put("content", clean)
+            .put("tags", JSONArray(listOf("自动摘要", "对话滚动")))
+            .put("createdAt", existing?.optLong("createdAt", now) ?: now)
+            .put("updatedAt", now)
+        if (existingIndex != null) summaries.put(existingIndex, saved) else summaries.put(saved)
+        while (summaries.length() > MAX_STAGE_SUMMARIES) summaries.remove(0)
+        root.put("stageSummaries", summaries)
+        root.put("conversationCompaction", JSONObject()
+            .put("throughMessageId", target.first)
+            .put("throughTime", target.second))
+        writeRoot(root)
+        return true
+    }
+
+    private fun messageId(item: JSONObject): String {
+        val stored = item.optString("id")
+        if (stored.isNotBlank()) return stored
+        return "legacy:" + item.optLong("time", 0L) + ":" +
+            item.optString("role") + ":" + item.optString("content").hashCode()
+    }
+
+    /** Recent turns plus bilingual keyword-relevant older turns and explicit long-term facts. */
     @Synchronized
     fun contextForModel(query: String = ""): String {
-        val all = history()
-        val facts = facts()
+        // Parse the decrypted root once per turn. The previous path called history(),
+        // facts() and vocabulary() separately, repeatedly cloning/parsing the same JSON.
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val all = buildList {
+            for (index in 0 until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
+                }
+            }
+        }
+        val factsArray = root.optJSONArray("facts") ?: JSONArray()
+        val facts = (0 until factsArray.length()).map { factsArray.optString(it) }.filter { it.isNotBlank() }
+        val expandedQuery = if (query.isBlank()) query else {
+            val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+            val vocabulary = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.let(::parseVocabularyCard) }
+            MemorySearch.expandQuery(query, vocabulary)
+        }
         val recent = all.takeLast(RECENT_MESSAGES)
         val older = all.dropLast(recent.size)
-        val queryTerms = terms(query)
-        val relevant = if (queryTerms.isEmpty()) emptyList() else older
-            .map { it to terms(it.content).intersect(queryTerms).size }
-            .filter { it.second > 0 }
-            .sortedByDescending { it.second }
-            .take(MAX_RELEVANT_MESSAGES)
-            .map { it.first.copy(content = it.first.content.take(800)) }
-        val selected = if (query.isBlank()) recent else relevant
-        val rankedFacts = if (queryTerms.isEmpty()) facts.takeLast(MAX_RELEVANT_FACTS) else {
-            val scored = facts.map { it to terms(it).intersect(queryTerms).size }
-                .filter { it.second > 0 }
-                .sortedByDescending { it.second }
-                .take(MAX_RELEVANT_FACTS)
-                .map { it.first }
+        val relevantIndexes = if (query.isBlank()) emptyList() else MemorySearch.rank(
+            older.map { MemorySearch.Candidate(it.content, it.timestamp) },
+            expandedQuery,
+            MAX_RELEVANT_MESSAGES
+        )
+        // Keep the recent conversation window even when older messages are ranked.
+        // Select by original history index so legacy timestamps cannot reorder the dialogue.
+        val relevantIndexSet = relevantIndexes.toSet()
+        val selected = if (query.isBlank()) recent else all.filterIndexed { index, _ ->
+            index >= older.size || index in relevantIndexSet
+        }
+        val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {
+            val indexes = MemorySearch.rank(
+                facts.map { MemorySearch.Candidate(it) },
+                expandedQuery,
+                MAX_RELEVANT_FACTS
+            )
+            val scored = indexes.map { facts[it] }
             if (scored.isEmpty()) facts.takeLast(4) else scored
         }
         val factText = if (rankedFacts.isEmpty()) "" else
             "用户明确要求记住的长期信息：\n" + rankedFacts.joinToString("\n") { "• $it" }
+        val summaryArray = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val summaries = (0 until summaryArray.length()).mapNotNull { summaryArray.optJSONObject(it)?.let(::parseStageSummary) }
+        val rankedSummaries = if (query.isBlank()) summaries.sortedByDescending { it.updatedAt }.take(MAX_CONTEXT_STAGE_SUMMARIES)
+        else {
+            val indexes = MemorySearch.rank(
+                summaries.map { summary ->
+                    MemorySearch.Candidate(
+                        summary.title + " " + summary.tags.joinToString(" ") + " " + summary.content,
+                        summary.updatedAt
+                    )
+                },
+                expandedQuery,
+                MAX_CONTEXT_STAGE_SUMMARIES
+            )
+            indexes.map { summaries[it] }
+        }
+        val summaryText = if (rankedSummaries.isEmpty()) "" else
+            "相关阶段总结（用于延续较早的项目与学习进度）：\n" +
+                rankedSummaries.joinToString("\n") { summary ->
+                    "【${summary.title}】${summary.content.take(MAX_CONTEXT_STAGE_SUMMARY_CHARS)}"
+                }
+        // Reserve prompt space for both durable facts and phase checkpoints; a large
+        // fact list must not crowd every summary out of the bounded context.
+        val boundedFactText = factText.take(MAX_CONTEXT_FACT_CHARS)
+        val boundedSummaryText = summaryText.take(MAX_CONTEXT_SUMMARY_CHARS)
+        val priorityText = listOf(boundedFactText, boundedSummaryText)
+            .filter { it.isNotBlank() }.joinToString("\n\n")
         val historyText = if (selected.isEmpty()) "" else
             "相关历史对话：\n" + selected.joinToString("\n") {
                 "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
             }
-        return listOf(factText, historyText).filter { it.isNotBlank() }
-            .joinToString("\n\n").takeLast(MAX_CONTEXT_CHARS)
+        return MemoryContextComposer.compose(priorityText, historyText, MAX_CONTEXT_CHARS)
     }
 
     @Synchronized
@@ -149,24 +831,31 @@ class LocalMemoryStore(context: Context) {
         if (storeFile.exists() && !storeFile.delete()) {
             throw IllegalStateException("无法删除本地加密记忆文件")
         }
+        cachedRootJson = null
+        cacheLoaded = false
     }
 
     private fun readRoot(): JSONObject {
+        if (cacheLoaded) return JSONObject(cachedRootJson ?: "{}")
         if (storeFile.isFile) {
             // Never treat a decryption/authentication error as an empty store.
             val decrypted = decrypt(storeFile.readBytes())
             cleanupLegacySources()
-            return decrypted
+            cacheRoot(decrypted)
+            return JSONObject(decrypted.toString())
         }
         val legacy = readLegacyRoot() ?: JSONObject()
         if (legacyJsonFile.exists() || legacyPreferences.contains("messages")) {
-            writeRoot(legacy)
-            // Verify the committed encrypted data before removing plaintext sources.
+            // Do not cache until the encrypted replacement is read back and plaintext
+            // sources have been removed successfully.
+            writeRoot(legacy, updateCache = false)
             val verified = decrypt(storeFile.readBytes())
             cleanupLegacySources()
-            return verified
+            cacheRoot(verified)
+            return JSONObject(verified.toString())
         }
-        return legacy
+        cacheRoot(legacy)
+        return JSONObject(legacy.toString())
     }
 
     /** Retry plaintext cleanup on every successful encrypted read after an interrupted migration. */
@@ -187,6 +876,14 @@ class LocalMemoryStore(context: Context) {
                 throw IllegalStateException("旧版记忆文件无法解析，已保留原文件以防数据丢失", error)
             }
         } else null
+        if (legacyRoot != null) {
+            if (legacyRoot.has("messages") && legacyRoot.optJSONArray("messages") == null) {
+                throw IllegalStateException("旧版记忆文件的 messages 字段格式无效，已保留原文件")
+            }
+            if (legacyRoot.has("facts") && legacyRoot.optJSONArray("facts") == null) {
+                throw IllegalStateException("旧版记忆文件的 facts 字段格式无效，已保留原文件")
+            }
+        }
         val rawPreferences = legacyPreferences.getString("messages", null)
         if (legacyRoot == null && rawPreferences == null) return null
 
@@ -195,10 +892,19 @@ class LocalMemoryStore(context: Context) {
             try {
                 val oldMessages = JSONArray(rawPreferences)
                 for (i in 0 until oldMessages.length()) {
-                    val item = oldMessages.optJSONObject(i) ?: continue
-                    val role = item.optString("role")
-                    val content = item.optString("content")
-                    if (role != "user" && role != "assistant" || content.isBlank()) continue
+                    val item = oldMessages.optJSONObject(i)
+                        ?: throw IllegalStateException("旧版偏好记忆第 $i 项不是有效对象")
+                    val roleValue = item.opt("role")
+                    val contentValue = item.opt("content")
+                    if (roleValue != "user" && roleValue != "assistant") {
+                        throw IllegalStateException("旧版偏好记忆第 $i 项的角色字段无效")
+                    }
+                    if (contentValue !is String) {
+                        throw IllegalStateException("旧版偏好记忆第 $i 项的内容字段无效")
+                    }
+                    val role = roleValue as String
+                    val content = contentValue
+                    if (content.isBlank()) continue
                     val duplicate = (0 until messages.length()).any { index ->
                         val existing = messages.optJSONObject(index) ?: return@any false
                         existing.optString("role") == role &&
@@ -220,7 +926,7 @@ class LocalMemoryStore(context: Context) {
         return JSONObject().put("messages", messages).put("facts", facts)
     }
 
-    private fun writeRoot(root: JSONObject) {
+    private fun writeRoot(root: JSONObject, updateCache: Boolean = true) {
         val encrypted = encrypt(root)
         val parent = storeFile.parentFile ?: throw IllegalStateException("记忆目录不可用")
         if (!parent.exists() && !parent.mkdirs()) {
@@ -239,15 +945,24 @@ class LocalMemoryStore(context: Context) {
             if (!temp.renameTo(storeFile)) {
                 throw IllegalStateException("无法原子替换本地加密记忆文件")
             }
+            if (updateCache) cacheRoot(root)
         } catch (error: Exception) {
             temp.delete()
             throw IllegalStateException("无法安全保存本地加密记忆", error)
         }
     }
 
+    private fun cacheRoot(root: JSONObject) {
+        cachedRootJson = root.toString()
+        cacheLoaded = true
+    }
+
     private fun encrypt(root: JSONObject): ByteArray {
+        val validated = validateRoot(root)
         val payload = MemoryCrypto.encrypt(
-            root.toString().toByteArray(Charsets.UTF_8), getOrCreateKey()
+            validated.toString().toByteArray(Charsets.UTF_8),
+            getOrCreateKey(),
+            ENVELOPE_V2_AAD
         )
         return JSONObject()
             .put("version", FORMAT_VERSION)
@@ -259,14 +974,159 @@ class LocalMemoryStore(context: Context) {
     private fun decrypt(payload: ByteArray): JSONObject {
         try {
             val envelope = JSONObject(payload.toString(Charsets.UTF_8))
-            require(envelope.optInt("version") == FORMAT_VERSION) { "不支持的记忆文件版本" }
+            val versionValue = envelope.get("version")
+            require(versionValue is Number && versionValue.toInt().toDouble() == versionValue.toDouble()) {
+                "记忆文件版本字段无效"
+            }
+            val version = versionValue.toInt()
+            require(version == LEGACY_FORMAT_VERSION || version == FORMAT_VERSION) {
+                "不支持的记忆文件版本"
+            }
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
-            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey())
-            return JSONObject(plaintext.toString(Charsets.UTF_8))
+            val aad = if (version == FORMAT_VERSION) ENVELOPE_V2_AAD else null
+            val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey(), aad)
+            return validateRoot(JSONObject(plaintext.toString(Charsets.UTF_8)))
         } catch (error: Exception) {
             throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
         }
+    }
+
+    /** Reject authenticated but structurally invalid payloads instead of silently dropping data. */
+    private fun validateRoot(root: JSONObject): JSONObject {
+        if (root.has("messages") && root.optJSONArray("messages") == null) {
+            throw IllegalStateException("记忆数据的 messages 字段格式无效")
+        }
+        if (root.has("facts") && root.optJSONArray("facts") == null) {
+            throw IllegalStateException("记忆数据的 facts 字段格式无效")
+        }
+        if (root.has("vocabulary") && root.optJSONArray("vocabulary") == null) {
+            throw IllegalStateException("记忆数据的 vocabulary 字段格式无效")
+        }
+        if (root.has("stageSummaries") && root.optJSONArray("stageSummaries") == null) {
+            throw IllegalStateException("阶段总结数据格式无效")
+        }
+        if (root.has("italianLearning") && root.optJSONObject("italianLearning") == null) {
+            throw IllegalStateException("意大利语学习进度格式无效")
+        }
+        if (root.has("italianErrors") && root.optJSONArray("italianErrors") == null) {
+            throw IllegalStateException("意大利语错题本格式无效")
+        }
+        if (root.has("italianCorrections") && root.optJSONArray("italianCorrections") == null) {
+            throw IllegalStateException("意大利语语法纠错记录格式无效")
+        }
+        if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
+            throw IllegalStateException("意大利语主动学习计划格式无效")
+        }
+        root.optJSONObject("italianStudyPlan")?.let { plan ->
+            if (plan.has("completedTaskIds") && plan.optJSONArray("completedTaskIds") == null) {
+                throw IllegalStateException("每日学习任务记录格式无效")
+            }
+        }
+        // Iteration 28 could legitimately persist either collection before the other
+        // existed. Normalize absent arrays while preserving compatibility with v1 files.
+        val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
+        val facts = root.optJSONArray("facts") ?: JSONArray().also { root.put("facts", it) }
+        val vocabulary = root.optJSONArray("vocabulary") ?: JSONArray().also { root.put("vocabulary", it) }
+        val stageSummaries = root.optJSONArray("stageSummaries") ?: JSONArray().also { root.put("stageSummaries", it) }
+        root.optJSONObject("conversationCompaction")?.let { cursor ->
+            require(cursor.optString("throughMessageId").isNotBlank()) { "对话摘要游标无效" }
+            require(cursor.optLong("throughTime", -1L) >= 0L) { "对话摘要时间无效" }
+        }
+        require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
+        require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
+        require(vocabulary.length() <= MAX_VOCABULARY_CARDS) { "词汇卡片数量超出安全上限" }
+        require(stageSummaries.length() <= MAX_STAGE_SUMMARIES) { "阶段总结数量超出安全上限" }
+        for (index in 0 until stageSummaries.length()) {
+            val item = stageSummaries.optJSONObject(index)
+                ?: throw IllegalStateException("阶段总结第 $index 项格式无效")
+            require(item.optString("id").isNotBlank()) { "阶段总结 ID 无效" }
+            require(item.optString("title").length in 2..MAX_STAGE_SUMMARY_TITLE_CHARS) { "阶段总结标题无效" }
+            require(item.optString("content").length in 20..MAX_STAGE_SUMMARY_CHARS) { "阶段总结内容无效" }
+            require(item.optLong("createdAt", -1L) >= 0L && item.optLong("updatedAt", -1L) >= 0L) { "阶段总结时间无效" }
+            if (item.has("tags") && item.optJSONArray("tags") == null) {
+                throw IllegalStateException("阶段总结标签格式无效")
+            }
+            val tags = item.optJSONArray("tags") ?: JSONArray()
+            require(tags.length() <= MAX_STAGE_SUMMARY_TAGS) { "阶段总结标签数量无效" }
+            for (tagIndex in 0 until tags.length()) {
+                require(tags.optString(tagIndex).isNotBlank() && tags.optString(tagIndex).length <= MAX_STAGE_SUMMARY_TAG_CHARS) {
+                    "阶段总结标签无效"
+                }
+            }
+        }
+        for (index in 0 until messages.length()) {
+            val item = messages.optJSONObject(index)
+                ?: throw IllegalStateException("记忆对话第 $index 项格式无效")
+            val role = item.opt("role")
+            val content = item.opt("content")
+            require(role == "user" || role == "assistant") { "记忆对话角色字段无效" }
+            require(content is String && content.isNotBlank() && content.length <= MAX_MESSAGE_CHARS) {
+                "记忆对话内容字段无效"
+            }
+        }
+        for (index in 0 until facts.length()) {
+            val fact = facts.opt(index)
+            require(fact is String && fact.isNotBlank() && fact.length <= MAX_FACT_CHARS) {
+                "长期记忆第 $index 项格式无效"
+            }
+        }
+        val learning = root.optJSONObject("italianLearning")
+        if (learning != null) {
+            require(learning.optInt("sessions", -1) in 0..1_000_000) { "意大利语练习次数无效" }
+            val totalAccuracy = learning.optDouble("totalAccuracy", Double.NaN)
+            require(totalAccuracy.isFinite() && totalAccuracy in 0.0..(learning.optInt("sessions", 0).coerceAtLeast(0) * 100.0)) {
+                "意大利语学习准确度统计无效"
+            }
+            if (learning.has("lastAccuracy")) require(learning.optInt("lastAccuracy", -1) in 0..100)
+            require(learning.optLong("lastPracticedAt", 0L) >= 0L)
+        }
+        val studyPlan = root.optJSONObject("italianStudyPlan")
+        if (studyPlan != null) {
+            require(studyPlan.optInt("dailyMinutes",-1) in setOf(10,20,30)) { "每日学习目标无效" }
+            require(studyPlan.optString("dateKey").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习计划日期无效" }
+            require(studyPlan.optInt("streakDays",0) in 0..1_000_000) { "学习连续天数无效" }
+            require(studyPlan.optInt("totalCompletedDays",0) in 0..1_000_000) { "学习完成天数无效" }
+            require(studyPlan.optString("lastCompletedDate").isEmpty() || studyPlan.optString("lastCompletedDate").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "学习完成日期无效" }
+            val completed=studyPlan.optJSONArray("completedTaskIds") ?: JSONArray()
+            require(completed.length()<=4) { "每日学习任务数量无效" }
+            val allowed=setOf("vocabulary","shadowing","grammar","roleplay")
+            val seen=mutableSetOf<String>()
+            for(n in 0 until completed.length()) { val id=completed.optString(n); require(id in allowed && seen.add(id)) { "每日学习任务记录无效" } }
+        }
+        val corrections = root.optJSONArray("italianCorrections") ?: JSONArray()
+        require(corrections.length() <= MAX_ITALIAN_CORRECTIONS) { "语法纠错记录超出安全上限" }
+        for (index in 0 until corrections.length()) {
+            val item = corrections.optJSONObject(index)
+                ?: throw IllegalStateException("语法纠错第 $index 项格式无效")
+            require(item.optString("original").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("corrected").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("explanation").length <= MAX_ITALIAN_EXPLANATION_CHARS)
+            require(item.optLong("time", -1L) >= 0L)
+        }
+        val italianErrors = root.optJSONArray("italianErrors") ?: JSONArray()
+        require(italianErrors.length() <= MAX_ITALIAN_ERRORS) { "意大利语错题记录超出安全上限" }
+        for (index in 0 until italianErrors.length()) {
+            val item = italianErrors.optJSONObject(index)
+                ?: throw IllegalStateException("意大利语错题第 $index 项格式无效")
+            require(item.optString("expected").length in 1..MAX_ITALIAN_TEXT_CHARS)
+            require(item.optString("recognized").length <= MAX_ITALIAN_TEXT_CHARS)
+            require(item.optInt("accuracy", -1) in 0..99)
+            require(item.optLong("time", -1L) >= 0L)
+        }
+        for (index in 0 until vocabulary.length()) {
+            val item = vocabulary.optJSONObject(index)
+                ?: throw IllegalStateException("词汇卡片第 $index 项格式无效")
+            require(item.optString("id").isNotBlank()) { "词汇卡片 ID 无效" }
+            require(item.optString("italian").length in 2..MAX_VOCAB_WORD_CHARS) { "意大利语词条无效" }
+            require(item.optString("chinese").isNotBlank() && item.optString("chinese").length <= MAX_VOCAB_MEANING_CHARS) { "词汇中文释义无效" }
+            require(item.optString("example").length <= MAX_VOCAB_EXAMPLE_CHARS) { "词汇例句过长" }
+            require(item.optLong("createdAt", -1L) >= 0L && item.optLong("dueAt", -1L) >= 0L) { "词汇复习时间无效" }
+            require(item.optInt("intervalDays", -1) >= 0 && item.optInt("repetitions", -1) >= 0 && item.optInt("lapses", -1) >= 0) { "词汇复习进度无效" }
+            val ease = item.optDouble("easeFactor", Double.NaN)
+            require(ease.isFinite() && ease in 1.3..3.0) { "词汇难度系数无效" }
+        }
+        return root
     }
 
     private fun getExistingKey(): SecretKey {
@@ -293,29 +1153,40 @@ class LocalMemoryStore(context: Context) {
         return generator.generateKey()
     }
 
-    private fun terms(text: String): Set<String> =
-        Regex("[\\p{IsHan}]+|[\\p{L}\\p{N}]{2,}")
-            .findAll(text.lowercase())
-            .flatMap { match ->
-                val token = match.value
-                if (token.all { it.code in 0x4e00..0x9fff }) token.windowed(2, 1).asSequence()
-                else sequenceOf(token)
-            }
-            .filter { it !in STOP_WORDS }
-            .toSet()
-
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "personal_ai_memory_aes_gcm_v1"
-        private const val FORMAT_VERSION = 1
+        private const val LEGACY_FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
+        private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
+        private const val MAX_BACKUP_SNAPSHOT_BYTES = 8 * 1024 * 1024
         private const val MAX_MESSAGES = 500
+        private const val MIN_COMPACTION_MESSAGES = 2
+        private const val AUTO_COMPACTION_SUMMARY_TITLE = "自动滚动摘要"
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
+        private const val MAX_VOCABULARY_CARDS = 500
+        private const val MAX_STAGE_SUMMARIES = 40
+        private const val MAX_STAGE_SUMMARY_TITLE_CHARS = 100
+        private const val MAX_STAGE_SUMMARY_CHARS = 2400
+        private const val MAX_STAGE_SUMMARY_TAGS = 8
+        private const val MAX_STAGE_SUMMARY_TAG_CHARS = 40
+        private const val MAX_ITALIAN_ERRORS = 100
+        private const val MAX_ITALIAN_CORRECTIONS = 100
+        private const val MAX_ITALIAN_EXPLANATION_CHARS = 300
+        private const val MAX_LEARNING_SESSIONS = 1_000_000
+        private const val MAX_ITALIAN_TEXT_CHARS = 200
+        private const val MAX_VOCAB_WORD_CHARS = 100
+        private const val MAX_VOCAB_MEANING_CHARS = 200
+        private const val MAX_VOCAB_EXAMPLE_CHARS = 500
         private const val RECENT_MESSAGES = 16
         private const val MAX_RELEVANT_MESSAGES = 6
         private const val MAX_RELEVANT_FACTS = 8
-        private const val MAX_CONTEXT_CHARS = 4500
-        private val STOP_WORDS = setOf("the", "and", "for", "that", "this", "with", "you", "are", "was", "una", "che", "per", "non", "con", "del", "della", "的", "了", "是", "我", "你", "他", "她")
+        private const val MAX_CONTEXT_STAGE_SUMMARIES = 4
+        private const val MAX_CONTEXT_STAGE_SUMMARY_CHARS = 900
+        private const val MAX_CONTEXT_FACT_CHARS = 1200
+        private const val MAX_CONTEXT_SUMMARY_CHARS = 1400
+        private const val MAX_CONTEXT_CHARS = 3600
     }
 }
