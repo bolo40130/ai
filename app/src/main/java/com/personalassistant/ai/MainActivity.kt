@@ -967,6 +967,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (existingId >= 0L) return
         val destination = TtsModelStore.file(this, asset)
         verifiedTtsAssetIds.remove(asset.id)
+        ModelIntegrityCache(destination, asset.sha256).invalidate()
         if (destination.exists()) destination.delete()
         try {
             val request = DownloadManager.Request(Uri.parse(asset.url))
