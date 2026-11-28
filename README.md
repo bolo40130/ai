@@ -102,13 +102,15 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Build and validation
 
-- Standard Android workflow runs JVM unit tests and builds a Debug APK.
-- The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
-- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, recent-context retention, portable memory/vocabulary/voice backup restore, wrong-password rejection and malformed-data non-mutation.
-- The instrumentation workflow installs the app and test APK directly with `adb` and invokes AndroidX's runner. A recent run failed before assertions because the API 34 emulator repeatedly appeared as `offline` to ADB; this is tracked as an emulator/ADB startup failure, not a reported test assertion failure. The workflow includes ADB reconnection and boot-completion checks.
-- CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
+- All repository workflows are **manual-dispatch only**. Pushing or merging to `main` does not start Android builds, emulator tests, or native probes automatically.
+- The standard Android workflow runs JVM unit tests and builds a basic Debug APK. It does **not** package the ZONOS3 JNI library, so it is not the complete voice-cloning test artifact.
+- The native Android workflow builds the ARM64 JNI/TTS-enabled Debug APK against pinned ZONOS3 source and text-normalizer revisions. This is the intended integrated test artifact for the ROG Phone 7.
+- The API 34 instrumentation job is part of the standard Android workflow and is only run when that workflow is manually dispatched. It covers Android Keystore-backed memory and voice encryption, migration, authentication/tampering, portable backup/restore and recovery paths.
+- No post-merge build, unit-test run, emulator run, or phone acceptance run is claimed for the current `main` commit. The user has chosen to reserve workflow capacity and perform initial smoke testing directly on the phone without downloading or running models.
+- A successful build or instrumentation run still does not replace audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
-- Never uninstall an existing installation merely to work around a signing mismatch before backing up any user data; uninstalling clears app-private memory and voice profiles.
+- GitHub-hosted Debug APK signing keys are ephemeral between workflow runs. A later APK may not install as an in-place update over an earlier one; back up portable memory and voice data before uninstalling, because uninstalling clears app-private data.
+- The repository does not currently include the Gradle wrapper. A local computer build therefore requires Android SDK/NDK as applicable, JDK 17, Gradle 8.9, and the native workflow's pinned Rust/NDK prerequisites.
 
 ## Next P0/P1 work
 
