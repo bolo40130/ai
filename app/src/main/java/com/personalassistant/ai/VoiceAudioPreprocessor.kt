@@ -5,12 +5,12 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.DataInputStream
+import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -163,14 +163,9 @@ object VoiceAudioPreprocessor {
                 ceil(selectedSamples.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
             )
             require(outputFrames >= TARGET_SAMPLE_RATE) { "筛选后的音频不足 1 秒。" }
-            DataInputStream(BufferedInputStream(FileInputStream(rawMono))).use { input ->
+            Pcm16StreamReader(FileInputStream(rawMono)).use { input ->
                 require(rawMono.length() / 2L == sampleCount) { "临时音频数据不完整。" }
-                var bytesToSkip = selectedSampleStart * 2L
-                while (bytesToSkip > 0L) {
-                    val skipped = input.skipBytes(min(bytesToSkip, Int.MAX_VALUE.toLong()).toInt())
-                    if (skipped <= 0) throw IllegalStateException("无法定位到筛选出的音频片段。")
-                    bytesToSkip -= skipped.toLong()
-                }
+                input.skipSamples(selectedSampleStart)
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
                     writeWavHeader(output, outputFrames)
                     writeResampledPcm16(
@@ -225,12 +220,12 @@ object VoiceAudioPreprocessor {
         )
         val hop = ShortArray(TenVadDetector.HOP_SIZE)
         try {
-            DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+            Pcm16StreamReader(FileInputStream(raw)).use { input ->
                 // Linear resampling uses a two-sample window. Read the decoded PCM
                 // sequentially instead of allocating a full-length ShortArray.
                 var leftIndex = 0L
-                var leftValue = input.readShortLE().toInt()
-                var rightValue = if (sampleCount > 1L) input.readShortLE().toInt() else leftValue
+                var leftValue = input.readShort()
+                var rightValue = if (sampleCount > 1L) input.readShort() else leftValue
                 var targetOffset = 0
                 while (targetOffset + hop.size <= targetCount) {
                     for (i in hop.indices) {
@@ -240,7 +235,7 @@ object VoiceAudioPreprocessor {
                             leftValue = rightValue
                             leftIndex++
                             rightValue = if (leftIndex < sampleCount - 1L) {
-                                input.readShortLE().toInt()
+                                input.readShort()
                             } else {
                                 leftValue
                             }
@@ -271,7 +266,7 @@ object VoiceAudioPreprocessor {
      * avoids retaining up to a minute of high-rate source PCM in a second array.
      */
     private fun writeResampledPcm16(
-        input: DataInputStream,
+        input: Pcm16StreamReader,
         output: BufferedOutputStream,
         sourceSampleCount: Long,
         outputFrames: Int,
@@ -279,8 +274,8 @@ object VoiceAudioPreprocessor {
     ) {
         require(sourceSampleCount > 0L && outputFrames > 0)
         var leftIndex = 0L
-        var leftValue = input.readShortLE().toInt()
-        var rightValue = if (sourceSampleCount > 1L) input.readShortLE().toInt() else leftValue
+        var leftValue = input.readShort()
+        var rightValue = if (sourceSampleCount > 1L) input.readShort() else leftValue
         for (outIndex in 0 until outputFrames) {
             val sourcePosition = outIndex.toDouble() * sourceSampleRate / TARGET_SAMPLE_RATE
             val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sourceSampleCount - 1L)
@@ -288,7 +283,7 @@ object VoiceAudioPreprocessor {
                 leftValue = rightValue
                 leftIndex++
                 rightValue = if (leftIndex < sourceSampleCount - 1L) {
-                    input.readShortLE().toInt()
+                    input.readShort()
                 } else {
                     leftValue
                 }
@@ -303,7 +298,7 @@ object VoiceAudioPreprocessor {
 
     private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
         val result = ArrayList<Frame>()
-        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+        Pcm16StreamReader(FileInputStream(raw)).use { input ->
             var remaining = sampleCount
             while (remaining > 0L) {
                 val count = min(frameSamples.toLong(), remaining).toInt()
@@ -311,7 +306,7 @@ object VoiceAudioPreprocessor {
                 var peak = 0
                 var clipped = 0
                 repeat(count) {
-                    val sample = input.readShortLE().toInt()
+                    val sample = input.readShort()
                     val absolute = kotlin.math.abs(sample)
                     peak = max(peak, absolute)
                     if (absolute >= 32760) clipped++
@@ -466,11 +461,52 @@ object VoiceAudioPreprocessor {
         output.writeIntLE(dataBytes)
     }
 
-    private fun DataInputStream.readShortLE(): Short {
-        val low = read()
-        val high = read()
-        if (low < 0 || high < 0) throw IllegalStateException("临时音频文件被截断。")
-        return ((high shl 8) or low).toShort()
+    /**
+     * Buffered little-endian PCM16 reader. Avoids repeated per-byte stream calls
+     * when analyzing several minutes of imported audio.
+     */
+    private class Pcm16StreamReader(private val input: InputStream) : Closeable {
+        private val buffer = ByteArray(64 * 1024)
+        private var offset = 0
+        private var limit = 0
+
+        fun readShort(): Int {
+            val low = readUnsignedByte()
+            val high = readUnsignedByte()
+            return ((high shl 8) or low).toShort().toInt()
+        }
+
+        fun skipSamples(sampleCount: Long) {
+            var remainingBytes = sampleCount * 2L
+            val bufferedBytes = (limit - offset).coerceAtLeast(0).toLong()
+            val fromBuffer = min(remainingBytes, bufferedBytes).toInt()
+            offset += fromBuffer
+            remainingBytes -= fromBuffer.toLong()
+            while (remainingBytes > 0L) {
+                val skipped = input.skip(remainingBytes)
+                if (skipped > 0L) {
+                    remainingBytes -= skipped
+                } else {
+                    readUnsignedByte()
+                    remainingBytes--
+                }
+            }
+        }
+
+        private fun readUnsignedByte(): Int {
+            while (offset >= limit) {
+                limit = input.read(buffer)
+                offset = 0
+                if (limit < 0) throw IllegalStateException("临时音频文件被截断。")
+                if (limit == 0) continue
+            }
+            return buffer[offset++].toInt() and 0xff
+        }
+
+        override fun close() {
+            buffer.fill(0)
+            input.close()
+        }
     }
 
     private fun BufferedOutputStream.writeIntLE(value: Int) {
