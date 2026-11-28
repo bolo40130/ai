@@ -122,7 +122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedChatLease: AppWorkGate.Lease? = null
     private var queuedChatMessage: String? = null
     private var cancelChatOnGrant = false
-    private var pendingAsrRequest: AppWorkGate.Request? = null
+    @Volatile private var pendingAsrRequest: AppWorkGate.Request? = null
     private var queuedAsrLease: AppWorkGate.Lease? = null
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
