@@ -14,6 +14,8 @@ class OfflineAsrRecorder(
     private val maxDurationSeconds: Int = MAX_DURATION_SECONDS
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
+    // Remains true until native capture resources and the terminal callback are finished.
+    private val captureActive = AtomicBoolean(false)
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var worker: Thread? = null
 
@@ -29,10 +31,11 @@ class OfflineAsrRecorder(
         onComplete: (FloatArray) -> Unit,
         onError: (String) -> Unit
     ) {
-        if (!recording.compareAndSet(false, true)) {
-            onError("语音录音已经在进行中。")
+        if (!captureActive.compareAndSet(false, true)) {
+            onError("上一段录音仍在结束，请稍候再试。")
             return
         }
+        recording.set(true)
         try {
             val minBufferBytes = AudioRecord.getMinBufferSize(
                 sampleRate,
@@ -96,7 +99,11 @@ class OfflineAsrRecorder(
                     if (audioRecord === recorder) audioRecord = null
                 }
                 // Invoke exactly one terminal callback, after the microphone is released.
-                captured?.let(onComplete) ?: onError(failureMessage ?: "录音失败")
+                try {
+                    captured?.let(onComplete) ?: onError(failureMessage ?: "录音失败")
+                } finally {
+                    captureActive.set(false)
+                }
             }.apply {
                 name = "PersonalAI-OfflineASR-Capture"
                 start()
@@ -105,6 +112,7 @@ class OfflineAsrRecorder(
             recording.set(false)
             audioRecord?.let { runCatching { it.release() } }
             audioRecord = null
+            captureActive.set(false)
             onError(error.message ?: "无法启动录音")
         }
     }
