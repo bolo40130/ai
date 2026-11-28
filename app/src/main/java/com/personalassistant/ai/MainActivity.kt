@@ -128,6 +128,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
+    @Volatile private var modelVerificationInProgress = false
+    @Volatile private var modelVerificationRetryScheduled = false
     private var activeSpeakerEncoderDownloadId = -1L
     private var activeBackboneDownloadId = -1L
     private var activeDecoderDownloadId = -1L
@@ -654,54 +656,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun verifyDownloadedModel() {
         mainHandler.removeCallbacks(progressCheck)
-        voiceRecorder.stop()
+        if (modelVerificationInProgress) return
+        val verifyLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (verifyLease == null) {
+            if (!modelVerificationRetryScheduled) {
+                modelVerificationRetryScheduled = true
+                mainHandler.postDelayed({
+                    modelVerificationRetryScheduled = false
+                    if (!activityDestroyed) verifyDownloadedModel()
+                }, 1_000L)
+            }
+            return
+        }
+        modelVerificationInProgress = true
         engineStatus.text = "模型下载完成，正在校验文件完整性…"
-        verifyExecutor.execute {
-            val valid = try {
-                modelFile.exists() && sha256(modelFile).equals(EXPECTED_SHA256, ignoreCase = true)
-            } catch (_: Exception) {
-                false
-            }
-            runOnUiThread {
-                activeDownloadId = -1L
-                downloadButton.isEnabled = true
-                if (!valid) {
-                    modelFile.delete()
-                    engineStatus.text = "模型文件校验失败。请重新下载。"
-                    return@runOnUiThread
-                }
-                engineStatus.text = "文件校验通过，正在启动本地模型…"
-                downloadButton.text = "本地模型已下载"
-                runMemoryTask(
-                    operation = { memoryStore.contextForModel() },
-                    onSuccess = { context ->
-                        loadLocalModelWithLease(context) { status ->
-                            runOnUiThread {
-                                if (!activityDestroyed) {
-                                    engineStatus.text = status
-                                    if (localEngine.isReady) {
-                                        downloadButton.text = "本地模型已就绪"
-                                        scheduleAutomaticSummary()
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    onFailure = {
-                        loadLocalModelWithLease("") { status ->
-                            runOnUiThread {
-                                if (!activityDestroyed) {
-                                    engineStatus.text = "$status（本机记忆暂不可用，本次不注入历史记忆）"
-                                    if (localEngine.isReady) {
-                                        downloadButton.text = "本地模型已就绪"
-                                        scheduleAutomaticSummary()
-                                    }
-                                }
-                            }
-                        }
+        try {
+            verifyExecutor.execute {
+                val valid = runCatching {
+                    modelFile.exists() && sha256(modelFile).equals(EXPECTED_SHA256, ignoreCase = true)
+                }.getOrDefault(false)
+                runOnUiThread {
+                    modelVerificationInProgress = false
+                    verifyLease.close()
+                    if (activityDestroyed) return@runOnUiThread
+                    activeDownloadId = -1L
+                    downloadButton.isEnabled = true
+                    if (!valid) {
+                        modelFile.delete()
+                        engineStatus.text = "模型文件校验失败。请重新下载。"
+                        return@runOnUiThread
                     }
-                )
+                    engineStatus.text = "文件校验通过，正在启动本地模型…"
+                    downloadButton.text = "本地模型已下载"
+                    runMemoryTask(
+                        operation = { memoryStore.contextForModel() },
+                        onSuccess = { context ->
+                            loadLocalModelWithLease(context) { status ->
+                                runOnUiThread {
+                                    if (!activityDestroyed) {
+                                        engineStatus.text = status
+                                        if (localEngine.isReady) {
+                                            downloadButton.text = "本地模型已就绪"
+                                            scheduleAutomaticSummary()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onFailure = {
+                            loadLocalModelWithLease("") { status ->
+                                runOnUiThread {
+                                    if (!activityDestroyed) {
+                                        engineStatus.text = "$status（本机记忆暂不可用，本次不注入历史记忆）"
+                                        if (localEngine.isReady) {
+                                            downloadButton.text = "本地模型已就绪"
+                                            scheduleAutomaticSummary()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
             }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            modelVerificationInProgress = false
+            verifyLease.close()
+            downloadButton.isEnabled = true
+            engineStatus.text = "无法启动模型校验：" + (error.message ?: "任务队列已关闭")
         }
     }
 
