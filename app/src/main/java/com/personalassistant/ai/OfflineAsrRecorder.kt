@@ -76,7 +76,9 @@ class OfflineAsrRecorder(
                             val required = written + accepted
                             if (required > pcmSamples.size) {
                                 val grown = minOf(maxSamples, maxOf(required, pcmSamples.size * 2))
-                                pcmSamples = pcmSamples.copyOf(grown)
+                                val expanded = pcmSamples.copyOf(grown)
+                                pcmSamples.fill(0)
+                                pcmSamples = expanded
                             }
                             System.arraycopy(shortBuffer, 0, pcmSamples, written, accepted)
                             written = required
