@@ -3206,16 +3206,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val remaining = java.util.concurrent.atomic.AtomicInteger(valid.size)
         val released = AtomicBoolean(false)
+        lateinit var timeoutRunnable: Runnable
         val completions = valid.mapIndexed { index, _ ->
             val once = AtomicBoolean(false)
             val id = "manual-system-$index-${SystemClock.elapsedRealtimeNanos()}"
             id to {
                 if (once.compareAndSet(false, true) && remaining.decrementAndGet() == 0 &&
                     released.compareAndSet(false, true)
-                ) lease.close()
+                ) {
+                    mainHandler.removeCallbacks(timeoutRunnable)
+                    lease.close()
+                }
             }
         }
+        timeoutRunnable = Runnable {
+            // Some OEM TTS engines fail to report onDone/onError. Stop the batch and
+            // complete every outstanding utterance so the global resource lease cannot stick.
+            runCatching { tts?.stop() }
+            completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
+        }
         completions.forEach { (id, completion) -> pendingManualTtsCompletions[id] = completion }
+        val timeoutMs = (valid.fold(0L) { total, item -> total + item.first.length } * 350L + 30_000L)
+            .coerceIn(60_000L, 300_000L)
+        mainHandler.postDelayed(timeoutRunnable, timeoutMs)
         try {
             valid.forEachIndexed { index, (text, languageTag) ->
                 val id = completions[index].first
@@ -3230,6 +3243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             engineStatus.text = status
         } catch (error: Throwable) {
+            mainHandler.removeCallbacks(timeoutRunnable)
             runCatching { tts?.stop() }
             completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
             engineStatus.text = "系统语音启动失败：" + (error.message ?: "未知错误")
