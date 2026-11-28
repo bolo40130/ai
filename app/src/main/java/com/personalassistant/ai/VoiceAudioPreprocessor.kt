@@ -297,7 +297,9 @@ object VoiceAudioPreprocessor {
     }
 
     private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
-        val result = ArrayList<Frame>()
+        val estimatedFrames = ((sampleCount + frameSamples - 1L) / frameSamples)
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val result = ArrayList<Frame>(estimatedFrames)
         Pcm16StreamReader(FileInputStream(raw)).use { input ->
             var remaining = sampleCount
             while (remaining > 0L) {
