@@ -488,4 +488,41 @@ class LocalMemoryStoreInstrumentedTest {
         assertEquals(10,adjusted.dailyMinutes); assertEquals(10,adjusted.totalMinutes); assertEquals(4,adjusted.tasks.size)
     }
 
+
+    @Test
+    fun stageSummariesPersistUpdateByTitleAndAreRetrievedInRelevantContext() {
+        val first = store.saveStageSummary(
+            "意大利语学习",
+            "已完成餐厅常用表达练习，正在巩固点餐、询问菜单和结账的自然说法。",
+            listOf("Italiano", "学习")
+        )
+        val updated = store.saveStageSummary(
+            "意大利语学习",
+            "已完成餐厅点餐表达练习，下一阶段重点练习顾客沟通和听力理解。",
+            listOf("Italiano", "口语")
+        )
+        assertEquals(first.id, updated.id)
+        assertEquals(1, store.stageSummaries().size)
+        assertEquals("口语", store.stageSummaries().single().tags.last())
+        val context = store.contextForModel("餐厅顾客沟通")
+        assertTrue(context.contains("意大利语学习"))
+        assertTrue(context.contains("顾客沟通"))
+        val reopened = LocalMemoryStore(context)
+        assertTrue(reopened.stageSummaries().isEmpty())
+    }
+
+    @Test
+    fun stageSummaryCanBeDeletedWithoutRemovingLongTermFacts() {
+        store.remember("长期偏好：只使用中文和意大利语")
+        val summary = store.saveStageSummary(
+            "项目阶段",
+            "已经完成本地加密记忆的基础实现，下一步增加独立阶段总结和摘要检索。",
+            listOf("开发")
+        )
+        assertTrue(store.deleteStageSummary(summary.id))
+        assertFalse(store.deleteStageSummary(summary.id))
+        assertTrue(store.stageSummaries().isEmpty())
+        assertEquals(listOf("长期偏好：只使用中文和意大利语"), store.facts())
+    }
+
 }

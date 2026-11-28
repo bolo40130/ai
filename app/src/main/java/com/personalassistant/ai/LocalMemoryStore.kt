@@ -43,6 +43,16 @@ data class ItalianGrammarCorrection(
     val timestamp: Long
 )
 
+/** A compact, independently retained checkpoint for a project or learning phase. */
+data class LocalStageSummary(
+    val id: String,
+    val title: String,
+    val content: String,
+    val tags: List<String>,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
 class LocalMemoryStore(context: Context) {
     data class Message(val role: String, val content: String, val timestamp: Long = 0L)
 
@@ -183,6 +193,70 @@ class LocalMemoryStore(context: Context) {
     fun facts(): List<String> {
         val facts = readRoot().optJSONArray("facts") ?: return emptyList()
         return (0 until facts.length()).map { facts.optString(it) }.filter { it.isNotBlank() }
+    }
+
+    /** Save or update a named checkpoint without creating duplicate titles. */
+    @Synchronized
+    fun saveStageSummary(title: String, content: String, tags: List<String> = emptyList()): LocalStageSummary {
+        val cleanTitle = title.trim().take(MAX_STAGE_SUMMARY_TITLE_CHARS)
+        val cleanContent = content.trim().take(MAX_STAGE_SUMMARY_CHARS)
+        require(cleanTitle.length >= 2 && cleanContent.length >= 20) {
+            "阶段总结标题至少 2 个字符，内容至少 20 个字符。"
+        }
+        val cleanTags = tags.asSequence().map { it.trim().take(MAX_STAGE_SUMMARY_TAG_CHARS) }
+            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+            .take(MAX_STAGE_SUMMARY_TAGS).toList()
+        val root = readRoot()
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val existingIndex = (0 until summaries.length()).firstOrNull { index ->
+            summaries.optJSONObject(index)?.optString("title")?.equals(cleanTitle, ignoreCase = true) == true
+        }
+        val existing = existingIndex?.let { summaries.optJSONObject(it) }
+        val summary = JSONObject()
+            .put("id", existing?.optString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString())
+            .put("title", cleanTitle)
+            .put("content", cleanContent)
+            .put("tags", JSONArray(cleanTags))
+            .put("createdAt", existing?.optLong("createdAt", now) ?: now)
+            .put("updatedAt", now)
+        if (existingIndex != null) summaries.put(existingIndex, summary) else summaries.put(summary)
+        while (summaries.length() > MAX_STAGE_SUMMARIES) summaries.remove(0)
+        root.put("stageSummaries", summaries)
+        writeRoot(root)
+        return parseStageSummary(summary)
+    }
+
+    @Synchronized
+    fun stageSummaries(): List<LocalStageSummary> {
+        val summaries = readRoot().optJSONArray("stageSummaries") ?: return emptyList()
+        return (0 until summaries.length()).mapNotNull { summaries.optJSONObject(it)?.let(::parseStageSummary) }
+            .sortedByDescending { it.updatedAt }
+    }
+
+    @Synchronized
+    fun deleteStageSummary(id: String): Boolean {
+        val root = readRoot()
+        val summaries = root.optJSONArray("stageSummaries") ?: return false
+        val index = (0 until summaries.length()).firstOrNull {
+            summaries.optJSONObject(it)?.optString("id") == id
+        } ?: return false
+        summaries.remove(index)
+        root.put("stageSummaries", summaries)
+        writeRoot(root)
+        return true
+    }
+
+    private fun parseStageSummary(item: JSONObject): LocalStageSummary {
+        val tags = item.optJSONArray("tags") ?: JSONArray()
+        return LocalStageSummary(
+            id = item.optString("id"),
+            title = item.optString("title"),
+            content = item.optString("content"),
+            tags = (0 until tags.length()).map { tags.optString(it) }.filter { it.isNotBlank() },
+            createdAt = item.optLong("createdAt", 0L),
+            updatedAt = item.optLong("updatedAt", 0L)
+        )
     }
 
     /** Store shadowing progress and low-match examples in the encrypted memory snapshot. */
@@ -553,11 +627,35 @@ class LocalMemoryStore(context: Context) {
         }
         val factText = if (rankedFacts.isEmpty()) "" else
             "用户明确要求记住的长期信息：\n" + rankedFacts.joinToString("\n") { "• $it" }
+        val summaryArray = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val summaries = (0 until summaryArray.length()).mapNotNull { summaryArray.optJSONObject(it)?.let(::parseStageSummary) }
+        val rankedSummaries = if (query.isBlank()) summaries.sortedByDescending { it.updatedAt }.take(MAX_CONTEXT_STAGE_SUMMARIES)
+        else {
+            val indexes = MemorySearch.rank(
+                summaries.map { summary ->
+                    MemorySearch.Candidate(
+                        summary.title + " " + summary.tags.joinToString(" ") + " " + summary.content,
+                        summary.updatedAt
+                    )
+                },
+                expandedQuery,
+                MAX_CONTEXT_STAGE_SUMMARIES
+            )
+            indexes.map { summaries[it] }.ifEmpty {
+                summaries.sortedByDescending { it.updatedAt }.take(1)
+            }
+        }
+        val summaryText = if (rankedSummaries.isEmpty()) "" else
+            "相关阶段总结（用于延续较早的项目与学习进度）：\\n" +
+                rankedSummaries.joinToString("\\n") { summary ->
+                    "【${summary.title}】${summary.content.take(MAX_CONTEXT_STAGE_SUMMARY_CHARS)}"
+                }
+        val priorityText = listOf(factText, summaryText).filter { it.isNotBlank() }.joinToString("\\n\\n")
         val historyText = if (selected.isEmpty()) "" else
             "相关历史对话：\n" + selected.joinToString("\n") {
                 "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
             }
-        return MemoryContextComposer.compose(factText, historyText, MAX_CONTEXT_CHARS)
+        return MemoryContextComposer.compose(priorityText, historyText, MAX_CONTEXT_CHARS)
     }
 
     @Synchronized
@@ -745,6 +843,9 @@ class LocalMemoryStore(context: Context) {
         if (root.has("vocabulary") && root.optJSONArray("vocabulary") == null) {
             throw IllegalStateException("记忆数据的 vocabulary 字段格式无效")
         }
+        if (root.has("stageSummaries") && root.optJSONArray("stageSummaries") == null) {
+            throw IllegalStateException("阶段总结数据格式无效")
+        }
         if (root.has("italianLearning") && root.optJSONObject("italianLearning") == null) {
             throw IllegalStateException("意大利语学习进度格式无效")
         }
@@ -767,9 +868,26 @@ class LocalMemoryStore(context: Context) {
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
         val facts = root.optJSONArray("facts") ?: JSONArray().also { root.put("facts", it) }
         val vocabulary = root.optJSONArray("vocabulary") ?: JSONArray().also { root.put("vocabulary", it) }
+        val stageSummaries = root.optJSONArray("stageSummaries") ?: JSONArray().also { root.put("stageSummaries", it) }
         require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
         require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
         require(vocabulary.length() <= MAX_VOCABULARY_CARDS) { "词汇卡片数量超出安全上限" }
+        require(stageSummaries.length() <= MAX_STAGE_SUMMARIES) { "阶段总结数量超出安全上限" }
+        for (index in 0 until stageSummaries.length()) {
+            val item = stageSummaries.optJSONObject(index)
+                ?: throw IllegalStateException("阶段总结第 $index 项格式无效")
+            require(item.optString("id").isNotBlank()) { "阶段总结 ID 无效" }
+            require(item.optString("title").length in 2..MAX_STAGE_SUMMARY_TITLE_CHARS) { "阶段总结标题无效" }
+            require(item.optString("content").length in 20..MAX_STAGE_SUMMARY_CHARS) { "阶段总结内容无效" }
+            require(item.optLong("createdAt", -1L) >= 0L && item.optLong("updatedAt", -1L) >= 0L) { "阶段总结时间无效" }
+            val tags = item.optJSONArray("tags") ?: JSONArray()
+            require(tags.length() <= MAX_STAGE_SUMMARY_TAGS) { "阶段总结标签数量无效" }
+            for (tagIndex in 0 until tags.length()) {
+                require(tags.optString(tagIndex).isNotBlank() && tags.optString(tagIndex).length <= MAX_STAGE_SUMMARY_TAG_CHARS) {
+                    "阶段总结标签无效"
+                }
+            }
+        }
         for (index in 0 until messages.length()) {
             val item = messages.optJSONObject(index)
                 ?: throw IllegalStateException("记忆对话第 $index 项格式无效")
@@ -880,6 +998,11 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
         private const val MAX_VOCABULARY_CARDS = 500
+        private const val MAX_STAGE_SUMMARIES = 40
+        private const val MAX_STAGE_SUMMARY_TITLE_CHARS = 100
+        private const val MAX_STAGE_SUMMARY_CHARS = 2400
+        private const val MAX_STAGE_SUMMARY_TAGS = 8
+        private const val MAX_STAGE_SUMMARY_TAG_CHARS = 40
         private const val MAX_ITALIAN_ERRORS = 100
         private const val MAX_ITALIAN_CORRECTIONS = 100
         private const val MAX_ITALIAN_EXPLANATION_CHARS = 300
@@ -891,6 +1014,8 @@ class LocalMemoryStore(context: Context) {
         private const val RECENT_MESSAGES = 16
         private const val MAX_RELEVANT_MESSAGES = 6
         private const val MAX_RELEVANT_FACTS = 8
+        private const val MAX_CONTEXT_STAGE_SUMMARIES = 4
+        private const val MAX_CONTEXT_STAGE_SUMMARY_CHARS = 900
         private const val MAX_CONTEXT_CHARS = 3600
     }
 }
