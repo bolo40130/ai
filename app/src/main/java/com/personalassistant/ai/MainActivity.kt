@@ -122,7 +122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
     @Volatile private var pronunciationTarget: String? = null
     private var previousPronunciationMode: SpeechRecognitionMode? = null
-    private var asrEngine: OfflineWhisperEngine? = null
+    @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
@@ -3474,10 +3474,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 deleteLease.close()
                 engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
             }
-            1 -> {
-                asrEngine?.close()
-                asrEngine = null
-                deleteOnWorker()
+            1 -> try {
+                // Native Whisper teardown can take time; keep it off the UI thread
+                // and serialize it behind any queued ASR cleanup on its own executor.
+                asrExecutor.execute {
+                    val engine = asrEngine
+                    val closed = runCatching { engine?.close() }.isSuccess
+                    if (closed) {
+                        if (asrEngine === engine) asrEngine = null
+                        deleteOnWorker()
+                    } else {
+                        deleteLease.close()
+                        runOnUiThread {
+                            if (!activityDestroyed) engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
+                        }
+                    }
+                }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                deleteLease.close()
+                engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
             }
             2 -> {
                 if (activeSpeakerEncoderDownloadId >= 0L) {
