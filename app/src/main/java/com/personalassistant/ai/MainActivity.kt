@@ -1141,6 +1141,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
+        if (!localEngine.isReady) {
+            val modelPending = modelLoadInProgress || pendingModelLoadRequest != null ||
+                modelVerificationInProgress || modelVerificationRetryScheduled
+            closeChatLease(chatLease)
+            if (input.text.toString().isBlank()) input.setText(message)
+            refreshCancelButtonState()
+            engineStatus.text = if (modelPending) {
+                "本地模型仍在加载或校验，请完成后重新发送。"
+            } else {
+                "请先下载并加载本地聊天模型，再发送消息。"
+            }
+            return
+        }
         activeChatLease = chatLease
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
@@ -1209,13 +1222,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
             )
-            return
-        }
-
-        if (!localEngine.isReady) {
-            closeChatLease(chatLease)
-            refreshCancelButtonState()
-            addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
 
