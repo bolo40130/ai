@@ -23,7 +23,7 @@ class RuntimeResidencyPolicyTest {
     @Test
     fun speakerEmbeddingExtractionReleasesBothLongLivedRuntimes() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.TTS),
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.TTS, RuntimeResidencyPolicy.Runtime.ASR),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.SPEAKER_ENCODER)
         )
     }
