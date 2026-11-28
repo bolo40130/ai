@@ -1,73 +1,11 @@
 package com.personalassistant.ai
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppWorkGateTest {
-    private fun canStartAsr(blocked: String? = null): Boolean = AppWorkGate.canStartOfflineAsr(
-        modelGenerating = blocked == "model",
-        memoryOperationInProgress = blocked == "memory",
-        nativeTtsInProgress = blocked == "native-tts",
-        backupOrRestoreInProgress = blocked == "backup",
-        voiceImportInProgress = blocked == "voice-import",
-        voicePrepareInProgress = blocked == "voice-prepare",
-        asrModelInstallInProgress = blocked == "asr-install",
-        speechPlaybackInProgress = blocked == "playback"
-    )
-
-    @Test
-    fun asrStartsWhenNoConflictingWorkIsActive() {
-        assertTrue(canStartAsr())
-    }
-
-    @Test
-    fun eachHeavyweightOperationBlocksAsrAdmission() {
-        listOf(
-            "model", "memory", "native-tts", "backup", "voice-import",
-            "voice-prepare", "asr-install", "playback"
-        ).forEach { operation ->
-            assertFalse("$operation must block ASR admission", canStartAsr(operation))
-        }
-    }
-
-    @Test
-    fun manualTtsWaitsUntilAllInferenceAndPlaybackTasksAreIdle() {
-        fun canStart(
-            recording: Boolean = false,
-            recognizing: Boolean = false,
-            model: Boolean = false,
-            memory: Boolean = false,
-            nativeTts: Boolean = false,
-            playback: Boolean = false
-        ) = AppWorkGate.canStartManualTts(recording, recognizing, model, memory, nativeTts, playback)
-
-        assertTrue(canStart())
-        assertFalse(canStart(recording = true))
-        assertFalse(canStart(recognizing = true))
-        assertFalse(canStart(model = true))
-        assertFalse(canStart(memory = true))
-        assertFalse(canStart(nativeTts = true))
-        assertFalse(canStart(playback = true))
-    }
-
-    @Test
-    fun chatWaitsUntilRecordingAndRecognitionHaveBothStopped() {
-        fun canStart(
-            recording: Boolean = false,
-            recognizing: Boolean = false,
-            nativeTts: Boolean = false,
-            playback: Boolean = false
-        ) = AppWorkGate.canStartChat(recording, recognizing, nativeTts, playback)
-
-        assertTrue(canStart())
-        assertFalse(canStart(recording = true))
-        assertFalse(canStart(recognizing = true))
-        assertFalse(canStart(nativeTts = true))
-        assertFalse(canStart(playback = true))
-        assertFalse(canStart(recording = true, recognizing = true))
-    }
-
     @Test
     fun leaseIsExclusiveAndCanBeReacquiredAfterRelease() {
         val chat = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
@@ -78,10 +16,11 @@ class AppWorkGateTest {
         val asr = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         assertTrue(asr != null)
         asr!!.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
     }
 
     @Test
-    fun closingLeaseTwiceIsSafeAndCannotReleaseNextOwner() {
+    fun closingLeaseTwiceCannotReleaseTheNextOwner() {
         val first = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)!!
         first.close()
         val second = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
@@ -89,23 +28,6 @@ class AppWorkGateTest {
         assertTrue(AppWorkGate.activeTaskForTest() == AppWorkGate.Task.EXCLUSIVE)
         second.close()
         assertTrue(AppWorkGate.activeTaskForTest() == null)
-    }
-
-    @Test
-    fun exclusiveLeaseBlocksEveryOtherHeavyweightTask() {
-        val exclusive = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
-        listOf(
-            AppWorkGate.Task.CHAT,
-            AppWorkGate.Task.OFFLINE_ASR,
-            AppWorkGate.Task.MANUAL_TTS,
-            AppWorkGate.Task.EXCLUSIVE
-        ).forEach { task ->
-            assertTrue("$task must be blocked by EXCLUSIVE", AppWorkGate.tryAcquire(task) == null)
-        }
-        exclusive.close()
-        val chat = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
-        assertTrue(chat != null)
-        chat?.close()
     }
 
     @Test
@@ -118,17 +40,144 @@ class AppWorkGateTest {
             Thread {
                 ready.countDown()
                 start.await()
-                AppWorkGate.tryAcquire(task)?.let {
-                    winners.incrementAndGet()
-                    leases.add(it)
-                }
+                AppWorkGate.tryAcquire(task)?.let { winners.incrementAndGet(); leases.add(it) }
             }.apply { start() }
         }
         ready.await()
         start.countDown()
         workers.forEach { it.join() }
-        assertTrue("exactly one task must acquire the gate", winners.get() == 1)
+        assertEquals(1, winners.get())
         leases.forEach { it.close() }
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun queuedRequestsAreGrantedByPriorityAndThenFifo() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val order = mutableListOf<String>()
+        val handles = listOf(
+            AppWorkGate.request(AppWorkGate.Task.OFFLINE_ASR) { order += "asr"; it.close() },
+            AppWorkGate.request(AppWorkGate.Task.CHAT) { order += "chat-1"; it.close() },
+            AppWorkGate.request(AppWorkGate.Task.MANUAL_TTS) { order += "tts"; it.close() },
+            AppWorkGate.request(AppWorkGate.Task.MODEL_LOAD) { order += "model"; it.close() },
+            AppWorkGate.request(AppWorkGate.Task.CHAT) { order += "chat-2"; it.close() },
+            AppWorkGate.request(AppWorkGate.Task.EXCLUSIVE) { order += "maintenance"; it.close() }
+        )
+        assertEquals(6, AppWorkGate.pendingCountForTest())
+        blocker.close()
+        assertEquals(listOf("model", "chat-1", "chat-2", "asr", "tts", "maintenance"), order)
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+        handles.forEach { it.close() }
+    }
+
+    @Test
+    fun cancellingQueuedRequestPreventsCallbackAndFreesQueueSlot() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        var granted = false
+        val request = AppWorkGate.request(AppWorkGate.Task.CHAT) { granted = true; it.close() }
+        request.cancel()
+        assertEquals(0, AppWorkGate.pendingCountForTest())
+        blocker.close()
+        assertFalse(granted)
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun fastAcquireCannotBypassAlreadyQueuedInteractiveWork() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val granted = java.util.concurrent.CountDownLatch(1)
+        val queued = AppWorkGate.request(AppWorkGate.Task.CHAT) {
+            it.close()
+            granted.countDown()
+        }
+        assertTrue(AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR) == null)
+        blocker.close()
+        assertTrue(granted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        queued.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun queueIsBoundedAndRejectedRequestsDoNotLeak() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val handles = (1..16).map { AppWorkGate.request(AppWorkGate.Task.CHAT) { it.close() } }
+        var rejected = false
+        AppWorkGate.request(
+            task = AppWorkGate.Task.CHAT,
+            onGranted = { it.close() },
+            onRejected = { rejected = true }
+        )
+        assertTrue(rejected)
+        assertEquals(16, AppWorkGate.pendingCountForTest())
+        handles.forEach { it.close() }
+        blocker.close()
+        assertEquals(0, AppWorkGate.pendingCountForTest())
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun queuedRequestExpiresAndNotifiesCallerWithoutLeakingGate() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val expired = java.util.concurrent.CountDownLatch(1)
+        val request = AppWorkGate.request(
+            task = AppWorkGate.Task.CHAT,
+            onGranted = { it.close() },
+            onRejected = { expired.countDown() },
+            timeoutMs = 20L
+        )
+        assertTrue(expired.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertFalse(request.isPending)
+        assertEquals(0, AppWorkGate.pendingCountForTest())
+        blocker.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun throwingGrantCallbackCannotStrandTheGate() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        AppWorkGate.request(AppWorkGate.Task.CHAT) { throw IllegalStateException("callback failure") }
+        blocker.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+    @Test
+    fun cancellingHandleAfterGrantDoesNotReleaseOwnedLease() {
+        var grantedLease: AppWorkGate.Lease? = null
+        val request = AppWorkGate.request(AppWorkGate.Task.CHAT) { grantedLease = it }
+        request.cancel()
+        assertTrue(AppWorkGate.activeTaskForTest() == AppWorkGate.Task.CHAT)
+        grantedLease!!.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun pendingTaskInspectionDistinguishesAnotherWorkClass() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val asr = AppWorkGate.request(AppWorkGate.Task.OFFLINE_ASR) { it.close() }
+        assertFalse(AppWorkGate.hasPendingTaskOtherThan(AppWorkGate.Task.OFFLINE_ASR))
+        val chat = AppWorkGate.request(AppWorkGate.Task.CHAT) { it.close() }
+        assertTrue(AppWorkGate.hasPendingTaskOtherThan(AppWorkGate.Task.OFFLINE_ASR))
+        asr.cancel()
+        chat.cancel()
+        blocker.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun grantedRequestCancelsItsWaitTimeout() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        var rejected = false
+        val granted = java.util.concurrent.CountDownLatch(1)
+        val request = AppWorkGate.request(
+            task = AppWorkGate.Task.CHAT,
+            timeoutMs = 20L,
+            onRejected = { rejected = true },
+            onGranted = { it.close(); granted.countDown() }
+        )
+        blocker.close()
+        assertTrue(granted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        Thread.sleep(60L)
+        assertFalse(rejected)
+        assertFalse(request.isPending)
         assertTrue(AppWorkGate.activeTaskForTest() == null)
     }
 

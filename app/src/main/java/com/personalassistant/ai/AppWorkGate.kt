@@ -1,60 +1,20 @@
 package com.personalassistant.ai
 
 /**
- * Prevents heavyweight local inference pipelines from competing for CPU and memory.
- * This is a lightweight admission check, not a scheduler: existing work is never
- * interrupted and the user can stop an active recording explicitly.
+ * Process-wide admission and fair priority scheduling for heavyweight local work.
+ *
+ * Only one memory-intensive inference/runtime operation owns the gate at a time.
+ * Interactive requests may wait in a bounded queue; maintenance callers can keep
+ * using tryAcquire when they should fail fast rather than silently wait.
  */
 internal object AppWorkGate {
-    fun canStartOfflineAsr(
-        modelGenerating: Boolean,
-        memoryOperationInProgress: Boolean,
-        nativeTtsInProgress: Boolean,
-        backupOrRestoreInProgress: Boolean,
-        voiceImportInProgress: Boolean,
-        voicePrepareInProgress: Boolean,
-        asrModelInstallInProgress: Boolean,
-        speechPlaybackInProgress: Boolean
-    ): Boolean = !(
-        modelGenerating ||
-            memoryOperationInProgress ||
-            nativeTtsInProgress ||
-            backupOrRestoreInProgress ||
-            voiceImportInProgress ||
-            voicePrepareInProgress ||
-            asrModelInstallInProgress ||
-            speechPlaybackInProgress
-    )
-
-    fun canStartChat(
-        asrRecording: Boolean,
-        asrBusy: Boolean,
-        nativeTtsInProgress: Boolean,
-        speechPlaybackInProgress: Boolean
-    ): Boolean = !(
-        asrRecording || asrBusy || nativeTtsInProgress || speechPlaybackInProgress
-    )
-
-    fun canStartManualTts(
-        asrRecording: Boolean,
-        asrBusy: Boolean,
-        modelGenerating: Boolean,
-        memoryOperationInProgress: Boolean,
-        nativeTtsInProgress: Boolean,
-        speechPlaybackInProgress: Boolean
-    ): Boolean = !(
-        asrRecording || asrBusy || modelGenerating ||
-            memoryOperationInProgress || nativeTtsInProgress || speechPlaybackInProgress
-    )
-
-    /**
-     * Atomic process-wide admission for heavyweight pipelines.
-     *
-     * The legacy canStart* methods remain as advisory UI checks. Actual task
-     * owners must acquire a lease immediately before starting work and hold it
-     * until the full pipeline (including callbacks/teardown) has terminated.
-     */
-    enum class Task { CHAT, OFFLINE_ASR, MANUAL_TTS, EXCLUSIVE }
+    enum class Task(val priority: Int) {
+        MODEL_LOAD(105),
+        CHAT(100),
+        OFFLINE_ASR(90),
+        MANUAL_TTS(80),
+        EXCLUSIVE(10)
+    }
 
     class Lease internal constructor(
         private val task: Task,
@@ -67,24 +27,151 @@ internal object AppWorkGate {
         }
     }
 
+    /** A cancellable handle for a request that may still be waiting for the gate. */
+    class Request internal constructor(
+        private val requestId: Long
+    ) : AutoCloseable {
+        // 0 = pending, 1 = granted, 2 = cancelled/rejected.
+        private val state = java.util.concurrent.atomic.AtomicInteger(0)
+
+        override fun close() {
+            if (state.compareAndSet(0, 2)) cancelRequest(requestId)
+        }
+
+        fun cancel() = close()
+        internal fun markGranted(): Boolean = state.compareAndSet(0, 1)
+        internal fun markRejected() { state.compareAndSet(0, 2) }
+        val isPending: Boolean get() = state.get() == 0
+    }
+
+    private data class Pending(
+        val id: Long,
+        val task: Task,
+        val sequence: Long,
+        val onGranted: (Lease) -> Unit,
+        val onRejected: (() -> Unit)?,
+        val handle: Request,
+        var timeout: java.util.concurrent.ScheduledFuture<*>? = null
+    )
+
+    private const val MAX_PENDING_REQUESTS = 16
+    private const val QUEUE_TIMEOUT_MS = 120_000L
+    private val timeoutExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1) { runnable ->
+        Thread(runnable, "AppWorkGateTimeout").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
     private val leaseLock = Any()
     private var activeLease: Pair<Task, Long>? = null
     private var nextLeaseToken = 1L
+    private var nextRequestId = 1L
+    private var nextSequence = 1L
+    private val pending = mutableListOf<Pending>()
 
-    /** Returns null when another heavyweight pipeline currently owns the gate. */
+    /** Fast, non-queuing acquisition. Never bypasses requests already waiting. */
     fun tryAcquire(task: Task): Lease? = synchronized(leaseLock) {
-        if (activeLease != null) return@synchronized null
+        if (activeLease != null || pending.isNotEmpty()) return@synchronized null
+        createLeaseLocked(task)
+    }
+
+    /**
+     * Acquires immediately when possible, otherwise queues by priority (FIFO within
+     * the same priority). The callback is always invoked outside the internal lock.
+     * Queue overflow is reported through onRejected and does not retain the callback.
+     */
+    fun request(
+        task: Task,
+        timeoutMs: Long = QUEUE_TIMEOUT_MS,
+        onRejected: (() -> Unit)? = null,
+        onGranted: (Lease) -> Unit
+    ): Request {
+        var immediate: Lease? = null
+        var rejected = false
+        lateinit var handle: Request
+        synchronized(leaseLock) {
+            val requestId = nextRequestId++
+            handle = Request(requestId)
+            if (activeLease == null && pending.isEmpty()) {
+                immediate = createLeaseLocked(task)
+            } else if (pending.size >= MAX_PENDING_REQUESTS) {
+                rejected = true
+                handle.markRejected()
+            } else {
+                val queued = Pending(requestId, task, nextSequence++, onGranted, onRejected, handle)
+                pending += queued
+                queued.timeout = timeoutExecutor.schedule(
+                    { expireRequest(requestId) },
+                    timeoutMs.coerceAtLeast(1L),
+                    java.util.concurrent.TimeUnit.MILLISECONDS
+                )
+            }
+        }
+        if (immediate != null) deliver(handle, onGranted, immediate!!)
+        else if (rejected) runCatching { onRejected?.invoke() }
+        return handle
+    }
+
+    private fun createLeaseLocked(task: Task): Lease {
         val token = nextLeaseToken++
         activeLease = task to token
-        Lease(task, token)
+        return Lease(task, token)
     }
 
-    private fun release(task: Task, token: Long) = synchronized(leaseLock) {
-        // A stale or duplicate lease must never release a newer owner's lease.
-        if (activeLease == (task to token)) activeLease = null
+    private fun cancelRequest(requestId: Long) {
+        synchronized(leaseLock) {
+            pending.firstOrNull { it.id == requestId }?.let {
+                pending.remove(it)
+                it.timeout?.cancel(false)
+            }
+        }
     }
+
+    private fun expireRequest(requestId: Long) {
+        val expired = synchronized(leaseLock) {
+            pending.firstOrNull { it.id == requestId }?.also {
+                pending.remove(it)
+                it.timeout = null
+                it.handle.markRejected()
+            }
+        }
+        if (expired != null) runCatching { expired.onRejected?.invoke() }
+    }
+
+    private fun release(task: Task, token: Long) {
+        val next = synchronized(leaseLock) {
+            if (activeLease != (task to token)) return@synchronized null
+            activeLease = null
+            val selected = pending
+                .sortedWith(compareByDescending<Pending> { it.task.priority }.thenBy { it.sequence })
+                .firstOrNull()
+            if (selected == null) null
+            else {
+                pending.remove(selected)
+                selected.timeout?.cancel(false)
+                selected.timeout = null
+                val lease = createLeaseLocked(selected.task)
+                selected to lease
+            }
+        }
+        if (next != null) deliver(next.first.handle, next.first.onGranted, next.second)
+    }
+
+    private fun deliver(handle: Request, callback: (Lease) -> Unit, lease: Lease) {
+        if (!handle.markGranted()) {
+            lease.close()
+            return
+        }
+        try {
+            callback(lease)
+        } catch (_: Throwable) {
+            // A failed/cancelled owner callback must never strand the process gate.
+            lease.close()
+        }
+    }
+
+    internal fun hasPendingTaskOtherThan(task: Task): Boolean =
+        synchronized(leaseLock) { pending.any { it.task != task } }
 
     internal fun activeTaskForTest(): Task? = synchronized(leaseLock) { activeLease?.first }
-
-
+    internal fun pendingCountForTest(): Int = synchronized(leaseLock) { pending.size }
+    fun activeTaskForDiagnostics(): Task? = synchronized(leaseLock) { activeLease?.first }
+    fun pendingCountForDiagnostics(): Int = synchronized(leaseLock) { pending.size }
 }
