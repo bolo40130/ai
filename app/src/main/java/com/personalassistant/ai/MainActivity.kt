@@ -1498,6 +1498,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = { memoryStore.pendingConversationCompaction(maxMessages = 80, maxChars = 10000) },
             onSuccess = { batch ->
+                if (automatic && (!asrActivityForeground || activityDestroyed)) {
+                    finishRollingSummary(true, "")
+                    return@runMemoryTask
+                }
                 if (automatic && pendingUserSendAfterSummary) {
                     finishRollingSummary(true, "")
                     return@runMemoryTask
