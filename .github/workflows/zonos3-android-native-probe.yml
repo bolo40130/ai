@@ -1,18 +1,6 @@
 name: ZONOS3 Android arm64 feasibility probe
 
 on:
-  push:
-    branches: [ "main" ]
-    paths:
-      - "ANDROID_ARM64_FEASIBILITY.md"
-      - ".github/workflows/zonos3-android-native-probe.yml"
-      - "app/src/main/cpp/**"
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - "ANDROID_ARM64_FEASIBILITY.md"
-      - ".github/workflows/zonos3-android-native-probe.yml"
-      - "app/src/main/cpp/**"
   workflow_dispatch:
 
 permissions:
