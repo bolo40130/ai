@@ -994,18 +994,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         memorySendInProgress = true
         engineStatus.text = "正在安全读取本机记忆…"
         val replyBubble = addViewMessage("正在准备对话上下文…", false)
+        val memoryPreparationStartedAt = SystemClock.elapsedRealtime()
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
                 memoryStore.contextForModel(message)
             },
             onSuccess = { memoryContext ->
+                val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = ""
-                startStreamingMessage(message, memoryContext, replyBubble, requestStartedAt)
+                startStreamingMessage(
+                    message, memoryContext, replyBubble, requestStartedAt,
+                    memoryPreparationStartedAt, contextReadyAt
+                )
             },
             onFailure = {
+                val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
-                startStreamingMessage(message, "", replyBubble, requestStartedAt)
+                startStreamingMessage(
+                    message, "", replyBubble, requestStartedAt,
+                    memoryPreparationStartedAt, contextReadyAt
+                )
             }
         )
     }
@@ -1014,7 +1023,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         message: String,
         memoryContext: String,
         replyBubble: TextView,
-        requestStartedAt: Long
+        requestStartedAt: Long,
+        memoryPreparationStartedAt: Long,
+        contextReadyAt: Long
     ) {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
@@ -1031,6 +1042,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             message,
             memoryContext = memoryContext,
             requestStartedAtElapsedMs = requestStartedAt,
+            contextReadyAtElapsedMs = contextReadyAt,
+            memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
             onChunk = { chunk ->
                 val now = SystemClock.elapsedRealtime()
                 var isFirstToken = false
@@ -1132,9 +1145,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
                             "（变化 " + value + " MB）"
                         } ?: ""
-                        val queue = metrics.queueAndContextMs?.let { " · 上下文/排队 " + it + " ms" } ?: ""
+                        val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
+                        val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
                         val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
-                        engineStatus.text = "端到端首段 " + first + queue + inferenceFirst + " · 推理总计 " + metrics.totalMs +
+                        engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst + " · 推理总计 " + metrics.totalMs +
                             " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta
                     }
                 }

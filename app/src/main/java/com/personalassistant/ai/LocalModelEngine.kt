@@ -27,7 +27,9 @@ data class ModelPerformanceMetrics(
     val processPssKb: Long? = null,
     val processPssDeltaKb: Long? = null,
     val queueAndContextMs: Long? = null,
-    val inferenceTimeToFirstChunkMs: Long? = null
+    val inferenceTimeToFirstChunkMs: Long? = null,
+    val memoryPreparationMs: Long? = null,
+    val workerQueueWaitMs: Long? = null
 ) {
     val charactersPerSecond: Double
         get() = if (totalMs <= 0L) 0.0 else characterCount * 1000.0 / totalMs
@@ -391,7 +393,9 @@ class LocalModelEngine(context: Context) {
         onError: (Throwable) -> Unit,
         onCancelled: () -> Unit = {},
         onMetrics: (ModelPerformanceMetrics) -> Unit = {},
-        requestStartedAtElapsedMs: Long? = null
+        requestStartedAtElapsedMs: Long? = null,
+        contextReadyAtElapsedMs: Long? = null,
+        memoryPreparationStartedAtElapsedMs: Long? = null
     ) {
         worker.execute {
             val activeConversation = conversation
@@ -474,7 +478,13 @@ class LocalModelEngine(context: Context) {
                                 queueAndContextMs = requestStartedAtElapsedMs?.let {
                                     (startedAt - it).coerceAtLeast(0L)
                                 },
-                                inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt)
+                                inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
+                                memoryPreparationMs = if (memoryPreparationStartedAtElapsedMs != null && contextReadyAtElapsedMs != null) {
+                                    (contextReadyAtElapsedMs - memoryPreparationStartedAtElapsedMs).coerceAtLeast(0L)
+                                } else null,
+                                workerQueueWaitMs = contextReadyAtElapsedMs?.let {
+                                    (startedAt - it).coerceAtLeast(0L)
+                                }
                             )
                         )
                     }
