@@ -8,9 +8,9 @@
 
 ## Task 2 — Model catalog and safe installation
 - [x] Add Whisper multilingual tiny INT8 as the shipping model; keep Qwen3-ASR 0.6B as an unevaluated candidate, not a selectable runtime.
-- [x] Implement restart-safe (not byte-resumable) download, pinned checksum-manifest verification, archive checksum validation, allow-listed regular-file extraction, atomic publication/rollback, and cleanup.
+- [x] Implement validated HTTP byte-range resume (require HTTP 206 and exact Content-Range start/total), clean restart when the server ignores Range, pinned checksum-manifest verification, archive checksum validation, allow-listed regular-file extraction, atomic publication/rollback, and cleanup.
 - [x] Keep model data in app-private storage and check required free disk space.
-- [ ] Add byte-resume support only if it can validate HTTP range responses and safely resume partial archives.
+- [ ] Add automated HTTP range-resume tests for valid partial responses, ignored/malformed ranges, truncated responses, cancellation, checksum mismatch, and rollback.
 
 ## Task 3 — ASR engine abstraction
 - [x] Implement sherpa-onnx Whisper inference with explicit zh/it/auto modes.
