@@ -224,42 +224,45 @@ object VoiceAudioPreprocessor {
             sourceFrameSamples = frameSamples
         )
         val hop = ShortArray(TenVadDetector.HOP_SIZE)
-        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
-            // Linear resampling uses a two-sample window. Read the decoded PCM
-            // sequentially instead of allocating a full-length ShortArray.
-            var leftIndex = 0L
-            var leftValue = input.readShortLE().toInt()
-            var rightValue = if (sampleCount > 1L) input.readShortLE().toInt() else leftValue
-            var targetOffset = 0
-            while (targetOffset + hop.size <= targetCount) {
-                for (i in hop.indices) {
-                    val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
-                    val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sampleCount - 1L)
-                    while (leftIndex < desiredLeft) {
-                        leftValue = rightValue
-                        leftIndex++
-                        rightValue = if (leftIndex < sampleCount - 1L) {
-                            input.readShortLE().toInt()
-                        } else {
-                            leftValue
+        try {
+            DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+                // Linear resampling uses a two-sample window. Read the decoded PCM
+                // sequentially instead of allocating a full-length ShortArray.
+                var leftIndex = 0L
+                var leftValue = input.readShortLE().toInt()
+                var rightValue = if (sampleCount > 1L) input.readShortLE().toInt() else leftValue
+                var targetOffset = 0
+                while (targetOffset + hop.size <= targetCount) {
+                    for (i in hop.indices) {
+                        val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
+                        val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sampleCount - 1L)
+                        while (leftIndex < desiredLeft) {
+                            leftValue = rightValue
+                            leftIndex++
+                            rightValue = if (leftIndex < sampleCount - 1L) {
+                                input.readShortLE().toInt()
+                            } else {
+                                leftValue
+                            }
                         }
+                        val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
+                        val value = leftValue * (1.0 - fraction) + rightValue * fraction
+                        hop[i] = value.toInt().coerceIn(
+                            Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
+                        ).toShort()
                     }
-                    val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
-                    val value = leftValue * (1.0 - fraction) + rightValue * fraction
-                    hop[i] = value.toInt().coerceIn(
-                        Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
-                    ).toShort()
+                    val probability = detector.probability(hop)
+                    aggregator.addHop(
+                        targetStartSample = targetOffset,
+                        hopSize = hop.size,
+                        voiced = probability >= TenVadDetector.DEFAULT_THRESHOLD
+                    )
+                    targetOffset += hop.size
                 }
-                val probability = detector.probability(hop)
-                aggregator.addHop(
-                    targetStartSample = targetOffset,
-                    hopSize = hop.size,
-                    voiced = probability >= TenVadDetector.DEFAULT_THRESHOLD
-                )
-                targetOffset += hop.size
             }
+        } finally {
+            hop.fill(0)
         }
-        hop.fill(0)
         return aggregator.toBooleanArray(minimumVoicedRatio = 0.5)
     }
 
