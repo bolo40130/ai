@@ -478,17 +478,20 @@ object VoiceAudioPreprocessor {
 
         fun skipSamples(sampleCount: Long) {
             var remainingBytes = sampleCount * 2L
-            val bufferedBytes = (limit - offset).coerceAtLeast(0).toLong()
-            val fromBuffer = min(remainingBytes, bufferedBytes).toInt()
-            offset += fromBuffer
-            remainingBytes -= fromBuffer.toLong()
             while (remainingBytes > 0L) {
-                val skipped = input.skip(remainingBytes)
-                if (skipped > 0L) {
-                    remainingBytes -= skipped
+                val bufferedBytes = (limit - offset).coerceAtLeast(0).toLong()
+                if (bufferedBytes > 0L) {
+                    val skipped = min(remainingBytes, bufferedBytes).toInt()
+                    offset += skipped
+                    remainingBytes -= skipped.toLong()
                 } else {
-                    readUnsignedByte()
-                    remainingBytes--
+                    val skipped = input.skip(remainingBytes)
+                    if (skipped > 0L) {
+                        remainingBytes -= skipped
+                    } else {
+                        readUnsignedByte()
+                        remainingBytes--
+                    }
                 }
             }
         }
