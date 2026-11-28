@@ -52,7 +52,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 ### Speech input and playback
 
 - The default speech-input path is a dedicated local sherpa-onnx 2.0.3 runtime using multilingual Whisper tiny INT8; it does not depend on Android's cloud/system speech provider.
-- The approximately 116.2 MB model is downloaded on first use (a failed/interrupted download restarts rather than resuming byte-for-byte). The upstream checksum manifest is SHA-256 pinned; the archive digest is checked before extraction, only the three required regular files are extracted, and publication uses a staging directory with rollback.
+- The approximately 116.2 MB model is downloaded on first use. Interrupted downloads can resume only when the server returns a matching HTTP 206 `Content-Range`; servers that ignore range requests cause a clean restart. The completed archive is verified against the pinned upstream checksum manifest before extraction; only the three required regular files are extracted, and publication uses a staging directory with rollback.
 - Model files live in app-private storage. After the model is installed, microphone capture and recognition can run without a network connection.
 - Capture uses mono 16 kHz PCM in bounded memory, with a 90-second maximum and no plaintext recording file. Energy-based VAD trims long silence and divides speech into bounded segments.
 - Recognition modes are Auto Chinese/Italian, Chinese-only and Italian-only. Auto mode detects a language independently for each segment; this is a practical mixed-language strategy, **not a guarantee of word-level code-switch accuracy inside one uninterrupted segment**.
