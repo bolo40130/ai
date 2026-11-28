@@ -232,12 +232,12 @@ class LocalModelEngine(context: Context) {
                 return@execute
             }
             conversation = summaryConversation
-            isGenerating = true
             val cancelled = AtomicBoolean(false)
             val completed = AtomicBoolean(false)
             val output = StringBuilder()
             activeCancellation = cancelled
             activeConversationForGeneration = summaryConversation
+            // Publish the cancellation handle before exposing the busy state to the UI.
             isGenerating = true
 
             fun finish(error: Throwable? = null, wasCancelled: Boolean = false) {
