@@ -915,10 +915,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val valid = runCatching { TtsModelStore.isValid(file, asset) }.getOrDefault(false)
                 if (valid) verifiedTtsAssetIds.add(asset.id) else verifiedTtsAssetIds.remove(asset.id)
                 val otherAsset = if (asset.id == "backbone") TtsModelStore.decoder else TtsModelStore.backbone
-                val otherValid = verifiedTtsAssetIds.contains(otherAsset.id) ||
-                    runCatching {
-                        TtsModelStore.isValid(TtsModelStore.file(this, otherAsset), otherAsset)
-                    }.getOrDefault(false)
+                val otherFile = TtsModelStore.file(this, otherAsset)
+                val otherValid = otherFile.isFile && otherFile.length() == otherAsset.bytes &&
+                    (verifiedTtsAssetIds.contains(otherAsset.id) ||
+                        runCatching { TtsModelStore.isValid(otherFile, otherAsset) }.getOrDefault(false))
                 if (otherValid) verifiedTtsAssetIds.add(otherAsset.id)
                 val bothValid = valid && otherValid
                 runOnUiThread {
