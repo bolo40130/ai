@@ -2636,7 +2636,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun scheduleOfflineAsrIdleEviction() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         if (asrEngine != null && !activityDestroyed && asrActivityForeground &&
-            !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null
+            pendingAsrRequest == null && !asrBusy && !asrRecorder.isCaptureActive() &&
+            offlineAsrLease == null
         ) {
             mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
         }
