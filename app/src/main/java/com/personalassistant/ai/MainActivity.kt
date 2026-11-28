@@ -415,6 +415,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showLongTermMemories() }
         })
         root.addView(Button(this).apply {
+            text = "阶段总结 · 查看 / 新建 / 更新"
+            setOnClickListener { showStageSummaries() }
+        })
+        root.addView(Button(this).apply {
             text = "对话历史 · 搜索 / 删除 / 新对话"
             setOnClickListener { showConversationHistory() }
         })
@@ -1409,6 +1413,104 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         )
+    }
+
+
+    private fun showStageSummaries() {
+        if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
+            engineStatus.text = "请等待当前回复或数据操作完成后，再管理阶段总结。"
+            return
+        }
+        engineStatus.text = "正在读取本机阶段总结…"
+        runMemoryTask(
+            operation = { memoryStore.stageSummaries() },
+            onSuccess = { summaries ->
+                val labels = summaries.map { "${it.title} · ${it.updatedAt}" }.toTypedArray()
+                val builder = AlertDialog.Builder(this)
+                    .setTitle("本机阶段总结（独立加密保存）")
+                    .setNegativeButton("关闭", null)
+                    .setNeutralButton("新建总结") { _, _ -> showStageSummaryEditor() }
+                if (summaries.isEmpty()) {
+                    builder.setMessage("目前还没有阶段总结。可以把某个项目或学习阶段的目标、已完成事项、重要决定和下一步计划整理后保存。")
+                } else {
+                    builder.setItems(labels) { _, which ->
+                        val selected = summaries[which]
+                        AlertDialog.Builder(this)
+                            .setTitle(selected.title)
+                            .setMessage(selected.content + if (selected.tags.isEmpty()) "" else
+                                "\\n\\n标签：${selected.tags.joinToString("、")}")
+                            .setPositiveButton("编辑") { _, _ -> showStageSummaryEditor(selected) }
+                            .setNeutralButton("删除") { _, _ ->
+                                runMemoryTask(
+                                    operation = { memoryStore.deleteStageSummary(selected.id) },
+                                    onSuccess = { deleted ->
+                                        engineStatus.text = if (deleted) "已删除阶段总结：${selected.title}" else "阶段总结已不存在。"
+                                        showStageSummaries()
+                                    }
+                                )
+                            }
+                            .setNegativeButton("关闭", null)
+                            .show()
+                    }
+                }
+                builder.show()
+            }
+        )
+    }
+
+    private fun showStageSummaryEditor(existing: LocalStageSummary? = null) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 12, 36, 4)
+        }
+        val titleField = EditText(this).apply {
+            hint = "总结标题，例如：本地 AI 项目阶段 1"
+            setSingleLine(true)
+            setText(existing?.title.orEmpty())
+        }
+        val contentField = EditText(this).apply {
+            hint = "写入目标、已完成事项、重要决定、未解决问题和下一步计划"
+            minLines = 6
+            maxLines = 12
+            gravity = android.view.Gravity.TOP
+            setText(existing?.content.orEmpty())
+        }
+        val tagsField = EditText(this).apply {
+            hint = "标签（可选，用逗号分隔）"
+            setSingleLine(true)
+            setText(existing?.tags?.joinToString(", ").orEmpty())
+        }
+        form.addView(titleField)
+        form.addView(contentField)
+        form.addView(tagsField)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "新建阶段总结" else "更新阶段总结")
+            .setView(form)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("加密保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val title = titleField.text.toString()
+                val content = contentField.text.toString()
+                val tags = tagsField.text.toString().split(',', '，')
+                if (title.trim().length < 2 || content.trim().length < 20) {
+                    engineStatus.text = "请填写至少 2 个字符的标题和至少 20 个字符的总结内容。"
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                runMemoryTask(
+                    operation = { memoryStore.saveStageSummary(title, content, tags) },
+                    onSuccess = { saved ->
+                        engineStatus.text = "阶段总结已加密保存：${saved.title}。后续对话会按相关性检索。"
+                    },
+                    onFailure = {
+                        engineStatus.text = "阶段总结保存失败；原有加密记忆已保留。"
+                    }
+                )
+            }
+        }
+        dialog.show()
     }
 
     private fun showItalianStudyPlan() {
