@@ -903,7 +903,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
+            pendingManualTtsCompletions.isNotEmpty()
         if (!AppWorkGate.canStartChat(
                 asrRecording = asrRecorder.isCaptureActive(),
                 asrBusy = asrBusy,
@@ -2278,7 +2279,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startOfflineAsrRecording() {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
+            pendingManualTtsCompletions.isNotEmpty()
         if (!AppWorkGate.canStartOfflineAsr(
                 modelGenerating = ::localEngine.isInitialized && localEngine.isGenerating,
                 memoryOperationInProgress = memorySendInProgress,
@@ -3015,7 +3017,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speakText(text: String) {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
+            pendingManualTtsCompletions.isNotEmpty()
         if (!AppWorkGate.canStartManualTts(
                 asrRecording = asrRecorder.isCaptureActive(),
                 asrBusy = asrBusy,
@@ -3151,13 +3154,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 "已使用你的" + voiceLanguageLabel(profile) + "声音完成朗读。"
                         }
                     } catch (error: Throwable) {
+                        // Release the native synthesis lease before starting its
+                        // asynchronous system-TTS fallback batch.
+                        nativeTtsBusy = false
+                        ttsLease.close()
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                val fallbackLanguage = if (profile == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                                tts?.setLanguage(fallbackLanguage)
-                                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply_fallback")
-                                engineStatus.text = "克隆语音暂不可用，已切换系统语音：" +
-                                    (error.message ?: "原生合成错误")
+                                speakSystemTtsBatch(
+                                    listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
+                                    "克隆语音暂不可用，已切换系统语音：" +
+                                        (error.message ?: "原生合成错误")
+                                )
                             }
                         }
                     } finally {
