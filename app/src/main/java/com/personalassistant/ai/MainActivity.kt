@@ -2946,6 +2946,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceEmbeddingFile(it.language).isFile
             }
             if (profilesReady) {
+                val ttsLease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+                if (ttsLease == null) {
+                    engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再朗读。"
+                    return
+                }
                 engineStatus.text = "正在按中文和意大利语分别使用你的声音生成…"
                 nativeTtsBusy = true
                 try {
@@ -2992,10 +2997,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         } finally {
                             nativeTtsBusy = false
+                            ttsLease.close()
                         }
                     }
                 } catch (error: Exception) {
                     nativeTtsBusy = false
+                    ttsLease.close()
                     engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
                 }
             } else {
@@ -3015,6 +3022,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val profile = segment.language
         val embeddingFile = voiceEmbeddingFile(profile)
         if (nativeTtsReady && embeddingFile.isFile) {
+            val ttsLease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+            if (ttsLease == null) {
+                engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再朗读。"
+                return
+            }
             engineStatus.text = "正在使用你的" + voiceLanguageLabel(profile) + "声音生成语音…"
             nativeTtsBusy = true
             try {
@@ -3055,10 +3067,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     } finally {
                         nativeTtsBusy = false
+                        ttsLease.close()
                     }
                 }
             } catch (error: Exception) {
                 nativeTtsBusy = false
+                ttsLease.close()
                 engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
             }
             return
