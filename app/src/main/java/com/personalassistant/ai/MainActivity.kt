@@ -3063,13 +3063,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("将删除已录制和已导入的声音文件，且无法恢复。此操作不会影响聊天记录或语言模型。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
-                voiceSampleFile.delete()
-                imported?.delete()
-                preparedVoiceFile(selectedVoiceLanguage).delete()
-                voiceEmbeddingFile(selectedVoiceLanguage).delete()
-                voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
-                refreshVoiceSampleStatus()
-                voiceStatus.text = "本机声音样本已删除。"
+                val deleteLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+                if (deleteLease == null) {
+                    voiceStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除声音样本。"
+                    return@setPositiveButton
+                }
+                try {
+                    voiceSampleFile.delete()
+                    imported?.delete()
+                    preparedVoiceFile(selectedVoiceLanguage).delete()
+                    voiceEmbeddingFile(selectedVoiceLanguage).delete()
+                    voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
+                    refreshVoiceSampleStatus()
+                    voiceStatus.text = "本机声音样本已删除。"
+                } finally {
+                    deleteLease.close()
+                }
             }
             .show()
     }
@@ -3426,25 +3435,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "当前有模型推理、音频或数据操作，暂时不能删除模型。"
             return
         }
+        val deleteLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (deleteLease == null) {
+            engineStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除模型。"
+            return
+        }
         fun deleteOnWorker(release: () -> Unit = {}) {
-            verifyExecutor.execute {
-                val deleted = try {
-                    release()
-                    if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete()
-                } catch (_: Throwable) { false }
-                runOnUiThread {
-                    if (!activityDestroyed) {
-                        engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
-                        else "$name 删除失败；原文件仍保留，请稍后重试。"
+            try {
+                verifyExecutor.execute {
+                    val deleted = try {
+                        release()
+                        if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete()
+                    } catch (_: Throwable) { false } finally {
+                        deleteLease.close()
+                    }
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
+                            else "$name 删除失败；原文件仍保留，请稍后重试。"
+                        }
                     }
                 }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                deleteLease.close()
+                engineStatus.text = "无法启动模型删除任务：" + (error.message ?: "任务队列已关闭")
             }
         }
         when (index) {
-            0 -> localEngine.unload { unloaded ->
-                if (!unloaded) {
-                    runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
-                } else deleteOnWorker()
+            0 -> try {
+                localEngine.unload { unloaded ->
+                    if (!unloaded) {
+                        deleteLease.close()
+                        runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
+                    } else deleteOnWorker()
+                }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                deleteLease.close()
+                engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
             }
             1 -> {
                 asrEngine?.close()
