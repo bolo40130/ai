@@ -108,6 +108,23 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun vadDoesNotLetOneLoudTransientMaskQuieterSpeech() {
+        val samples = FloatArray(16_000 * 3)
+        // One 20 ms loud click, followed by a quieter 800 ms spoken phrase.
+        for (i in 8_000 until 8_320) {
+            samples[i] = if (i % 2 == 0) 0.9f else -0.9f
+        }
+        for (i in 24_000 until 36_800) {
+            samples[i] = if (i % 2 == 0) 0.03f else -0.03f
+        }
+
+        val chunks = OfflineSpeechChunker.split(samples)
+
+        assertTrue("The quieter phrase must survive a loud transient", chunks.isNotEmpty())
+        assertTrue(chunks.any { chunk -> chunk.any { kotlin.math.abs(it) in 0.029f..0.031f } })
+    }
+
+    @Test
     fun vadSplitsLongContinuousSpeechIntoBoundedChunks() {
         val samples = FloatArray(16_000 * 20) { index ->
             if (index % 2 == 0) 0.18f else -0.18f
