@@ -1088,6 +1088,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         currentStreamStartedAt = requestStartedAt
         firstAudioReported = false
         val responseEpoch = streamEpoch
+        val pendingSpeechTasks = java.util.concurrent.atomic.AtomicInteger(0)
+        val speechGenerationFinished = AtomicBoolean(false)
+        val chatLeaseReleased = AtomicBoolean(false)
+        val releaseChatLeaseWhenSpeechIdle = {
+            if (speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
+                chatLeaseReleased.compareAndSet(false, true)
+            ) chatLease.close()
+        }
         cancelButton.isEnabled = true
         localEngine.sendStreaming(
             message,
@@ -1121,14 +1129,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                     synchronized(speechBuffer) { speechBuffer.append(chunk) }
-                    drainSpeechSegments(speechBuffer, flush = false, epoch = responseEpoch, flushRequested = speechFlushRequested)
+                    drainSpeechSegments(
+                        speechBuffer, flush = false, epoch = responseEpoch,
+                        flushRequested = speechFlushRequested,
+                        pendingTasks = pendingSpeechTasks,
+                        onIdle = releaseChatLeaseWhenSpeechIdle
+                    )
                 }
             },
             onDone = {
-                chatLease.close()
                 val complete = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
-                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                    drainSpeechSegments(
+                        speechBuffer, flush = true, epoch = responseEpoch,
+                        flushRequested = speechFlushRequested,
+                        pendingTasks = pendingSpeechTasks,
+                        onIdle = releaseChatLeaseWhenSpeechIdle
+                    )
+                }
+                speechGenerationFinished.set(true)
+                releaseChatLeaseWhenSpeechIdle()
                 if (complete.isNotBlank() && responseEpoch == streamEpoch) {
                     runMemoryTask(
                         operation = { memoryStore.add("assistant", complete); Unit },
@@ -1147,10 +1167,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onError = { error ->
-                chatLease.close()
                 val partial = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch)
-                    drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
+                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                    drainSpeechSegments(
+                        speechBuffer, flush = true, epoch = responseEpoch,
+                        flushRequested = speechFlushRequested,
+                        pendingTasks = pendingSpeechTasks,
+                        onIdle = releaseChatLeaseWhenSpeechIdle
+                    )
+                }
+                speechGenerationFinished.set(true)
+                releaseChatLeaseWhenSpeechIdle()
                 if (partial.isNotBlank() && responseEpoch == streamEpoch) {
                     runMemoryTask(
                         operation = { memoryStore.add("assistant", partial); Unit },
@@ -1170,8 +1197,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onCancelled = {
-                chatLease.close()
                 synchronized(speechBuffer) { speechBuffer.clear() }
+                speechGenerationFinished.set(true)
+                releaseChatLeaseWhenSpeechIdle()
                 val partial = synchronized(answer) { answer.toString().trim() }
                 if (partial.isNotBlank()) {
                     runMemoryTask(
@@ -1223,9 +1251,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun cancelSpeechPlayback() {
         streamEpoch += 1L
-        // Drop queued segments from the cancelled response; a currently running native
-        // synthesis call will observe the changed epoch before it can play audio.
-        speechQueueExecutor.queue.clear()
+        // Keep queued Runnables until they observe the new epoch and exit. Their
+        // finally blocks release the stream's task counter, preventing a cancelled
+        // response from leaking its CHAT lease or racing a new inference task.
         activeSpeechBuffer = null
         activeSpeechFlushRequested = null
         // AudioTrack.write() runs under audioTrackLock and may block while PCM is
@@ -1269,7 +1297,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buffer: StringBuilder,
         flush: Boolean,
         epoch: Long = streamEpoch,
-        flushRequested: AtomicBoolean
+        flushRequested: AtomicBoolean,
+        pendingTasks: java.util.concurrent.atomic.AtomicInteger? = null,
+        onIdle: (() -> Unit)? = null
     ) {
         if (flush) flushRequested.set(true)
         if (epoch != streamEpoch) return
@@ -1288,6 +1318,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val segment = buffer.substring(0, splitAt).trim()
                 buffer.delete(0, splitAt)
                 if (segment.isBlank()) continue
+                pendingTasks?.incrementAndGet()
                 try {
                     speechQueueExecutor.execute {
                         try {
@@ -1298,11 +1329,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val currentBuffer = activeSpeechBuffer
                             val currentFlush = activeSpeechFlushRequested
                             if (currentBuffer != null && currentFlush != null) {
-                                drainSpeechSegments(currentBuffer, currentFlush.get(), streamEpoch, currentFlush)
+                                drainSpeechSegments(
+                                    currentBuffer, currentFlush.get(), streamEpoch, currentFlush,
+                                    pendingTasks, onIdle
+                                )
                             }
+                            if (pendingTasks != null && pendingTasks.decrementAndGet() == 0) onIdle?.invoke()
                         }
                     }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    if (pendingTasks != null && pendingTasks.decrementAndGet() == 0) onIdle?.invoke()
                     break
                 }
             }
@@ -1348,7 +1384,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 // AudioTrack's blocking writes pace the next synthesis segment.
                 try {
-                    if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = false, expectedEpoch = epoch)
+                    if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
                 } catch (_: Throwable) {
                     if (epoch == streamEpoch) enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
                 } finally {
