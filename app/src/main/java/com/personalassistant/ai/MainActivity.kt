@@ -1173,7 +1173,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
-            if (speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
+            // onDestroy owns the final release after model teardown and speech-worker
+            // termination; never hand the process gate to a replacement Activity early.
+            if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
             ) closeChatLease(chatLease)
         }
