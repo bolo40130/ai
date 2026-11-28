@@ -1528,9 +1528,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (result == TextToSpeech.ERROR) pendingTtsUtterances.remove(id)?.countDown()
         }
         try {
-            // Speech worker only: never block the main thread. A timeout prevents a
-            // broken OEM TTS engine from permanently stalling streamed output.
-            completion.await(20, TimeUnit.SECONDS)
+            // Speech worker only: never block the main thread. If an OEM TTS engine
+            // misses its completion callback, stop that utterance before releasing CHAT.
+            val completed = completion.await(20, TimeUnit.SECONDS)
+            if (!completed && epoch == streamEpoch) {
+                val stopped = CountDownLatch(1)
+                runOnUiThread {
+                    if (epoch == streamEpoch) tts?.stop()
+                    stopped.countDown()
+                }
+                try {
+                    stopped.await(5, TimeUnit.SECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         } finally {
