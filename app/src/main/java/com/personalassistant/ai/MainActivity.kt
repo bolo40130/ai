@@ -130,8 +130,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var pendingMemoryError: String? = null
     @Volatile private var activityDestroyed = false
     private var memorySendInProgress = false
+    private var automaticSummaryInProgress = false
+    private var pendingUserSendAfterSummary = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val automaticSummaryRunnable = Runnable {
+        if (!activityDestroyed && asrActivityForeground && ::localEngine.isInitialized && localEngine.isReady) {
+            if (localEngine.isGenerating || memorySendInProgress || asrBusy || nativeTtsBusy ||
+                backupBusy || voiceImportInProgress || voicePrepareInProgress
+            ) {
+                scheduleAutomaticSummary(60_000L)
+            } else {
+                generateRollingSummary(automatic = true)
+            }
+        }
+    }
     private lateinit var memoryExecutor: SerialMemoryExecutor
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
@@ -882,11 +895,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         if (localEngine.isGenerating || memorySendInProgress) {
+            if (automaticSummaryInProgress) {
+                pendingUserSendAfterSummary = true
+                mainHandler.removeCallbacks(automaticSummaryRunnable)
+                if (localEngine.isGenerating) localEngine.cancelGeneration()
+                engineStatus.text = "收到新消息，正在让自动摘要让位给聊天…"
+                return
+            }
             engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
                 "加密备份或恢复检查尚未完成，暂时无法发送消息。"
             else "上一条回复或记忆操作仍在处理中，请稍候。"
             return
         }
+        mainHandler.removeCallbacks(automaticSummaryRunnable)
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
         addViewMessage(message, true)
@@ -1023,7 +1044,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (complete.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask({ memoryStore.add("assistant", complete) }, {})
+                    runMemoryTask(
+                        operation = { memoryStore.add("assistant", complete); Unit },
+                        onSuccess = { scheduleAutomaticSummary() },
+                        onFailure = {}
+                    )
                     lastAssistantReply = complete
                 }
                 runOnUiThread {
@@ -1040,7 +1065,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
                 if (partial.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask({ memoryStore.add("assistant", partial) }, {})
+                    runMemoryTask(
+                        operation = { memoryStore.add("assistant", partial); Unit },
+                        onSuccess = { scheduleAutomaticSummary() },
+                        onFailure = {}
+                    )
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
@@ -1057,7 +1086,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 synchronized(speechBuffer) { speechBuffer.clear() }
                 val partial = synchronized(answer) { answer.toString().trim() }
                 if (partial.isNotBlank()) {
-                    runMemoryTask({ memoryStore.add("assistant", partial) }, {})
+                    runMemoryTask(
+                        operation = { memoryStore.add("assistant", partial); Unit },
+                        onSuccess = { scheduleAutomaticSummary() },
+                        onFailure = {}
+                    )
                     lastAssistantReply = partial
                 }
                 runOnUiThread {
@@ -1420,70 +1453,106 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
-    private fun generateRollingSummary() {
+    private fun scheduleAutomaticSummary(delayMs: Long = 120_000L) {
+        if (activityDestroyed || !asrActivityForeground || !::localEngine.isInitialized || !localEngine.isReady) return
+        mainHandler.removeCallbacks(automaticSummaryRunnable)
+        mainHandler.postDelayed(automaticSummaryRunnable, delayMs)
+    }
+
+    private fun finishRollingSummary(
+        automatic: Boolean,
+        status: String,
+        reschedule: Boolean = false
+    ) {
+        memorySendInProgress = false
+        if (automatic) automaticSummaryInProgress = false
+        cancelButton.isEnabled = streamingVoiceEnabled
+        if (status.isNotBlank() && !activityDestroyed) engineStatus.text = status
+        if (reschedule && automatic && !pendingUserSendAfterSummary) scheduleAutomaticSummary()
+        if (pendingUserSendAfterSummary) {
+            pendingUserSendAfterSummary = false
+            mainHandler.post { if (!activityDestroyed) sendMessage() }
+        }
+    }
+
+    private fun generateRollingSummary(automatic: Boolean = false) {
         if (!localEngine.isReady) {
-            engineStatus.text = "请先加载本地聊天模型，再生成滚动摘要。"
+            if (!automatic) engineStatus.text = "请先加载本地聊天模型，再生成滚动摘要。"
             return
         }
-        if (localEngine.isGenerating || memorySendInProgress || backupBusy || asrBusy) {
-            engineStatus.text = "请先结束当前对话、录音或数据操作，再生成滚动摘要。"
+        if (localEngine.isGenerating || memorySendInProgress || backupBusy || asrBusy ||
+            nativeTtsBusy || voiceImportInProgress || voicePrepareInProgress
+        ) {
+            if (automatic) scheduleAutomaticSummary(60_000L)
+            else engineStatus.text = "请先结束当前对话、录音或数据操作，再生成滚动摘要。"
             return
         }
         memorySendInProgress = true
+        automaticSummaryInProgress = automatic
         cancelButton.isEnabled = true
-        engineStatus.text = "正在读取待整理的旧对话…"
+        if (!automatic) engineStatus.text = "正在读取待整理的旧对话…"
         runMemoryTask(
             operation = { memoryStore.pendingConversationCompaction(maxMessages = 80, maxChars = 10000) },
             onSuccess = { batch ->
-                if (batch == null) {
-                    memorySendInProgress = false
-                    cancelButton.isEnabled = streamingVoiceEnabled
-                    engineStatus.text = "目前没有足够的未摘要旧对话；最近对话会继续保留。"
+                if (automatic && pendingUserSendAfterSummary) {
+                    finishRollingSummary(true, "")
                     return@runMemoryTask
                 }
-                engineStatus.text = "正在用独立临时会话整理旧对话；不会改变当前聊天内容…"
+                if (batch == null) {
+                    finishRollingSummary(
+                        automatic,
+                        if (automatic) "" else "目前没有足够的未摘要旧对话；最近对话会继续保留。"
+                    )
+                    return@runMemoryTask
+                }
+                if (!automatic) engineStatus.text = "正在用独立临时会话整理旧对话；不会改变当前聊天内容…"
                 localEngine.generateConversationSummary(
                     batch = batch,
                     onComplete = { summary ->
                         runMemoryTask(
                             operation = { memoryStore.commitConversationCompaction(summary, batch.throughMessageId) },
                             onSuccess = { saved ->
-                                memorySendInProgress = false
-                                cancelButton.isEnabled = streamingVoiceEnabled
-                                engineStatus.text = if (saved) {
-                                    "滚动摘要已安全保存；已整理 " + batch.messages.size + " 条旧消息，原始历史仍保留。"
-                                } else {
-                                    "摘要未能提交，原始对话仍保留；请稍后重试。"
-                                }
+                                finishRollingSummary(
+                                    automatic,
+                                    if (automatic) "" else if (saved) {
+                                        "滚动摘要已安全保存；已整理 " + batch.messages.size + " 条旧消息，原始历史仍保留。"
+                                    } else {
+                                        "摘要未能提交，原始对话仍保留；请稍后重试。"
+                                    },
+                                    reschedule = saved
+                                )
                             },
                             onFailure = {
-                                memorySendInProgress = false
-                                cancelButton.isEnabled = streamingVoiceEnabled
-                                engineStatus.text = "摘要保存失败；原始对话和上次摘要均未被覆盖。"
+                                finishRollingSummary(
+                                    automatic,
+                                    if (automatic) "" else "摘要保存失败；原始对话和上次摘要均未被覆盖。"
+                                )
                             }
                         )
                     },
                     onError = { error ->
                         runOnUiThread {
-                            memorySendInProgress = false
-                            cancelButton.isEnabled = streamingVoiceEnabled
-                            if (!activityDestroyed) engineStatus.text =
-                                "摘要生成失败，原始对话未更改：" + (error.message ?: "未知错误")
+                            finishRollingSummary(
+                                automatic,
+                                if (automatic) "" else "摘要生成失败，原始对话未更改：" + (error.message ?: "未知错误")
+                            )
                         }
                     },
                     onCancelled = {
                         runOnUiThread {
-                            memorySendInProgress = false
-                            cancelButton.isEnabled = streamingVoiceEnabled
-                            if (!activityDestroyed) engineStatus.text = "已取消摘要生成；原始对话和旧摘要均保留。"
+                            finishRollingSummary(
+                                automatic,
+                                if (automatic) "" else "已取消摘要生成；原始对话和旧摘要均保留。"
+                            )
                         }
                     }
                 )
             },
             onFailure = {
-                memorySendInProgress = false
-                cancelButton.isEnabled = streamingVoiceEnabled
-                engineStatus.text = "无法读取待摘要对话；加密记忆仍保留。"
+                finishRollingSummary(
+                    automatic,
+                    if (automatic) "" else "无法读取待摘要对话；加密记忆仍保留。"
+                )
             }
         )
     }
@@ -3287,6 +3356,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onStop() {
+        mainHandler.removeCallbacks(automaticSummaryRunnable)
+        if (automaticSummaryInProgress && localEngine.isGenerating) {
+            localEngine.cancelGeneration()
+        }
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
@@ -3307,6 +3380,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()
+        scheduleAutomaticSummary()
     }
 
     private fun refreshRestoredConversationIfNeeded() {
