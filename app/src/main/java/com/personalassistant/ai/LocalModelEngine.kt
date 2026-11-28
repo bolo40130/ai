@@ -225,6 +225,12 @@ class LocalModelEngine(context: Context) {
                     )
                 )
             } catch (error: Throwable) {
+                // If teardown won while the native conversation was being created,
+                // leave recovery to the queued releaseResources() task.
+                if (closeRequested.get()) {
+                    onCancelled()
+                    return@execute
+                }
                 try {
                     conversation = createConversation(activeEngine)
                 } catch (_: Throwable) {
