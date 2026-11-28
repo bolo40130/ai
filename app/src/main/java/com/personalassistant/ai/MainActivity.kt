@@ -118,6 +118,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
     @Volatile private var activeChatLease: AppWorkGate.Lease? = null
+    private var pendingChatRequest: AppWorkGate.Request? = null
+    private var queuedChatLease: AppWorkGate.Lease? = null
+    private var queuedChatMessage: String? = null
+    private var cancelChatOnGrant = false
+    @Volatile private var pendingAsrRequest: AppWorkGate.Request? = null
+    private var queuedAsrLease: AppWorkGate.Lease? = null
+    private var cancelAsrOnGrant = false
+    private var pendingTtsRequest: AppWorkGate.Request? = null
+    private var queuedTtsLease: AppWorkGate.Lease? = null
+    private var cancelTtsOnGrant = false
     @Volatile private var voiceRecordingLease: AppWorkGate.Lease? = null
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
@@ -125,13 +135,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var pronunciationTarget: String? = null
     private var previousPronunciationMode: SpeechRecognitionMode? = null
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
+    private val asrEngineLock = Any()
+    private val asrIdleEvictionRunnable = Runnable {
+        if (!activityDestroyed && !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null) {
+            try {
+                asrExecutor.execute { closeAsrEngineSynchronously() }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // Activity teardown owns the final recognizer cleanup.
+            }
+        }
+    }
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
-    @Volatile private var modelLoadRetryScheduled = false
+    private var pendingModelLoadRequest: AppWorkGate.Request? = null
+    private var queuedModelLoadLease: AppWorkGate.Lease? = null
     @Volatile private var modelLoadInProgress = false
     @Volatile private var activeModelLoadLease: AppWorkGate.Lease? = null
     private var activeSpeakerEncoderDownloadId = -1L
@@ -161,8 +182,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
+    private val modelIntegrityCache by lazy { ModelIntegrityCache(modelFile, EXPECTED_SHA256) }
     private val speakerEncoderFile: File
         get() = File(getExternalFilesDir("voice_models"), SPEAKER_ENCODER_FILE_NAME)
+    private val speakerEncoderIntegrityCache by lazy {
+        ModelIntegrityCache(speakerEncoderFile, SPEAKER_ENCODER_SHA256)
+    }
     private val voiceSampleFile: File
         get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
     private val voiceDirectory: File
@@ -611,19 +636,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun loadLocalModelWithLease(memoryContext: String, onStatus: (String) -> Unit) {
-        if (modelLoadInProgress || localEngine.isReady) return
-        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (modelLoadInProgress || localEngine.isReady) {
+            queuedModelLoadLease?.close()
+            queuedModelLoadLease = null
+            return
+        }
+        if (pendingModelLoadRequest != null) {
+            onStatus("聊天模型正在等待设备资源。")
+            return
+        }
+        val lease = queuedModelLoadLease.also { queuedModelLoadLease = null }
+            ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (lease == null) {
-            onStatus("设备资源正在忙碌，聊天模型会在空闲后自动重试加载。")
-            if (!modelLoadRetryScheduled) {
-                modelLoadRetryScheduled = true
-                mainHandler.postDelayed({
-                    modelLoadRetryScheduled = false
-                    if (!activityDestroyed && !localEngine.isReady) {
-                        loadLocalModelWithLease(memoryContext, onStatus)
+            onStatus("聊天模型正在等待设备资源，空闲后会自动加载…")
+            pendingModelLoadRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.MODEL_LOAD,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingModelLoadRequest = null
+                        if (activityDestroyed) grantedLease.close()
+                        else {
+                            queuedModelLoadLease = grantedLease
+                            loadLocalModelWithLease(memoryContext, onStatus)
+                        }
                     }
-                }, 1_000L)
-            }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingModelLoadRequest = null
+                        if (!activityDestroyed) onStatus("等待设备资源超时或队列已满，请稍后重新加载模型。")
+                    }
+                }
+            )
             return
         }
         modelLoadInProgress = true
@@ -665,6 +709,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         try {
+            // A new DownloadManager transfer must never inherit an old verification marker.
+            modelIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(MODEL_URL))
                 .setTitle("Personal AI 本地模型")
                 .setDescription("下载 Qwen3-0.6B LiteRT-LM（约 614 MB）")
@@ -700,7 +746,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val valid = runCatching {
-                    modelFile.exists() && sha256(modelFile).equals(EXPECTED_SHA256, ignoreCase = true)
+                    if (!modelFile.isFile) {
+                        false
+                    } else if (modelIntegrityCache.isVerified()) {
+                        true
+                    } else {
+                        val actualSha = sha256(modelFile)
+                        val matches = actualSha.equals(EXPECTED_SHA256, ignoreCase = true)
+                        if (matches) modelIntegrityCache.markVerified(actualSha)
+                        matches
+                    }
                 }.getOrDefault(false)
                 runOnUiThread {
                     modelVerificationInProgress = false
@@ -710,6 +765,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     downloadButton.isEnabled = true
                     if (!valid) {
                         modelFile.delete()
+                        modelIntegrityCache.invalidate()
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
                     }
@@ -764,6 +820,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         try {
+            speakerEncoderIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
                 .setTitle("Personal AI 说话人特征模型")
                 .setDescription("下载 ZONOS3 MECT-B2 speaker encoder（约 45 MB）")
@@ -785,9 +842,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speakerEncoderButton.text = "正在校验说话人特征模型…"
         verifyExecutor.execute {
             val valid = try {
-                speakerEncoderFile.isFile &&
-                    speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
-                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                if (!speakerEncoderFile.isFile ||
+                    speakerEncoderFile.length() != SPEAKER_ENCODER_BYTES
+                ) {
+                    false
+                } else if (speakerEncoderIntegrityCache.isVerified()) {
+                    true
+                } else {
+                    val actualSha = sha256(speakerEncoderFile)
+                    val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                    if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
+                    matches
+                }
             } catch (_: Exception) { false }
             runOnUiThread {
                 activeSpeakerEncoderDownloadId = -1L
@@ -797,6 +863,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文、意大利语或中意混合音频，并提取 192 维声音特征。"
                 } else {
                     speakerEncoderFile.delete()
+                    speakerEncoderIntegrityCache.invalidate()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
                 }
@@ -838,6 +905,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun installTtsModels() {
+        if (nativeTtsReady) {
+            ttsModelButton.text = "本地语音模型已加载"
+            engineStatus.text = "ZONOS3 本地语音模型已经加载，无需重复占用内存加载。"
+            return
+        }
         val checkLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (checkLease == null) {
             engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后检查语音模型。"
@@ -852,8 +924,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val validation = runCatching {
                     val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
                     val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
-                    if (backboneValid) verifiedTtsAssetIds.add("backbone") else verifiedTtsAssetIds.remove("backbone")
-                    if (decoderValid) verifiedTtsAssetIds.add("decoder") else verifiedTtsAssetIds.remove("decoder")
+                    if (backboneValid) verifiedTtsAssetIds.add("backbone") else {
+                        verifiedTtsAssetIds.remove("backbone")
+                        backboneFile.delete()
+                    }
+                    if (decoderValid) verifiedTtsAssetIds.add("decoder") else {
+                        verifiedTtsAssetIds.remove("decoder")
+                        decoderFile.delete()
+                    }
                     val requiredBytes =
                         (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
                         (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
@@ -863,9 +941,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Triple(backboneValid to decoderValid, requiredBytes, availableBytes)
                 }
                 runOnUiThread {
-                    checkLease.close()
-                    if (activityDestroyed) return@runOnUiThread
+                    if (activityDestroyed) {
+                        checkLease.close()
+                        return@runOnUiThread
+                    }
                     val (validity, requiredBytes, availableBytes) = validation.getOrElse {
+                        checkLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新检查语音模型"
                         engineStatus.text = "语音模型校验失败：" + (it.message ?: "未知错误")
@@ -873,17 +954,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val (backboneValid, decoderValid) = validity
                     if (backboneValid && decoderValid) {
-                        loadNativeTtsModels(backboneFile, decoderFile)
-                    } else if (availableBytes < requiredBytes) {
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "下载语音合成模型"
-                        engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
+                        loadNativeTtsModels(backboneFile, decoderFile, checkLease)
                     } else {
-                        if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
-                        if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "正在下载语音合成模型…"
-                        engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                        checkLease.close()
+                        if (availableBytes < requiredBytes) {
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "下载语音合成模型"
+                            engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
+                        } else {
+                            if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
+                            if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "正在下载语音合成模型…"
+                            engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                        }
                     }
                 }
             }
@@ -900,6 +984,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (existingId >= 0L) return
         val destination = TtsModelStore.file(this, asset)
         verifiedTtsAssetIds.remove(asset.id)
+        ModelIntegrityCache(destination, asset.sha256).invalidate()
         if (destination.exists()) destination.delete()
         try {
             val request = DownloadManager.Request(Uri.parse(asset.url))
@@ -984,8 +1069,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun loadNativeTtsModels(backbone: File, decoder: File) {
-        val loadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+    private fun loadNativeTtsModels(
+        backbone: File,
+        decoder: File,
+        existingLease: AppWorkGate.Lease? = null
+    ) {
+        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (loadLease == null) {
             engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后加载语音模型。"
             return
@@ -996,18 +1085,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val result = try {
-                    NativeVoiceEngine.ensureLibraryLoaded() &&
+                    val loaded = NativeVoiceEngine.ensureLibraryLoaded() &&
                         NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+                    if (!loaded) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                    loaded
                 } catch (error: Throwable) {
+                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                     false
-                } finally {
-                    loadLease.close()
                 }
+                // Publish readiness before releasing the gate. A queued TTS request
+                // can be granted immediately on release and must see the loaded runtime.
+                nativeTtsReady = result
+                if (activityDestroyed && result) {
+                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                    nativeTtsReady = false
+                }
+                loadLease.close()
                 runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
                     ttsModelButton.isEnabled = true
-                    ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
-                    nativeTtsReady = result
-                    engineStatus.text = if (result) {
+                    ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
+                    engineStatus.text = if (result && nativeTtsReady) {
                         "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
                     } else {
                         "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
@@ -1036,20 +1134,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
-        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
-            pendingManualTtsCompletions.isNotEmpty()
-        if (!AppWorkGate.canStartChat(
-                asrRecording = asrRecorder.isCaptureActive(),
-                asrBusy = asrBusy,
-                nativeTtsInProgress = nativeTtsBusy,
-                speechPlaybackInProgress = speechPlaybackInProgress
-            )
-        ) {
-            engineStatus.text = "离线识别或语音合成正在进行，请完成或停止后再发送聊天消息。"
-            return
-        }
         if (localEngine.isGenerating || memorySendInProgress) {
+            queuedChatLease?.close()
+            queuedChatLease = null
+            refreshCancelButtonState()
             if (automaticSummaryInProgress) {
                 pendingUserSendAfterSummary = true
                 mainHandler.removeCallbacks(automaticSummaryRunnable)
@@ -1063,30 +1151,89 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
-        val message = input.text.toString().trim()
-        if (message.isEmpty()) return
-        val chatLease = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if (pendingChatRequest != null) {
+            engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
+            return
+        }
+        val message = queuedChatMessage?.also { queuedChatMessage = null }
+            ?: input.text.toString().trim()
+        if (message.isEmpty()) {
+            queuedChatLease?.close()
+            queuedChatLease = null
+            refreshCancelButtonState()
+            return
+        }
+        val chatLease = queuedChatLease.also { queuedChatLease = null }
+            ?: AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
         if (chatLease == null) {
-            engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再发送。"
+            queuedChatMessage = message
+            engineStatus.text = "正在等待设备资源，获得资源后会自动发送…"
+            pendingChatRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.CHAT,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingChatRequest = null
+                        if (activityDestroyed || cancelChatOnGrant) {
+                            cancelChatOnGrant = false
+                            queuedChatMessage = null
+                            grantedLease.close()
+                            refreshCancelButtonState()
+                            if (!activityDestroyed) engineStatus.text = "已取消等待中的聊天消息。"
+                        } else {
+                            queuedChatLease = grantedLease
+                            sendMessage()
+                        }
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingChatRequest = null
+                        queuedChatMessage = null
+                        cancelChatOnGrant = false
+                        refreshCancelButtonState()
+                        if (!activityDestroyed) engineStatus.text =
+                            "等待设备资源超时或队列已满，请稍后再发送。"
+                    }
+                }
+            )
+            refreshCancelButtonState()
+            return
+        }
+        if (!localEngine.isReady) {
+            val modelPending = modelLoadInProgress || pendingModelLoadRequest != null ||
+                modelVerificationInProgress || modelVerificationRetryScheduled
+            closeChatLease(chatLease)
+            val currentInput = input.text.toString().trim()
+            if (currentInput.isEmpty()) input.setText(message)
+            else if (currentInput != message) input.setText("$message\n$currentInput")
+            refreshCancelButtonState()
+            engineStatus.text = if (modelPending) {
+                "本地模型仍在加载或校验，请完成后重新发送。"
+            } else {
+                "请先下载并加载本地聊天模型，再发送消息。"
+            }
             return
         }
         activeChatLease = chatLease
+        refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(message, true)
-        input.text.clear()
+        if (input.text.toString().trim() == message) input.text.clear()
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
         if (rememberPrefix != null) {
             val fact = message.substring(rememberPrefix.length).trim()
             memorySendInProgress = true
+            refreshCancelButtonState()
             runMemoryTask(
                 operation = {
                     memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
-                    closeChatLease(chatLease)
                     memorySendInProgress = false
+                    closeChatLease(chatLease)
+                    refreshCancelButtonState()
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
                         else "内容太短或已存在，没有重复保存。",
@@ -1094,8 +1241,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
-                    closeChatLease(chatLease)
                     memorySendInProgress = false
+                    closeChatLease(chatLease)
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
             )
@@ -1107,6 +1254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (forgetPrefix != null) {
             val query = message.substring(forgetPrefix.length).trim()
             memorySendInProgress = true
+            refreshCancelButtonState()
             runMemoryTask(
                 operation = {
                     val removed = memoryStore.forgetAndAdd(query, message)
@@ -1114,12 +1262,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 },
                 onSuccess = { (removed, context) ->
                     localEngine.resetConversation(context) { status ->
-                        closeChatLease(chatLease)
                         runOnUiThread {
-                            if (!activityDestroyed) {
-                                memorySendInProgress = false
-                                engineStatus.text = status
-                            }
+                            memorySendInProgress = false
+                            closeChatLease(chatLease)
+                            refreshCancelButtonState()
+                            if (!activityDestroyed) engineStatus.text = status
                         }
                     }
                     addViewMessage(
@@ -1129,21 +1276,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
-                    closeChatLease(chatLease)
                     memorySendInProgress = false
+                    closeChatLease(chatLease)
+                    refreshCancelButtonState()
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
             )
             return
         }
 
-        if (!localEngine.isReady) {
-            closeChatLease(chatLease)
-            addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
-            return
-        }
-
         memorySendInProgress = true
+        refreshCancelButtonState()
         engineStatus.text = "正在安全读取本机记忆…"
         val replyBubble = addViewMessage("正在准备对话上下文…", false)
         val memoryPreparationStartedAt = SystemClock.elapsedRealtime()
@@ -1199,11 +1342,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
-            // onDestroy owns the final release after model teardown and speech-worker
-            // termination; never hand the process gate to a replacement Activity early.
+            // Release on the main thread only after the UI has left the previous
+            // turn's memory-send state. This prevents a queued next turn from being
+            // granted a lease and then rejected by stale Activity flags.
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
-            ) closeChatLease(chatLease)
+            ) {
+                mainHandler.post {
+                    memorySendInProgress = false
+                    closeChatLease(chatLease)
+                    refreshCancelButtonState()
+                }
+            }
         }
         cancelButton.isEnabled = true
         localEngine.sendStreaming(
@@ -1271,7 +1421,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     replyBubble.text = complete
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     memorySendInProgress = false
-                    cancelButton.isEnabled = streamingVoiceEnabled
+                    refreshCancelButtonState()
                     engineStatus.text = "本地 AI 已就绪"
                 }
             },
@@ -1301,7 +1451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
                     else replyBubble.text = partial
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    cancelButton.isEnabled = false
+                    refreshCancelButtonState()
                     engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
                 }
             },
@@ -1323,7 +1473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memorySendInProgress = false
                     if (partial.isNotBlank()) replyBubble.text = partial
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    cancelButton.isEnabled = false
+                    refreshCancelButtonState()
                     engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
                 }
             },
@@ -1348,18 +1498,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun refreshCancelButtonState() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { refreshCancelButtonState() }
+            return
+        }
+        if (activityDestroyed) return
+        val engineGenerating = ::localEngine.isInitialized && localEngine.isGenerating
+        val chatActive = pendingChatRequest != null || engineGenerating ||
+            (activeChatLease != null && !memorySendInProgress)
+        val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
+            pendingManualTtsCompletions.isNotEmpty()
+        cancelButton.isEnabled = chatActive || speechActive
+    }
+
     private fun cancelCurrentResponse() {
+        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null
         val modelCancelled = localEngine.cancelGeneration()
         cancelSpeechPlayback()
-        if (!modelCancelled) {
-            cancelButton.isEnabled = false
-            engineStatus.text = "已停止语音播放"
-        } else {
+        if (modelCancelled) {
             engineStatus.text = "正在取消本地模型推理并恢复对话会话…"
+        } else if (!hadQueuedRequest) {
+            refreshCancelButtonState()
+            engineStatus.text = "已停止语音播放"
         }
     }
 
     private fun cancelSpeechPlayback() {
+        if (pendingChatRequest != null && pendingChatRequest?.isPending == true) {
+            pendingChatRequest?.cancel()
+            pendingChatRequest = null
+            queuedChatMessage = null
+            cancelChatOnGrant = false
+            refreshCancelButtonState()
+            engineStatus.text = "已取消等待中的聊天消息。"
+        } else if (pendingChatRequest != null) {
+            pendingChatRequest = null
+            queuedChatMessage = null
+            cancelChatOnGrant = true
+            refreshCancelButtonState()
+            engineStatus.text = "正在取消资源交接中的聊天消息…"
+        }
+        queuedChatLease?.close()
+        queuedChatLease = null
+        if (pendingTtsRequest != null && pendingTtsRequest?.isPending == true) {
+            pendingTtsRequest?.cancel()
+            pendingTtsRequest = null
+            cancelTtsOnGrant = false
+            engineStatus.text = "已取消等待中的朗读。"
+        } else if (pendingTtsRequest != null) {
+            pendingTtsRequest = null
+            cancelTtsOnGrant = true
+            engineStatus.text = "正在取消资源交接中的朗读…"
+        }
+        queuedTtsLease?.close()
+        queuedTtsLease = null
         streamEpoch += 1L
         // Keep queued Runnables until they observe the new epoch and exit. Their
         // finally blocks release the stream's task counter, preventing a cancelled
@@ -1382,6 +1575,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingTtsUtterances.clear()
         pendingManualTtsCompletions.values.forEach { it() }
         pendingManualTtsCompletions.clear()
+        refreshCancelButtonState()
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
@@ -1725,7 +1919,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             rollingSummaryLease = null
         }
         if (automatic) automaticSummaryInProgress = false
-        cancelButton.isEnabled = streamingVoiceEnabled
+        refreshCancelButtonState()
         if (status.isNotBlank() && !activityDestroyed) engineStatus.text = status
         if (reschedule && automatic && !pendingUserSendAfterSummary) scheduleAutomaticSummary()
         if (pendingUserSendAfterSummary) {
@@ -1755,7 +1949,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         rollingSummaryLease = summaryLease
         memorySendInProgress = true
         automaticSummaryInProgress = automatic
-        cancelButton.isEnabled = true
+        refreshCancelButtonState()
         if (!automatic) engineStatus.text = "正在读取待整理的旧对话…"
         runMemoryTask(
             operation = { memoryStore.pendingConversationCompaction(maxMessages = 80, maxChars = 10000) },
@@ -1818,6 +2012,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     },
                     shouldCancel = { automatic && pendingUserSendAfterSummary }
                 )
+                refreshCancelButtonState()
             },
             onFailure = {
                 finishRollingSummary(
@@ -2478,42 +2673,128 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
             }
+            pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
+                pendingAsrRequest?.cancel()
+                pendingAsrRequest = null
+                cancelAsrOnGrant = false
+                asrStatus.text = "已取消等待中的离线识别。"
+            }
+            pendingAsrRequest != null -> {
+                cancelAsrOnGrant = true
+                pendingAsrRequest = null
+                asrStatus.text = "已请求取消，正在结束资源交接…"
+            }
             else -> startOfflineAsrRecording()
         }
     }
 
-    private fun startOfflineAsrRecording() {
-        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
-            pendingManualTtsCompletions.isNotEmpty()
-        if (!AppWorkGate.canStartOfflineAsr(
-                modelGenerating = ::localEngine.isInitialized && localEngine.isGenerating,
-                memoryOperationInProgress = memorySendInProgress,
-                nativeTtsInProgress = nativeTtsBusy,
-                backupOrRestoreInProgress = backupBusy || AppStorageCoordinator.backupRecoveryFailed,
-                voiceImportInProgress = voiceImportInProgress,
-                voicePrepareInProgress = voicePrepareInProgress,
-                asrModelInstallInProgress = AppStorageCoordinator.asrModelInstallInProgress,
-                speechPlaybackInProgress = speechPlaybackInProgress
-            )
+    private fun closeAsrEngineSynchronously(): Boolean = synchronized(asrEngineLock) {
+        val engine = asrEngine ?: return@synchronized true
+        try {
+            engine.close()
+            asrEngine = null
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun scheduleOfflineAsrIdleEviction() {
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        if (asrEngine != null && !activityDestroyed && asrActivityForeground &&
+            pendingAsrRequest == null && !asrBusy && !asrRecorder.isCaptureActive() &&
+            offlineAsrLease == null
         ) {
-            asrStatus.text = "当前聊天、语音播放或数据操作正在占用设备资源，请完成后再开始语音识别。"
+            mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
+        }
+    }
+
+    private fun releaseOfflineAsrLease() {
+        // Keep Whisper warm briefly for rapid repeated dictation, but do not retain
+        // its native weights indefinitely while the user is chatting or idle.
+        val anotherTaskWaiting = AppWorkGate.hasPendingTaskOtherThan(AppWorkGate.Task.OFFLINE_ASR)
+        if (anotherTaskWaiting) closeAsrEngineSynchronously()
+        offlineAsrLease?.close()
+        offlineAsrLease = null
+        if (anotherTaskWaiting) mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        else scheduleOfflineAsrIdleEviction()
+    }
+
+    private fun startOfflineAsrRecording() {
+        pendingAsrRequest?.let { request ->
+            if (request.isPending) {
+                request.cancel()
+                pendingAsrRequest = null
+                cancelAsrOnGrant = false
+                asrStatus.text = "已取消等待中的离线识别。"
+            } else {
+                // The gate has granted the lease but its main-thread handoff has
+                // not run yet. Let that callback close the lease without recording.
+                cancelAsrOnGrant = true
+                asrStatus.text = "正在取消等待中的离线识别…"
+            }
+            refreshCancelButtonState()
+            scheduleOfflineAsrIdleEviction()
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            AppStorageCoordinator.asrModelInstallInProgress
+        ) {
+            queuedAsrLease?.close()
+            queuedAsrLease = null
+            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始离线识别。"
             return
         }
         if (!asrModelManager.isInstalled()) {
+            queuedAsrLease?.close()
+            queuedAsrLease = null
             finishPronunciationPractice()
             asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
             addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
             return
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            queuedAsrLease?.close()
+            queuedAsrLease = null
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
             return
         }
-        if (asrBusy || asrRecorder.isCaptureActive()) return
-        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
+        if (asrBusy || asrRecorder.isCaptureActive()) {
+            queuedAsrLease?.close()
+            queuedAsrLease = null
+            return
+        }
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        val lease = queuedAsrLease.also { queuedAsrLease = null }
+            ?: AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         if (lease == null) {
-            asrStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再试。"
+            asrStatus.text = "正在等待设备资源，获得资源后会自动开始录音…"
+            pendingAsrRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.OFFLINE_ASR,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingAsrRequest = null
+                        if (activityDestroyed || !asrActivityForeground || cancelAsrOnGrant) {
+                            cancelAsrOnGrant = false
+                            grantedLease.close()
+                            scheduleOfflineAsrIdleEviction()
+                            if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                        } else {
+                            queuedAsrLease = grantedLease
+                            startOfflineAsrRecording()
+                        }
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingAsrRequest = null
+                        cancelAsrOnGrant = false
+                        scheduleOfflineAsrIdleEviction()
+                        if (!activityDestroyed) asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                    }
+                }
+            )
             return
         }
         offlineAsrLease = lease
@@ -2526,8 +2807,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
                 if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
-                    offlineAsrLease?.close()
-                    offlineAsrLease = null
+                    samples.fill(0.0f)
+                    releaseOfflineAsrLease()
                     return@start
                 }
                 asrBusy = true
@@ -2545,7 +2826,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             // Hash the model files only on first load, not before every recording.
                             val files = asrModelManager.installedModel()
                                 ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
-                            OfflineWhisperEngine(files, numThreads = 4).also { asrEngine = it }
+                            OfflineWhisperEngine(files, numThreads = 4).also {
+                                synchronized(asrEngineLock) { asrEngine = it }
+                            }
                         }
                         val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
                         if (asrCancelled || activityDestroyed) {
@@ -2603,25 +2886,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } finally {
+                        // Recognition is complete (or cancelled); do not retain the
+                        // raw microphone PCM in the executor closure or heap longer
+                        // than necessary.
+                        samples.fill(0.0f)
                         asrBusy = false
                         asrCancelled = false
-                        offlineAsrLease?.close()
-                        offlineAsrLease = null
+                        releaseOfflineAsrLease()
                         runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    samples.fill(0.0f)
                     asrBusy = false
-                    offlineAsrLease?.close()
-                    offlineAsrLease = null
+                    releaseOfflineAsrLease()
                     runOnUiThread {
                         if (!activityDestroyed) asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
                     }
                 }
             },
             onError = { message ->
-                offlineAsrLease?.close()
-                offlineAsrLease = null
+                releaseOfflineAsrLease()
                 runOnUiThread {
                     if (!activityDestroyed) {
                         finishPronunciationPractice()
@@ -2959,15 +3244,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
             val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
+            var extractedEmbedding: FloatArray? = null
+            var plainEmbeddingBytes: ByteArray? = null
             try {
                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
-                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
-                if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
+                    (speakerEncoderIntegrityCache.isVerified() || run {
+                        val actualSha = sha256(speakerEncoderFile)
+                        val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                        if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
+                        matches
+                    })
+                if (!validModel) {
+                    speakerEncoderIntegrityCache.invalidate()
+                    speakerEncoderFile.delete()
+                    throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
+                }
                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                     throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
                 }
                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
+                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                 }
                 val embedding = try {
@@ -2978,15 +3275,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // its model weights after the 192-d profile has been produced.
                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                 }
+                extractedEmbedding = embedding
                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                 }
                 val output = voiceEmbeddingFile(language)
                 val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
-                val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
-                embedding.forEach { bytes.putFloat(it) }
-                plainEmbedding.writeBytes(bytes.array())
                 try {
+                    val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
+                    embedding.forEach { bytes.putFloat(it) }
+                    plainEmbeddingBytes = bytes.array()
+                    plainEmbedding.writeBytes(plainEmbeddingBytes!!)
                     voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
                 } finally {
                     plainEmbedding.delete()
@@ -3006,6 +3305,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
                 }
             } finally {
+                extractedEmbedding?.fill(0.0f)
+                plainEmbeddingBytes?.fill(0)
                 wavPlain.delete()
                 embeddingLease.close()
             }
@@ -3203,6 +3504,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun queueManualTts(retry: () -> Unit) {
+        if (pendingTtsRequest != null) return
+        engineStatus.text = "正在等待设备资源，获得资源后会自动开始朗读…"
+        pendingTtsRequest = AppWorkGate.request(
+            task = AppWorkGate.Task.MANUAL_TTS,
+            onGranted = { grantedLease ->
+                mainHandler.post {
+                    pendingTtsRequest = null
+                    if (activityDestroyed || cancelTtsOnGrant) {
+                        cancelTtsOnGrant = false
+                        grantedLease.close()
+                        if (!activityDestroyed) {
+                            refreshCancelButtonState()
+                            engineStatus.text = "已取消等待中的朗读。"
+                        }
+                    } else {
+                        queuedTtsLease = grantedLease
+                        retry()
+                        refreshCancelButtonState()
+                    }
+                }
+            },
+            onRejected = {
+                mainHandler.post {
+                    pendingTtsRequest = null
+                    cancelTtsOnGrant = false
+                    if (!activityDestroyed) {
+                        refreshCancelButtonState()
+                        engineStatus.text = "等待设备资源超时或队列已满，请稍后重试朗读。"
+                    }
+                }
+            }
+        )
+        refreshCancelButtonState()
+    }
+
     /**
      * Speak a manual system-TTS batch under one resource lease. Each utterance has
      * an exactly-once completion callback, so errors, stop and OEM callbacks cannot
@@ -3210,10 +3547,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      */
     private fun speakSystemTtsBatch(segments: List<Pair<String, String>>, status: String) {
         val valid = segments.filter { it.first.isNotBlank() }
-        if (valid.isEmpty()) return
-        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+        if (valid.isEmpty()) {
+            queuedTtsLease?.close()
+            queuedTtsLease = null
+            return
+        }
+        val lease = queuedTtsLease.also { queuedTtsLease = null }
+            ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
         if (lease == null) {
-            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后再朗读。"
+            queueManualTts { speakSystemTtsBatch(segments, status) }
             return
         }
         val remaining = java.util.concurrent.atomic.AtomicInteger(valid.size)
@@ -3228,6 +3570,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ) {
                     mainHandler.removeCallbacks(timeoutRunnable)
                     lease.close()
+                    runOnUiThread {
+                        refreshCancelButtonState()
+                    }
                 }
             }
         }
@@ -3263,22 +3608,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakText(text: String) {
-        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
-            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true ||
-            pendingManualTtsCompletions.isNotEmpty()
-        if (!AppWorkGate.canStartManualTts(
-                asrRecording = asrRecorder.isCaptureActive(),
-                asrBusy = asrBusy,
-                modelGenerating = localEngine.isGenerating,
-                memoryOperationInProgress = memorySendInProgress,
-                nativeTtsInProgress = nativeTtsBusy,
-                speechPlaybackInProgress = speechPlaybackInProgress
-            )
-        ) {
-            engineStatus.text = "当前聊天、录音或语音任务尚未结束，请稍后再朗读。"
+        if (pendingTtsRequest != null) {
+            engineStatus.text = "朗读任务已在等待设备资源。"
             return
         }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+            queuedTtsLease?.close()
+            queuedTtsLease = null
             engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
                 "上次恢复尚未成功回滚，暂时锁定克隆语音操作。"
             else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
@@ -3293,9 +3629,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceEmbeddingFile(it.language).isFile
             }
             if (profilesReady) {
-                val ttsLease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+                val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
+                    ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
                 if (ttsLease == null) {
-                    engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再朗读。"
+                    queueManualTts { speakText(text) }
                     return
                 }
                 engineStatus.text = "正在按中文和意大利语分别使用你的声音生成…"
@@ -3323,11 +3660,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     embeddingBytes.fill(0)
                                 }
                                 val languageCode = if (profile == "zh") "cmn" else "it"
-                                val audio = NativeVoiceEngine.nativeGenerateSpeech(
-                                    segment.text, embedding, languageCode
-                                ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                val audio = try {
+                                    NativeVoiceEngine.nativeGenerateSpeech(
+                                        segment.text, embedding, languageCode
+                                    ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                } finally {
+                                    embedding.fill(0f)
+                                }
                                 if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                                if (playbackEpoch != streamEpoch) break
+                                if (playbackEpoch != streamEpoch) {
+                                    audio.fill(0f)
+                                    break
+                                }
                                 playClonedAudio(audio, expectedEpoch = playbackEpoch)
                             }
                             runOnUiThread {
@@ -3345,6 +3689,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } finally {
                             nativeTtsBusy = false
                             ttsLease.close()
+                            runOnUiThread {
+                                refreshCancelButtonState()
+                            }
                         }
                     }
                 } catch (error: Exception) {
@@ -3363,13 +3710,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val segment = segments.firstOrNull() ?: return
+        val segment = segments.firstOrNull() ?: run {
+            queuedTtsLease?.close()
+            queuedTtsLease = null
+            return
+        }
         val profile = segment.language
         val embeddingFile = voiceEmbeddingFile(profile)
         if (nativeTtsReady && embeddingFile.isFile) {
-            val ttsLease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+            val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
+                ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
             if (ttsLease == null) {
-                engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再朗读。"
+                queueManualTts { speakText(text) }
                 return
             }
             engineStatus.text = "正在使用你的" + voiceLanguageLabel(profile) + "声音生成语音…"
@@ -3390,11 +3742,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             embeddingBytes.fill(0)
                         }
                         val languageCode = if (profile == "zh") "cmn" else "it"
-                        val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
-                            ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                        val audio = try {
+                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                                ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                        } finally {
+                            embedding.fill(0f)
+                        }
                         if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
                         if (playbackEpoch == streamEpoch) {
                             playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                        } else {
+                            audio.fill(0f)
                         }
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) engineStatus.text =
@@ -3430,6 +3788,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val language = if (profile == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
         val result = tts?.setLanguage(language)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            queuedTtsLease?.close()
+            queuedTtsLease = null
             addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
             return
         }
@@ -3442,80 +3802,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
-    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
+    /** Reuse one streaming AudioTrack and a small PCM scratch buffer for speech playback. */
     private fun playClonedAudio(
         audio: FloatArray,
         waitUntilPlayed: Boolean = true,
         expectedEpoch: Long = streamEpoch
     ) {
         val playbackEpoch = expectedEpoch
-        if (playbackEpoch != streamEpoch) return
-        val minBuffer = AudioTrack.getMinBufferSize(
-            44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
-        val pcm = ShortArray(audio.size) { index ->
-            (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-        }
-        synchronized(audioTrackLock) {
-            var track = clonedAudioTrack
-            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
-                track?.release()
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        try {
+            if (playbackEpoch != streamEpoch) return
+            val minBuffer = AudioTrack.getMinBufferSize(
+                44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
+            // Avoid a second full-length PCM array: a fixed 16 KiB scratch buffer
+            // keeps peak playback memory nearly constant for long generated speech.
+            val pcmBuffer = ShortArray(minOf(audio.size, 8192))
+            try {
+                synchronized(audioTrackLock) {
+                    var track = clonedAudioTrack
+                    if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                        track?.release()
+                        track = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(44100)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build()
+                            )
+                            .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
+                            .setTransferMode(AudioTrack.MODE_STREAM)
                             .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(44100)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-                clonedAudioTrack = track
-            }
-            val startHead = track.playbackHeadPosition.toLong()
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-            var offset = 0
-            while (offset < pcm.size) {
-                // A Stop action changes the epoch and stops the track. Do not keep
-                // feeding PCM into a stopped/reused AudioTrack after cancellation.
-                if (playbackEpoch != streamEpoch) return
-                val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
-                if (written < 0) {
-                    if (playbackEpoch != streamEpoch) return
-                    throw IllegalStateException("AudioTrack 写入失败：$written")
+                        clonedAudioTrack = track
+                    }
+                    val startHead = track.playbackHeadPosition.toLong()
+                    if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+                    var sourceOffset = 0
+                    while (sourceOffset < audio.size) {
+                        if (playbackEpoch != streamEpoch) return
+                        val chunkSize = minOf(pcmBuffer.size, audio.size - sourceOffset)
+                        for (index in 0 until chunkSize) {
+                            pcmBuffer[index] = (audio[sourceOffset + index]
+                                .coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                        }
+                        var writtenOffset = 0
+                        while (writtenOffset < chunkSize) {
+                            if (playbackEpoch != streamEpoch) return
+                            val written = track.write(
+                                pcmBuffer, writtenOffset, chunkSize - writtenOffset,
+                                AudioTrack.WRITE_BLOCKING
+                            )
+                            if (written < 0) {
+                                if (playbackEpoch != streamEpoch) return
+                                throw IllegalStateException("AudioTrack 写入失败：$written")
+                            }
+                            if (written == 0) {
+                                if (playbackEpoch != streamEpoch) return
+                                continue
+                            }
+                            writtenOffset += written
+                        }
+                        sourceOffset += chunkSize
+                    }
+                    if (waitUntilPlayed) {
+                        val targetHead = startHead + audio.size
+                        val deadline = SystemClock.elapsedRealtime() + audio.size * 1000L / 44_100L + 5_000L
+                        while (
+                            AudioPlaybackWaitPolicy.shouldWait(
+                                playbackEpoch,
+                                streamEpoch,
+                                track.playState == AudioTrack.PLAYSTATE_PLAYING,
+                                track.playbackHeadPosition.toLong(),
+                                targetHead
+                            ) && SystemClock.elapsedRealtime() < deadline
+                        ) {
+                            Thread.sleep(8L)
+                        }
+                    }
                 }
-                if (written == 0) {
-                    if (playbackEpoch != streamEpoch) return
-                    continue
-                }
-                offset += written
+            } finally {
+                pcmBuffer.fill(0)
             }
-            if (waitUntilPlayed) {
-                val targetHead = startHead + pcm.size
-                // AudioTrack.pause()/flush()/stop() may reset playbackHeadPosition
-                // to zero. Waiting only for targetHead can then block forever and
-                // hold audioTrackLock through Activity destruction.
-                val deadline = SystemClock.elapsedRealtime() + pcm.size * 1000L / 44_100L + 5_000L
-                while (
-                    AudioPlaybackWaitPolicy.shouldWait(
-                        playbackEpoch,
-                        streamEpoch,
-                        track.playState == AudioTrack.PLAYSTATE_PLAYING,
-                        track.playbackHeadPosition.toLong(),
-                        targetHead
-                    ) && SystemClock.elapsedRealtime() < deadline
-                ) {
-                    Thread.sleep(8L)
-                }
-            }
+        } finally {
+            // JNI waveforms are temporary sensitive buffers; clear on success,
+            // cancellation, or playback failure.
+            audio.fill(0f)
         }
     }
 
@@ -3611,10 +3989,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // Native Whisper teardown can take time; keep it off the UI thread
                 // and serialize it behind any queued ASR cleanup on its own executor.
                 asrExecutor.execute {
-                    val engine = asrEngine
-                    val closed = runCatching { engine?.close() }.isSuccess
+                    val closed = closeAsrEngineSynchronously()
                     if (closed) {
-                        if (asrEngine === engine) asrEngine = null
                         deleteOnWorker()
                     } else {
                         deleteLease.close()
@@ -3654,9 +4030,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showDevicePerformanceDiagnostics() {
         val pssMb = android.os.Debug.getPss() / 1024.0
+        val nativeHeapMb = android.os.Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
         val runtime = Runtime.getRuntime()
         val heapUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024.0 * 1024.0)
         val heapMaxMb = runtime.maxMemory() / (1024.0 * 1024.0)
+        val memoryInfo = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
+        val systemAvailableMb = memoryInfo.availMem / (1024.0 * 1024.0)
+        val scheduler = AppWorkGate.diagnosticsSnapshot()
+        val activeTask = scheduler.activeTask?.name ?: "空闲"
+        val queuedTasks = scheduler.pendingCount
+        val leaseAgeSeconds = scheduler.activeLeaseAgeMs / 1000L
+        val oldestWaitSeconds = scheduler.oldestPendingWaitMs / 1000L
+        val schedulerWarning = if (scheduler.activeTask != null && scheduler.activeLeaseAgeMs >= 120_000L) {
+            "；警告：当前租约已持续超过 120 秒，请检查对应任务是否仍在运行"
+        } else ""
         val thermal = if (Build.VERSION.SDK_INT >= 29) {
             val power = getSystemService(android.os.PowerManager::class.java)
             when (power.currentThermalStatus) {
@@ -3670,8 +4058,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "未知"
             }
         } else "系统版本不提供热状态"
-        val report = "进程 PSS：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
-            Locale.ROOT, pssMb, heapUsedMb, heapMaxMb, thermal,
+        val report = "进程 PSS：%.1f MB\nNative Heap：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统可用内存：%.1f MB（低内存：%s）\n资源任务：%s（已持有 %d 秒；等待 %d 个，最久 %d 秒，首位 %s）%s\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
+            Locale.ROOT, pssMb, nativeHeapMb, heapUsedMb, heapMaxMb, systemAvailableMb,
+            if (memoryInfo.lowMemory) "是" else "否", activeTask, leaseAgeSeconds, queuedTasks,
+            oldestWaitSeconds, scheduler.oldestPendingTask?.name ?: "无", schedulerWarning, thermal,
             if (localEngine.isReady) "已加载" else "未加载",
             if (asrEngine != null) "已加载" else "未加载",
             if (nativeTtsReady) "已加载" else "未加载"
@@ -3900,6 +4290,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
+        // A queued request must not acquire the microphone after the Activity
+        // moves to the background. Handle both still-pending requests and the
+        // narrow grant-to-main-thread handoff window.
+        if (pendingAsrRequest != null) {
+            if (pendingAsrRequest?.isPending == true) {
+                pendingAsrRequest?.cancel()
+                cancelAsrOnGrant = false
+            } else {
+                cancelAsrOnGrant = true
+            }
+            pendingAsrRequest = null
+        }
+        queuedAsrLease?.close()
+        queuedAsrLease = null
         if (asrRecorder.isCaptureActive() || asrBusy) {
             asrRecorder.stop()
             if (::asrStatus.isInitialized) {
@@ -3914,11 +4318,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         try {
             asrExecutor.execute {
-                val engine = asrEngine
-                asrEngine = null
-                runCatching { engine?.close() }
+                closeAsrEngineSynchronously()
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // onDestroy may already have shut down the executor after queuing release.
@@ -3999,6 +4402,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
         activityDestroyed = true
+        pendingChatRequest?.cancel()
+        pendingChatRequest = null
+        queuedChatLease?.close()
+        queuedChatLease = null
+        queuedChatMessage = null
+        cancelChatOnGrant = false
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        pendingAsrRequest?.cancel()
+        pendingAsrRequest = null
+        queuedAsrLease?.close()
+        queuedAsrLease = null
+        cancelAsrOnGrant = false
+        pendingTtsRequest?.cancel()
+        pendingTtsRequest = null
+        queuedTtsLease?.close()
+        queuedTtsLease = null
+        cancelTtsOnGrant = false
+        pendingModelLoadRequest?.cancel()
+        pendingModelLoadRequest = null
+        queuedModelLoadLease?.close()
+        queuedModelLoadLease = null
         cancelSpeechPlayback()
         if (pendingBackupPassword != null) backupBusy = false
         pendingBackupPassword?.fill(0.toChar())
@@ -4008,7 +4432,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrRecorder.close()
         voiceRecorder.stop()
         asrModelManager.cancel()
-        asrExecutor.execute { runCatching { asrEngine?.close() }; asrEngine = null }
+        asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
@@ -4093,6 +4517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val STREAM_TTS_CHUNK_CHARS = 90
+        private const val ASR_IDLE_EVICTION_MS = 60_000L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"

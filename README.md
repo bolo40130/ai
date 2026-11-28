@@ -77,7 +77,19 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 - Text responses are streamed into the UI.
 - Optional sentence-aware TTS playback segments Italian abbreviations and decimal numbers to reduce unnatural splits.
-- The Stop control stops audio playback immediately, calls LiteRT-LM `Conversation.cancelProcess()` for the active generation, suppresses late chunks, and rebuilds the conversation before the next turn. Cancellation timing and native resource release still require device-level stress testing.
+- The Stop control stops audio playback immediately, cancels queued chat/manual-TTS requests when present, calls LiteRT-LM `Conversation.cancelProcess()` for the active generation, suppresses late chunks, and rebuilds the conversation before the next turn. Cancellation timing and native resource release still require device-level stress testing.
+- The device performance snapshot reports process PSS, native and Java heap, available system RAM/low-memory status, thermal state, active resource task and lease age, queue depth, oldest queued task and its wait time. A lease held longer than 120 seconds is flagged for investigation; the scheduler deliberately does not force-release an active lease because the underlying JNI/native work may still be running. This is an instantaneous diagnostic, not a continuous profiler.
+
+### Device resource scheduling
+
+- A process-wide gate protects memory-intensive local inference and native voice work; it does not pretend that the phone can safely run every model concurrently.
+- Interactive work is queued instead of being silently dropped when the gate is occupied. Priority is initial chat-model load (when required), chat, offline ASR, manual TTS, then exclusive maintenance; requests of equal priority are FIFO.
+- The wait queue is bounded to 16 requests. A queued request expires after 120 seconds, and callers receive a rejection callback rather than retaining stale work indefinitely.
+- Chat, offline ASR, manual cloned TTS and system-TTS batches, and initial chat-model loading use queued admission. The Stop control can cancel queued chat/TTS work, ASR waiting has an explicit cancel action, and Activity destruction cancels pending requests and releases any lease already reserved for that Activity.
+- The fast `tryAcquire` path remains for short maintenance operations that should fail fast. It cannot jump ahead of already queued interactive work. Long-held leases are now observable through elapsed-time diagnostics; no unsafe automatic lease reclamation is attempted.
+- Whisper stays warm for up to 60 seconds while the app remains foregrounded, then its native runtime is evicted; it is closed immediately before handing the lease to a non-ASR waiter or when the app backgrounds. The ZONOS3 TTS runtime can remain resident to avoid repeated cold loads. This is serialized admission, not parallel inference; actual queue wait, peak memory, token latency and thermal behavior still need measurement on the ROG Phone 7.
+- After a pinned SHA-256 check, the chat model, speaker encoder and TTS assets reuse a small file-fingerprint marker on later launches; Whisper stores verified file stamps in its model manifest. A changed size or modification time triggers a new full checksum.
+- Five-minute voice-reference preprocessing streams PCM16 from disk through VAD and resampling instead of allocating full-recording arrays. Cloned playback uses a fixed-size PCM scratch buffer, and bilingual memory retrieval retains only bounded query-term statistics.
 
 ## Privacy and network behavior
 
@@ -100,7 +112,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Next P0/P1 work
 
-The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization, Italian shadowing/error notebook, learner-confirmed grammar-correction history and encrypted restore-recovery journal are implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; model pause/resume/switch/delete UX; continuous CPU/battery profiling and cancellation stress testing; optional vector retrieval only after an ARM64-compatible tokenizer/model is proven; and modularization/accessibility review.
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization, Italian shadowing/error notebook, learner-confirmed grammar-correction history, encrypted restore-recovery journal and bounded priority resource scheduler are implemented in code. Whisper now has a foreground idle-eviction window; the chat and TTS runtimes may remain resident to avoid cold-start latency. Remaining P0/P1 acceptance work is: latest-head Gradle/CI and emulator tests when runner capacity is available; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, resident-model memory, heat and battery; model pause/resume/switch/delete UX; continuous CPU/battery profiling and cancellation stress testing; optional vector retrieval only after an ARM64-compatible tokenizer/model is proven; and modularization/accessibility review.
 
 See:
 - [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
@@ -115,4 +127,6 @@ See:
 - [Italian learning mode](ITALIAN_LEARNING_MODE_STAGE26.md)
 - [Local memory v2 design](docs/superpowers/specs/2026-11-27-local-memory-v2-design.md)
 - [Local memory v2 implementation plan](docs/superpowers/plans/2026-11-27-local-memory-v2-plan.md)
+- [Resource scheduler v1 design](docs/superpowers/specs/2026-11-28-resource-scheduler-v1-design.md)
+- [Resource scheduler v1 implementation plan](docs/superpowers/plans/2026-11-28-resource-scheduler-v1-plan.md)
 - [P0/P1 final delivery roadmap](docs/superpowers/plans/2026-11-27-final-delivery-roadmap.md)

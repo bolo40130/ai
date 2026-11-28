@@ -23,6 +23,16 @@ data class AsrInstallProgress(
  * publishes only the three model files required by this app.
  */
 class OfflineAsrModelManager(private val modelDirectory: File) {
+    private data class FileStamp(val length: Long, val modifiedAt: Long)
+    private data class InstalledCache(
+        val files: WhisperModelFiles,
+        val marker: FileStamp,
+        val encoder: FileStamp,
+        val decoder: FileStamp,
+        val tokens: FileStamp
+    )
+
+    @Volatile private var cachedInstalledModel: InstalledCache? = null
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
 
@@ -52,14 +62,46 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             metadata["tokens"]?.substringBefore(':') == files.tokens.length().toString()
     }
 
+    @Synchronized
     fun installedModel(): WhisperModelFiles? {
-        if (!isInstalled()) return null
+        if (!isInstalled()) {
+            cachedInstalledModel = null
+            return null
+        }
         val marker = File(modelDirectory, ".verified")
+        val files = WhisperModelFiles.fromDirectory(modelDirectory)
+        var markerStamp = marker.toStamp()
+        val encoderStamp = files.encoder.toStamp()
+        val decoderStamp = files.decoder.toStamp()
+        val tokensStamp = files.tokens.toStamp()
         val metadata = marker.readLines().mapNotNull { line ->
             val separator = line.indexOf('=')
             if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
         }.toMap()
-        val files = WhisperModelFiles.fromDirectory(modelDirectory)
+        val cached = cachedInstalledModel
+        if (cached != null &&
+            cached.marker == markerStamp &&
+            cached.encoder == encoderStamp &&
+            cached.decoder == decoderStamp &&
+            cached.tokens == tokensStamp
+        ) {
+            return cached.files
+        }
+
+        // Newer installs persist these stamps after checksum verification. They
+        // survive process restarts, so a valid 116 MB model is not re-hashed at
+        // the start of every app session.
+        val persistedStampsMatch =
+            metadata["encoder_mtime"] == encoderStamp.modifiedAt.toString() &&
+                metadata["decoder_mtime"] == decoderStamp.modifiedAt.toString() &&
+                metadata["tokens_mtime"] == tokensStamp.modifiedAt.toString()
+        if (persistedStampsMatch) {
+            cachedInstalledModel = InstalledCache(
+                files, markerStamp, encoderStamp, decoderStamp, tokensStamp
+            )
+            return files
+        }
+
         val valid = listOf(
             "encoder" to files.encoder,
             "decoder" to files.decoder,
@@ -67,8 +109,39 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         ).all { (key, file) ->
             metadata[key]?.substringAfter(':')?.equals(sha256(file), ignoreCase = true) == true
         }
-        return files.takeIf { valid }
+        if (!valid) {
+            cachedInstalledModel = null
+            marker.delete()
+            return null
+        }
+
+        val updatedMarker = buildString {
+            append("archive=").append(metadata["archive"]).append('\n')
+            append("encoder=").append(files.encoder.length()).append(':')
+                .append(metadata["encoder"]?.substringAfter(':')).append('\n')
+            append("decoder=").append(files.decoder.length()).append(':')
+                .append(metadata["decoder"]?.substringAfter(':')).append('\n')
+            append("tokens=").append(files.tokens.length()).append(':')
+                .append(metadata["tokens"]?.substringAfter(':')).append('\n')
+            append("encoder_mtime=").append(encoderStamp.modifiedAt).append('\n')
+            append("decoder_mtime=").append(decoderStamp.modifiedAt).append('\n')
+            append("tokens_mtime=").append(tokensStamp.modifiedAt).append('\n')
+        }
+        // Keep the old marker intact if atomic replacement is unavailable.
+        val markerTemp = File(modelDirectory, ".verified.tmp")
+        val markerUpdated = runCatching {
+            markerTemp.writeText(updatedMarker)
+            markerTemp.renameTo(marker)
+        }.getOrDefault(false)
+        if (markerUpdated) markerStamp = marker.toStamp() else markerTemp.delete()
+
+        cachedInstalledModel = InstalledCache(
+            files, markerStamp, encoderStamp, decoderStamp, tokensStamp
+        )
+        return files
     }
+
+    private fun File.toStamp() = FileStamp(length(), lastModified())
 
     fun install(onProgress: (AsrInstallProgress) -> Unit = {}): WhisperModelFiles {
         // Cancellation is reset by the caller before enqueueing work. Do not reset
@@ -111,7 +184,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 "archive=" + expectedArchiveSha + "\n" +
                     "encoder=" + extracted.encoder.length() + ":" + sha256(extracted.encoder) + "\n" +
                     "decoder=" + extracted.decoder.length() + ":" + sha256(extracted.decoder) + "\n" +
-                    "tokens=" + extracted.tokens.length() + ":" + sha256(extracted.tokens) + "\n"
+                    "tokens=" + extracted.tokens.length() + ":" + sha256(extracted.tokens) + "\n" +
+                    "encoder_mtime=" + extracted.encoder.lastModified() + "\n" +
+                    "decoder_mtime=" + extracted.decoder.lastModified() + "\n" +
+                    "tokens_mtime=" + extracted.tokens.lastModified() + "\n"
             )
 
             checkNotCancelled()
@@ -123,6 +199,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 if (previous.exists()) previous.renameTo(modelDirectory)
                 throw IllegalStateException("Cannot publish the verified ASR model")
             }
+            cachedInstalledModel = null
             previous.deleteRecursively()
             val installed = installedModel()
                 ?: throw IllegalStateException("Installed ASR model failed its final integrity check")

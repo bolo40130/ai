@@ -207,4 +207,31 @@ class OfflineWhisperEngineTest {
         assertEquals("你好。", segments.last().text)
     }
 
+    @Test
+    fun vadRangesMatchMaterializedChunkBoundaries() {
+        val samples = FloatArray(16_000 * 4)
+        for (i in 8_000 until 24_000) {
+            samples[i] = if (i % 2 == 0) 0.22f else -0.22f
+        }
+        val ranges = OfflineSpeechChunker.splitRanges(samples)
+        val chunks = OfflineSpeechChunker.split(samples)
+
+        assertEquals(chunks.size, ranges.size)
+        ranges.forEachIndexed { index, range ->
+            assertEquals(chunks[index].size, range.last - range.first + 1)
+            assertTrue(range.first >= 0)
+            assertTrue(range.last < samples.size)
+        }
+    }
+
+    @Test
+    fun vadRejectsNonFiniteAndOutOfRangePcm() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineSpeechChunker.split(floatArrayOf(Float.NaN))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineSpeechChunker.split(floatArrayOf(1.2f))
+        }
+    }
+
 }

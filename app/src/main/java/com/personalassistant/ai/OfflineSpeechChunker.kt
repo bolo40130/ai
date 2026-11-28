@@ -12,12 +12,23 @@ object OfflineSpeechChunker {
     private const val MIN_SILENCE_MS = 520
     private const val EDGE_PADDING_MS = 160
     private const val MIN_CHUNK_MS = 420
-    // Preserve short but meaningful replies (e.g. "sì", "no", "嗯") when a
-    // longer utterance occurs in the same recording.
     private const val MIN_SPEECH_MS = 120
     private const val MAX_CHUNK_MS = 8_000
 
-    fun split(samples: FloatArray, sampleRate: Int = 16_000): List<FloatArray> {
+    /**
+     * Compatibility helper for callers/tests that need materialized audio chunks.
+     * The inference path uses splitRanges() to avoid retaining every copied chunk.
+     */
+    fun split(samples: FloatArray, sampleRate: Int = 16_000): List<FloatArray> =
+        splitRanges(samples, sampleRate).map { range ->
+            samples.copyOfRange(range.first, range.last + 1)
+        }
+
+    /**
+     * Returns inclusive sample ranges into the original PCM buffer. Only the small
+     * range list is retained; Whisper copies and releases one chunk at a time.
+     */
+    fun splitRanges(samples: FloatArray, sampleRate: Int = 16_000): List<IntRange> {
         require(sampleRate == 16_000)
         if (samples.isEmpty()) return emptyList()
         val frameSize = sampleRate * FRAME_MS / 1000
@@ -28,13 +39,19 @@ object OfflineSpeechChunker {
             val start = frame * frameSize
             val end = minOf(samples.size, start + frameSize)
             var sum = 0.0
-            for (i in start until end) sum += samples[i] * samples[i]
+            for (i in start until end) {
+                val sample = samples[i]
+                require(sample.isFinite() && sample >= -1.0f && sample <= 1.0f) {
+                    "Audio contains invalid PCM samples"
+                }
+                sum += sample * sample
+            }
             val rms = sqrt(sum / (end - start)).toFloat()
             energy[frame] = rms
             if (rms > peak) peak = rms
         }
         if (peak < 0.004f) return emptyList()
-        // A single loud transient must not mask a quieter speaker later in the clip.
+
         val threshold = maxOf(0.006f, peak * 0.035f)
         val silenceFrames = MIN_SILENCE_MS / FRAME_MS
         val padFrames = EDGE_PADDING_MS / FRAME_MS
@@ -45,7 +62,7 @@ object OfflineSpeechChunker {
         val spans = mutableListOf<IntRange>()
         var speechStart = -1
         var quietFrames = 0
-        for (frame in energy.indices) {
+        for (frame in 0 until frameCount) {
             if (energy[frame] >= threshold) {
                 if (speechStart < 0) speechStart = frame
                 quietFrames = 0
@@ -60,13 +77,12 @@ object OfflineSpeechChunker {
             }
         }
         if (speechStart >= 0) {
-            val end = energy.lastIndex + 1 - quietFrames
+            val end = frameCount - quietFrames
             if (end - speechStart >= minSpeechFrames) spans += speechStart..end
         }
-        // Reject recordings containing only clicks/noise shorter than the minimum speech span.
         if (spans.isEmpty()) return emptyList()
 
-        val chunks = mutableListOf<FloatArray>()
+        val ranges = ArrayList<IntRange>(spans.size)
         for (span in spans) {
             var startFrame = maxOf(0, span.first - padFrames)
             val spanEnd = minOf(frameCount, span.last + 1 + padFrames)
@@ -87,18 +103,16 @@ object OfflineSpeechChunker {
                 if (endFrame - startFrame >= minSpeechFrames) {
                     val from = startFrame * frameSize
                     val to = minOf(samples.size, endFrame * frameSize)
-                    if (to > from) chunks += samples.copyOfRange(from, to)
+                    if (to > from) ranges += from..(to - 1)
                 }
                 if (endFrame <= startFrame) break
                 startFrame = endFrame
             }
         }
-        return chunks
+        return ranges
     }
 
     fun stitch(transcripts: List<String>): String {
-        // Audio chunks are currently split at silence and do not overlap.
-        // Never deduplicate matching text: repeated words can be genuine speech.
         val output = StringBuilder()
         for (raw in transcripts) {
             val next = raw.trim()
