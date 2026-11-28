@@ -54,7 +54,9 @@ class OfflineAsrRecorder(
             audioRecord = recorder
             worker = Thread {
                 val maxSamples = sampleRate * maxDurationSeconds
-                val samples = FloatArray(maxSamples)
+                // Grow a compact PCM16 buffer only as needed. Most utterances are
+                // much shorter than 90 seconds, so avoid reserving the full FloatArray.
+                var pcmSamples = ShortArray(minOf(maxSamples, sampleRate * INITIAL_BUFFER_SECONDS))
                 val shortBuffer = ShortArray(maxOf(2048, minBufferBytes / 2))
                 var written = 0
                 try {
@@ -63,10 +65,13 @@ class OfflineAsrRecorder(
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
                         if (count > 0) {
                             val accepted = minOf(count, maxSamples - written)
-                            for (index in 0 until accepted) {
-                                samples[written + index] = shortBuffer[index] / 32768.0f
+                            val required = written + accepted
+                            if (required > pcmSamples.size) {
+                                val grown = minOf(maxSamples, maxOf(required, pcmSamples.size * 2))
+                                pcmSamples = pcmSamples.copyOf(grown)
                             }
-                            written += accepted
+                            System.arraycopy(shortBuffer, 0, pcmSamples, written, accepted)
+                            written = required
                         } else if (count < 0) {
                             if (recording.get()) throw IllegalStateException("麦克风读取失败：$count")
                             break
@@ -76,11 +81,12 @@ class OfflineAsrRecorder(
                     if (written < sampleRate / 2) {
                         throw IllegalStateException("录音太短，请至少说话半秒。")
                     }
-                    onComplete(samples.copyOf(written))
+                    onComplete(Pcm16Normalizer.toFloatArray(pcmSamples, written))
                 } catch (error: Exception) {
                     if (recording.get()) onError(error.message ?: "录音失败")
-                    else if (written >= sampleRate / 2) onComplete(samples.copyOf(written))
-                    else onError("录音已取消。")
+                    else if (written >= sampleRate / 2) {
+                        onComplete(Pcm16Normalizer.toFloatArray(pcmSamples, written))
+                    } else onError("录音已取消。")
                 } finally {
                     recording.set(false)
                     runCatching { recorder.release() }
@@ -111,5 +117,6 @@ class OfflineAsrRecorder(
     companion object {
         const val SAMPLE_RATE = 16_000
         const val MAX_DURATION_SECONDS = 90
+        private const val INITIAL_BUFFER_SECONDS = 5
     }
 }
