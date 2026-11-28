@@ -3432,7 +3432,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrStatus.text = "应用切到后台，已停止录音并请求取消识别。"
             }
         }
+        // Whisper's native model can retain substantial RAM after recognition.
+        // Queue release behind any active decode on the same single-thread executor;
+        // never close the recognizer concurrently with transcribe().
+        releaseOfflineAsrEngineAfterCurrentWork()
         super.onStop()
+    }
+
+    private fun releaseOfflineAsrEngineAfterCurrentWork() {
+        try {
+            asrExecutor.execute {
+                val engine = asrEngine
+                asrEngine = null
+                runCatching { engine?.close() }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // onDestroy may already have shut down the executor after queuing release.
+        }
     }
 
     override fun onResume() {
