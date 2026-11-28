@@ -1070,9 +1070,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val result = try {
-                    NativeVoiceEngine.ensureLibraryLoaded() &&
+                    val loaded = NativeVoiceEngine.ensureLibraryLoaded() &&
                         NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+                    if (!loaded) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                    loaded
                 } catch (error: Throwable) {
+                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                     false
                 } finally {
                     loadLease.close()
