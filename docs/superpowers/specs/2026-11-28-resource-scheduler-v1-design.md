@@ -1,6 +1,6 @@
 # Resource scheduler v1 — design
 
-**Status:** implemented on `stage-32-resource-scheduler`; pending Android build/CI and physical-device acceptance.  
+**Status:** implemented on `stage-32-resource-scheduler`; pending Android build/CI and physical-device acceptance.
 **Target:** Android app on ROG Phone 7 / Snapdragon 8 Gen 2.
 
 ## Problem
