@@ -1077,14 +1077,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (error: Throwable) {
                     runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                     false
-                } finally {
-                    loadLease.close()
                 }
+                // Publish readiness before releasing the gate. A queued TTS request
+                // can be granted immediately on release and must see the loaded runtime.
+                nativeTtsReady = result
+                if (activityDestroyed && result) {
+                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                    nativeTtsReady = false
+                }
+                loadLease.close()
                 runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
                     ttsModelButton.isEnabled = true
-                    ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
-                    nativeTtsReady = result
-                    engineStatus.text = if (result) {
+                    ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
+                    engineStatus.text = if (result && nativeTtsReady) {
                         "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
                     } else {
                         "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
