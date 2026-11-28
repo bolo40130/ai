@@ -158,7 +158,8 @@ internal object MemorySearch {
                 val token = match.value
                 if (token.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
                     if (token.length == 1) sequenceOf(token)
-                    else token.asSequence().map { it.toString() } + token.windowed(2, 1).asSequence()
+                    else token.asSequence().map { it.toString() } +
+                        (0 until token.length - 1).asSequence().map { token.substring(it, it + 2) }
                 } else if (token.length >= 2) sequenceOf(token) else emptySequence()
             }
             .filter { it !in stopWords }
