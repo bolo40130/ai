@@ -67,4 +67,52 @@ class AppWorkGateTest {
         assertFalse(canStart(playback = true))
         assertFalse(canStart(recording = true, recognizing = true))
     }
+
+    @Test
+    fun leaseIsExclusiveAndCanBeReacquiredAfterRelease() {
+        val chat = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        assertTrue(chat != null)
+        assertFalse(AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR) != null)
+        assertFalse(AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS) != null)
+        chat!!.close()
+        val asr = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
+        assertTrue(asr != null)
+        asr!!.close()
+    }
+
+    @Test
+    fun closingLeaseTwiceIsSafeAndCannotReleaseNextOwner() {
+        val first = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)!!
+        first.close()
+        val second = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        first.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == AppWorkGate.Task.EXCLUSIVE)
+        second.close()
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
+    @Test
+    fun concurrentAcquisitionHasExactlyOneWinner() {
+        val ready = java.util.concurrent.CountDownLatch(2)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val winners = java.util.concurrent.atomic.AtomicInteger(0)
+        val leases = java.util.Collections.synchronizedList(mutableListOf<AppWorkGate.Lease>())
+        val workers = listOf(AppWorkGate.Task.CHAT, AppWorkGate.Task.OFFLINE_ASR).map { task ->
+            Thread {
+                ready.countDown()
+                start.await()
+                AppWorkGate.tryAcquire(task)?.let {
+                    winners.incrementAndGet()
+                    leases.add(it)
+                }
+            }.apply { start() }
+        }
+        ready.await()
+        start.countDown()
+        workers.forEach { it.join() }
+        assertTrue("exactly one task must acquire the gate", winners.get() == 1)
+        leases.forEach { it.close() }
+        assertTrue(AppWorkGate.activeTaskForTest() == null)
+    }
+
 }
