@@ -595,10 +595,12 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun pendingConversationCompaction(
         keepRecent: Int = RECENT_MESSAGES,
-        maxMessages: Int = 80
+        maxMessages: Int = 80,
+        maxChars: Int = 10000
     ): ConversationCompactionBatch? {
         require(keepRecent in 2..100) { "保留的近期对话数量无效" }
         require(maxMessages in 2..200) { "摘要批次大小无效" }
+        require(maxChars in 3000..24000) { "摘要字符预算无效" }
         val root = readRoot()
         val raw = root.optJSONArray("messages") ?: return null
         val parsed = buildList {
@@ -624,8 +626,14 @@ class LocalMemoryStore(context: Context) {
         }
         val end = (parsed.size - keepRecent).coerceAtLeast(0)
         if (end - start < MIN_COMPACTION_MESSAGES) return null
-        val selected = parsed.subList(start, minOf(end, start + maxMessages))
-        if (selected.isEmpty()) return null
+        val selected = ArrayList<Message>()
+        var usedChars = 0
+        for (candidate in parsed.subList(start, end).take(maxMessages)) {
+            if (usedChars + candidate.content.length > maxChars) break
+            selected.add(candidate)
+            usedChars += candidate.content.length
+        }
+        if (selected.size < MIN_COMPACTION_MESSAGES) return null
         val previous = root.optJSONArray("stageSummaries")?.let { summaries ->
             (0 until summaries.length()).mapNotNull { summaries.optJSONObject(it) }
                 .firstOrNull { it.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE }
@@ -1110,7 +1118,7 @@ class LocalMemoryStore(context: Context) {
         private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
         private const val MAX_BACKUP_SNAPSHOT_BYTES = 8 * 1024 * 1024
         private const val MAX_MESSAGES = 500
-        private const val MIN_COMPACTION_MESSAGES = 6
+        private const val MIN_COMPACTION_MESSAGES = 2
         private const val AUTO_COMPACTION_SUMMARY_TITLE = "自动滚动摘要"
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100

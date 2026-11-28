@@ -419,6 +419,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showStageSummaries() }
         })
         root.addView(Button(this).apply {
+            text = "自动滚动摘要 · 生成 / 更新"
+            setOnClickListener { generateRollingSummary() }
+        })
+        root.addView(Button(this).apply {
             text = "对话历史 · 搜索 / 删除 / 新对话"
             setOnClickListener { showConversationHistory() }
         })
@@ -1415,6 +1419,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+
+    private fun generateRollingSummary() {
+        if (!localEngine.isReady) {
+            engineStatus.text = "请先加载本地聊天模型，再生成滚动摘要。"
+            return
+        }
+        if (localEngine.isGenerating || memorySendInProgress || backupBusy || asrBusy) {
+            engineStatus.text = "请先结束当前对话、录音或数据操作，再生成滚动摘要。"
+            return
+        }
+        memorySendInProgress = true
+        cancelButton.isEnabled = true
+        engineStatus.text = "正在读取待整理的旧对话…"
+        runMemoryTask(
+            operation = { memoryStore.pendingConversationCompaction(maxMessages = 80, maxChars = 10000) },
+            onSuccess = { batch ->
+                if (batch == null) {
+                    memorySendInProgress = false
+                    cancelButton.isEnabled = streamingVoiceEnabled
+                    engineStatus.text = "目前没有足够的未摘要旧对话；最近对话会继续保留。"
+                    return@runMemoryTask
+                }
+                engineStatus.text = "正在用独立临时会话整理旧对话；不会改变当前聊天内容…"
+                localEngine.generateConversationSummary(
+                    batch = batch,
+                    onComplete = { summary ->
+                        runMemoryTask(
+                            operation = { memoryStore.commitConversationCompaction(summary, batch.throughMessageId) },
+                            onSuccess = { saved ->
+                                memorySendInProgress = false
+                                cancelButton.isEnabled = streamingVoiceEnabled
+                                engineStatus.text = if (saved) {
+                                    "滚动摘要已安全保存；已整理 " + batch.messages.size + " 条旧消息，原始历史仍保留。"
+                                } else {
+                                    "摘要未能提交，原始对话仍保留；请稍后重试。"
+                                }
+                            },
+                            onFailure = {
+                                memorySendInProgress = false
+                                cancelButton.isEnabled = streamingVoiceEnabled
+                                engineStatus.text = "摘要保存失败；原始对话和上次摘要均未被覆盖。"
+                            }
+                        )
+                    },
+                    onError = { error ->
+                        runOnUiThread {
+                            memorySendInProgress = false
+                            cancelButton.isEnabled = streamingVoiceEnabled
+                            if (!activityDestroyed) engineStatus.text =
+                                "摘要生成失败，原始对话未更改：" + (error.message ?: "未知错误")
+                        }
+                    },
+                    onCancelled = {
+                        runOnUiThread {
+                            memorySendInProgress = false
+                            cancelButton.isEnabled = streamingVoiceEnabled
+                            if (!activityDestroyed) engineStatus.text = "已取消摘要生成；原始对话和旧摘要均保留。"
+                        }
+                    }
+                )
+            },
+            onFailure = {
+                memorySendInProgress = false
+                cancelButton.isEnabled = streamingVoiceEnabled
+                engineStatus.text = "无法读取待摘要对话；加密记忆仍保留。"
+            }
+        )
+    }
 
     private fun showStageSummaries() {
         if (localEngine.isGenerating || memorySendInProgress || backupBusy) {
