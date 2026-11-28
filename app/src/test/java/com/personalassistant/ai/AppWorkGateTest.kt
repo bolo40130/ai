@@ -92,6 +92,23 @@ class AppWorkGateTest {
     }
 
     @Test
+    fun exclusiveLeaseBlocksEveryOtherHeavyweightTask() {
+        val exclusive = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        listOf(
+            AppWorkGate.Task.CHAT,
+            AppWorkGate.Task.OFFLINE_ASR,
+            AppWorkGate.Task.MANUAL_TTS,
+            AppWorkGate.Task.EXCLUSIVE
+        ).forEach { task ->
+            assertTrue("$task must be blocked by EXCLUSIVE", AppWorkGate.tryAcquire(task) == null)
+        }
+        exclusive.close()
+        val chat = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        assertTrue(chat != null)
+        chat?.close()
+    }
+
+    @Test
     fun concurrentAcquisitionHasExactlyOneWinner() {
         val ready = java.util.concurrent.CountDownLatch(2)
         val start = java.util.concurrent.CountDownLatch(1)
