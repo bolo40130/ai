@@ -1438,7 +1438,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         AlertDialog.Builder(this)
                             .setTitle(selected.title)
                             .setMessage(selected.content + if (selected.tags.isEmpty()) "" else
-                                "\\n\\n标签：${selected.tags.joinToString("、")}")
+                                "\n\n标签：${selected.tags.joinToString("、")}")
                             .setPositiveButton("编辑") { _, _ -> showStageSummaryEditor(selected) }
                             .setNeutralButton("删除") { _, _ ->
                                 runMemoryTask(
