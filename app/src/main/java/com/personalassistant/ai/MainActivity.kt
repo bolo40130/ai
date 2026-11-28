@@ -2861,8 +2861,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakText(text: String) {
-        if (asrRecorder.isRecording() || asrBusy || localEngine.isGenerating ||
-            memorySendInProgress || nativeTtsBusy
+        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
+        if (!AppWorkGate.canStartManualTts(
+                asrRecording = asrRecorder.isRecording(),
+                asrBusy = asrBusy,
+                modelGenerating = localEngine.isGenerating,
+                memoryOperationInProgress = memorySendInProgress,
+                nativeTtsInProgress = nativeTtsBusy,
+                speechPlaybackInProgress = speechPlaybackInProgress
+            )
         ) {
             engineStatus.text = "当前聊天、录音或语音任务尚未结束，请稍后再朗读。"
             return

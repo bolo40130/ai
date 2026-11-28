@@ -34,4 +34,16 @@ internal object AppWorkGate {
     ): Boolean = !(
         asrRecording || asrBusy || nativeTtsInProgress || speechPlaybackInProgress
     )
+
+    fun canStartManualTts(
+        asrRecording: Boolean,
+        asrBusy: Boolean,
+        modelGenerating: Boolean,
+        memoryOperationInProgress: Boolean,
+        nativeTtsInProgress: Boolean,
+        speechPlaybackInProgress: Boolean
+    ): Boolean = !(
+        asrRecording || asrBusy || modelGenerating ||
+            memoryOperationInProgress || nativeTtsInProgress || speechPlaybackInProgress
+    )
 }

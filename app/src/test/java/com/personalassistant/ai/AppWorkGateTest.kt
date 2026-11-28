@@ -32,6 +32,26 @@ class AppWorkGateTest {
     }
 
     @Test
+    fun manualTtsWaitsUntilAllInferenceAndPlaybackTasksAreIdle() {
+        fun canStart(
+            recording: Boolean = false,
+            recognizing: Boolean = false,
+            model: Boolean = false,
+            memory: Boolean = false,
+            nativeTts: Boolean = false,
+            playback: Boolean = false
+        ) = AppWorkGate.canStartManualTts(recording, recognizing, model, memory, nativeTts, playback)
+
+        assertTrue(canStart())
+        assertFalse(canStart(recording = true))
+        assertFalse(canStart(recognizing = true))
+        assertFalse(canStart(model = true))
+        assertFalse(canStart(memory = true))
+        assertFalse(canStart(nativeTts = true))
+        assertFalse(canStart(playback = true))
+    }
+
+    @Test
     fun chatWaitsUntilRecordingAndRecognitionHaveBothStopped() {
         fun canStart(
             recording: Boolean = false,
