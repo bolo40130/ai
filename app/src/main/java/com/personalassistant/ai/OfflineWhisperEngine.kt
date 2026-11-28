@@ -89,12 +89,6 @@ class OfflineWhisperEngine(
         require(samples.size <= 16000 * OfflineAsrRecorder.MAX_DURATION_SECONDS) {
             "Audio exceeds the 90-second safety limit"
         }
-        for (sample in samples) {
-            require(sample.isFinite() && sample >= -1.0f && sample <= 1.0f) {
-                "Audio contains invalid PCM samples"
-            }
-        }
-
         val started = System.nanoTime()
         // Keep only sample ranges in memory; materialize and wipe one VAD chunk at a time.
         val ranges = OfflineSpeechChunker.splitRanges(samples)
