@@ -801,24 +801,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val validation = runCatching {
-                    TtsModelStore.isValid(backboneFile, TtsModelStore.backbone) to
-                        TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
-                }
-                runOnUiThread {
-                    checkLease.close()
-                    if (activityDestroyed) return@runOnUiThread
-                    val (backboneValid, decoderValid) = validation.getOrElse {
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "重新检查语音模型"
-                        engineStatus.text = "语音模型校验失败：" + (it.message ?: "未知错误")
-                        return@runOnUiThread
-                    }
+                    val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
+                    val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
                     val requiredBytes =
                         (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
                         (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
                         200L * 1024L * 1024L
                     val storagePath = backboneFile.parentFile?.absolutePath ?: filesDir.absolutePath
                     val availableBytes = StatFs(storagePath).availableBytes
+                    Triple(backboneValid to decoderValid, requiredBytes, availableBytes)
+                }
+                runOnUiThread {
+                    checkLease.close()
+                    if (activityDestroyed) return@runOnUiThread
+                    val (validity, requiredBytes, availableBytes) = validation.getOrElse {
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新检查语音模型"
+                        engineStatus.text = "语音模型校验失败：" + (it.message ?: "未知错误")
+                        return@runOnUiThread
+                    }
+                    val (backboneValid, decoderValid) = validity
                     if (backboneValid && decoderValid) {
                         loadNativeTtsModels(backboneFile, decoderFile)
                     } else if (availableBytes < requiredBytes) {
@@ -885,6 +887,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyExecutor.execute {
                 val file = TtsModelStore.file(this, asset)
                 val valid = runCatching { TtsModelStore.isValid(file, asset) }.getOrDefault(false)
+                val bothValid = valid && runCatching {
+                    TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
+                    ) && TtsModelStore.isValid(
+                        TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
+                    )
+                }.getOrDefault(false)
                 runOnUiThread {
                     verifyLease.close()
                     pendingTtsAssetVerificationIds.remove(downloadId)
@@ -903,11 +912,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ttsModelButton.text = "重新下载语音合成模型"
                         engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
                     } else {
-                        val bothValid = TtsModelStore.isValid(
-                            TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
-                        ) && TtsModelStore.isValid(
-                            TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
-                        )
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
                         engineStatus.text = if (bothValid) {
