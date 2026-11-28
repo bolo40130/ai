@@ -903,7 +903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
             !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
         if (!AppWorkGate.canStartChat(
-                asrRecording = asrRecorder.isRecording(),
+                asrRecording = asrRecorder.isCaptureActive(),
                 asrBusy = asrBusy,
                 nativeTtsInProgress = nativeTtsBusy,
                 speechPlaybackInProgress = speechPlaybackInProgress
@@ -2113,7 +2113,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = "练习句至少需要两个字符。"
                     return@setOnClickListener
                 }
-                if (asrBusy || asrRecorder.isRecording() || localEngine.isGenerating || memorySendInProgress) {
+                if (asrBusy || asrRecorder.isCaptureActive() || localEngine.isGenerating || memorySendInProgress) {
                     engineStatus.text = "请先结束当前录音或对话，再开始跟读。"
                     return@setOnClickListener
                 }
@@ -2180,7 +2180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrStatus.text = "离线模型正在安装，请等待完成后再操作。"
             return
         }
-        if (asrBusy || asrRecorder.isRecording()) {
+        if (asrBusy || asrRecorder.isCaptureActive()) {
             asrStatus.text = "请先结束当前录音或识别，再安装模型。"
             return
         }
@@ -2267,7 +2267,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
             return
         }
-        if (asrBusy || asrRecorder.isRecording()) return
+        if (asrBusy || asrRecorder.isCaptureActive()) return
         asrCancelled = false
         val selectedMode = asrMode
         speechInputButton.text = "⏹ 停止录音"
@@ -2878,7 +2878,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
             !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
         if (!AppWorkGate.canStartManualTts(
-                asrRecording = asrRecorder.isRecording(),
+                asrRecording = asrRecorder.isCaptureActive(),
                 asrBusy = asrBusy,
                 modelGenerating = localEngine.isGenerating,
                 memoryOperationInProgress = memorySendInProgress,
@@ -3440,7 +3440,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
-        if (asrRecorder.isRecording() || asrBusy) {
+        if (asrRecorder.isCaptureActive() || asrBusy) {
             asrRecorder.stop()
             if (::asrStatus.isInitialized) {
                 asrStatus.text = "应用切到后台，已停止录音并请求取消识别。"
@@ -3468,7 +3468,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         asrActivityForeground = true
-        if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isRecording()) {
+        if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()

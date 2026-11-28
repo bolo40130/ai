@@ -26,6 +26,9 @@ class OfflineAsrRecorder(
 
     fun isRecording(): Boolean = recording.get()
 
+    /** True through capture teardown and delivery of its terminal callback. */
+    fun isCaptureActive(): Boolean = captureActive.get()
+
     @Synchronized
     fun start(
         onComplete: (FloatArray) -> Unit,
