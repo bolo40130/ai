@@ -34,7 +34,8 @@ object OfflineSpeechChunker {
             if (rms > peak) peak = rms
         }
         if (peak < 0.004f) return emptyList()
-        val threshold = maxOf(0.006f, peak * 0.10f)
+        // A single loud transient must not mask a quieter speaker later in the clip.
+        val threshold = maxOf(0.006f, peak * 0.035f)
         val silenceFrames = MIN_SILENCE_MS / FRAME_MS
         val padFrames = EDGE_PADDING_MS / FRAME_MS
         val minFrames = MIN_CHUNK_MS / FRAME_MS
