@@ -63,7 +63,8 @@ object OfflineSpeechChunker {
             val end = energy.lastIndex + 1 - quietFrames
             if (end - speechStart >= minSpeechFrames) spans += speechStart..end
         }
-        if (spans.isEmpty()) return listOf(samples.copyOf())
+        // Reject recordings containing only clicks/noise shorter than the minimum speech span.
+        if (spans.isEmpty()) return emptyList()
 
         val chunks = mutableListOf<FloatArray>()
         for (span in spans) {
@@ -92,7 +93,7 @@ object OfflineSpeechChunker {
                 startFrame = endFrame
             }
         }
-        return chunks.ifEmpty { listOf(samples.copyOf()) }
+        return chunks
     }
 
     fun stitch(transcripts: List<String>): String {
