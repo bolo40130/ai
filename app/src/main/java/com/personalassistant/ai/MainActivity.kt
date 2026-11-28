@@ -1682,8 +1682,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         memorySendInProgress = false
-        rollingSummaryLease?.close()
-        rollingSummaryLease = null
+        if (!activityDestroyed) {
+            rollingSummaryLease?.close()
+            rollingSummaryLease = null
+        }
         if (automatic) automaticSummaryInProgress = false
         cancelButton.isEnabled = streamingVoiceEnabled
         if (status.isNotBlank() && !activityDestroyed) engineStatus.text = status
