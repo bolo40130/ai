@@ -2641,7 +2641,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         offlineAsrLease?.close()
         offlineAsrLease = null
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
-        if (!anotherTaskWaiting && !activityDestroyed) {
+        if (!anotherTaskWaiting && !activityDestroyed && asrActivityForeground) {
             mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
         }
     }
