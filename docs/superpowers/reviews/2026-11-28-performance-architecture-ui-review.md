@@ -119,3 +119,15 @@ This is the highest-priority performance design issue, but it should be implemen
 ## Release caution
 
 Do not claim the memory policy is fixed, the UI has been simplified, or native streaming is optimized based on this review alone. This document records findings and a safe implementation order; runtime changes require targeted tests and physical-device evidence.
+
+## Follow-up implementation status (2026-11-28)
+
+The recommendations above have since been translated into a small, stacked set of draft PRs. These are **source changes, not verified fixes**:
+
+- **Voice-clone UI — PR #27:** removes the in-app voice-clone recorder and makes Android document-picker import the only source-audio path. Chinese and Italian remain separate user-facing profiles. Offline ASR microphone capture remains. The legacy `mix` schema value and detection of the old single-sample file are retained for compatibility.
+- **Runtime residency — PR #28:** adds an explicit policy that unloads ZONOS3 before loading chat, unloads chat before loading ZONOS3, and unloads chat, TTS and warm Whisper before speaker-encoder extraction. Whisper keeps its 60-second foreground idle-eviction window. Three JVM policy tests were added but have not been executed. No measured PSS reduction or device evidence is available.
+- **Chat/tools navigation — PR #29:** separates the chat screen from an independently scrollable tools/settings screen, avoiding nested conversation/tool scrolling.
+- **Phone-sized chat controls — PR #30:** splits input/send/stop and microphone/read/segmented-voice actions into two rows; the smoke-test guide was updated. Italian learning entry labels were clarified.
+- **Still outstanding:** `MainActivity.kt` remains a large orchestration monolith. Modularization is deliberately deferred until a native-enabled APK has a known-good build and a first device smoke-test baseline. True token-level audio streaming is also not implemented; synthesis remains bounded, sentence/segment-based playback.
+
+All four PRs are stacked in dependency order and remain draft. GitHub Actions capacity is exhausted, so no Gradle build, JVM test run, APK artifact or ROG Phone 7 verification has been completed. Do not mark the original P1 findings as device-resolved until those checks pass.
