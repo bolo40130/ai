@@ -23,6 +23,16 @@ data class AsrInstallProgress(
  * publishes only the three model files required by this app.
  */
 class OfflineAsrModelManager(private val modelDirectory: File) {
+    private data class FileStamp(val length: Long, val modifiedAt: Long)
+    private data class InstalledCache(
+        val files: WhisperModelFiles,
+        val marker: FileStamp,
+        val encoder: FileStamp,
+        val decoder: FileStamp,
+        val tokens: FileStamp
+    )
+
+    @Volatile private var cachedInstalledModel: InstalledCache? = null
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
 
@@ -52,14 +62,34 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             metadata["tokens"]?.substringBefore(':') == files.tokens.length().toString()
     }
 
+    @Synchronized
     fun installedModel(): WhisperModelFiles? {
-        if (!isInstalled()) return null
+        if (!isInstalled()) {
+            cachedInstalledModel = null
+            return null
+        }
         val marker = File(modelDirectory, ".verified")
+        val files = WhisperModelFiles.fromDirectory(modelDirectory)
+        val markerStamp = marker.toStamp()
+        val encoderStamp = files.encoder.toStamp()
+        val decoderStamp = files.decoder.toStamp()
+        val tokensStamp = files.tokens.toStamp()
+        val cached = cachedInstalledModel
+        if (cached != null &&
+            cached.marker == markerStamp &&
+            cached.encoder == encoderStamp &&
+            cached.decoder == decoderStamp &&
+            cached.tokens == tokensStamp
+        ) {
+            // The app-private model files have not changed since their full
+            // SHA-256 verification. Avoid hashing ~116 MB before every recording.
+            return cached.files
+        }
+
         val metadata = marker.readLines().mapNotNull { line ->
             val separator = line.indexOf('=')
             if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
         }.toMap()
-        val files = WhisperModelFiles.fromDirectory(modelDirectory)
         val valid = listOf(
             "encoder" to files.encoder,
             "decoder" to files.decoder,
@@ -67,8 +97,17 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         ).all { (key, file) ->
             metadata[key]?.substringAfter(':')?.equals(sha256(file), ignoreCase = true) == true
         }
-        return files.takeIf { valid }
+        if (!valid) {
+            cachedInstalledModel = null
+            return null
+        }
+        cachedInstalledModel = InstalledCache(
+            files, markerStamp, encoderStamp, decoderStamp, tokensStamp
+        )
+        return files
     }
+
+    private fun File.toStamp() = FileStamp(length(), lastModified())
 
     fun install(onProgress: (AsrInstallProgress) -> Unit = {}): WhisperModelFiles {
         // Cancellation is reset by the caller before enqueueing work. Do not reset
@@ -123,6 +162,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 if (previous.exists()) previous.renameTo(modelDirectory)
                 throw IllegalStateException("Cannot publish the verified ASR model")
             }
+            cachedInstalledModel = null
             previous.deleteRecursively()
             val installed = installedModel()
                 ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
