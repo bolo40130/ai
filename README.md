@@ -111,6 +111,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
 - GitHub-hosted Debug APK signing keys are ephemeral between workflow runs. A later APK may not install as an in-place update over an earlier one; back up portable memory and voice data before uninstalling, because uninstalling clears app-private data.
 - The repository does not currently include the Gradle wrapper. A local computer build therefore requires Android SDK/NDK as applicable, JDK 17, Gradle 8.9, and the native workflow's pinned Rust/NDK prerequisites.
+- For a Linux-hosted local build of the complete native-enabled APK without GitHub Actions, run `bash scripts/build-native-debug.sh`. It reproduces the pinned ZONOS3/Rust/NDK steps and prints the APK SHA-256; it compiles code only and does not download or execute model weights.
 
 ## Next P0/P1 work
 
