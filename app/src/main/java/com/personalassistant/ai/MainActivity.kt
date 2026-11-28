@@ -131,7 +131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activityDestroyed = false
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
-    private var pendingUserSendAfterSummary = false
+    @Volatile private var pendingUserSendAfterSummary = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val automaticSummaryRunnable = Runnable {
@@ -1545,7 +1545,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (automatic) "" else "已取消摘要生成；原始对话和旧摘要均保留。"
                             )
                         }
-                    }
+                    },
+                    shouldCancel = { automatic && pendingUserSendAfterSummary }
                 )
             },
             onFailure = {

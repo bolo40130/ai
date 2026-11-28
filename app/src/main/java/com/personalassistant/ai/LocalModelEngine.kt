@@ -187,9 +187,14 @@ class LocalModelEngine(context: Context) {
         batch: ConversationCompactionBatch,
         onComplete: (String) -> Unit,
         onError: (Throwable) -> Unit,
-        onCancelled: () -> Unit = {}
+        onCancelled: () -> Unit = {},
+        shouldCancel: () -> Boolean = { false }
     ) {
         worker.execute {
+            if (shouldCancel()) {
+                onCancelled()
+                return@execute
+            }
             val activeEngine = engine
             if (!isReady || activeEngine == null) {
                 onError(IllegalStateException("请先下载并加载本地模型。"))
@@ -239,6 +244,12 @@ class LocalModelEngine(context: Context) {
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     cleanup()
                 }
+            }
+
+            if (shouldCancel()) {
+                cancelled.set(true)
+                finish(wasCancelled = true)
+                return@execute
             }
 
             val prompt = buildString {
