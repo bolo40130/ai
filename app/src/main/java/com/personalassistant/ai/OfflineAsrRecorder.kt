@@ -98,6 +98,10 @@ class OfflineAsrRecorder(
                     } else failureMessage = "录音已取消。"
                 } finally {
                     recording.set(false)
+                    // The normalized FloatArray is an independent copy. Clear the
+                    // temporary PCM16 capture buffers as soon as conversion ends.
+                    pcmSamples.fill(0)
+                    shortBuffer.fill(0)
                     runCatching { recorder.release() }
                     if (audioRecord === recorder) audioRecord = null
                 }
