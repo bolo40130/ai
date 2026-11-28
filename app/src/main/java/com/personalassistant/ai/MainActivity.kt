@@ -3934,6 +3934,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
         activityDestroyed = true
+        cancelSpeechPlayback()
         if (pendingBackupPassword != null) backupBusy = false
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
@@ -3947,47 +3948,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
-        // Stop queued streaming speech first. Native voice weights are process-global,
-        // so unload only after the speech worker has terminated and the exclusive gate
-        // confirms that no replacement Activity/task has started using the runtime.
+        // Stop queued streaming speech before tearing down either native runtime.
+        // Hold an exclusive teardown lease when possible; an active CHAT/summary lease
+        // remains held until both model teardown and the speech worker have completed.
         speechQueueExecutor.shutdownNow()
-        if (isFinishing && !isChangingConfigurations) {
-            try {
-                verifyExecutor.execute {
-                    val speechStopped = try {
-                        speechQueueExecutor.awaitTermination(30L, java.util.concurrent.TimeUnit.SECONDS)
+        val shouldUnloadNativeVoice = isFinishing && !isChangingConfigurations
+        val modelTeardownLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        val modelClosed = java.util.concurrent.CountDownLatch(1)
+        localEngine.close { modelClosed.countDown() }
+        try {
+            verifyExecutor.execute {
+                var interrupted = false
+                while (modelClosed.count > 0L) {
+                    try {
+                        modelClosed.await(1L, java.util.concurrent.TimeUnit.SECONDS)
                     } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        false
+                        interrupted = true
                     }
-                    if (speechStopped) {
-                        val unloadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
-                        if (unloadLease != null) {
-                            try {
-                                if (NativeVoiceEngine.ensureLibraryLoaded()) {
-                                    NativeVoiceEngine.nativeUnloadTtsRuntime()
-                                    NativeVoiceEngine.nativeUnloadSpeakerEncoder()
-                                    nativeTtsReady = false
-                                }
-                            } catch (_: Throwable) {
-                                // Keep the process-global runtime intact if native unload fails.
-                            } finally {
-                                unloadLease.close()
+                }
+                while (!speechQueueExecutor.isTerminated) {
+                    try {
+                        speechQueueExecutor.awaitTermination(1L, java.util.concurrent.TimeUnit.SECONDS)
+                    } catch (_: InterruptedException) {
+                        interrupted = true
+                    }
+                }
+                activeChatLease?.close()
+                activeChatLease = null
+                rollingSummaryLease?.close()
+                rollingSummaryLease = null
+                modelTeardownLease?.close()
+                if (shouldUnloadNativeVoice) {
+                    val unloadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+                    if (unloadLease != null) {
+                        try {
+                            if (NativeVoiceEngine.ensureLibraryLoaded()) {
+                                NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                NativeVoiceEngine.nativeUnloadSpeakerEncoder()
+                                nativeTtsReady = false
                             }
+                        } catch (_: Throwable) {
+                            // Keep process-global weights resident if native unload fails.
+                        } finally {
+                            unloadLease.close()
                         }
                     }
                 }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                // The verification executor is already shutting down; leave native weights resident.
+                if (interrupted) Thread.currentThread().interrupt()
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            modelTeardownLease?.close()
+            // The verification executor is already closed; do not race native unload.
         }
         verifyExecutor.shutdown()
-        localEngine.close {
-            activeChatLease?.close()
-            activeChatLease = null
-            rollingSummaryLease?.close()
-            rollingSummaryLease = null
-        }
         activeRecognizer?.destroy()
         activeRecognizer = null
         tts?.stop()
