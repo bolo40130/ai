@@ -46,6 +46,19 @@ This is the highest-priority performance design issue, but it should be implemen
 - After the build is verified, extract in small steps: (1) model/download coordinator, (2) voice/AudioTrack coordinator, (3) ASR coordinator, then (4) memory/learning presentation. Keep the Activity as a thin UI host.
 - Each extraction must preserve the existing process-wide resource gate and serialized native teardown rules. Avoid introducing extra executors or duplicate state stores.
 
+### P1 — Main layout can crowd out the chat area on phone-sized screens
+
+**Observed**
+- The root view is a vertical `LinearLayout` with many model, voice, memory, learning and diagnostics controls inserted before the chat area.
+- Only the conversation itself is placed in a `ScrollView`, and that chat view is assigned the remaining weighted height. The whole settings/control area has no parent scroll container or navigation sections.
+
+**Risk**
+- On a phone, the fixed-height controls can consume most or all of the available vertical space. The weighted chat area can become very small, while lower controls may extend beyond the visible screen. This is a layout/UX risk even if all buttons technically exist.
+
+**Recommended next change**
+- Do not simply wrap the current root in another `ScrollView`, because that would nest the conversation scroll view and can create poor gesture behavior.
+- Separate the app into a compact chat screen and a scrollable “Tools / Settings” screen (or use clear top-level tabs). Keep chat, input, microphone and Stop controls always visible on the chat screen.
+
 ### P2 — Main screen has duplicated/overlapping entry points
 
 **Observed**
@@ -87,6 +100,7 @@ This is the highest-priority performance design issue, but it should be implemen
 
 ## Keep as-is for now
 
+- Model weights are not bundled into the APK. Keeping the chat, ASR and voice weights as separately downloaded assets is the correct choice for APK size and should remain.
 - The process-wide resource gate and its fail-fast path for maintenance tasks: it is not redundant; it prevents concurrent heavyweight native work.
 - The short ASR idle eviction: it is a useful compromise between dictation responsiveness and retaining Whisper memory indefinitely.
 - The 64 KiB streaming encryption buffers in the voice vault: they bound memory for large source recordings and are preferable to reading up to 100 MB into a single byte array.
@@ -96,10 +110,10 @@ This is the highest-priority performance design issue, but it should be implemen
 ## Proposed order of work
 
 1. Complete native-enabled APK build and verify the ARM64 JNI library is packaged.
-2. Run the lightweight ROG Phone 7 smoke test without downloading models.
+2. Run the lightweight ROG Phone 7 smoke test without downloading models; specifically verify that the chat area and its input controls remain visible and usable.
 3. Implement and test a runtime-residency policy before asking the user to load all three models.
 4. Measure chat, ASR and TTS separately, then test combinations while recording PSS, thermal state, first-token/first-audio latency and recovery after cancellation.
-5. Simplify the duplicated UI entry points without deleting features.
+5. Split chat from tools/settings navigation, then merge overlapping voice and Italian-learning entry points without deleting features.
 6. Extract Activity responsibilities incrementally only after the integrated app has a known-good baseline.
 
 ## Release caution
