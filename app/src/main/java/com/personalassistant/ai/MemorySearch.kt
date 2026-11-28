@@ -84,7 +84,7 @@ internal object MemorySearch {
     /** Single-document BM25 score; duplicate query terms count once. */
     fun score(text: String, query: String): Double {
         val normalizedQuery = normalize(query)
-        val queryTerms = tokenListNormalized(normalizedQuery).toSet()
+        val queryTerms = tokenListNormalized(normalizedQuery).take(MAX_QUERY_TERMS).toSet()
         if (queryTerms.isEmpty()) return 0.0
         val normalizedText = normalize(text)
         val stats = documentStatsNormalized(normalizedText, queryTerms)
