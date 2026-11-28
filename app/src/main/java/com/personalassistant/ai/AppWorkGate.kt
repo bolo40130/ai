@@ -81,7 +81,7 @@ internal object AppWorkGate {
 
     private fun release(task: Task, token: Long) = synchronized(leaseLock) {
         // A stale or duplicate lease must never release a newer owner's lease.
-        if (activeLease == task to token) activeLease = null
+        if (activeLease == (task to token)) activeLease = null
     }
 
     internal fun activeTaskForTest(): Task? = synchronized(leaseLock) { activeLease?.first }
