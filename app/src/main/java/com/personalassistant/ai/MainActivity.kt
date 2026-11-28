@@ -131,6 +131,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeDownloadId = -1L
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
+    @Volatile private var modelLoadRetryScheduled = false
+    @Volatile private var modelLoadInProgress = false
+    @Volatile private var activeModelLoadLease: AppWorkGate.Lease? = null
     private var activeSpeakerEncoderDownloadId = -1L
     private var activeBackboneDownloadId = -1L
     private var activeDecoderDownloadId = -1L
@@ -608,18 +611,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun loadLocalModelWithLease(memoryContext: String, onStatus: (String) -> Unit) {
+        if (modelLoadInProgress || localEngine.isReady) return
         val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (lease == null) {
-            onStatus("另一个高负载任务正在使用设备资源，请稍后加载聊天模型。")
+            onStatus("设备资源正在忙碌，聊天模型会在空闲后自动重试加载。")
+            if (!modelLoadRetryScheduled) {
+                modelLoadRetryScheduled = true
+                mainHandler.postDelayed({
+                    modelLoadRetryScheduled = false
+                    if (!activityDestroyed && !localEngine.isReady) {
+                        loadLocalModelWithLease(memoryContext, onStatus)
+                    }
+                }, 1_000L)
+            }
             return
         }
+        modelLoadInProgress = true
+        activeModelLoadLease = lease
         try {
             localEngine.load(modelFile.absolutePath, memoryContext) { status ->
-                onStatus(status)
-                if (!status.contains("正在加载本地模型")) lease.close()
+                try {
+                    onStatus(status)
+                } finally {
+                    if (!status.contains("正在加载本地模型")) {
+                        modelLoadInProgress = false
+                        if (!activityDestroyed) {
+                            lease.close()
+                            if (activeModelLoadLease === lease) activeModelLoadLease = null
+                        }
+                    }
+                }
             }
         } catch (error: Exception) {
+            modelLoadInProgress = false
             lease.close()
+            if (activeModelLoadLease === lease) activeModelLoadLease = null
             onStatus("无法启动本地模型加载：" + (error.message ?: "未知错误"))
         }
     }
@@ -3990,6 +4016,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeChatLease = null
                 rollingSummaryLease?.close()
                 rollingSummaryLease = null
+                activeModelLoadLease?.close()
+                activeModelLoadLease = null
+                modelLoadInProgress = false
                 modelTeardownLease?.close()
                 if (shouldUnloadNativeVoice) {
                     val unloadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
