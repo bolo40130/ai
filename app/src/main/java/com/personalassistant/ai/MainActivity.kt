@@ -399,7 +399,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             val importAndPrepare = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             importAndPrepare.addView(Button(this).apply {
-                text = "导入\${title}音频"
+                text = "导入${title}音频"
                 setOnClickListener {
                     selectedVoiceLanguage = language
                     refreshVoiceSampleStatus()
@@ -426,7 +426,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             profileActions.addView(Button(this).apply {
-                text = "删除\${title}档案"
+                text = "删除${title}档案"
                 setOnClickListener {
                     selectedVoiceLanguage = language
                     refreshVoiceSampleStatus()
@@ -3024,6 +3024,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
             }
+        }
     }
 
     private fun voiceLanguageLabel(language: String): String = when (language) {
@@ -3324,16 +3325,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val duration = voicePrefs.getLong("imported_duration_ms_$language", 0L)
             val preparedDuration = voicePrefs.getLong("prepared_duration_ms_$language", 0L)
             val preparedLabel = if (preparedVoiceFile(language).isFile && preparedDuration > 0L) {
-                "；已准备 16 kHz 参考片段 \${formatDuration(preparedDuration)}"
+                "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}"
             } else {
                 "；尚未预处理"
             }
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
-            voiceStatus.text = "已导入\${voiceLanguageLabel(language)}：$displayName（\${formatDuration(duration)}，\${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel。"
+            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel。"
         } else if (language == "it" && isValidVoiceSample()) {
             voiceStatus.text = "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
         } else {
-            voiceStatus.text = "\${voiceLanguageLabel(language)}声音档案：尚未导入音频。"
+            voiceStatus.text = "${voiceLanguageLabel(language)}声音档案：尚未导入音频。"
         }
     }
 
@@ -3366,11 +3367,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (imported == null && legacySample == null &&
             !preparedVoiceFile(language).exists() && !voiceEmbeddingFile(language).exists()
         ) {
-            voiceStatus.text = "当前没有保存的\${voiceLanguageLabel(language)}声音档案。"
+            voiceStatus.text = "当前没有保存的${voiceLanguageLabel(language)}声音档案。"
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("删除\${voiceLanguageLabel(language)}声音档案？")
+            .setTitle("删除${voiceLanguageLabel(language)}声音档案？")
             .setMessage("将删除该语言的导入音频、处理后的参考片段和说话人特征。此操作不会影响另一种语言的档案、聊天记录或语言模型。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
@@ -3394,7 +3395,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .remove("prepared_voiced_ratio_$language")
                         .apply()
                     refreshVoiceSampleStatus()
-                    voiceStatus.text = "\${voiceLanguageLabel(language)}声音档案已删除。"
+                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已删除。"
                 } finally {
                     deleteLease.close()
                 }
