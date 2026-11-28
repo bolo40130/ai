@@ -85,12 +85,13 @@ internal object MemorySearch {
         val normalizedQuery = normalize(query)
         val queryTerms = tokenListNormalized(normalizedQuery).toSet()
         if (queryTerms.isEmpty()) return 0.0
-        val stats = documentStatsNormalized(normalize(text), queryTerms)
+        val normalizedText = normalize(text)
+        val stats = documentStatsNormalized(normalizedText, queryTerms)
         val documentFrequency = queryTerms.associateWith { term ->
             if (term in stats.queryFrequencies) 1 else 0
         }
         val phrase = if (queryTerms.size > 1 && normalizedQuery.isNotBlank() &&
-            normalize(text).contains(normalizedQuery)
+            normalizedText.contains(normalizedQuery)
         ) 0.35 else 0.0
         return bm25(
             stats, queryTerms, 1, documentFrequency,
