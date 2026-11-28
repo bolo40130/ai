@@ -1146,6 +1146,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelVerificationInProgress || modelVerificationRetryScheduled
             closeChatLease(chatLease)
             if (input.text.toString().isBlank()) input.setText(message)
+            else queuedChatMessage = message
             refreshCancelButtonState()
             engineStatus.text = if (modelPending) {
                 "本地模型仍在加载或校验，请完成后重新发送。"
