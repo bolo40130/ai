@@ -48,6 +48,7 @@ internal object AppWorkGate {
         val id: Long,
         val task: Task,
         val sequence: Long,
+        val enqueuedAtNanos: Long,
         val onGranted: (Lease) -> Unit,
         val onRejected: (() -> Unit)?,
         val handle: Request,
@@ -56,6 +57,12 @@ internal object AppWorkGate {
 
     private const val MAX_PENDING_REQUESTS = 16
     private const val QUEUE_TIMEOUT_MS = 120_000L
+    // Aging prevents low-priority maintenance/ASR requests from starving when
+    // interactive work keeps arriving. At 10 points per 5 seconds, every queued
+    // class can eventually outrank a newly-arrived interactive request.
+    private const val PRIORITY_AGING_INTERVAL_NANOS = 5_000_000_000L
+    private const val PRIORITY_AGING_STEP = 10L
+    private const val MAX_PRIORITY_AGING_BOOST = 1_000L
     private val timeoutExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "AppWorkGateTimeout").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
@@ -95,7 +102,10 @@ internal object AppWorkGate {
                 rejected = true
                 handle.markRejected()
             } else {
-                val queued = Pending(requestId, task, nextSequence++, onGranted, onRejected, handle)
+                val queued = Pending(
+                    requestId, task, nextSequence++, System.nanoTime(),
+                    onGranted, onRejected, handle
+                )
                 pending += queued
                 queued.timeout = timeoutExecutor.schedule(
                     { expireRequest(requestId) },
@@ -139,8 +149,12 @@ internal object AppWorkGate {
         val next = synchronized(leaseLock) {
             if (activeLease != (task to token)) return@synchronized null
             activeLease = null
+            val nowNanos = System.nanoTime()
             val selected = pending
-                .sortedWith(compareByDescending<Pending> { it.task.priority }.thenBy { it.sequence })
+                .sortedWith(
+                    compareByDescending<Pending> { effectivePriority(it, nowNanos) }
+                        .thenBy { it.sequence }
+                )
                 .firstOrNull()
             if (selected == null) null
             else {
@@ -165,6 +179,19 @@ internal object AppWorkGate {
             // A failed/cancelled owner callback must never strand the process gate.
             lease.close()
         }
+    }
+
+    private fun effectivePriority(pending: Pending, nowNanos: Long): Long {
+        val waitedNanos = (nowNanos - pending.enqueuedAtNanos).coerceAtLeast(0L)
+        val agingSteps = waitedNanos / PRIORITY_AGING_INTERVAL_NANOS
+        val boost = (agingSteps * PRIORITY_AGING_STEP).coerceAtMost(MAX_PRIORITY_AGING_BOOST)
+        return pending.task.priority.toLong() + boost
+    }
+
+    internal fun effectivePriorityForTest(task: Task, waitedMs: Long): Long {
+        val steps = (waitedMs.coerceAtLeast(0L) * 1_000_000L) / PRIORITY_AGING_INTERVAL_NANOS
+        return task.priority.toLong() +
+            (steps * PRIORITY_AGING_STEP).coerceAtMost(MAX_PRIORITY_AGING_BOOST)
     }
 
     internal fun hasPendingTaskOtherThan(task: Task): Boolean =
