@@ -3224,7 +3224,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
                         matches
                     })
-                if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
+                if (!validModel) {
+                    speakerEncoderIntegrityCache.invalidate()
+                    speakerEncoderFile.delete()
+                    throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
+                }
                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                     throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
                 }
