@@ -18,7 +18,7 @@ Upstream references:
 - The final reference passed to the speaker encoder is strictly capped at **60 seconds**.
 - TEN VAD is used when its pinned ARM64 library can be downloaded and loaded; energy-based activity detection is the fallback. Neither method guarantees removal of music, TV, or other speakers.
 - JNI integration calls the speaker encoder APIs and stores a 192-value speaker embedding for each language profile.
-- JNI lifecycle integration for the ZONOS3 backbone and decoder is present. Chat and ZONOS3 are mutually exclusive long-lived residents: loading TTS unloads chat, loading chat unloads TTS, and speaker-encoder extraction unloads both first. Whisper keeps its separate 60-second foreground idle-eviction window and may temporarily coexist with one primary runtime. Speech is generated as bounded text segments and then played; this is segmented synthesis/playback, not token-level streaming audio.
+- JNI lifecycle integration for the ZONOS3 backbone and decoder is present. Chat and ZONOS3 are mutually exclusive long-lived residents: loading TTS unloads chat, loading chat unloads TTS, and speaker-encoder extraction unloads chat, TTS and Whisper first. Whisper keeps its separate 60-second foreground idle-eviction window and may temporarily coexist with one primary runtime. Speech is generated as bounded text segments and then played; this is segmented synthesis/playback, not token-level streaming audio.
 - The native-enabled ARM64 Debug workflow is manual-dispatch only. As of 2026-11-28, no successful native APK build or ROG Phone 7 acceptance test is claimed. The standard Debug APK does not contain the ZONOS3 JNI library.
 - Android system TTS remains the fallback path.
 
