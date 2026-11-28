@@ -3687,6 +3687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
+    /** Reuse one streaming AudioTrack and a small PCM scratch buffer for speech playback. */
     private fun playClonedAudio(
         audio: FloatArray,
         waitUntilPlayed: Boolean = true,
@@ -3699,9 +3700,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
-            val pcm = ShortArray(audio.size) { index ->
-                (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-            }
+            // Avoid a second full-length PCM array: a fixed 16 KiB scratch buffer
+            // keeps peak playback memory nearly constant for long generated speech.
+            val pcmBuffer = ShortArray(minOf(audio.size, 8192))
             try {
                 synchronized(audioTrackLock) {
                     var track = clonedAudioTrack
@@ -3728,23 +3729,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val startHead = track.playbackHeadPosition.toLong()
                     if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-                    var offset = 0
-                    while (offset < pcm.size) {
+                    var sourceOffset = 0
+                    while (sourceOffset < audio.size) {
                         if (playbackEpoch != streamEpoch) return
-                        val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
-                        if (written < 0) {
-                            if (playbackEpoch != streamEpoch) return
-                            throw IllegalStateException("AudioTrack 写入失败：$written")
+                        val chunkSize = minOf(pcmBuffer.size, audio.size - sourceOffset)
+                        for (index in 0 until chunkSize) {
+                            pcmBuffer[index] = (audio[sourceOffset + index]
+                                .coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                         }
-                        if (written == 0) {
+                        var writtenOffset = 0
+                        while (writtenOffset < chunkSize) {
                             if (playbackEpoch != streamEpoch) return
-                            continue
+                            val written = track.write(
+                                pcmBuffer, writtenOffset, chunkSize - writtenOffset,
+                                AudioTrack.WRITE_BLOCKING
+                            )
+                            if (written < 0) {
+                                if (playbackEpoch != streamEpoch) return
+                                throw IllegalStateException("AudioTrack 写入失败：$written")
+                            }
+                            if (written == 0) {
+                                if (playbackEpoch != streamEpoch) return
+                                continue
+                            }
+                            writtenOffset += written
                         }
-                        offset += written
+                        sourceOffset += chunkSize
                     }
                     if (waitUntilPlayed) {
-                        val targetHead = startHead + pcm.size
-                        val deadline = SystemClock.elapsedRealtime() + pcm.size * 1000L / 44_100L + 5_000L
+                        val targetHead = startHead + audio.size
+                        val deadline = SystemClock.elapsedRealtime() + audio.size * 1000L / 44_100L + 5_000L
                         while (
                             AudioPlaybackWaitPolicy.shouldWait(
                                 playbackEpoch,
@@ -3759,7 +3773,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } finally {
-                pcm.fill(0)
+                pcmBuffer.fill(0)
             }
         } finally {
             // JNI waveforms are temporary sensitive buffers; clear on success,
