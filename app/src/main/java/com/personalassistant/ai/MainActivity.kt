@@ -2208,12 +2208,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrDownloadButton.text = "离线模型已安装"
             return
         }
+        val installLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (installLease == null) {
+            asrStatus.text = "另一个高负载任务正在使用设备资源，请稍后安装模型。"
+            return
+        }
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
         asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
         asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
-        asrExecutor.execute {
+        try {
+            asrExecutor.execute {
             try {
                 asrModelManager.install { progress ->
                     mainHandler.post {
@@ -2239,7 +2245,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 AppStorageCoordinator.asrModelInstallInProgress = false
+                installLease.close()
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            AppStorageCoordinator.asrModelInstallInProgress = false
+            installLease.close()
+            asrDownloadButton.isEnabled = true
+            asrDownloadButton.text = "重试下载离线模型"
+            asrStatus.text = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
         }
     }
 
@@ -2556,9 +2570,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "正在进行备份或恢复，请稍后再导入声音。"
             return
         }
+        val importLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (importLease == null) {
+            voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后导入。"
+            return
+        }
         voiceImportInProgress = true
         voiceStatus.text = "正在导入${voiceLanguageLabel(language)}音频并检查文件…"
-        verifyExecutor.execute {
+        try {
+            verifyExecutor.execute {
             val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
             try {
                 voiceDirectory.mkdirs()
@@ -2598,14 +2618,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
                     .putLong("imported_duration_ms_$language", durationMs).apply()
                 previous?.takeIf { it != target }?.delete()
-                runOnUiThread { voiceImportInProgress = false; refreshVoiceSampleStatus() }
+                runOnUiThread { refreshVoiceSampleStatus() }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceImportInProgress = false
                     voiceStatus.text = "导入失败：${error.message ?: "音频文件无法使用"}"
                 }
+            } finally {
+                importLease.close()
+                runOnUiThread { voiceImportInProgress = false }
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            importLease.close()
+            voiceImportInProgress = false
+            voiceStatus.text = "无法启动声音导入任务：" + (error.message ?: "任务队列已关闭")
         }
     }
 
@@ -2629,9 +2656,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             .setNegativeButton("取消", null)
             .setPositiveButton("开始分析") { _, _ ->
+                val prepareLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+                if (prepareLease == null) {
+                    voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后再处理声音。"
+                    return@setPositiveButton
+                }
                 voicePrepareInProgress = true
                 voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
-                verifyExecutor.execute {
+                try {
+                    verifyExecutor.execute {
                     val decodedSource = File(voiceDirectory, "voice_source_$language.tmp")
                     val preparedPlain = File(voiceDirectory, "voice_prepared_$language.tmp.wav")
                     try {
@@ -2658,7 +2691,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
                             .apply()
                         runOnUiThread {
-                            voicePrepareInProgress = false
                             voiceStatus.text =
                                 "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                     "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
@@ -2668,13 +2700,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         preparedVoiceFile(language).delete()
                         voiceEmbeddingFile(language).delete()
                         runOnUiThread {
-                            voicePrepareInProgress = false
                             voiceStatus.text = "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}"
                         }
                     } finally {
                         decodedSource.delete()
                         preparedPlain.delete()
+                        prepareLease.close()
+                        runOnUiThread { voicePrepareInProgress = false }
                     }
+                    }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    prepareLease.close()
+                    voicePrepareInProgress = false
+                    voiceStatus.text = "无法启动声音分析任务：" + (error.message ?: "任务队列已关闭")
                 }
             }
             .show()
