@@ -185,6 +185,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val modelIntegrityCache by lazy { ModelIntegrityCache(modelFile, EXPECTED_SHA256) }
     private val speakerEncoderFile: File
         get() = File(getExternalFilesDir("voice_models"), SPEAKER_ENCODER_FILE_NAME)
+    private val speakerEncoderIntegrityCache by lazy {
+        ModelIntegrityCache(speakerEncoderFile, SPEAKER_ENCODER_SHA256)
+    }
     private val voiceSampleFile: File
         get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
     private val voiceDirectory: File
@@ -817,6 +820,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         try {
+            speakerEncoderIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
                 .setTitle("Personal AI 说话人特征模型")
                 .setDescription("下载 ZONOS3 MECT-B2 speaker encoder（约 45 MB）")
@@ -838,9 +842,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speakerEncoderButton.text = "正在校验说话人特征模型…"
         verifyExecutor.execute {
             val valid = try {
-                speakerEncoderFile.isFile &&
-                    speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
-                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                if (!speakerEncoderFile.isFile ||
+                    speakerEncoderFile.length() != SPEAKER_ENCODER_BYTES
+                ) {
+                    false
+                } else if (speakerEncoderIntegrityCache.isVerified()) {
+                    true
+                } else {
+                    val actualSha = sha256(speakerEncoderFile)
+                    val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                    if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
+                    matches
+                }
             } catch (_: Exception) { false }
             runOnUiThread {
                 activeSpeakerEncoderDownloadId = -1L
@@ -850,6 +863,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文、意大利语或中意混合音频，并提取 192 维声音特征。"
                 } else {
                     speakerEncoderFile.delete()
+                    speakerEncoderIntegrityCache.invalidate()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
                 }
@@ -3204,7 +3218,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
-                    sha256(speakerEncoderFile).equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                    (speakerEncoderIntegrityCache.isVerified() || run {
+                        val actualSha = sha256(speakerEncoderFile)
+                        val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                        if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
+                        matches
+                    })
                 if (!validModel) throw IllegalStateException("说话人模型校验失败，请重新下载。")
                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                     throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
