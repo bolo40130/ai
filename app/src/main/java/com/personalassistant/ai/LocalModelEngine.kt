@@ -397,7 +397,8 @@ class LocalModelEngine(context: Context) {
         contextReadyAtElapsedMs: Long? = null,
         memoryPreparationStartedAtElapsedMs: Long? = null
     ) {
-        worker.execute {
+        try {
+            worker.execute {
             val activeConversation = conversation
             if (!isReady || activeConversation == null) {
                 onError(IllegalStateException("请先下载并加载本地模型。"))
@@ -519,6 +520,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Throwable) {
                 if (cancelled.get()) finishCancelled() else finishNormally(error)
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            onError(error)
         }
     }
 
