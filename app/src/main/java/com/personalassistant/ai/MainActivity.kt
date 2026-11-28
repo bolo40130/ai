@@ -919,8 +919,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val validation = runCatching {
                     val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
                     val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
-                    if (backboneValid) verifiedTtsAssetIds.add("backbone") else verifiedTtsAssetIds.remove("backbone")
-                    if (decoderValid) verifiedTtsAssetIds.add("decoder") else verifiedTtsAssetIds.remove("decoder")
+                    if (backboneValid) verifiedTtsAssetIds.add("backbone") else {
+                        verifiedTtsAssetIds.remove("backbone")
+                        backboneFile.delete()
+                    }
+                    if (decoderValid) verifiedTtsAssetIds.add("decoder") else {
+                        verifiedTtsAssetIds.remove("decoder")
+                        decoderFile.delete()
+                    }
                     val requiredBytes =
                         (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
                         (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
