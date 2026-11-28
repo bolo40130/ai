@@ -1513,7 +1513,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                     return@runMemoryTask
                 }
-                if (!automatic) engineStatus.text = "正在用独立临时会话整理旧对话；不会改变当前聊天内容…"
+                if (!automatic) engineStatus.text = "正在整理旧对话；完成后会重建聊天会话，不保留摘要提示…"
                 localEngine.generateConversationSummary(
                     batch = batch,
                     onComplete = { summary ->
