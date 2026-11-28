@@ -905,6 +905,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun installTtsModels() {
+        if (nativeTtsReady) {
+            ttsModelButton.text = "本地语音模型已加载"
+            engineStatus.text = "ZONOS3 本地语音模型已经加载，无需重复占用内存加载。"
+            return
+        }
         val checkLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (checkLease == null) {
             engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后检查语音模型。"
