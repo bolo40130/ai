@@ -24,6 +24,7 @@ java -version 2>&1 | grep -q '17\.' || fail "Use JDK 17."
 gradle --version | grep -Eq '^Gradle 8\.9$' || fail "Use Gradle 8.9 to match the checked-in build workflow."
 
 : "${ANDROID_HOME:?`ANDROID_HOME` must point to the Android SDK}"
+[[ -f "$ANDROID_HOME/platforms/android-35/android.jar" ]] || fail "Install Android SDK Platform 35 first."
 NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$NDK_VERSION}"
 [[ -d "$NDK_ROOT" ]] || fail "Android NDK $NDK_VERSION not found at $NDK_ROOT."
 [[ -x "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]] || fail "Android ARM64 API 26 NDK linker is missing."
