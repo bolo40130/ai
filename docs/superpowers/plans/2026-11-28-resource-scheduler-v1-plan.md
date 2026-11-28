@@ -30,6 +30,9 @@
 - [x] Bound bilingual memory retrieval to query-term frequency statistics, lazily tokenize Chinese bigrams and cap each retrieval query at 96 unique terms.
 - [x] Clear temporary microphone, VAD, ASR, TTS and speaker-embedding buffers on completion, cancellation and failure paths.
 - [x] Preserve typed chat text when the local model is not yet ready instead of clearing an unsent message.
+- [x] Publish native TTS readiness before releasing its resource lease, preventing a queued speech request from incorrectly falling back to system TTS during the load callback race.
+- [x] Unload partially initialized speaker/TTS native runtimes on failure and clear extracted speaker-embedding arrays and serialization bytes on every exit path.
+- [x] Remove invalid TTS asset files before calculating redownload storage requirements.
 - [x] Perform a source-only diff review; no whitespace errors or unfinished implementation placeholders remain.
 
 ## Validation environment note
