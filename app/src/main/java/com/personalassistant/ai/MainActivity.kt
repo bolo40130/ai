@@ -2677,10 +2677,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingAsrRequest = null
-                        if (activityDestroyed || cancelAsrOnGrant) {
+                        if (activityDestroyed || !asrActivityForeground || cancelAsrOnGrant) {
                             cancelAsrOnGrant = false
                             grantedLease.close()
-                            if (!activityDestroyed) asrStatus.text = "已取消等待中的离线识别。"
+                            if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
                         } else {
                             queuedAsrLease = grantedLease
                             startOfflineAsrRecording()
@@ -4130,6 +4130,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
+        // A queued request must not acquire the microphone after the Activity
+        // moves to the background. Handle both still-pending requests and the
+        // narrow grant-to-main-thread handoff window.
+        if (pendingAsrRequest != null) {
+            if (pendingAsrRequest?.isPending == true) {
+                pendingAsrRequest?.cancel()
+                cancelAsrOnGrant = false
+            } else {
+                cancelAsrOnGrant = true
+            }
+            pendingAsrRequest = null
+        }
+        queuedAsrLease?.close()
+        queuedAsrLease = null
         if (asrRecorder.isCaptureActive() || asrBusy) {
             asrRecorder.stop()
             if (::asrStatus.isInitialized) {
