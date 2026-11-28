@@ -93,7 +93,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Add model TTFT, total generation time and character throughput metrics at the engine boundary.
 - [x] Add process PSS, Java heap and Android thermal-state snapshot diagnostics.
 - [ ] Add continuous CPU and battery/power profiling on the target device.
-- [ ] Verify a hard native inference cancellation path; current LiteRT-LM callback cancellation may allow underlying decode to finish.
+- [ ] Stress-test `Conversation.cancelProcess()` on ROG Phone 7 to confirm native decoding stops promptly, resources are released, and repeated cancel/restart cycles remain stable; do not assume immediate hard interruption from the UI stop.
 - [ ] Benchmark chat, ASR and TTS separately and together under thermal load.
 
 ### 4. Italian learning
