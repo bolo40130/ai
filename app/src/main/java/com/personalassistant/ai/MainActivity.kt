@@ -3543,11 +3543,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     embeddingBytes.fill(0)
                                 }
                                 val languageCode = if (profile == "zh") "cmn" else "it"
-                                val audio = NativeVoiceEngine.nativeGenerateSpeech(
-                                    segment.text, embedding, languageCode
-                                ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                val audio = try {
+                                    NativeVoiceEngine.nativeGenerateSpeech(
+                                        segment.text, embedding, languageCode
+                                    ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                } finally {
+                                    embedding.fill(0f)
+                                }
                                 if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                                if (playbackEpoch != streamEpoch) break
+                                if (playbackEpoch != streamEpoch) {
+                                    audio.fill(0f)
+                                    break
+                                }
                                 playClonedAudio(audio, expectedEpoch = playbackEpoch)
                             }
                             runOnUiThread {
@@ -3618,11 +3625,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             embeddingBytes.fill(0)
                         }
                         val languageCode = if (profile == "zh") "cmn" else "it"
-                        val audio = NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
-                            ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                        val audio = try {
+                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                                ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                        } finally {
+                            embedding.fill(0f)
+                        }
                         if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
                         if (playbackEpoch == streamEpoch) {
                             playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                        } else {
+                            audio.fill(0f)
                         }
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) engineStatus.text =
@@ -3673,79 +3686,85 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
+    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
     private fun playClonedAudio(
         audio: FloatArray,
         waitUntilPlayed: Boolean = true,
         expectedEpoch: Long = streamEpoch
     ) {
         val playbackEpoch = expectedEpoch
-        if (playbackEpoch != streamEpoch) return
-        val minBuffer = AudioTrack.getMinBufferSize(
-            44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
-        val pcm = ShortArray(audio.size) { index ->
-            (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-        }
-        synchronized(audioTrackLock) {
-            var track = clonedAudioTrack
-            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
-                track?.release()
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        try {
+            if (playbackEpoch != streamEpoch) return
+            val minBuffer = AudioTrack.getMinBufferSize(
+                44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuffer <= 0) throw IllegalStateException("设备不支持 44.1 kHz 单声道 PCM 播放。")
+            val pcm = ShortArray(audio.size) { index ->
+                (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+            }
+            try {
+                synchronized(audioTrackLock) {
+                    var track = clonedAudioTrack
+                    if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                        track?.release()
+                        track = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(44100)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build()
+                            )
+                            .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
+                            .setTransferMode(AudioTrack.MODE_STREAM)
                             .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(44100)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(maxOf(minBuffer * 2, 64 * 1024))
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-                clonedAudioTrack = track
-            }
-            val startHead = track.playbackHeadPosition.toLong()
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-            var offset = 0
-            while (offset < pcm.size) {
-                // A Stop action changes the epoch and stops the track. Do not keep
-                // feeding PCM into a stopped/reused AudioTrack after cancellation.
-                if (playbackEpoch != streamEpoch) return
-                val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
-                if (written < 0) {
-                    if (playbackEpoch != streamEpoch) return
-                    throw IllegalStateException("AudioTrack 写入失败：$written")
+                        clonedAudioTrack = track
+                    }
+                    val startHead = track.playbackHeadPosition.toLong()
+                    if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+                    var offset = 0
+                    while (offset < pcm.size) {
+                        if (playbackEpoch != streamEpoch) return
+                        val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                        if (written < 0) {
+                            if (playbackEpoch != streamEpoch) return
+                            throw IllegalStateException("AudioTrack 写入失败：$written")
+                        }
+                        if (written == 0) {
+                            if (playbackEpoch != streamEpoch) return
+                            continue
+                        }
+                        offset += written
+                    }
+                    if (waitUntilPlayed) {
+                        val targetHead = startHead + pcm.size
+                        val deadline = SystemClock.elapsedRealtime() + pcm.size * 1000L / 44_100L + 5_000L
+                        while (
+                            AudioPlaybackWaitPolicy.shouldWait(
+                                playbackEpoch,
+                                streamEpoch,
+                                track.playState == AudioTrack.PLAYSTATE_PLAYING,
+                                track.playbackHeadPosition.toLong(),
+                                targetHead
+                            ) && SystemClock.elapsedRealtime() < deadline
+                        ) {
+                            Thread.sleep(8L)
+                        }
+                    }
                 }
-                if (written == 0) {
-                    if (playbackEpoch != streamEpoch) return
-                    continue
-                }
-                offset += written
+            } finally {
+                pcm.fill(0)
             }
-            if (waitUntilPlayed) {
-                val targetHead = startHead + pcm.size
-                // AudioTrack.pause()/flush()/stop() may reset playbackHeadPosition
-                // to zero. Waiting only for targetHead can then block forever and
-                // hold audioTrackLock through Activity destruction.
-                val deadline = SystemClock.elapsedRealtime() + pcm.size * 1000L / 44_100L + 5_000L
-                while (
-                    AudioPlaybackWaitPolicy.shouldWait(
-                        playbackEpoch,
-                        streamEpoch,
-                        track.playState == AudioTrack.PLAYSTATE_PLAYING,
-                        track.playbackHeadPosition.toLong(),
-                        targetHead
-                    ) && SystemClock.elapsedRealtime() < deadline
-                ) {
-                    Thread.sleep(8L)
-                }
-            }
+        } finally {
+            // JNI waveforms are temporary sensitive buffers; clear on success,
+            // cancellation, or playback failure.
+            audio.fill(0f)
         }
     }
 
