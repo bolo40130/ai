@@ -1,5 +1,7 @@
 # Stage 16 — Release hardening and project audit
 
+> Historical Stage 16 snapshot. Later stages changed voice generation, cancellation, ASR, memory and resource scheduling. Use the current README and later stage notes for present-day behavior; this file records what was true at Stage 16.
+
 ## Changes in this stage
 
 - Move ZONOS3 model downloads to Android's app-specific external-files destination API instead of constructing a raw `file://` destination URI.
@@ -41,7 +43,7 @@ This proves the expected native libraries are packaged in the CI artifact. It do
 
 ### Voice generation
 - Whole-utterance CPU generation, not streaming; each request is capped at about 12 seconds.
-- No cancel / interrupt control during native generation or playback.
+- At Stage 16 there was no cancel / interrupt control during native generation or playback. Later integration added `Conversation.cancelProcess()` and stale-output suppression; prompt native resource release still requires ROG Phone 7 stress testing.
 - No Vulkan acceleration; speed and memory footprint on the target phone are unknown.
 - Mixed-profile selection is heuristic: text containing both CJK characters and Latin letters selects `mix`; an explicit user override would be more reliable.
 - Three separate embeddings are stored, but distinct audible styles must be validated by listening tests.
