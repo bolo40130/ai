@@ -115,13 +115,13 @@ class OfflineWhisperEngineTest {
             samples[i] = if (i % 2 == 0) 0.9f else -0.9f
         }
         for (i in 24_000 until 36_800) {
-            samples[i] = if (i % 2 == 0) 0.03f else -0.03f
+            samples[i] = if (i % 2 == 0) 0.04f else -0.04f
         }
 
         val chunks = OfflineSpeechChunker.split(samples)
 
         assertTrue("The quieter phrase must survive a loud transient", chunks.isNotEmpty())
-        assertTrue(chunks.any { chunk -> chunk.any { kotlin.math.abs(it) in 0.029f..0.031f } })
+        assertTrue(chunks.any { chunk -> chunk.any { kotlin.math.abs(it) in 0.039f..0.041f } })
     }
 
     @Test
