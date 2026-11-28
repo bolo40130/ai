@@ -106,12 +106,17 @@ internal object MemorySearch {
         normalized: String,
         queryTerms: Set<String>
     ): DocumentStats {
-        val frequencies = HashMap<String, Int>(queryTerms.size)
+        var frequencies: HashMap<String, Int>? = null
         var tokenCount = 0
         fun addToken(token: String) {
             if (token in stopWords) return
             tokenCount++
-            if (token in queryTerms) frequencies[token] = (frequencies[token] ?: 0) + 1
+            if (token in queryTerms) {
+                val counts = frequencies ?: HashMap<String, Int>(queryTerms.size).also {
+                    frequencies = it
+                }
+                counts[token] = (counts[token] ?: 0) + 1
+            }
         }
 
         for (match in tokenRegex.findAll(normalized)) {
@@ -129,7 +134,7 @@ internal object MemorySearch {
                 addToken(token)
             }
         }
-        return DocumentStats(tokenCount, frequencies)
+        return DocumentStats(tokenCount, frequencies ?: emptyMap())
     }
 
     private fun bm25(
