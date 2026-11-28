@@ -703,6 +703,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     }
                 }
+                RuntimeResidencyPolicy.Runtime.ASR -> {
+                    if (asrEngine == null) {
+                        evictAt(index + 1)
+                    } else {
+                        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+                        try {
+                            asrExecutor.execute {
+                                val unloaded = closeAsrEngineSynchronously()
+                                mainHandler.post {
+                                    if (!unloaded) {
+                                        onFailure("离线识别模型仍在使用或无法释放")
+                                    } else {
+                                        evictAt(index + 1)
+                                    }
+                                }
+                            }
+                        } catch (error: java.util.concurrent.RejectedExecutionException) {
+                            onFailure("无法释放离线识别模型：" + (error.message ?: "任务队列已关闭"))
+                        }
+                    }
+                }
             }
         }
         evictAt(0)
@@ -3409,12 +3430,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             } catch (error: Exception) {
                                 runOnUiThread {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "提取失败：${error.message ?: "原生声音引擎错误"}"
+                                    voiceStatus.text = "提取失败（其他推理模型已释放）：${error.message ?: "原生声音引擎错误"}"
                                 }
                             } catch (error: UnsatisfiedLinkError) {
                                 runOnUiThread {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
+                                    voiceStatus.text = "原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}"
                                 }
                             } finally {
                                 extractedEmbedding?.fill(0.0f)
