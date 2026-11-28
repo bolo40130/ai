@@ -92,6 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
+    private val pendingTtsAssetVerificationIds = ConcurrentHashMap.newKeySet<Long>()
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
@@ -788,34 +789,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun installTtsModels() {
+        val checkLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (checkLease == null) {
+            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后检查语音模型。"
+            return
+        }
         val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
         val decoderFile = TtsModelStore.file(this, TtsModelStore.decoder)
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在检查语音模型…"
-        verifyExecutor.execute {
-            val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
-            val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
-            val requiredBytes =
-                (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
-                (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
-                200L * 1024L * 1024L
-            val storagePath = backboneFile.parentFile?.absolutePath ?: filesDir.absolutePath
-            val availableBytes = StatFs(storagePath).availableBytes
-            runOnUiThread {
-                if (backboneValid && decoderValid) {
-                    loadNativeTtsModels(backboneFile, decoderFile)
-                } else if (availableBytes < requiredBytes) {
-                    ttsModelButton.isEnabled = true
-                    ttsModelButton.text = "下载语音合成模型"
-                    engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
-                } else {
-                    if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
-                    if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
-                    ttsModelButton.isEnabled = true
-                    ttsModelButton.text = "正在下载语音合成模型…"
-                    engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+        try {
+            verifyExecutor.execute {
+                val validation = runCatching {
+                    TtsModelStore.isValid(backboneFile, TtsModelStore.backbone) to
+                        TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
+                }
+                runOnUiThread {
+                    checkLease.close()
+                    if (activityDestroyed) return@runOnUiThread
+                    val (backboneValid, decoderValid) = validation.getOrElse {
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新检查语音模型"
+                        engineStatus.text = "语音模型校验失败：" + (it.message ?: "未知错误")
+                        return@runOnUiThread
+                    }
+                    val requiredBytes =
+                        (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
+                        (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
+                        200L * 1024L * 1024L
+                    val storagePath = backboneFile.parentFile?.absolutePath ?: filesDir.absolutePath
+                    val availableBytes = StatFs(storagePath).availableBytes
+                    if (backboneValid && decoderValid) {
+                        loadNativeTtsModels(backboneFile, decoderFile)
+                    } else if (availableBytes < requiredBytes) {
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "下载语音合成模型"
+                        engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
+                    } else {
+                        if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
+                        if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "正在下载语音合成模型…"
+                        engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                    }
                 }
             }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            checkLease.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "重新检查语音模型"
+            engineStatus.text = "无法启动语音模型校验：" + (error.message ?: "任务队列已关闭")
         }
     }
 
@@ -847,40 +870,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyDownloadedTtsAsset(asset: TtsModelStore.Asset, downloadId: Long) {
+        if (!pendingTtsAssetVerificationIds.add(downloadId)) return
+        val verifyLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (verifyLease == null) {
+            mainHandler.postDelayed({
+                pendingTtsAssetVerificationIds.remove(downloadId)
+                if (!activityDestroyed) verifyDownloadedTtsAsset(asset, downloadId)
+            }, 1_000L)
+            return
+        }
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在校验 ${asset.fileName}…"
-        verifyExecutor.execute {
-            val file = TtsModelStore.file(this, asset)
-            val valid = try { TtsModelStore.isValid(file, asset) } catch (_: Exception) { false }
-            runOnUiThread {
-                if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
-                    activeBackboneDownloadId = -1L
-                    voicePrefs.edit().remove("tts_download_backbone").apply()
-                }
-                if (asset.id == "decoder" && activeDecoderDownloadId == downloadId) {
-                    activeDecoderDownloadId = -1L
-                    voicePrefs.edit().remove("tts_download_decoder").apply()
-                }
-                if (!valid) {
-                    file.delete()
-                    ttsModelButton.isEnabled = true
-                    ttsModelButton.text = "重新下载语音合成模型"
-                    engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
-                } else {
-                    val bothValid = TtsModelStore.isValid(
-                        TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
-                    ) && TtsModelStore.isValid(
-                        TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
-                    )
-                    ttsModelButton.isEnabled = true
-                    ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
-                    engineStatus.text = if (bothValid) {
-                        "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
+        try {
+            verifyExecutor.execute {
+                val file = TtsModelStore.file(this, asset)
+                val valid = runCatching { TtsModelStore.isValid(file, asset) }.getOrDefault(false)
+                runOnUiThread {
+                    verifyLease.close()
+                    pendingTtsAssetVerificationIds.remove(downloadId)
+                    if (activityDestroyed) return@runOnUiThread
+                    if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
+                        activeBackboneDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_backbone").apply()
+                    }
+                    if (asset.id == "decoder" && activeDecoderDownloadId == downloadId) {
+                        activeDecoderDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_decoder").apply()
+                    }
+                    if (!valid) {
+                        file.delete()
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新下载语音合成模型"
+                        engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
                     } else {
-                        "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
+                        val bothValid = TtsModelStore.isValid(
+                            TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
+                        ) && TtsModelStore.isValid(
+                            TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
+                        )
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
+                        engineStatus.text = if (bothValid) {
+                            "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
+                        } else {
+                            "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
+                        }
                     }
                 }
             }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            verifyLease.close()
+            pendingTtsAssetVerificationIds.remove(downloadId)
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "重新检查语音模型"
+            engineStatus.text = "无法启动语音模型校验：" + (error.message ?: "任务队列已关闭")
         }
     }
 
