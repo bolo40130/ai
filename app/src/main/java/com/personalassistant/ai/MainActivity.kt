@@ -136,6 +136,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var previousPronunciationMode: SpeechRecognitionMode? = null
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
+    private val asrIdleEvictionRunnable = Runnable {
+        if (!activityDestroyed && !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null) {
+            try {
+                asrExecutor.execute { closeAsrEngineSynchronously() }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // Activity teardown owns the final recognizer cleanup.
+            }
+        }
+    }
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
@@ -2625,17 +2634,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun releaseOfflineAsrLease() {
-        // Keep the Whisper runtime warm only when no other task is waiting.
-        // Serialize close with onStop/onDestroy/model-delete so the native engine
-        // is never closed twice or concurrently with a queued cleanup.
-        if (AppWorkGate.hasPendingTaskOtherThan(AppWorkGate.Task.OFFLINE_ASR)) {
-            closeAsrEngineSynchronously()
-        }
+        // Keep Whisper warm briefly for rapid repeated dictation, but do not retain
+        // its native weights indefinitely while the user is chatting or idle.
+        val anotherTaskWaiting = AppWorkGate.hasPendingTaskOtherThan(AppWorkGate.Task.OFFLINE_ASR)
+        if (anotherTaskWaiting) closeAsrEngineSynchronously()
         offlineAsrLease?.close()
         offlineAsrLease = null
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        if (!anotherTaskWaiting && !activityDestroyed) {
+            mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
+        }
     }
 
     private fun startOfflineAsrRecording() {
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         if (pendingAsrRequest != null) {
             asrStatus.text = "离线识别已在等待设备资源，请再次点击可取消等待。"
             return
@@ -4196,6 +4208,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         try {
             asrExecutor.execute {
                 closeAsrEngineSynchronously()
@@ -4285,6 +4298,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         queuedChatLease = null
         queuedChatMessage = null
         cancelChatOnGrant = false
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
         queuedAsrLease?.close()
@@ -4393,6 +4407,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val STREAM_TTS_CHUNK_CHARS = 90
+        private const val ASR_IDLE_EVICTION_MS = 60_000L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
