@@ -195,7 +195,38 @@ class LocalMemoryStore(context: Context) {
         }
         root.put("facts", keptFacts)
         root.put("messages", keptMessages)
+
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val keptSummaries = JSONArray()
+        var removedAutomaticSummary = false
+        for (index in 0 until summaries.length()) {
+            val item = summaries.optJSONObject(index) ?: continue
+            val tags = item.optJSONArray("tags") ?: JSONArray()
+            val searchable = buildString {
+                append(item.optString("title")).append('\n').append(item.optString("content"))
+                for (tagIndex in 0 until tags.length()) append('\n').append(tags.optString(tagIndex))
+            }
+            if (query.isBlank() || searchable.contains(query, ignoreCase = true)) {
+                removed++
+                if (item.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE) {
+                    removedAutomaticSummary = true
+                }
+            } else keptSummaries.put(item)
+        }
+        root.put("stageSummaries", keptSummaries)
+        if (removedAutomaticSummary) root.remove("conversationCompaction")
         return removed
+    }
+
+    private fun invalidateAutomaticCompaction(root: JSONObject) {
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val kept = JSONArray()
+        for (index in 0 until summaries.length()) {
+            val item = summaries.optJSONObject(index) ?: continue
+            if (item.optString("title") != AUTO_COMPACTION_SUMMARY_TITLE) kept.put(item)
+        }
+        root.put("stageSummaries", kept)
+        root.remove("conversationCompaction")
     }
 
     @Synchronized
@@ -561,6 +592,8 @@ class LocalMemoryStore(context: Context) {
         if (index !in 0 until messages.length()) return false
         messages.remove(index)
         root.put("messages", messages)
+        // A derived summary may contain the deleted turn in paraphrased form.
+        invalidateAutomaticCompaction(root)
         writeRoot(root)
         return true
     }
@@ -570,6 +603,7 @@ class LocalMemoryStore(context: Context) {
     fun clearConversationHistory() {
         val root = readRoot()
         root.put("messages", JSONArray())
+        invalidateAutomaticCompaction(root)
         writeRoot(root)
     }
 
@@ -582,7 +616,7 @@ class LocalMemoryStore(context: Context) {
                 val role = item.optString("role")
                 val content = item.optString("content")
                 if ((role == "user" || role == "assistant") && content.isNotBlank()) {
-                    add(Message(role, content, item.optLong("time", 0L)))
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
                 }
             }
         }
@@ -706,7 +740,7 @@ class LocalMemoryStore(context: Context) {
                 val role = item.optString("role")
                 val content = item.optString("content")
                 if ((role == "user" || role == "assistant") && content.isNotBlank()) {
-                    add(Message(role, content, item.optLong("time", 0L)))
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
                 }
             }
         }

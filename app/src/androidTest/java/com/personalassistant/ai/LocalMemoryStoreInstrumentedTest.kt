@@ -36,6 +36,44 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun forgettingOrDeletingConversationInvalidatesDerivedRollingSummary() {
+        repeat(24) { index -> store.add("user", "ordinary-conversation-item-$index") }
+        val batch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(batch != null)
+        assertTrue(store.commitConversationCompaction(
+            "用户讨论了秘密关键词，并明确要求保留项目目标和下一步。", batch!!.throughMessageId
+        ))
+        assertEquals(1, store.forget("秘密关键词"))
+        assertTrue(store.stageSummaries().isEmpty())
+        assertTrue(store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10) != null)
+
+        val nextBatch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(nextBatch != null)
+        assertTrue(store.commitConversationCompaction(
+            "滚动摘要保留普通讨论、项目目标和下一步计划。", nextBatch!!.throughMessageId
+        ))
+        assertTrue(store.deleteConversationMessage(0))
+        assertTrue(store.stageSummaries().none { it.title == "自动滚动摘要" })
+    }
+
+    @Test
+    fun clearingConversationHistoryRemovesOnlyDerivedSummaryAndKeepsManualStageNotes() {
+        repeat(20) { index -> store.add("user", "history-item-$index") }
+        val batch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(batch != null)
+        assertTrue(store.commitConversationCompaction(
+            "自动摘要记录旧聊天中的项目进度和下一步安排。", batch!!.throughMessageId
+        ))
+        store.saveStageSummary("人工项目笔记", "这是用户手动保存的独立项目阶段总结，清空聊天时继续保留。")
+
+        store.clearConversationHistory()
+
+        assertTrue(store.history().isEmpty())
+        assertEquals(listOf("人工项目笔记"), store.stageSummaries().map { it.title })
+        assertEquals(null, store.pendingConversationCompaction())
+    }
+
+    @Test
     fun conversationCompactionUsesBoundedBatchesAndAdvancesOnlyAfterCommit() {
         repeat(24) { index -> store.add("user", "conversation-item-$index") }
 
