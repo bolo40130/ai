@@ -91,6 +91,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var nativeTtsReady = false
     private var tts: TextToSpeech? = null
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
+    private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
@@ -1207,6 +1208,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { tts?.stop() } catch (_: Throwable) {}
         pendingTtsUtterances.values.forEach { it.countDown() }
         pendingTtsUtterances.clear()
+        pendingManualTtsCompletions.values.forEach { it() }
+        pendingManualTtsCompletions.clear()
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
@@ -2966,6 +2969,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    /**
+     * Speak a manual system-TTS batch under one resource lease. Each utterance has
+     * an exactly-once completion callback, so errors, stop and OEM callbacks cannot
+     * leak the lease or release it before the last queued language segment finishes.
+     */
+    private fun speakSystemTtsBatch(segments: List<Pair<String, String>>, status: String) {
+        val valid = segments.filter { it.first.isNotBlank() }
+        if (valid.isEmpty()) return
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+        if (lease == null) {
+            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后再朗读。"
+            return
+        }
+        val remaining = java.util.concurrent.atomic.AtomicInteger(valid.size)
+        val released = AtomicBoolean(false)
+        val completions = valid.mapIndexed { index, _ ->
+            val once = AtomicBoolean(false)
+            val id = "manual-system-$index-${SystemClock.elapsedRealtimeNanos()}"
+            id to {
+                if (once.compareAndSet(false, true) && remaining.decrementAndGet() == 0 &&
+                    released.compareAndSet(false, true)
+                ) lease.close()
+            }
+        }
+        completions.forEach { (id, completion) -> pendingManualTtsCompletions[id] = completion }
+        try {
+            valid.forEachIndexed { index, (text, languageTag) ->
+                val id = completions[index].first
+                val parameters = Bundle().apply {
+                    putString("language", languageTag.replace('-', '_'))
+                }
+                val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                val result = tts?.speak(text, mode, parameters, id) ?: TextToSpeech.ERROR
+                if (result == TextToSpeech.ERROR) {
+                    pendingManualTtsCompletions.remove(id)?.invoke()
+                }
+            }
+            engineStatus.text = status
+        } catch (error: Throwable) {
+            completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
+            engineStatus.text = "系统语音启动失败：" + (error.message ?: "未知错误")
+        }
+    }
+
     private fun speakText(text: String) {
         val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
             !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
@@ -3056,14 +3103,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
                 }
             } else {
-                // Use a language-specific system voice for each text run rather than
-                // sending an entire mixed sentence to one language's pronunciation model.
-                segments.forEach { segment ->
-                    val language = if (segment.language == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-                    tts?.setLanguage(language)
-                    tts?.speak(segment.text, TextToSpeech.QUEUE_ADD, null, "assistant_mixed_fallback")
-                }
-                engineStatus.text = "中文或意大利语声音档案尚未全部准备，已按语言分段使用系统语音。"
+                // Preserve language-specific pronunciation while holding one lease
+                // across the complete mixed-language system-TTS batch.
+                speakSystemTtsBatch(
+                    segments.map { it.text to if (it.language == "zh") "zh-CN" else "it-IT" },
+                    "中文或意大利语声音档案尚未全部准备，已按语言分段使用系统语音。"
+                )
             }
             return
         }
@@ -3137,7 +3182,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (nativeTtsReady && !embeddingFile.isFile) {
             engineStatus.text = "尚未准备" + voiceLanguageLabel(profile) + "声音档案，暂时使用系统语音朗读。"
         }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
+        speakSystemTtsBatch(
+            listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
+            "正在使用系统语音朗读。"
+        )
     }
 
     /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
@@ -3534,13 +3582,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
                 override fun onDone(utteranceId: String?) {
-                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                    if (utteranceId != null) {
+                        pendingTtsUtterances.remove(utteranceId)?.countDown()
+                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
+                    }
                 }
                 override fun onError(utteranceId: String?) {
-                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                    if (utteranceId != null) {
+                        pendingTtsUtterances.remove(utteranceId)?.countDown()
+                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
+                    }
                 }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    if (utteranceId != null) pendingTtsUtterances.remove(utteranceId)?.countDown()
+                    if (utteranceId != null) {
+                        pendingTtsUtterances.remove(utteranceId)?.countDown()
+                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
+                    }
                 }
             })
         }
@@ -3686,6 +3743,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeRecognizer?.destroy()
         activeRecognizer = null
         tts?.stop()
+        pendingManualTtsCompletions.values.forEach { it() }
+        pendingManualTtsCompletions.clear()
         synchronized(audioTrackLock) {
             try { clonedAudioTrack?.pause(); clonedAudioTrack?.flush(); clonedAudioTrack?.release() } catch (_: Exception) {}
             clonedAudioTrack = null
