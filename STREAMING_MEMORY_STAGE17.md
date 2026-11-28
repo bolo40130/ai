@@ -1,5 +1,7 @@
 # Streaming conversation, private memory and cancellation
 
+> Historical Stage 17 notes updated on 2026-11-28. Later iterations expanded memory encryption/retrieval and wired cancellation into the LiteRT-LM conversation API. The current source and README are authoritative where older stage notes differ.
+
 ## Current implementation
 
 ### Text streaming
@@ -19,17 +21,17 @@
 ### Stop behavior
 - The Stop button invalidates the active speech epoch, suppresses late text chunks, stops Android TTS and flushes/stops AudioTrack.
 - Partial assistant text already generated is retained in history.
-- **Important limitation:** LiteRT-LM's current async callback API path does not expose a verified hard cancellation handle in this integration. The UI and audio stop promptly, but the underlying decoder may continue until its callback returns. A new generation is blocked until the old callback releases the active turn.
+- The current integration calls LiteRT-LM `Conversation.cancelProcess()` for active generation, suppresses late chunks, and rebuilds the conversation before the next turn. Stop latency and native decoder/resource release still require stress testing on the ROG Phone 7; do not infer instantaneous hardware-level cancellation from the UI response.
 
 ### Local memory
-- Uses an app-private JSON file, not the old SharedPreferences-only store.
+- Uses a versioned encrypted file in app-private storage, not a plaintext JSON file.
 - Keeps at most 500 messages (up to 3,000 characters each) and 100 explicit user-approved facts.
 - Migrates legacy SharedPreferences message history when needed.
 - Supports Chinese, English and Italian remember/forget commands.
 - Provides a UI to inspect and delete saved facts.
-- Query-time retrieval uses recent turns plus lexical keyword matching for older turns and explicit facts. Chinese uses character bigrams; Latin text uses word tokens.
+- Query-time retrieval uses recent turns plus corpus-aware BM25 ranking over decrypted in-memory candidates, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. Saved vocabulary expands Chinese/Italian query terms across languages. Retrieval remains lexical rather than neural-vector search.
 - Context supplied to the model is bounded to approximately 4,500 characters.
-- Memory is not encrypted separately from Android app-private storage. Retrieval is lexical, not semantic vector search.
+- Conversation content and explicit facts are encrypted at rest with AES-256-GCM using an Android Keystore-held key. The decrypted snapshot cache exists only in process memory; no plaintext search index is persisted.
 
 ## Latency and reliability
 - Streaming text reduces perceived wait time but does not make the underlying model decode faster.
