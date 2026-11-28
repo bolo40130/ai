@@ -64,7 +64,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 ### Voice reference profiles and cloning runtime
 
 - Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed (`mix`).
-- Audio can be recorded or imported through Android's document picker. Imported audio is limited to 5 minutes and 100 MB.
+- Voice-clone reference audio is imported through Android's document picker; the app does not record voice-cloning samples. Imported audio is limited to 5 minutes and 100 MB per language profile.
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
 - The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
 - TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
