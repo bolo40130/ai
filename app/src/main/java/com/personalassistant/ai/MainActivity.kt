@@ -631,6 +631,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Evicts incompatible long-lived runtimes while the caller holds AppWorkGate.
+     * Chat and ZONOS3 are mutually exclusive; ASR retains its bounded idle policy.
+     */
+    private fun prepareRuntimeFor(
+        target: RuntimeResidencyPolicy.Target,
+        onReady: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        val evictions = RuntimeResidencyPolicy.evictionsFor(target)
+        fun evictAt(index: Int) {
+            if (activityDestroyed) {
+                onFailure("应用正在关闭")
+                return
+            }
+            if (index >= evictions.size) {
+                onReady()
+                return
+            }
+            when (evictions[index]) {
+                RuntimeResidencyPolicy.Runtime.CHAT -> {
+                    if (!localEngine.isReady) {
+                        evictAt(index + 1)
+                    } else {
+                        try {
+                            localEngine.unload { unloaded ->
+                                mainHandler.post {
+                                    if (!unloaded) {
+                                        onFailure("聊天模型仍在运行或无法释放")
+                                    } else {
+                                        if (::downloadButton.isInitialized && modelFile.exists()) {
+                                            downloadButton.text = "本地模型已下载（未加载）"
+                                        }
+                                        evictAt(index + 1)
+                                    }
+                                }
+                            }
+                        } catch (error: Exception) {
+                            onFailure("无法卸载聊天模型：" + (error.message ?: "未知错误"))
+                        }
+                    }
+                }
+                RuntimeResidencyPolicy.Runtime.TTS -> {
+                    if (!nativeTtsReady) {
+                        evictAt(index + 1)
+                    } else {
+                        try {
+                            verifyExecutor.execute {
+                                val unloaded = runCatching {
+                                    if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                        throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                                    }
+                                    NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                    true
+                                }.getOrDefault(false)
+                                if (unloaded) nativeTtsReady = false
+                                mainHandler.post {
+                                    if (!unloaded) {
+                                        onFailure("ZONOS3 语音运行时释放失败")
+                                    } else {
+                                        if (::ttsModelButton.isInitialized) {
+                                            ttsModelButton.text = "重新加载本地语音模型"
+                                        }
+                                        evictAt(index + 1)
+                                    }
+                                }
+                            }
+                        } catch (error: java.util.concurrent.RejectedExecutionException) {
+                            onFailure("无法启动 ZONOS3 释放任务：" + (error.message ?: "任务队列已关闭"))
+                        }
+                    }
+                }
+            }
+        }
+        evictAt(0)
+    }
+
     private fun loadLocalModelWithLease(memoryContext: String, onStatus: (String) -> Unit) {
         if (modelLoadInProgress || localEngine.isReady) {
             queuedModelLoadLease?.close()
@@ -668,26 +745,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         modelLoadInProgress = true
         activeModelLoadLease = lease
-        try {
-            localEngine.load(modelFile.absolutePath, memoryContext) { status ->
-                try {
-                    onStatus(status)
-                } finally {
-                    if (!status.contains("正在加载本地模型")) {
-                        modelLoadInProgress = false
-                        if (!activityDestroyed) {
-                            lease.close()
-                            if (activeModelLoadLease === lease) activeModelLoadLease = null
+        prepareRuntimeFor(
+            target = RuntimeResidencyPolicy.Target.CHAT,
+            onReady = {
+                if (activityDestroyed) {
+                    modelLoadInProgress = false
+                    if (activeModelLoadLease === lease) activeModelLoadLease = null
+                    lease.close()
+                } else {
+                    try {
+                        localEngine.load(modelFile.absolutePath, memoryContext) { status ->
+                            try {
+                                onStatus(status)
+                            } finally {
+                                if (!status.contains("正在加载本地模型")) {
+                                    modelLoadInProgress = false
+                                    if (!activityDestroyed) {
+                                        lease.close()
+                                        if (activeModelLoadLease === lease) activeModelLoadLease = null
+                                    }
+                                }
+                            }
                         }
+                    } catch (error: Exception) {
+                        modelLoadInProgress = false
+                        lease.close()
+                        if (activeModelLoadLease === lease) activeModelLoadLease = null
+                        onStatus("无法启动本地模型加载：" + (error.message ?: "未知错误"))
                     }
                 }
+            },
+            onFailure = { reason ->
+                modelLoadInProgress = false
+                lease.close()
+                if (activeModelLoadLease === lease) activeModelLoadLease = null
+                if (!activityDestroyed) onStatus("加载聊天模型前无法释放其他模型：" + reason)
             }
-        } catch (error: Exception) {
-            modelLoadInProgress = false
-            lease.close()
-            if (activeModelLoadLease === lease) activeModelLoadLease = null
-            onStatus("无法启动本地模型加载：" + (error.message ?: "未知错误"))
-        }
+        )
     }
 
     private fun installModel() {
@@ -1076,44 +1170,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         ttsModelButton.isEnabled = false
-        ttsModelButton.text = "正在加载语音模型…"
-        engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
-        try {
-            verifyExecutor.execute {
-                val result = try {
-                    val loaded = NativeVoiceEngine.ensureLibraryLoaded() &&
-                        NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
-                    if (!loaded) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                    loaded
-                } catch (error: Throwable) {
-                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                    false
-                }
-                // Publish readiness before releasing the gate. A queued TTS request
-                // can be granted immediately on release and must see the loaded runtime.
-                nativeTtsReady = result
-                if (activityDestroyed && result) {
-                    runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                    nativeTtsReady = false
-                }
-                loadLease.close()
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    ttsModelButton.isEnabled = true
-                    ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
-                    engineStatus.text = if (result && nativeTtsReady) {
-                        "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
-                    } else {
-                        "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
+        ttsModelButton.text = "正在准备语音模型内存…"
+        engineStatus.text = if (localEngine.isReady) {
+            "正在释放聊天模型，为 ZONOS3 语音模型腾出内存…"
+        } else {
+            "正在检查设备内存并准备加载 ZONOS3…"
+        }
+        prepareRuntimeFor(
+            target = RuntimeResidencyPolicy.Target.TTS,
+            onReady = {
+                if (activityDestroyed) {
+                    loadLease.close()
+                } else {
+                    ttsModelButton.text = "正在加载语音模型…"
+                    engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
+                    try {
+                        verifyExecutor.execute {
+                            val result = try {
+                                val loaded = NativeVoiceEngine.ensureLibraryLoaded() &&
+                                    NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+                                if (!loaded) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                                loaded
+                            } catch (_: Throwable) {
+                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                                false
+                            }
+                            // Publish readiness before releasing the gate so queued TTS
+                            // work cannot observe a stale runtime state.
+                            nativeTtsReady = result
+                            if (activityDestroyed && result) {
+                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                                nativeTtsReady = false
+                            }
+                            loadLease.close()
+                            runOnUiThread {
+                                if (activityDestroyed) return@runOnUiThread
+                                ttsModelButton.isEnabled = true
+                                ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
+                                engineStatus.text = if (result && nativeTtsReady) {
+                                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。聊天模型已释放，需要聊天时可重新加载。"
+                                } else {
+                                    "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验；聊天模型需要时可重新加载。"
+                                }
+                            }
+                        }
+                    } catch (error: java.util.concurrent.RejectedExecutionException) {
+                        loadLease.close()
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新加载本地语音模型"
+                        engineStatus.text = "无法启动语音模型加载：" + (error.message ?: "任务队列已关闭")
                     }
                 }
+            },
+            onFailure = { reason ->
+                loadLease.close()
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = "重新加载本地语音模型"
+                if (!activityDestroyed) {
+                    engineStatus.text = "加载语音模型前无法释放聊天模型：" + reason
+                }
             }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
-            loadLease.close()
-            ttsModelButton.isEnabled = true
-            ttsModelButton.text = "重新加载本地语音模型"
-            engineStatus.text = "无法启动语音模型加载：" + (error.message ?: "任务队列已关闭")
-        }
+        )
     }
 
     private fun sha256(file: File): String {
@@ -3230,82 +3347,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         voicePrepareInProgress = true
-        voiceStatus.text = "正在加载原生 MECT-B2 引擎并提取${voiceLanguageLabel(language)}特征…"
-        try {
-            verifyExecutor.execute {
-            val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
-            var extractedEmbedding: FloatArray? = null
-            var plainEmbeddingBytes: ByteArray? = null
-            try {
-                voiceVault.decryptFile(wav, wavPlain, language, "prepared")
-                val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
-                    (speakerEncoderIntegrityCache.isVerified() || run {
-                        val actualSha = sha256(speakerEncoderFile)
-                        val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
-                        if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
-                        matches
-                    })
-                if (!validModel) {
-                    speakerEncoderIntegrityCache.invalidate()
-                    speakerEncoderFile.delete()
-                    throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
-                }
-                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
-                    throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
-                }
-                if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
-                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
-                    throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
-                }
-                val embedding = try {
-                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
-                        ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
-                } finally {
-                    // The encoder is needed only for this one extraction; do not retain
-                    // its model weights after the 192-d profile has been produced.
-                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
-                }
-                extractedEmbedding = embedding
-                if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
-                    throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
-                }
-                val output = voiceEmbeddingFile(language)
-                val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
-                try {
-                    val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
-                    embedding.forEach { bytes.putFloat(it) }
-                    plainEmbeddingBytes = bytes.array()
-                    plainEmbedding.writeBytes(plainEmbeddingBytes!!)
-                    voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
-                } finally {
-                    plainEmbedding.delete()
-                }
-                runOnUiThread {
+        voiceStatus.text = "正在释放其他模型并提取${voiceLanguageLabel(language)}说话人特征…"
+        prepareRuntimeFor(
+            target = RuntimeResidencyPolicy.Target.SPEAKER_ENCODER,
+            onReady = {
+                if (activityDestroyed) {
                     voicePrepareInProgress = false
-                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。"
+                    embeddingLease.close()
+                } else {
+                    try {
+                        verifyExecutor.execute {
+                            val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
+                            var extractedEmbedding: FloatArray? = null
+                            var plainEmbeddingBytes: ByteArray? = null
+                            try {
+                                voiceVault.decryptFile(wav, wavPlain, language, "prepared")
+                                val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
+                                    (speakerEncoderIntegrityCache.isVerified() || run {
+                                        val actualSha = sha256(speakerEncoderFile)
+                                        val matches = actualSha.equals(SPEAKER_ENCODER_SHA256, ignoreCase = true)
+                                        if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
+                                        matches
+                                    })
+                                if (!validModel) {
+                                    speakerEncoderIntegrityCache.invalidate()
+                                    speakerEncoderFile.delete()
+                                    throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
+                                }
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
+                                }
+                                if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
+                                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
+                                    throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
+                                }
+                                val embedding = try {
+                                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
+                                        ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                                } finally {
+                                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
+                                }
+                                extractedEmbedding = embedding
+                                if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
+                                    throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
+                                }
+                                val output = voiceEmbeddingFile(language)
+                                val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
+                                try {
+                                    val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
+                                    embedding.forEach { bytes.putFloat(it) }
+                                    plainEmbeddingBytes = bytes.array()
+                                    plainEmbedding.writeBytes(plainEmbeddingBytes!!)
+                                    voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
+                                } finally {
+                                    plainEmbedding.delete()
+                                }
+                                runOnUiThread {
+                                    voicePrepareInProgress = false
+                                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    voicePrepareInProgress = false
+                                    voiceStatus.text = "提取失败：${error.message ?: "原生声音引擎错误"}"
+                                }
+                            } catch (error: UnsatisfiedLinkError) {
+                                runOnUiThread {
+                                    voicePrepareInProgress = false
+                                    voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
+                                }
+                            } finally {
+                                extractedEmbedding?.fill(0.0f)
+                                plainEmbeddingBytes?.fill(0)
+                                wavPlain.delete()
+                                embeddingLease.close()
+                            }
+                        }
+                    } catch (error: java.util.concurrent.RejectedExecutionException) {
+                        embeddingLease.close()
+                        voicePrepareInProgress = false
+                        voiceStatus.text = "无法启动特征提取任务：" + (error.message ?: "任务队列已关闭")
+                    }
                 }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    voicePrepareInProgress = false
-                    voiceStatus.text = "提取失败：${error.message ?: "原生声音引擎错误"}"
-                }
-            } catch (error: UnsatisfiedLinkError) {
-                runOnUiThread {
-                    voicePrepareInProgress = false
-                    voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
-                }
-            } finally {
-                extractedEmbedding?.fill(0.0f)
-                plainEmbeddingBytes?.fill(0)
-                wavPlain.delete()
+            },
+            onFailure = { reason ->
                 embeddingLease.close()
+                voicePrepareInProgress = false
+                if (!activityDestroyed) voiceStatus.text = "提取说话人特征前无法释放其他模型：" + reason
             }
-            }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
-            embeddingLease.close()
-            voicePrepareInProgress = false
-            voiceStatus.text = "无法启动特征提取任务：" + (error.message ?: "任务队列已关闭")
-        }
+        )
     }
 
     private fun queryDisplayName(uri: Uri): String? {
