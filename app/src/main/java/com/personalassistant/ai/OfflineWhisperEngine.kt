@@ -89,19 +89,22 @@ class OfflineWhisperEngine(
         require(samples.size <= 16000 * OfflineAsrRecorder.MAX_DURATION_SECONDS) {
             "Audio exceeds the 90-second safety limit"
         }
-        require(samples.all { it.isFinite() && it in -1.0f..1.0f }) {
-            "Audio contains invalid PCM samples"
+        for (sample in samples) {
+            require(sample.isFinite() && sample >= -1.0f && sample <= 1.0f) {
+                "Audio contains invalid PCM samples"
+            }
         }
 
         val started = System.nanoTime()
-        // Do not bypass VAD: silence/transient-only recordings should return an empty transcript.
-        val segments = OfflineSpeechChunker.split(samples)
+        // Keep only sample ranges in memory; materialize and wipe one VAD chunk at a time.
+        val ranges = OfflineSpeechChunker.splitRanges(samples)
 
         val transcripts = mutableListOf<String>()
         val languages = linkedSetOf<String>()
-        for (segment in segments) {
+        for (range in ranges) {
             check(!isCancelled()) { "Speech recognition cancelled" }
             val stream = recognizer.createStream()
+            val segment = samples.copyOfRange(range.first, range.last + 1)
             try {
                 stream.setOption("language_candidates", mode.languageHint)
                 stream.acceptWaveform(segment, sampleRate = 16000)
@@ -112,13 +115,14 @@ class OfflineWhisperEngine(
                 if (result.lang.isNotBlank()) languages += result.lang
             } finally {
                 stream.release()
+                segment.fill(0.0f)
             }
         }
         return OfflineTranscript(
             text = OfflineSpeechChunker.stitch(transcripts),
             detectedLanguage = languages.joinToString("+"),
             elapsedMs = (System.nanoTime() - started) / 1_000_000L,
-            segmentCount = segments.size
+            segmentCount = ranges.size
         )
     }
 
