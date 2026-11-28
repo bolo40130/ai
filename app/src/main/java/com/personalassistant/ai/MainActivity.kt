@@ -1067,7 +1067,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
                         val pss = metrics.processPssKb?.let { " · PSS " + (it / 1024) + " MB" } ?: ""
                         val delta = metrics.processPssDeltaKb?.let {
-                            "（变化 " + if (it >= 0) "+" + (it / 1024) else (it / 1024).toString() + " MB）"
+                            val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
+                            "（变化 " + value + " MB）"
                         } ?: ""
                         engineStatus.text = "推理性能：首段 " + first + " · 总计 " + metrics.totalMs +
                             " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta
