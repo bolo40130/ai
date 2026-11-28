@@ -57,6 +57,20 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun forgettingSourceMessageInvalidatesRollingSummaryEvenWhenSummaryParaphrasesIt() {
+        repeat(24) { index -> store.add("user", "source-message-$index") }
+        val batch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(batch != null)
+        assertTrue(store.commitConversationCompaction(
+            "用户讨论了某个敏感私人事项，并决定暂缓公开。", batch!!.throughMessageId
+        ))
+        // The summary deliberately does not contain the exact source phrase.
+        assertEquals(1, store.forget("source-message-0"))
+        assertTrue(store.stageSummaries().isEmpty())
+        assertTrue(store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10) != null)
+    }
+
+    @Test
     fun clearingConversationHistoryRemovesOnlyDerivedSummaryAndKeepsManualStageNotes() {
         repeat(20) { index -> store.add("user", "history-item-$index") }
         val batch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)

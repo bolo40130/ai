@@ -188,14 +188,23 @@ class LocalMemoryStore(context: Context) {
         }
         val messages = root.optJSONArray("messages") ?: JSONArray()
         val keptMessages = JSONArray()
+        var removedConversationMessage = false
         for (i in 0 until messages.length()) {
             val item = messages.optJSONObject(i) ?: continue
             val content = item.optString("content")
-            if (query.isNotBlank() && content.contains(query, ignoreCase = true)) removed++ else keptMessages.put(item)
+            if (query.isNotBlank() && content.contains(query, ignoreCase = true)) {
+                removed++
+                removedConversationMessage = true
+            } else keptMessages.put(item)
         }
         root.put("facts", keptFacts)
         root.put("messages", keptMessages)
 
+        // A summary can paraphrase a deleted turn without repeating the search phrase.
+        // If any source message was forgotten, discard the derived rolling summary and cursor.
+        if (removedConversationMessage) {
+            invalidateAutomaticCompaction(root)
+        }
         val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
         val keptSummaries = JSONArray()
         var removedAutomaticSummary = false
