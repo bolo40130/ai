@@ -1464,6 +1464,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status: String,
         reschedule: Boolean = false
     ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread { finishRollingSummary(automatic, status, reschedule) }
+            return
+        }
         memorySendInProgress = false
         if (automatic) automaticSummaryInProgress = false
         cancelButton.isEnabled = streamingVoiceEnabled
