@@ -936,9 +936,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Triple(backboneValid to decoderValid, requiredBytes, availableBytes)
                 }
                 runOnUiThread {
-                    checkLease.close()
-                    if (activityDestroyed) return@runOnUiThread
+                    if (activityDestroyed) {
+                        checkLease.close()
+                        return@runOnUiThread
+                    }
                     val (validity, requiredBytes, availableBytes) = validation.getOrElse {
+                        checkLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新检查语音模型"
                         engineStatus.text = "语音模型校验失败：" + (it.message ?: "未知错误")
@@ -946,17 +949,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val (backboneValid, decoderValid) = validity
                     if (backboneValid && decoderValid) {
-                        loadNativeTtsModels(backboneFile, decoderFile)
-                    } else if (availableBytes < requiredBytes) {
+                        loadNativeTtsModels(backboneFile, decoderFile, checkLease)
+                    } else {
+                        checkLease.close()
+                        if (availableBytes < requiredBytes) {
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "下载语音合成模型"
                         engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
-                    } else {
-                        if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
-                        if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "正在下载语音合成模型…"
-                        engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                        } else {
+                            if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
+                            if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "正在下载语音合成模型…"
+                            engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                        }
                     }
                 }
             }
@@ -1058,8 +1064,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun loadNativeTtsModels(backbone: File, decoder: File) {
-        val loadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+    private fun loadNativeTtsModels(
+        backbone: File,
+        decoder: File,
+        existingLease: AppWorkGate.Lease? = null
+    ) {
+        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (loadLease == null) {
             engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后加载语音模型。"
             return
