@@ -70,10 +70,14 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         val marker = File(modelDirectory, ".verified")
         val files = WhisperModelFiles.fromDirectory(modelDirectory)
-        val markerStamp = marker.toStamp()
+        var markerStamp = marker.toStamp()
         val encoderStamp = files.encoder.toStamp()
         val decoderStamp = files.decoder.toStamp()
         val tokensStamp = files.tokens.toStamp()
+        val metadata = marker.readLines().mapNotNull { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
+        }.toMap()
         val cached = cachedInstalledModel
         if (cached != null &&
             cached.marker == markerStamp &&
@@ -81,15 +85,23 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             cached.decoder == decoderStamp &&
             cached.tokens == tokensStamp
         ) {
-            // The app-private model files have not changed since their full
-            // SHA-256 verification. Avoid hashing ~116 MB before every recording.
             return cached.files
         }
 
-        val metadata = marker.readLines().mapNotNull { line ->
-            val separator = line.indexOf('=')
-            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
-        }.toMap()
+        // Newer installs persist these stamps after checksum verification. They
+        // survive process restarts, so a valid 116 MB model is not re-hashed at
+        // the start of every app session.
+        val persistedStampsMatch =
+            metadata["encoder_mtime"] == encoderStamp.modifiedAt.toString() &&
+                metadata["decoder_mtime"] == decoderStamp.modifiedAt.toString() &&
+                metadata["tokens_mtime"] == tokensStamp.modifiedAt.toString()
+        if (persistedStampsMatch) {
+            cachedInstalledModel = InstalledCache(
+                files, markerStamp, encoderStamp, decoderStamp, tokensStamp
+            )
+            return files
+        }
+
         val valid = listOf(
             "encoder" to files.encoder,
             "decoder" to files.decoder,
@@ -101,6 +113,27 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             cachedInstalledModel = null
             return null
         }
+
+        val updatedMarker = buildString {
+            append("archive=").append(metadata["archive"]).append('\n')
+            append("encoder=").append(files.encoder.length()).append(':')
+                .append(metadata["encoder"]?.substringAfter(':')).append('\n')
+            append("decoder=").append(files.decoder.length()).append(':')
+                .append(metadata["decoder"]?.substringAfter(':')).append('\n')
+            append("tokens=").append(files.tokens.length()).append(':')
+                .append(metadata["tokens"]?.substringAfter(':')).append('\n')
+            append("encoder_mtime=").append(encoderStamp.modifiedAt).append('\n')
+            append("decoder_mtime=").append(decoderStamp.modifiedAt).append('\n')
+            append("tokens_mtime=").append(tokensStamp.modifiedAt).append('\n')
+        }
+        // Keep the old marker intact if atomic replacement is unavailable.
+        val markerTemp = File(modelDirectory, ".verified.tmp")
+        val markerUpdated = runCatching {
+            markerTemp.writeText(updatedMarker)
+            markerTemp.renameTo(marker)
+        }.getOrDefault(false)
+        if (markerUpdated) markerStamp = marker.toStamp() else markerTemp.delete()
+
         cachedInstalledModel = InstalledCache(
             files, markerStamp, encoderStamp, decoderStamp, tokensStamp
         )
@@ -150,7 +183,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 "archive=" + expectedArchiveSha + "\n" +
                     "encoder=" + extracted.encoder.length() + ":" + sha256(extracted.encoder) + "\n" +
                     "decoder=" + extracted.decoder.length() + ":" + sha256(extracted.decoder) + "\n" +
-                    "tokens=" + extracted.tokens.length() + ":" + sha256(extracted.tokens) + "\n"
+                    "tokens=" + extracted.tokens.length() + ":" + sha256(extracted.tokens) + "\n" +
+                    "encoder_mtime=" + extracted.encoder.lastModified() + "\n" +
+                    "decoder_mtime=" + extracted.decoder.lastModified() + "\n" +
+                    "tokens_mtime=" + extracted.tokens.lastModified() + "\n"
             )
 
             checkNotCancelled()
