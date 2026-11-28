@@ -656,7 +656,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     engineStatus.text = status
-                                    if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                                    if (localEngine.isReady) {
+                                        downloadButton.text = "本地模型已就绪"
+                                        scheduleAutomaticSummary()
+                                    }
                                 }
                             }
                         }
@@ -666,7 +669,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     engineStatus.text = "$status（本机记忆暂不可用，本次不注入历史记忆）"
-                                    if (localEngine.isReady) downloadButton.text = "本地模型已就绪"
+                                    if (localEngine.isReady) {
+                                        downloadButton.text = "本地模型已就绪"
+                                        scheduleAutomaticSummary()
+                                    }
                                 }
                             }
                         }
