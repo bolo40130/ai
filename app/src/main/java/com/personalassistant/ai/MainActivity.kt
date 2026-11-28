@@ -134,6 +134,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activityDestroyed = false
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
+    @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
     @Volatile private var pendingUserSendAfterSummary = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -601,6 +602,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun loadLocalModelWithLease(memoryContext: String, onStatus: (String) -> Unit) {
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            onStatus("另一个高负载任务正在使用设备资源，请稍后加载聊天模型。")
+            return
+        }
+        try {
+            localEngine.load(modelFile.absolutePath, memoryContext) { status ->
+                onStatus(status)
+                if (!status.contains("正在加载本地模型")) lease.close()
+            }
+        } catch (error: Exception) {
+            lease.close()
+            onStatus("无法启动本地模型加载：" + (error.message ?: "未知错误"))
+        }
+    }
+
     private fun installModel() {
         if (localEngine.isReady) {
             engineStatus.text = "本地 AI 已就绪"
@@ -655,7 +673,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runMemoryTask(
                     operation = { memoryStore.contextForModel() },
                     onSuccess = { context ->
-                        localEngine.load(modelFile.absolutePath, context) { status ->
+                        loadLocalModelWithLease(context) { status ->
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     engineStatus.text = status
@@ -668,7 +686,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     },
                     onFailure = {
-                        localEngine.load(modelFile.absolutePath, "") { status ->
+                        loadLocalModelWithLease("") { status ->
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     engineStatus.text = "$status（本机记忆暂不可用，本次不注入历史记忆）"
@@ -866,26 +884,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun loadNativeTtsModels(backbone: File, decoder: File) {
+        val loadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (loadLease == null) {
+            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后加载语音模型。"
+            return
+        }
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在加载语音模型…"
         engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
-        verifyExecutor.execute {
-            val result = try {
-                NativeVoiceEngine.ensureLibraryLoaded() &&
-                    NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
-            } catch (error: Throwable) {
-                false
-            }
-            runOnUiThread {
-                ttsModelButton.isEnabled = true
-                ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
-                nativeTtsReady = result
-                engineStatus.text = if (result) {
-                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
-                } else {
-                    "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
+        try {
+            verifyExecutor.execute {
+                val result = try {
+                    NativeVoiceEngine.ensureLibraryLoaded() &&
+                        NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
+                } catch (error: Throwable) {
+                    false
+                } finally {
+                    loadLease.close()
+                }
+                runOnUiThread {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = if (result) "本地语音模型已加载" else "重新加载本地语音模型"
+                    nativeTtsReady = result
+                    engineStatus.text = if (result) {
+                        "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。"
+                    } else {
+                        "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验。"
+                    }
                 }
             }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            loadLease.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "重新加载本地语音模型"
+            engineStatus.text = "无法启动语音模型加载：" + (error.message ?: "任务队列已关闭")
         }
     }
 
@@ -1530,6 +1562,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         memorySendInProgress = false
+        rollingSummaryLease?.close()
+        rollingSummaryLease = null
         if (automatic) automaticSummaryInProgress = false
         cancelButton.isEnabled = streamingVoiceEnabled
         if (status.isNotBlank() && !activityDestroyed) engineStatus.text = status
@@ -1552,6 +1586,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else engineStatus.text = "请先结束当前对话、录音或数据操作，再生成滚动摘要。"
             return
         }
+        val summaryLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (summaryLease == null) {
+            if (automatic) scheduleAutomaticSummary(60_000L)
+            else engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后生成摘要。"
+            return
+        }
+        rollingSummaryLease = summaryLease
         memorySendInProgress = true
         automaticSummaryInProgress = automatic
         cancelButton.isEnabled = true
