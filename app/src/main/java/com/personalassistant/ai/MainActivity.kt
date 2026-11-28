@@ -298,18 +298,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        chatTabButton.isEnabled = false
+        chatTabButton.text = "聊天 ✓"
         chatTabButton.setOnClickListener {
             chatScreen.visibility = View.VISIBLE
             toolsScroll.visibility = View.GONE
-            chatTabButton.isEnabled = false
-            toolsTabButton.isEnabled = true
+            chatTabButton.text = "聊天 ✓"
+            toolsTabButton.text = "工具与设置"
         }
         toolsTabButton.setOnClickListener {
             chatScreen.visibility = View.GONE
             toolsScroll.visibility = View.VISIBLE
-            chatTabButton.isEnabled = true
-            toolsTabButton.isEnabled = false
+            chatTabButton.text = "聊天"
+            toolsTabButton.text = "工具与设置 ✓"
         }
 
         modeButton = Button(this).apply {
@@ -379,6 +379,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         }
+        toolsContent.addView(TextView(this).apply {
+            text = "意大利语学习"
+            textSize = 18f
+            setPadding(0, 4, 0, 4)
+        })
         val learningControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         learningControls.addView(learningModeButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -396,6 +401,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showItalianLearningProgress() }
         })
 
+        toolsContent.addView(TextView(this).apply {
+            text = "本地模型"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
         downloadButton = Button(this).apply {
             text = "下载本地模型（约 614 MB）"
             setOnClickListener { installModel() }
@@ -505,6 +515,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showModelManagement() }
         })
 
+        toolsContent.addView(TextView(this).apply {
+            text = "记忆与数据"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
         toolsContent.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
             setOnClickListener { showLongTermMemories() }
@@ -528,6 +543,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(Button(this).apply {
             text = "设备性能诊断"
             setOnClickListener { showDevicePerformanceDiagnostics() }
+        })
+        toolsContent.addView(TextView(this).apply {
+            text = "意大利语学习工具"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
         })
         toolsContent.addView(Button(this).apply {
             text = "意大利语词汇本 · 今日复习"
