@@ -30,7 +30,7 @@
 - [x] Bound bilingual memory retrieval to query-term frequency statistics, lazily tokenize Chinese bigrams and cap each retrieval query at 96 unique terms.
 - [x] Clear temporary microphone, VAD, ASR, TTS and speaker-embedding buffers on completion, cancellation and failure paths.
 - [x] Preserve typed chat text when the local model is not yet ready instead of clearing an unsent message.
-- [x] Perform a source-only diff review; no whitespace errors or newly added TODO/FIXME markers remain.
+- [x] Perform a source-only diff review; no whitespace errors or unfinished implementation placeholders remain.
 
 ## Validation environment note
 
