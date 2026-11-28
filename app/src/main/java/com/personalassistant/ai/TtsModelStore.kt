@@ -41,8 +41,16 @@ object TtsModelStore {
     }
 
     fun isValid(file: File, asset: Asset): Boolean {
-        if (!file.isFile || file.length() != asset.bytes) return false
-        return sha256(file).equals(asset.sha256, ignoreCase = true)
+        val integrityCache = ModelIntegrityCache(file, asset.sha256)
+        if (!file.isFile || file.length() != asset.bytes) {
+            integrityCache.invalidate()
+            return false
+        }
+        if (integrityCache.isVerified()) return true
+        val actualSha = sha256(file)
+        val valid = actualSha.equals(asset.sha256, ignoreCase = true)
+        if (valid) integrityCache.markVerified(actualSha) else integrityCache.invalidate()
+        return valid
     }
 
     private fun sha256(file: File): String {
