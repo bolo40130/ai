@@ -16,10 +16,27 @@ internal object AppWorkGate {
         EXCLUSIVE(10)
     }
 
+    data class Diagnostics(
+        val activeTask: Task?,
+        val activeLeaseAgeMs: Long,
+        val pendingCount: Int,
+        val oldestPendingTask: Task?,
+        val oldestPendingWaitMs: Long
+    )
+
+    private data class ActiveLease(
+        val task: Task,
+        val token: Long,
+        val acquiredAtNanos: Long
+    )
+
     class Lease internal constructor(
         private val task: Task,
-        private val token: Long
+        private val token: Long,
+        internal val acquiredAtNanos: Long
     ) : AutoCloseable {
+        fun ageMillis(nowNanos: Long = System.nanoTime()): Long =
+            ((nowNanos - acquiredAtNanos).coerceAtLeast(0L) / 1_000_000L)
         private val released = java.util.concurrent.atomic.AtomicBoolean(false)
 
         override fun close() {
@@ -67,7 +84,7 @@ internal object AppWorkGate {
         Thread(runnable, "AppWorkGateTimeout").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
     private val leaseLock = Any()
-    private var activeLease: Pair<Task, Long>? = null
+    private var activeLease: ActiveLease? = null
     private var nextLeaseToken = 1L
     private var nextRequestId = 1L
     private var nextSequence = 1L
@@ -121,8 +138,9 @@ internal object AppWorkGate {
 
     private fun createLeaseLocked(task: Task): Lease {
         val token = nextLeaseToken++
-        activeLease = task to token
-        return Lease(task, token)
+        val acquiredAtNanos = System.nanoTime()
+        activeLease = ActiveLease(task, token, acquiredAtNanos)
+        return Lease(task, token, acquiredAtNanos)
     }
 
     private fun cancelRequest(requestId: Long) {
@@ -147,7 +165,8 @@ internal object AppWorkGate {
 
     private fun release(task: Task, token: Long) {
         val next = synchronized(leaseLock) {
-            if (activeLease != (task to token)) return@synchronized null
+            val current = activeLease
+            if (current == null || current.task != task || current.token != token) return@synchronized null
             activeLease = null
             val nowNanos = System.nanoTime()
             val selected = pending
@@ -197,8 +216,21 @@ internal object AppWorkGate {
     internal fun hasPendingTaskOtherThan(task: Task): Boolean =
         synchronized(leaseLock) { pending.any { it.task != task } }
 
-    internal fun activeTaskForTest(): Task? = synchronized(leaseLock) { activeLease?.first }
+    internal fun activeTaskForTest(): Task? = synchronized(leaseLock) { activeLease?.task }
     internal fun pendingCountForTest(): Int = synchronized(leaseLock) { pending.size }
-    fun activeTaskForDiagnostics(): Task? = synchronized(leaseLock) { activeLease?.first }
-    fun pendingCountForDiagnostics(): Int = synchronized(leaseLock) { pending.size }
+    fun diagnosticsSnapshot(): Diagnostics = synchronized(leaseLock) {
+        val now = System.nanoTime()
+        val oldest = pending.minByOrNull { it.enqueuedAtNanos }
+        val active = activeLease
+        Diagnostics(
+            activeTask = active?.task,
+            activeLeaseAgeMs = active?.let { ((now - it.acquiredAtNanos).coerceAtLeast(0L) / 1_000_000L) } ?: 0L,
+            pendingCount = pending.size,
+            oldestPendingTask = oldest?.task,
+            oldestPendingWaitMs = oldest?.let { ((now - it.enqueuedAtNanos).coerceAtLeast(0L) / 1_000_000L) } ?: 0L
+        )
+    }
+
+    fun activeTaskForDiagnostics(): Task? = diagnosticsSnapshot().activeTask
+    fun pendingCountForDiagnostics(): Int = diagnosticsSnapshot().pendingCount
 }
