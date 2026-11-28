@@ -1,7 +1,15 @@
 # Stage 10 — Android native ZONOS3 porting gate
 
-## Current truth
-The Android app currently prepares private voice references and can download a speaker-encoder GGUF, but it does not execute ZONOS3 inference. Playback remains Android system TTS. Do not describe the current APK as having working voice cloning.
+## Historical Stage 10 status — superseded by later implementation
+
+The paragraph and implementation sequence below document the original feasibility gate as it stood before the JNI speaker encoder and TTS generation work. They are retained as historical engineering context and must not be used as a description of the current source tree.
+
+## Current integration status (2026-11-28)
+
+- The source now contains JNI integration for the pinned MECT-B2 speaker encoder, ZONOS3 backbone/decoder lifecycle, text normalization, native generation and Android PCM playback.
+- The native-enabled build is intended to package `libpersonal_ai_voice.so` for `arm64-v8a`; the standard Debug APK does not contain this library.
+- The native-enabled APK has **not** been built and validated from the current `main` head in this review. A successful compile/package would still not prove model loading, voice similarity, pronunciation quality, latency, memory safety or thermal stability on the ROG Phone 7.
+- The physical-device acceptance tests below remain mandatory. Do not describe voice cloning as device-verified until those tests pass.
 
 ## Upstream facts checked 2026-11-26
 The upstream ZONOS3-Mini GGML implementation is a C++/ggml CPU/CUDA/Metal/Vulkan runtime. Its documented CMake build also builds the `zyphra-textnorm` Rust submodule with Cargo. Upstream documents desktop builds, not an Android NDK/JNI recipe; Android arm64 is therefore a porting task, not a guaranteed supported target.
