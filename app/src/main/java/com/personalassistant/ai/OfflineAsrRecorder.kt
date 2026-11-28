@@ -59,6 +59,8 @@ class OfflineAsrRecorder(
                 var pcmSamples = ShortArray(minOf(maxSamples, sampleRate * INITIAL_BUFFER_SECONDS))
                 val shortBuffer = ShortArray(maxOf(2048, minBufferBytes / 2))
                 var written = 0
+                var captured: FloatArray? = null
+                var failureMessage: String? = null
                 try {
                     recorder.startRecording()
                     while (recording.get() && written < maxSamples) {
@@ -79,19 +81,22 @@ class OfflineAsrRecorder(
                     }
                     recording.set(false)
                     if (written < sampleRate / 2) {
-                        throw IllegalStateException("录音太短，请至少说话半秒。")
+                        failureMessage = "录音太短，请至少说话半秒。"
+                    } else {
+                        captured = Pcm16Normalizer.toFloatArray(pcmSamples, written)
                     }
-                    onComplete(Pcm16Normalizer.toFloatArray(pcmSamples, written))
                 } catch (error: Exception) {
-                    if (recording.get()) onError(error.message ?: "录音失败")
+                    if (recording.get()) failureMessage = error.message ?: "录音失败"
                     else if (written >= sampleRate / 2) {
-                        onComplete(Pcm16Normalizer.toFloatArray(pcmSamples, written))
-                    } else onError("录音已取消。")
+                        captured = Pcm16Normalizer.toFloatArray(pcmSamples, written)
+                    } else failureMessage = "录音已取消。"
                 } finally {
                     recording.set(false)
                     runCatching { recorder.release() }
                     if (audioRecord === recorder) audioRecord = null
                 }
+                // Invoke exactly one terminal callback, after the microphone is released.
+                captured?.let(onComplete) ?: onError(failureMessage ?: "录音失败")
             }.apply {
                 name = "PersonalAI-OfflineASR-Capture"
                 start()
