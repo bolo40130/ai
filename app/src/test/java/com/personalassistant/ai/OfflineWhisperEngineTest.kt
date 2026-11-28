@@ -78,6 +78,16 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun vadRejectsOnlyShortTransientNoise() {
+        val samples = FloatArray(16_000)
+        // A 20 ms click exceeds the energy floor but is too short to be speech.
+        for (i in 4_000 until 4_320) {
+            samples[i] = if (i % 2 == 0) 0.9f else -0.9f
+        }
+        assertTrue(OfflineSpeechChunker.split(samples).isEmpty())
+    }
+
+    @Test
     fun vadFindsSpeechAndDropsLongSilence() {
         val samples = FloatArray(16_000 * 4)
         for (i in 8_000 until 24_000) {
