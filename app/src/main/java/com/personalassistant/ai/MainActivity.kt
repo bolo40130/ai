@@ -2655,7 +2655,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startOfflineAsrRecording() {
-        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         pendingAsrRequest?.let { request ->
             if (request.isPending) {
                 request.cancel()
@@ -2700,6 +2699,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             queuedAsrLease = null
             return
         }
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         val lease = queuedAsrLease.also { queuedAsrLease = null }
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         if (lease == null) {
