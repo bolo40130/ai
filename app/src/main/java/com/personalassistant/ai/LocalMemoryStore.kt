@@ -641,16 +641,19 @@ class LocalMemoryStore(context: Context) {
                 expandedQuery,
                 MAX_CONTEXT_STAGE_SUMMARIES
             )
-            indexes.map { summaries[it] }.ifEmpty {
-                summaries.sortedByDescending { it.updatedAt }.take(1)
-            }
+            indexes.map { summaries[it] }
         }
         val summaryText = if (rankedSummaries.isEmpty()) "" else
             "相关阶段总结（用于延续较早的项目与学习进度）：\n" +
                 rankedSummaries.joinToString("\n") { summary ->
                     "【${summary.title}】${summary.content.take(MAX_CONTEXT_STAGE_SUMMARY_CHARS)}"
                 }
-        val priorityText = listOf(factText, summaryText).filter { it.isNotBlank() }.joinToString("\n\n")
+        // Reserve prompt space for both durable facts and phase checkpoints; a large
+        // fact list must not crowd every summary out of the bounded context.
+        val boundedFactText = factText.take(MAX_CONTEXT_FACT_CHARS)
+        val boundedSummaryText = summaryText.take(MAX_CONTEXT_SUMMARY_CHARS)
+        val priorityText = listOf(boundedFactText, boundedSummaryText)
+            .filter { it.isNotBlank() }.joinToString("\n\n")
         val historyText = if (selected.isEmpty()) "" else
             "相关历史对话：\n" + selected.joinToString("\n") {
                 "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
@@ -1019,6 +1022,8 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_RELEVANT_FACTS = 8
         private const val MAX_CONTEXT_STAGE_SUMMARIES = 4
         private const val MAX_CONTEXT_STAGE_SUMMARY_CHARS = 900
+        private const val MAX_CONTEXT_FACT_CHARS = 1200
+        private const val MAX_CONTEXT_SUMMARY_CHARS = 1400
         private const val MAX_CONTEXT_CHARS = 3600
     }
 }

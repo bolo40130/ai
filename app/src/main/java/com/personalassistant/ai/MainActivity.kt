@@ -1425,7 +1425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = { memoryStore.stageSummaries() },
             onSuccess = { summaries ->
-                val labels = summaries.map { "${it.title} · ${it.updatedAt}" }.toTypedArray()
+                val labels = summaries.mapIndexed { index, summary -> "${index + 1}. ${summary.title}" }.toTypedArray()
                 val builder = AlertDialog.Builder(this)
                     .setTitle("本机阶段总结（独立加密保存）")
                     .setNegativeButton("关闭", null)
