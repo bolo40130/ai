@@ -3947,22 +3947,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
         mainHandler.removeCallbacks(progressCheck)
         if (receiverRegistered) unregisterReceiver(downloadReceiver)
-        // Release process-global native weights only when the Activity is actually
-        // finishing. Do not unload during rotation/recreation: a new Activity may be
-        // loading the same process-global runtime at the same time.
+        // Stop queued streaming speech first. Native voice weights are process-global,
+        // so unload only after the speech worker has terminated and the exclusive gate
+        // confirms that no replacement Activity/task has started using the runtime.
+        speechQueueExecutor.shutdownNow()
         if (isFinishing && !isChangingConfigurations) {
-            nativeTtsReady = false
-            verifyExecutor.execute {
-                runCatching {
-                    if (NativeVoiceEngine.ensureLibraryLoaded()) {
-                        NativeVoiceEngine.nativeUnloadTtsRuntime()
-                        NativeVoiceEngine.nativeUnloadSpeakerEncoder()
+            try {
+                verifyExecutor.execute {
+                    val speechStopped = try {
+                        speechQueueExecutor.awaitTermination(30L, java.util.concurrent.TimeUnit.SECONDS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        false
+                    }
+                    if (speechStopped) {
+                        val unloadLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+                        if (unloadLease != null) {
+                            try {
+                                if (NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                    NativeVoiceEngine.nativeUnloadSpeakerEncoder()
+                                    nativeTtsReady = false
+                                }
+                            } catch (_: Throwable) {
+                                // Keep the process-global runtime intact if native unload fails.
+                            } finally {
+                                unloadLease.close()
+                            }
+                        }
                     }
                 }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // The verification executor is already shutting down; leave native weights resident.
             }
         }
         verifyExecutor.shutdown()
-        speechQueueExecutor.shutdownNow()
         localEngine.close {
             activeChatLease?.close()
             activeChatLease = null
