@@ -36,6 +36,33 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun conversationCompactionUsesBoundedBatchesAndAdvancesOnlyAfterCommit() {
+        repeat(24) { index -> store.add("user", "conversation-item-$index") }
+
+        val first = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(first != null)
+        assertEquals(10, first!!.messages.size)
+        assertEquals("conversation-item-0", first.messages.first().content)
+        assertTrue(store.commitConversationCompaction(
+            "阶段目标：保留前十条旧对话中的重要决定、进度和未完成事项。", first.throughMessageId
+        ))
+
+        val second = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
+        assertTrue(second != null)
+        assertEquals(10, second!!.messages.size)
+        assertEquals("conversation-item-10", second.messages.first().content)
+        assertTrue(second.previousSummary.contains("阶段目标"))
+        assertTrue(store.commitConversationCompaction(
+            "阶段目标：合并第一批与第二批旧对话，保留决定、进度和下一步。", second.throughMessageId
+        ))
+
+        assertEquals(null, store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10))
+        assertEquals("阶段目标：合并第一批与第二批旧对话，保留决定、进度和下一步。",
+            store.stageSummaries().single { it.title == "自动滚动摘要" }.content)
+        assertEquals(24, store.history().size)
+    }
+
+    @Test
     fun encryptsConversationAtRestAndReloadsWithAndroidKeystore() {
         store.add("user", "private-memory-marker-zh-it")
 

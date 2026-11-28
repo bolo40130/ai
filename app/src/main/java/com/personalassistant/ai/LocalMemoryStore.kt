@@ -53,8 +53,14 @@ data class LocalStageSummary(
     val updatedAt: Long
 )
 
+data class ConversationCompactionBatch(
+    val messages: List<LocalMemoryStore.Message>,
+    val throughMessageId: String,
+    val previousSummary: String
+)
+
 class LocalMemoryStore(context: Context) {
-    data class Message(val role: String, val content: String, val timestamp: Long = 0L)
+    data class Message(val role: String, val content: String, val timestamp: Long = 0L, val id: String = "")
 
     private val appContext = context.applicationContext
     private val storeFile = File(appContext.filesDir, "private_memory_v3.enc")
@@ -158,11 +164,14 @@ class LocalMemoryStore(context: Context) {
     private fun appendMessage(root: JSONObject, role: String, content: String): Boolean {
         if (content.isBlank() || (role != "user" && role != "assistant")) return false
         val messages = root.optJSONArray("messages") ?: JSONArray()
+        val previousTime = messages.optJSONObject(messages.length() - 1)?.optLong("time", 0L) ?: 0L
+        val timestamp = maxOf(System.currentTimeMillis(), previousTime + 1L)
         messages.put(
             JSONObject()
+                .put("id", UUID.randomUUID().toString())
                 .put("role", role)
                 .put("content", content.take(MAX_MESSAGE_CHARS))
-                .put("time", System.currentTimeMillis())
+                .put("time", timestamp)
         )
         while (messages.length() > MAX_MESSAGES) messages.remove(0)
         root.put("messages", messages)
@@ -579,6 +588,103 @@ class LocalMemoryStore(context: Context) {
         }
     }
 
+    /**
+     * Return a bounded, not-yet-compacted block of older conversation messages.
+     * The newest turns are deliberately excluded so compaction never races the live chat window.
+     */
+    @Synchronized
+    fun pendingConversationCompaction(
+        keepRecent: Int = RECENT_MESSAGES,
+        maxMessages: Int = 80
+    ): ConversationCompactionBatch? {
+        require(keepRecent in 2..100) { "保留的近期对话数量无效" }
+        require(maxMessages in 2..200) { "摘要批次大小无效" }
+        val root = readRoot()
+        val raw = root.optJSONArray("messages") ?: return null
+        val parsed = buildList {
+            for (index in 0 until raw.length()) {
+                val item = raw.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
+                }
+            }
+        }
+        val cursor = root.optJSONObject("conversationCompaction")
+        val cursorId = cursor?.optString("throughMessageId").orEmpty()
+        val cursorTime = cursor?.optLong("throughTime", 0L) ?: 0L
+        val cursorIndex = parsed.indexOfFirst { it.id == cursorId && cursorId.isNotBlank() }
+        val start = when {
+            cursorIndex >= 0 -> cursorIndex + 1
+            cursorTime > 0L -> parsed.indexOfFirst { it.timestamp > cursorTime }.let {
+                if (it >= 0) it else parsed.size
+            }
+            else -> 0
+        }
+        val end = (parsed.size - keepRecent).coerceAtLeast(0)
+        if (end - start < MIN_COMPACTION_MESSAGES) return null
+        val selected = parsed.subList(start, minOf(end, start + maxMessages))
+        if (selected.isEmpty()) return null
+        val previous = root.optJSONArray("stageSummaries")?.let { summaries ->
+            (0 until summaries.length()).mapNotNull { summaries.optJSONObject(it) }
+                .firstOrNull { it.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE }
+                ?.optString("content").orEmpty()
+        }.orEmpty()
+        return ConversationCompactionBatch(selected, selected.last().id, previous)
+    }
+
+    /**
+     * Atomically persist the merged rolling summary and advance its cursor.
+     * A failed write leaves both the previous summary and cursor untouched.
+     */
+    @Synchronized
+    fun commitConversationCompaction(summary: String, throughMessageId: String): Boolean {
+        val clean = summary.trim().take(MAX_STAGE_SUMMARY_CHARS)
+        if (clean.length < 20 || throughMessageId.isBlank()) return false
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: return false
+        val parsed = (0 until messages.length()).mapNotNull { index ->
+            messages.optJSONObject(index)?.let { item ->
+                Triple(messageId(item), item.optLong("time", 0L), index)
+            }
+        }
+        val target = parsed.firstOrNull { it.first == throughMessageId } ?: return false
+        if (target.third >= messages.length() - 2) return false
+        val current = root.optJSONObject("conversationCompaction")
+        val currentTime = current?.optLong("throughTime", 0L) ?: 0L
+        if (target.second < currentTime) return false
+
+        val summaries = root.optJSONArray("stageSummaries") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val existingIndex = (0 until summaries.length()).firstOrNull { index ->
+            summaries.optJSONObject(index)?.optString("title") == AUTO_COMPACTION_SUMMARY_TITLE
+        }
+        val existing = existingIndex?.let { summaries.optJSONObject(it) }
+        val saved = JSONObject()
+            .put("id", existing?.optString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString())
+            .put("title", AUTO_COMPACTION_SUMMARY_TITLE)
+            .put("content", clean)
+            .put("tags", JSONArray(listOf("自动摘要", "对话滚动")))
+            .put("createdAt", existing?.optLong("createdAt", now) ?: now)
+            .put("updatedAt", now)
+        if (existingIndex != null) summaries.put(existingIndex, saved) else summaries.put(saved)
+        while (summaries.length() > MAX_STAGE_SUMMARIES) summaries.remove(0)
+        root.put("stageSummaries", summaries)
+        root.put("conversationCompaction", JSONObject()
+            .put("throughMessageId", target.first)
+            .put("throughTime", target.second))
+        writeRoot(root)
+        return true
+    }
+
+    private fun messageId(item: JSONObject): String {
+        val stored = item.optString("id")
+        if (stored.isNotBlank()) return stored
+        return "legacy:" + item.optLong("time", 0L) + ":" +
+            item.optString("role") + ":" + item.optString("content").hashCode()
+    }
+
     /** Recent turns plus bilingual keyword-relevant older turns and explicit long-term facts. */
     @Synchronized
     fun contextForModel(query: String = ""): String {
@@ -872,6 +978,10 @@ class LocalMemoryStore(context: Context) {
         val facts = root.optJSONArray("facts") ?: JSONArray().also { root.put("facts", it) }
         val vocabulary = root.optJSONArray("vocabulary") ?: JSONArray().also { root.put("vocabulary", it) }
         val stageSummaries = root.optJSONArray("stageSummaries") ?: JSONArray().also { root.put("stageSummaries", it) }
+        root.optJSONObject("conversationCompaction")?.let { cursor ->
+            require(cursor.optString("throughMessageId").isNotBlank()) { "对话摘要游标无效" }
+            require(cursor.optLong("throughTime", -1L) >= 0L) { "对话摘要时间无效" }
+        }
         require(messages.length() <= MAX_MESSAGES) { "记忆对话数量超出安全上限" }
         require(facts.length() <= MAX_FACTS) { "长期记忆数量超出安全上限" }
         require(vocabulary.length() <= MAX_VOCABULARY_CARDS) { "词汇卡片数量超出安全上限" }
@@ -1000,6 +1110,8 @@ class LocalMemoryStore(context: Context) {
         private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
         private const val MAX_BACKUP_SNAPSHOT_BYTES = 8 * 1024 * 1024
         private const val MAX_MESSAGES = 500
+        private const val MIN_COMPACTION_MESSAGES = 6
+        private const val AUTO_COMPACTION_SUMMARY_TITLE = "自动滚动摘要"
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
