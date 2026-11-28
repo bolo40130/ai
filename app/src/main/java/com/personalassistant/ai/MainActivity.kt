@@ -3199,6 +3199,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
             val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
+            var extractedEmbedding: FloatArray? = null
+            var plainEmbeddingBytes: ByteArray? = null
             try {
                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
@@ -3218,15 +3220,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // its model weights after the 192-d profile has been produced.
                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                 }
+                extractedEmbedding = embedding
                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                 }
                 val output = voiceEmbeddingFile(language)
                 val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
-                val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
-                embedding.forEach { bytes.putFloat(it) }
-                plainEmbedding.writeBytes(bytes.array())
                 try {
+                    val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
+                    embedding.forEach { bytes.putFloat(it) }
+                    plainEmbeddingBytes = bytes.array()
+                    plainEmbedding.writeBytes(plainEmbeddingBytes!!)
                     voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
                 } finally {
                     plainEmbedding.delete()
@@ -3246,6 +3250,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "原生引擎加载失败：${error.message ?: "JNI 不可用"}"
                 }
             } finally {
+                extractedEmbedding?.fill(0.0f)
+                plainEmbeddingBytes?.fill(0)
                 wavPlain.delete()
                 embeddingLease.close()
             }
