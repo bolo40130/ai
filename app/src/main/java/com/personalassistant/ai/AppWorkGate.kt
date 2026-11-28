@@ -26,6 +26,12 @@ internal object AppWorkGate {
             speechPlaybackInProgress
     )
 
-    fun canStartChat(asrRecording: Boolean, asrBusy: Boolean): Boolean =
-        !asrRecording && !asrBusy
+    fun canStartChat(
+        asrRecording: Boolean,
+        asrBusy: Boolean,
+        nativeTtsInProgress: Boolean,
+        speechPlaybackInProgress: Boolean
+    ): Boolean = !(
+        asrRecording || asrBusy || nativeTtsInProgress || speechPlaybackInProgress
+    )
 }

@@ -33,9 +33,18 @@ class AppWorkGateTest {
 
     @Test
     fun chatWaitsUntilRecordingAndRecognitionHaveBothStopped() {
-        assertTrue(AppWorkGate.canStartChat(asrRecording = false, asrBusy = false))
-        assertFalse(AppWorkGate.canStartChat(asrRecording = true, asrBusy = false))
-        assertFalse(AppWorkGate.canStartChat(asrRecording = false, asrBusy = true))
-        assertFalse(AppWorkGate.canStartChat(asrRecording = true, asrBusy = true))
+        fun canStart(
+            recording: Boolean = false,
+            recognizing: Boolean = false,
+            nativeTts: Boolean = false,
+            playback: Boolean = false
+        ) = AppWorkGate.canStartChat(recording, recognizing, nativeTts, playback)
+
+        assertTrue(canStart())
+        assertFalse(canStart(recording = true))
+        assertFalse(canStart(recognizing = true))
+        assertFalse(canStart(nativeTts = true))
+        assertFalse(canStart(playback = true))
+        assertFalse(canStart(recording = true, recognizing = true))
     }
 }

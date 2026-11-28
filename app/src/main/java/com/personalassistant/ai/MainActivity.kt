@@ -900,12 +900,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
         if (!AppWorkGate.canStartChat(
                 asrRecording = asrRecorder.isRecording(),
-                asrBusy = asrBusy
+                asrBusy = asrBusy,
+                nativeTtsInProgress = nativeTtsBusy,
+                speechPlaybackInProgress = speechPlaybackInProgress
             )
         ) {
-            engineStatus.text = "离线录音或识别正在进行，请完成或取消后再发送聊天消息。"
+            engineStatus.text = "离线识别或语音合成正在进行，请完成或停止后再发送聊天消息。"
             return
         }
         if (localEngine.isGenerating || memorySendInProgress) {
@@ -2857,6 +2861,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakText(text: String) {
+        if (asrRecorder.isRecording() || asrBusy || localEngine.isGenerating ||
+            memorySendInProgress || nativeTtsBusy
+        ) {
+            engineStatus.text = "当前聊天、录音或语音任务尚未结束，请稍后再朗读。"
+            return
+        }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
             engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
                 "上次恢复尚未成功回滚，暂时锁定克隆语音操作。"
