@@ -103,18 +103,21 @@ class OfflineWhisperEngine(
         val languages = linkedSetOf<String>()
         for (range in ranges) {
             check(!isCancelled()) { "Speech recognition cancelled" }
-            val stream = recognizer.createStream()
             val segment = samples.copyOfRange(range.first, range.last + 1)
             try {
-                stream.setOption("language_candidates", mode.languageHint)
-                stream.acceptWaveform(segment, sampleRate = 16000)
-                recognizer.decode(stream)
-                check(!isCancelled()) { "Speech recognition cancelled" }
-                val result = recognizer.getResult(stream)
-                if (result.text.isNotBlank()) transcripts += result.text.trim()
-                if (result.lang.isNotBlank()) languages += result.lang
+                val stream = recognizer.createStream()
+                try {
+                    stream.setOption("language_candidates", mode.languageHint)
+                    stream.acceptWaveform(segment, sampleRate = 16000)
+                    recognizer.decode(stream)
+                    check(!isCancelled()) { "Speech recognition cancelled" }
+                    val result = recognizer.getResult(stream)
+                    if (result.text.isNotBlank()) transcripts += result.text.trim()
+                    if (result.lang.isNotBlank()) languages += result.lang
+                } finally {
+                    stream.release()
+                }
             } finally {
-                stream.release()
                 segment.fill(0.0f)
             }
         }
