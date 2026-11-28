@@ -2739,9 +2739,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "音频正在处理中，请稍后再提取特征。"
             return
         }
+        val embeddingLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (embeddingLease == null) {
+            voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后提取特征。"
+            return
+        }
         voicePrepareInProgress = true
         voiceStatus.text = "正在加载原生 MECT-B2 引擎并提取${voiceLanguageLabel(language)}特征…"
-        verifyExecutor.execute {
+        try {
+            verifyExecutor.execute {
             val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
             try {
                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
@@ -2791,7 +2797,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 wavPlain.delete()
+                embeddingLease.close()
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            embeddingLease.close()
+            voicePrepareInProgress = false
+            voiceStatus.text = "无法启动特征提取任务：" + (error.message ?: "任务队列已关闭")
         }
     }
 
@@ -3441,6 +3453,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             val uri = data.data!!
+            val backupLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+            if (backupLease == null) {
+                password.fill(0.toChar())
+                backupBusy = false
+                engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后执行备份。"
+                return
+            }
             engineStatus.text = if (restoring) "正在验证并恢复加密备份，请勿关闭应用…" else "正在创建并写入加密备份…"
             try {
                 memoryExecutor.execute({
@@ -3475,6 +3494,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         transfer.delete()
                     }
                 }) { result ->
+                    backupLease.close()
                     backupBusy = false
                     if (restoring && result.isSuccess) AppStorageCoordinator.notifyRestoreCompleted()
                     if (activityDestroyed || isFinishing || isDestroyed) return@execute
@@ -3495,6 +3515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 }
             } catch (error: Exception) {
+                backupLease.close()
                 password.fill(0.toChar())
                 backupBusy = false
                 engineStatus.text = "无法启动备份任务：" + (error.message ?: "未知错误")
