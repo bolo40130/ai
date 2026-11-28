@@ -3697,8 +3697,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
-    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
-    /** Reuse one streaming AudioTrack across speech segments to reduce inter-sentence startup gaps. */
     /** Reuse one streaming AudioTrack and a small PCM scratch buffer for speech playback. */
     private fun playClonedAudio(
         audio: FloatArray,
