@@ -1,0 +1,118 @@
+# Personal AI — Chinese / Italian Android Assistant
+
+An Android-first personal assistant for Chinese and Italian conversation, practical Italian learning, local conversation memory, speech input/output, and user-authorized voice cloning.
+
+**Target device:** ASUS ROG Phone 7 · Snapdragon 8 Gen 2 · ARM64  
+**Current app version:** 0.10.0 · versionCode 11  
+**Android:** minSdk 26 · targetSdk 35  
+**Application ID:** `com.personalassistant.ai`
+
+> This repository currently produces installable Debug APKs for testing. It is not yet a signed production release, and physical ROG Phone 7 acceptance testing is still required.
+
+## Current implementation
+
+### Local language model
+
+- Runtime: Google LiteRT-LM Android 0.18.0.
+- Default model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm` (approximately 614 MB).
+- Model weights are downloaded separately into app-specific storage; they are **not bundled in the APK**.
+- SHA-256 is checked before a downloaded model is used.
+- GPU is attempted first, with CPU fallback.
+- Text inference runs locally after the model and required assets have been downloaded.
+
+The 0.6B model is a compact compatibility baseline. It can make mistakes and is not equivalent to a large cloud model. Model quality, token speed, memory use, and thermal behavior must be measured on the target phone.
+
+### Chinese / Italian learning mode
+
+- Optional learning-mode switch; ordinary chat remains available.
+- Seven topics cover restaurant work, daily life, shopping and ordering, public services/residence procedures, transport/driving, grammar correction, and vocabulary review.
+- Selected topic and mode are stored locally.
+- Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
+- This is prompt-guided tutoring, not a fine-tuned teaching model.
+- A local vocabulary notebook supports Italian terms, Chinese meanings, optional example sentences, due-date review, deletion, and an SM-2-inspired Again / Hard / Good / Easy schedule. Vocabulary data is stored in the encrypted local memory store.
+- A learning dashboard reports practice count, average ASR text-match score, due vocabulary, and a conservative repetition-based mastery estimate. Learner-confirmed grammar corrections can be saved, reviewed and cleared in the encrypted memory store; the app does not automatically trust every model correction.
+- An adaptive daily Italian study plan creates four short tasks for vocabulary, shadowing, grammar and role-play. It adjusts focus using due vocabulary, recent shadowing errors and learner-confirmed corrections; daily targets are 10/20/30 minutes, with encrypted task completion and streaks. Missed days do not accumulate overdue tasks, and no notification permission is required.
+
+### Conversation and long-term memory
+
+- Conversation messages and explicit user-approved facts are stored locally in an encrypted file in app-private storage.
+- AES-256-GCM encryption is used, with the key held by Android Keystore. New envelope version 2 authenticates its format marker with GCM AAD.
+- Existing Iteration 28 version 1 encrypted stores remain readable and upgrade on their next successful write. Legacy JSON and SharedPreferences migration removes plaintext only after the encrypted replacement is written and verified.
+- Storage is bounded to 500 messages (up to 3,000 characters each) and 100 explicit facts (up to 500 characters each).
+- Context selection keeps the most recent 16 messages and can add up to 6 relevant older messages and 8 relevant facts, subject to a 4,500-character context limit.
+- Local retrieval uses corpus-aware BM25 ranking, Chinese character/overlapping-bigram matching, Italian accent normalization, phrase relevance and recency tie-breaking. It runs only over decrypted in-memory candidates; no plaintext index is persisted. Saved vocabulary pairs also expand a Chinese query to its Italian counterpart (and vice versa). This is cross-language lexical retrieval, not neural embedding/vector search.
+- Supported explicit remember/forget commands are available in Chinese, English, and Italian.
+- Conversation history can be searched and individual turns deleted. Starting a new chat clears conversation messages while preserving explicit facts, vocabulary, grammar corrections and learning progress.
+- Disk operations run on a process-wide serial background worker. A decrypted snapshot cache exists only in process memory; no plaintext search index is written to disk.
+- Authentication, key, and schema errors fail closed. Existing encrypted data is not silently replaced with an empty store.
+- Android Auto Backup is disabled, but the app now provides an explicit portable encrypted backup through the system document picker. The archive includes memory, vocabulary, original/prepared voice audio, 192-d speaker embeddings and the three profile settings. It is encrypted independently with PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM, so it can be restored on another device; restored app data is re-encrypted with that device's Android Keystore key.
+- The backup password is never saved by the app. A password of at least 12 characters is required; losing it makes the backup unrecoverable. The archive excludes large model weights, which can be downloaded again. Restore replaces the current local memory, vocabulary and voice profiles after explicit user action. Wrong-password and malformed-data paths fail before publishing plaintext; handled restore errors roll back the profile files, preferences and memory. An encrypted, Keystore-authenticated recovery journal and persistent encrypted rollback copies now recover interrupted multi-file restores on next startup; Android instrumentation coverage exercises the recovery path.
+- Without a manual backup, clearing app data or uninstalling still removes local memory and voice profiles. The Android Keystore key is never exported.
+
+### Speech input and playback
+
+- The default speech-input path is a dedicated local sherpa-onnx 2.0.3 runtime using multilingual Whisper tiny INT8; it does not depend on Android's cloud/system speech provider.
+- The approximately 116.2 MB model is downloaded on first use. Interrupted downloads can resume only when the server returns a matching HTTP 206 `Content-Range`; servers that ignore range requests cause a clean restart. The completed archive is verified against the pinned upstream checksum manifest before extraction; only the three required regular files are extracted, and publication uses a staging directory with rollback.
+- Model files live in app-private storage. After the model is installed, microphone capture and recognition can run without a network connection.
+- Capture uses mono 16 kHz PCM in bounded memory, with a 90-second maximum and no plaintext recording file. Energy-based VAD trims long silence and divides speech into bounded segments.
+- Recognition modes are Auto Chinese/Italian, Chinese-only and Italian-only. Auto mode detects a language independently for each segment; this is a practical mixed-language strategy, **not a guarantee of word-level code-switch accuracy inside one uninterrupted segment**.
+- Results are inserted into the input field for review; the app does not automatically send unverified transcription to the chat model.
+- The offline runtime and UI are integrated in code, but recognition accuracy, cold-start time, thermal behavior and true airplane-mode operation still require a test on the ROG Phone 7 before this feature can be marked accepted.
+- Text replies can be read with Android system TTS.
+- Optional sentence-segment streaming playback is available. Latency and playback quality depend on the phone and installed TTS voice.
+
+### Voice reference profiles and cloning runtime
+
+- Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed (`mix`).
+- Audio can be recorded or imported through Android's document picker. Imported audio is limited to 5 minutes and 100 MB.
+- Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
+- The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
+- TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
+- The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries. Mandarin (cmn) and Italian (it) text normalization use the pinned upstream ZONOS3 normalizer before synthesis; mixed-script segments preserve both scripts without forcing one grammar.
+- A successful native build proves that the JNI libraries were compiled and packaged; it does **not** prove that voice cloning or synthesis works on the phone. Native library loading, model assets, voice similarity, Chinese/Italian pronunciation, and thermal/memory behavior still require physical-device verification.
+- Voice cloning is only for the user's own voice or a voice for which explicit permission has been obtained.
+- Imported voice source audio, prepared reference audio, and speaker embeddings are encrypted at rest with AES-256-GCM using a non-exportable Android Keystore key. Profile (`zh` / `it` / `mix`) and asset kind are authenticated as additional data. Temporary plaintext exists only while decoding/preparing/extracting and is deleted in `finally` cleanup; this is app-level protection, not a guarantee against a compromised/rooted device.
+
+### Streaming and cancellation
+
+- Text responses are streamed into the UI.
+- Optional sentence-aware TTS playback segments Italian abbreviations and decimal numbers to reduce unnatural splits.
+- The Stop control stops audio playback immediately, calls LiteRT-LM `Conversation.cancelProcess()` for the active generation, suppresses late chunks, and rebuilds the conversation before the next turn. Cancellation timing and native resource release still require device-level stress testing.
+
+## Privacy and network behavior
+
+- Model inference and encrypted memory are designed to run on-device after required model/assets are downloaded.
+- Initial model weights, TTS/model assets, and the optional TEN VAD native library require network access.
+- Offline speech recognition is local after the Whisper model is downloaded. Initial model download requires network access; the app's offline ASR path does not send microphone audio to a recognition provider.
+- Conversation memory and voice source/prepared/embedding files are encrypted at rest using Android Keystore. Short-lived plaintext working files are created only during local audio preparation and native inference, then removed.
+- No cloud memory synchronization or plaintext on-disk search index is implemented.
+- Android backup is disabled. Uninstalling or clearing app data removes local memory and voice profiles.
+
+## Build and validation
+
+- Standard Android workflow runs JVM unit tests and builds a Debug APK.
+- The native workflow builds an ARM64 JNI/TTS-enabled Debug APK against a pinned upstream ZONOS3 source revision.
+- Android API 34 emulator instrumentation tests cover Android Keystore-backed memory and voice encryption, legacy migration, authentication/tampering, missing-key behavior, atomic file replacement, atomic memory commands, recent-context retention, portable memory/vocabulary/voice backup restore, wrong-password rejection and malformed-data non-mutation.
+- The instrumentation workflow installs the app and test APK directly with `adb` and invokes AndroidX's runner. A recent run failed before assertions because the API 34 emulator repeatedly appeared as `offline` to ADB; this is tracked as an emulator/ADB startup failure, not a reported test assertion failure. The workflow includes ADB reconnection and boot-completion checks.
+- CI validates only the jobs that report success. It does not replace installation, audio hardware, native runtime, model quality, offline behavior, or performance testing on the ROG Phone 7.
+- Debug artifacts are for testing and are not signed production releases. A controlled signing key is required for a production release.
+- Never uninstall an existing installation merely to work around a signing mismatch before backing up any user data; uninstalling clears app-private memory and voice profiles.
+
+## Next P0/P1 work
+
+The target is to complete and verify all P0 and P1 items, not just produce a compiling APK. The local bilingual ASR path, portable encrypted backup path, BM25 + saved-vocabulary query expansion, language-aware TTS normalization, Italian shadowing/error notebook, learner-confirmed grammar-correction history and encrypted restore-recovery journal are implemented in code. Remaining P0/P1 acceptance work is: latest-head CI and emulator tests; physical ROG Phone 7 testing for ASR/TTS/voice similarity, cold-start, memory, heat and battery; model pause/resume/switch/delete UX; continuous CPU/battery profiling and cancellation stress testing; optional vector retrieval only after an ARM64-compatible tokenizer/model is proven; and modularization/accessibility review.
+
+See:
+- [Bilingual ASR v1 design](docs/superpowers/specs/2026-11-27-bilingual-asr-v1-design.md)
+- [Bilingual ASR v1 implementation plan](docs/superpowers/plans/2026-11-27-bilingual-asr-v1-plan.md)
+
+## Main documentation
+
+- [Streaming, memory and latency](STREAMING_MEMORY_STAGE17.md)
+- [Voice cloning architecture](VOICE_CLONING_ARCHITECTURE.md)
+- [TEN VAD integration](STAGE21_TEN_VAD.md)
+- [Audio reference preparation](STAGE20_AUDIO_REFERENCE.md)
+- [Italian learning mode](ITALIAN_LEARNING_MODE_STAGE26.md)
+- [Local memory v2 design](docs/superpowers/specs/2026-11-27-local-memory-v2-design.md)
+- [Local memory v2 implementation plan](docs/superpowers/plans/2026-11-27-local-memory-v2-plan.md)
+- [P0/P1 final delivery roadmap](docs/superpowers/plans/2026-11-27-final-delivery-roadmap.md)

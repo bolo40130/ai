@@ -1,0 +1,182 @@
+package com.personalassistant.ai
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.system.Os
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Encrypts voice recordings, prepared references and speaker embeddings at rest.
+ * AES-256 keys are non-exportable and held by Android Keystore.
+ *
+ * Envelope: magic(4) | version(1) | IV(12) | AES-GCM ciphertext+tag.
+ * Profile and asset kind are authenticated as AAD to prevent cross-profile swaps.
+ * File operations stream in bounded buffers; imports can be up to 100 MB.
+ */
+class VoiceSampleVault(context: Context) {
+    private val appContext = context.applicationContext
+    private val alias = "personal_ai_voice_samples_aes_gcm_v1"
+
+    fun encryptFile(source: File, target: File, profile: String, kind: String) {
+        require(source.isFile && source.length() > 0L) { "声音文件为空，无法加密。" }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.updateAAD(aad(profile, kind))
+        writeAtomically(target) { output ->
+            output.write(MAGIC)
+            output.write(VERSION.toInt())
+            output.write(cipher.iv)
+            FileInputStream(source).use { input ->
+                val buffer = ByteArray(BUFFER_BYTES)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    val encrypted = cipher.update(buffer, 0, count)
+                    if (encrypted != null) output.write(encrypted)
+                }
+            }
+            output.write(cipher.doFinal())
+        }
+    }
+
+    fun decryptFile(source: File, target: File, profile: String, kind: String) {
+        require(source.isFile && source.length() >= HEADER_BYTES + TAG_BYTES) {
+            "加密声音文件已损坏或不完整。"
+        }
+        FileInputStream(source).use { input ->
+            val magic = ByteArray(MAGIC.size)
+            readFully(input, magic)
+            require(magic.contentEquals(MAGIC)) { "加密声音文件格式不受支持。" }
+            require(input.read() == VERSION.toInt()) { "加密声音文件版本不受支持。" }
+            val iv = ByteArray(IV_BYTES)
+            var offset = 0
+            while (offset < iv.size) {
+                val count = input.read(iv, offset, iv.size - offset)
+                if (count < 0) throw IllegalArgumentException("加密声音文件头不完整。")
+                offset += count
+            }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
+            cipher.updateAAD(aad(profile, kind))
+            writeAtomically(target) { output ->
+                val buffer = ByteArray(BUFFER_BYTES)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    val plain = cipher.update(buffer, 0, count)
+                    if (plain != null) output.write(plain)
+                }
+                // doFinal verifies the GCM tag. The temp file is not published before this succeeds.
+                output.write(cipher.doFinal())
+            }
+        }
+    }
+
+    fun encryptBytes(plaintext: ByteArray, profile: String, kind: String): ByteArray {
+        require(plaintext.isNotEmpty()) { "声音数据为空。" }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.updateAAD(aad(profile, kind))
+        val encrypted = cipher.doFinal(plaintext)
+        return MAGIC + byteArrayOf(VERSION) + cipher.iv + encrypted
+    }
+
+    fun decryptBytes(envelope: ByteArray, profile: String, kind: String): ByteArray {
+        require(envelope.size >= HEADER_BYTES + TAG_BYTES) { "加密声音文件已损坏或不完整。" }
+        require(envelope.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+            "加密声音文件格式不受支持。"
+        }
+        require(envelope[MAGIC.size] == VERSION) { "加密声音文件版本不受支持。" }
+        val iv = envelope.copyOfRange(MAGIC.size + 1, HEADER_BYTES)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
+        cipher.updateAAD(aad(profile, kind))
+        return cipher.doFinal(envelope, HEADER_BYTES, envelope.size - HEADER_BYTES)
+    }
+
+    fun isEncrypted(file: File): Boolean {
+        if (!file.isFile || file.length() < HEADER_BYTES + TAG_BYTES) return false
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val prefix = ByteArray(MAGIC.size)
+                readFully(input, prefix)
+                prefix.contentEquals(MAGIC)
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun readFully(input: FileInputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = input.read(target, offset, target.size - offset)
+            if (count < 0) throw IllegalArgumentException("加密声音文件头不完整。")
+            offset += count
+        }
+    }
+
+    private fun writeAtomically(target: File, writer: (FileOutputStream) -> Unit) {
+        target.parentFile?.mkdirs()
+        val temporary = File(target.parentFile, target.name + ".tmp")
+        try {
+            FileOutputStream(temporary).use { stream ->
+                writer(stream)
+                stream.fd.sync()
+            }
+            // POSIX rename on the same app-storage filesystem atomically replaces
+            // an existing target. Never delete the previous valid file before commit.
+            try {
+                Os.rename(temporary.absolutePath, target.absolutePath)
+            } catch (error: Exception) {
+                throw IllegalStateException("无法安全保存声音文件；旧文件已保留。", error)
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun aad(profile: String, kind: String): ByteArray {
+        require(profile in setOf("zh", "it", "mix")) { "无效的声音档案。" }
+        require(kind in setOf("source", "prepared", "embedding")) { "无效的声音数据类型。" }
+        return "com.personalassistant.ai:voice:v1:$profile:$kind".toByteArray(Charsets.UTF_8)
+    }
+
+    @Synchronized
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        )
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    companion object {
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val VERSION: Byte = 1
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = TAG_BITS / 8
+        private const val HEADER_BYTES = 4 + 1 + IV_BYTES
+        private const val BUFFER_BYTES = 64 * 1024
+        private val MAGIC = byteArrayOf(0x50, 0x41, 0x49, 0x56) // PAIV
+    }
+}

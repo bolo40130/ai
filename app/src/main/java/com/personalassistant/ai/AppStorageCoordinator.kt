@@ -1,0 +1,52 @@
+package com.personalassistant.ai
+
+/**
+ * Process-wide guards for file operations that must not overlap Activity recreation.
+ * Actual work remains serialized on the memory / verification executors.
+ */
+internal object AppStorageCoordinator {
+    private val restoreListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    @Volatile var restoreGeneration: Long = 0L
+        private set
+    @Volatile var backupRestoreInProgress: Boolean = false
+    @Volatile var restoreRecoveryInProgress: Boolean = false
+        private set
+    @Volatile var backupRecoveryFailed: Boolean = false
+    @Volatile var voiceImportInProgress: Boolean = false
+    @Volatile var voicePrepareInProgress: Boolean = false
+    @Volatile var nativeTtsInProgress: Boolean = false
+    @Volatile var asrModelInstallInProgress: Boolean = false
+
+    @Synchronized
+    fun beginRestoreRecovery(): Boolean {
+        if (restoreRecoveryInProgress) return false
+        restoreRecoveryInProgress = true
+        return true
+    }
+
+    @Synchronized
+    fun completeRestoreRecovery(recovered: Boolean) {
+        if (recovered) restoreGeneration += 1L
+        restoreRecoveryInProgress = false
+        notifyListeners()
+    }
+
+    fun addRestoreListener(listener: () -> Unit) {
+        restoreListeners.add(listener)
+        runCatching { listener() }
+    }
+
+    fun removeRestoreListener(listener: () -> Unit) {
+        restoreListeners.remove(listener)
+    }
+
+    fun notifyRestoreCompleted() {
+        restoreGeneration += 1L
+        notifyListeners()
+    }
+
+    private fun notifyListeners() {
+        restoreListeners.forEach { listener -> runCatching { listener() } }
+    }
+}
