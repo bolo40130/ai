@@ -916,6 +916,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
+        val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(message, true)
         input.text.clear()
 
@@ -988,11 +989,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onSuccess = { memoryContext ->
                 replyBubble.text = ""
-                startStreamingMessage(message, memoryContext, replyBubble)
+                startStreamingMessage(message, memoryContext, replyBubble, requestStartedAt)
             },
             onFailure = {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
-                startStreamingMessage(message, "", replyBubble)
+                startStreamingMessage(message, "", replyBubble, requestStartedAt)
             }
         )
     }
@@ -1000,7 +1001,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startStreamingMessage(
         message: String,
         memoryContext: String,
-        replyBubble: TextView
+        replyBubble: TextView,
+        requestStartedAt: Long
     ) {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
@@ -1009,13 +1011,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeSpeechBuffer = speechBuffer
         activeSpeechFlushRequested = speechFlushRequested
         var lastUiUpdateAt = 0L
-        currentStreamStartedAt = SystemClock.elapsedRealtime()
+        currentStreamStartedAt = requestStartedAt
         firstAudioReported = false
         val responseEpoch = streamEpoch
         cancelButton.isEnabled = true
         localEngine.sendStreaming(
             message,
             memoryContext = memoryContext,
+            requestStartedAtElapsedMs = requestStartedAt,
             onChunk = { chunk ->
                 val now = SystemClock.elapsedRealtime()
                 var isFirstToken = false
@@ -1117,7 +1120,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
                             "（变化 " + value + " MB）"
                         } ?: ""
-                        engineStatus.text = "推理性能：首段 " + first + " · 总计 " + metrics.totalMs +
+                        val queue = metrics.queueAndContextMs?.let { " · 上下文/排队 " + it + " ms" } ?: ""
+                        val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
+                        engineStatus.text = "端到端首段 " + first + queue + inferenceFirst + " · 推理总计 " + metrics.totalMs +
                             " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta
                     }
                 }

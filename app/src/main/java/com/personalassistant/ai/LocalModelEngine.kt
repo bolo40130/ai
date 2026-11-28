@@ -25,7 +25,9 @@ data class ModelPerformanceMetrics(
     val chunkCount: Int,
     val characterCount: Int,
     val processPssKb: Long? = null,
-    val processPssDeltaKb: Long? = null
+    val processPssDeltaKb: Long? = null,
+    val queueAndContextMs: Long? = null,
+    val inferenceTimeToFirstChunkMs: Long? = null
 ) {
     val charactersPerSecond: Double
         get() = if (totalMs <= 0L) 0.0 else characterCount * 1000.0 / totalMs
@@ -236,6 +238,7 @@ class LocalModelEngine(context: Context) {
             val output = StringBuilder()
             activeCancellation = cancelled
             activeConversationForGeneration = summaryConversation
+            isGenerating = true
 
             fun finish(error: Throwable? = null, wasCancelled: Boolean = false) {
                 if (!completed.compareAndSet(false, true)) return
@@ -294,6 +297,11 @@ class LocalModelEngine(context: Context) {
                 append("\n只输出摘要正文，不要解释整理过程。")
             }
             try {
+                if (shouldCancel() || cancelled.get()) {
+                    cancelled.set(true)
+                    finish(wasCancelled = true)
+                    return@execute
+                }
                 summaryConversation.sendMessageAsync(prompt, object : MessageCallback {
                     override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                         if (!cancelled.get() && !completed.get()) {
@@ -323,7 +331,8 @@ class LocalModelEngine(context: Context) {
         onDone: () -> Unit,
         onError: (Throwable) -> Unit,
         onCancelled: () -> Unit = {},
-        onMetrics: (ModelPerformanceMetrics) -> Unit = {}
+        onMetrics: (ModelPerformanceMetrics) -> Unit = {},
+        requestStartedAtElapsedMs: Long? = null
     ) {
         worker.execute {
             val activeConversation = conversation
@@ -395,12 +404,18 @@ class LocalModelEngine(context: Context) {
                         val endPssKb = Debug.getPss().toLong()
                         onMetrics(
                             ModelPerformanceMetrics(
-                                timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
+                                timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
+                                    (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
+                                },
                                 totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
                                 chunkCount = chunkCount.get(),
                                 characterCount = characterCount.get(),
                                 processPssKb = endPssKb,
-                                processPssDeltaKb = startPssKb?.let { endPssKb - it }
+                                processPssDeltaKb = startPssKb?.let { endPssKb - it },
+                                queueAndContextMs = requestStartedAtElapsedMs?.let {
+                                    (startedAt - it).coerceAtLeast(0L)
+                                },
+                                inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt)
                             )
                         )
                     }
