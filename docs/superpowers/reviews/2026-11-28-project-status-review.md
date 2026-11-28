@@ -48,7 +48,7 @@ Required user-facing capabilities:
 - The shadowing score is ASR text matching, not phoneme-level pronunciation assessment.
 - Final UI/emulator/device validation remains.
 
-### Resource scheduling repair in this branch
+### Resource scheduler repair now merged into main
 - The process-wide single-owner priority queue, bounded queue, timeout, cancellation, FIFO within priority, aging and callback-failure cleanup are already implemented.
 - Maintenance operations using tryAcquire are intentionally fail-fast; they are not all supposed to queue.
 - This repair adds lease acquisition age, oldest waiter/task age, a 120-second investigation warning in device diagnostics, and JVM coverage.
@@ -57,19 +57,24 @@ Required user-facing capabilities:
 
 ## 3. Current integration state
 
-- PR #21: Iterations 29–31 memory v2, draft, base main.
-- PR #22: follow-on resource scheduler/Stage 32 integration, draft, based on PR #21 head. It is 76 commits ahead of PR #21's head and should be retargeted to main only after PR #21 merges.
-- PR #22 has no workflow runs yet. The latest recorded PR #21 workflows ended in failure but exposed no job steps or downloadable logs; this is inconclusive, not evidence of a source compile failure.
-- No new CI, emulator, Gradle or native build was started during this repair to preserve the limited workflow budget.
-- No ROG Phone 7 device test has been claimed.
+- PR #21 (Iterations 29–31 memory v2) is merged into `main`.
+- PR #22 (Stage 32 resource scheduler diagnostics/lifecycle follow-up) is merged into `main` after PR #21, in dependency order.
+- The three repository workflows are manual-dispatch only: standard Android build, native JNI/TTS build, and ZONOS3 feasibility probe. Pushes and PR merges do not trigger them automatically.
+- The latest recorded post-merge main commit at the time this review was refreshed is documented in the conversation; subsequent documentation-only commits may advance it.
+- No post-merge Gradle build, JVM test run, emulator run, native build, or ROG Phone 7 acceptance run is claimed.
+- One ZONOS3 probe was inadvertently triggered during the earlier merge sequence and failed before any recorded job steps. The workflow is now manual-only; no source compile failure can be inferred from that run.
+- The user chose a phone-first smoke test without downloading or running models while workflow capacity is exhausted.
+- The repository does not include the Gradle wrapper. A local computer build requires JDK 17, Gradle 8.9, Android SDK, and (for the full native artifact) the pinned NDK/CMake/Rust prerequisites.
 
-## 4. Remaining gates before merge
+## 4. Remaining gates after merge
 
-1. **Resolve PR #21 validation:** obtain usable runner capacity/logs; pass JVM tests, standard Debug build and API 34 instrumentation for encrypted memory, migration, tamper handling and retrieval.
-2. **Validate PR #22 on its final head:** run scheduler and full JVM tests, standard Debug build, API 34 instrumentation, native-enabled ARM64 Debug build; review lifecycle, cancellation, resource ownership and dependency provenance.
-3. **Resolve any conflicts and perform one final integrated diff review:** privacy, data-loss paths, plaintext temporary-file cleanup, memory/RAM bounds, model management, accessibility and error/retry states.
-4. **ROG Phone 7 acceptance:** airplane-mode operation after downloads; Chinese/Italian/mixed ASR quality; chat TTFT/throughput; TTS startup and voice similarity; repeated chat/ASR/TTS transitions; cancellation, backgrounding, rotation and Activity teardown; backup/restore; PSS/native heap, heat and battery.
-5. **Integrate:** merge PR #21, retarget PR #22 to main, pass final checks, then squash-merge PR #22. Build one Debug APK from the resulting main commit and publish its checksum and test report.
+1. **Build the integrated native-enabled Debug APK** from `main`. The basic standard Debug APK does not package the ZONOS3 JNI library and is not the complete voice-cloning test artifact.
+2. **Initial ROG Phone 7 smoke test without model inference:** install and launch; navigate all major sections; check learning-mode persistence, memory/history and backup entry points, performance diagnostics, permission handling, background/foreground and Activity recreation. Do not download or load chat/ASR/TTS models during this pass.
+3. **Model/audio acceptance later:** download models only when ready; test Chinese/Italian chat and ASR, mixed-language limits, streaming latency, system/native TTS, voice profiles, cancellation, offline mode, RAM/native heap, thermal behavior and battery.
+4. **Security and data-safety checks:** validate backup/restore and rollback using disposable test data; back up portable memory before any uninstall because uninstalling removes app-private data.
+5. **Production release only after acceptance:** configure a user-controlled signing key, build a signed release APK, verify signature/checksum and test upgrade from the prior version.
+
+Optional neural-vector retrieval, a full MainActivity/ViewModel rewrite, and model-download byte resume remain out of scope unless a concrete release-blocking defect is found. Do not label the app production-ready or device-accepted until the physical-device gate is complete.
 
 ## 5. Scope discipline
 
