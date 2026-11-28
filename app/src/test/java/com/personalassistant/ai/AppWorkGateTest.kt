@@ -181,4 +181,14 @@ class AppWorkGateTest {
         assertTrue(AppWorkGate.activeTaskForTest() == null)
     }
 
+    @Test
+    fun priorityAgingPreventsMaintenanceAndAsrStarvation() {
+        val freshChat = AppWorkGate.effectivePriorityForTest(AppWorkGate.Task.CHAT, 0L)
+        val agedAsr = AppWorkGate.effectivePriorityForTest(AppWorkGate.Task.OFFLINE_ASR, 10_000L)
+        val agedMaintenance = AppWorkGate.effectivePriorityForTest(AppWorkGate.Task.EXCLUSIVE, 50_000L)
+
+        assertTrue(agedAsr > freshChat)
+        assertTrue(agedMaintenance > freshChat)
+    }
+
 }
