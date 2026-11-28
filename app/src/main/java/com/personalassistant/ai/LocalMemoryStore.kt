@@ -646,11 +646,11 @@ class LocalMemoryStore(context: Context) {
             }
         }
         val summaryText = if (rankedSummaries.isEmpty()) "" else
-            "相关阶段总结（用于延续较早的项目与学习进度）：\\n" +
-                rankedSummaries.joinToString("\\n") { summary ->
+            "相关阶段总结（用于延续较早的项目与学习进度）：\n" +
+                rankedSummaries.joinToString("\n") { summary ->
                     "【${summary.title}】${summary.content.take(MAX_CONTEXT_STAGE_SUMMARY_CHARS)}"
                 }
-        val priorityText = listOf(factText, summaryText).filter { it.isNotBlank() }.joinToString("\\n\\n")
+        val priorityText = listOf(factText, summaryText).filter { it.isNotBlank() }.joinToString("\n\n")
         val historyText = if (selected.isEmpty()) "" else
             "相关历史对话：\n" + selected.joinToString("\n") {
                 "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
@@ -880,6 +880,9 @@ class LocalMemoryStore(context: Context) {
             require(item.optString("title").length in 2..MAX_STAGE_SUMMARY_TITLE_CHARS) { "阶段总结标题无效" }
             require(item.optString("content").length in 20..MAX_STAGE_SUMMARY_CHARS) { "阶段总结内容无效" }
             require(item.optLong("createdAt", -1L) >= 0L && item.optLong("updatedAt", -1L) >= 0L) { "阶段总结时间无效" }
+            if (item.has("tags") && item.optJSONArray("tags") == null) {
+                throw IllegalStateException("阶段总结标签格式无效")
+            }
             val tags = item.optJSONArray("tags") ?: JSONArray()
             require(tags.length() <= MAX_STAGE_SUMMARY_TAGS) { "阶段总结标签数量无效" }
             for (tagIndex in 0 until tags.length()) {

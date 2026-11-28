@@ -507,8 +507,8 @@ class LocalMemoryStoreInstrumentedTest {
         val context = store.contextForModel("餐厅顾客沟通")
         assertTrue(context.contains("意大利语学习"))
         assertTrue(context.contains("顾客沟通"))
-        val reopened = LocalMemoryStore(context)
-        assertTrue(reopened.stageSummaries().isEmpty())
+        val reopened = LocalMemoryStore(this@LocalMemoryStoreInstrumentedTest.context)
+        assertEquals(1, reopened.stageSummaries().size)
     }
 
     @Test
