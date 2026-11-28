@@ -4,6 +4,8 @@
 
 本轮目标只检查 APK 安装、界面、基础本地数据和应用生命周期。**不要下载或加载聊天模型、Whisper、ZONOS3/TTS 模型，也不要启动模型推理。**
 
+如果目前没有现成 APK，且不使用 GitHub Actions，可以在 Linux 电脑上按仓库脚本本地构建：`bash scripts/build-native-debug.sh`。需要 JDK 17、Gradle 8.9、Android SDK Platform 35、NDK 27.2.12479018、CMake 3.22.1、Rust/Cargo 和联网下载固定版本的 ZONOS3 源码。脚本只编译 APK，不下载或运行模型；当前仓库没有 Gradle wrapper，也不能直接在普通 Android 手机上完成这套原生构建。
+
 ## 安装前
 
 1. 确认 APK 来自本仓库的 `main`，包名为 `com.personalassistant.ai`，目标 ABI 为 `arm64-v8a`。
