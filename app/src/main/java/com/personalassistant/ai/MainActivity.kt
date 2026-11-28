@@ -182,6 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val verifyExecutor = Executors.newSingleThreadExecutor()
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
+    private val modelIntegrityCache by lazy { ModelIntegrityCache(modelFile, EXPECTED_SHA256) }
     private val speakerEncoderFile: File
         get() = File(getExternalFilesDir("voice_models"), SPEAKER_ENCODER_FILE_NAME)
     private val voiceSampleFile: File
@@ -705,6 +706,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         try {
+            // A new DownloadManager transfer must never inherit an old verification marker.
+            modelIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(MODEL_URL))
                 .setTitle("Personal AI 本地模型")
                 .setDescription("下载 Qwen3-0.6B LiteRT-LM（约 614 MB）")
@@ -740,7 +743,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val valid = runCatching {
-                    modelFile.exists() && sha256(modelFile).equals(EXPECTED_SHA256, ignoreCase = true)
+                    if (!modelFile.isFile) {
+                        false
+                    } else if (modelIntegrityCache.isVerified()) {
+                        true
+                    } else {
+                        val actualSha = sha256(modelFile)
+                        val matches = actualSha.equals(EXPECTED_SHA256, ignoreCase = true)
+                        if (matches) modelIntegrityCache.markVerified(actualSha)
+                        matches
+                    }
                 }.getOrDefault(false)
                 runOnUiThread {
                     modelVerificationInProgress = false
@@ -750,6 +762,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     downloadButton.isEnabled = true
                     if (!valid) {
                         modelFile.delete()
+                        modelIntegrityCache.invalidate()
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
                     }
