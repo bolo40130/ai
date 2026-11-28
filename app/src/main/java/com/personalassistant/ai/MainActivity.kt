@@ -1502,7 +1502,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "$role：$preview"
                 }.toTypedArray()
                 AlertDialog.Builder(this)
-                    .setTitle("对话历史 · \${results.size} 条")
+                    .setTitle("对话历史 · ${results.size} 条")
                     .setItems(labels) { _, which ->
                         val (index, message) = results[which]
                         AlertDialog.Builder(this)
@@ -1872,11 +1872,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onSuccess = { (progress, cards, corrections) ->
                 val due = cards.count { it.dueAt <= System.currentTimeMillis() }
                 val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val report = "跟读练习：\${progress.sessions} 次\n" +
-                    "平均文本匹配度：\${progress.averageAccuracyPercent}%\n" +
-                    "词汇卡片：\${cards.size} 张 · 今日待复习：\${due} 张\n" +
-                    "初步熟练词汇：\${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
-                    "已保存语法纠错：\${corrections.size} 条最近记录"
+                val report = "跟读练习：${progress.sessions} 次\n" +
+                    "平均文本匹配度：${progress.averageAccuracyPercent}%\n" +
+                    "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
+                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
+                    "已保存语法纠错：${corrections.size} 条最近记录"
                 AlertDialog.Builder(this)
                     .setTitle("意大利语学习进度")
                     .setMessage(report)
@@ -1959,7 +1959,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .show()
                     return@runMemoryTask
                 }
-                val labels = items.map { "\${it.original} → \${it.corrected}" }.toTypedArray()
+                val labels = items.map { "${it.original} → ${it.corrected}" }.toTypedArray()
                 AlertDialog.Builder(this)
                     .setTitle("语法纠错历史（最近 ${items.size} 条）")
                     .setItems(labels) { _, which ->
@@ -3408,10 +3408,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                 else if (file.isFile) file.length() else 0L
             val state = if (exists && bytes > 0L) "已下载" else "未安装"
-            "$name · $state · \${bytes / (1024L * 1024L)} MB"
+            "$name · $state · ${bytes / (1024L * 1024L)} MB"
         }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("本地模型管理（可用空间：\${available} MB）")
+            .setTitle("本地模型管理（可用空间：${available} MB）")
             .setItems(labels) { _, which ->
                 val (name, file) = entries[which]
                 if (!file.exists()) {
