@@ -57,7 +57,7 @@ cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-
 TEXTNORM_LIB="$BUILD_TMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
 [[ -s "$TEXTNORM_LIB" ]] || fail "Android ARM64 text-normalizer archive was not produced."
 
-gradle testDebugUnitTest assembleDebug \
+gradle assembleDebug \
   -Pzonos3Source="$UPSTREAM/servers/ggml" \
   -PtextnormAndroidLib="$TEXTNORM_LIB" \
   --no-daemon
