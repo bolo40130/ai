@@ -2287,7 +2287,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engineStatus.text = "系统意大利语语音不可用；仍可进行离线识别跟读。"
                 } else {
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "italian-shadowing-demo")
+                    speakSystemTtsBatch(
+                        listOf(text to "it-IT"),
+                        "正在播放意大利语跟读示范。"
+                    )
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
