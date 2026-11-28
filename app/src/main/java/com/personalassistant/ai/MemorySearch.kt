@@ -20,6 +20,7 @@ internal object MemorySearch {
     private val whitespaceRegex = Regex("\\s+")
     private const val K1 = 1.2
     private const val B = 0.75
+    private const val MAX_QUERY_TERMS = 96
 
     private data class DocumentStats(
         val tokenCount: Int,
@@ -30,7 +31,7 @@ internal object MemorySearch {
     fun rank(candidates: List<Candidate>, query: String, limit: Int): List<Int> {
         if (limit <= 0 || candidates.isEmpty()) return emptyList()
         val normalizedQuery = normalize(query)
-        val queryTerms = tokenListNormalized(normalizedQuery).toSet()
+        val queryTerms = tokenListNormalized(normalizedQuery).take(MAX_QUERY_TERMS).toSet()
         if (queryTerms.isEmpty()) return emptyList()
 
         // Retain only counts for query terms, not every token from every old message.
@@ -151,7 +152,7 @@ internal object MemorySearch {
         return score
     }
 
-    private fun tokenListNormalized(normalized: String): List<String> =
+    private fun tokenListNormalized(normalized: String): Sequence<String> =
         tokenRegex.findAll(normalized)
             .flatMap { match ->
                 val token = match.value
@@ -161,7 +162,6 @@ internal object MemorySearch {
                 } else if (token.length >= 2) sequenceOf(token) else emptySequence()
             }
             .filter { it !in stopWords }
-            .toList()
 
     private fun normalize(text: String): String {
         val decomposed = Normalizer.normalize(text, Normalizer.Form.NFD)
