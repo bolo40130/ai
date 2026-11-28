@@ -39,7 +39,13 @@ object OfflineSpeechChunker {
             val start = frame * frameSize
             val end = minOf(samples.size, start + frameSize)
             var sum = 0.0
-            for (i in start until end) sum += samples[i] * samples[i]
+            for (i in start until end) {
+                val sample = samples[i]
+                require(sample.isFinite() && sample >= -1.0f && sample <= 1.0f) {
+                    "Audio contains invalid PCM samples"
+                }
+                sum += sample * sample
+            }
             val rms = sqrt(sum / (end - start)).toFloat()
             energy[frame] = rms
             if (rms > peak) peak = rms
