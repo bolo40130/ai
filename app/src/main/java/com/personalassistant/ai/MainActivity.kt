@@ -115,6 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
+    @Volatile private var activeChatLease: AppWorkGate.Lease? = null
     @Volatile private var voiceRecordingLease: AppWorkGate.Lease? = null
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
@@ -969,6 +970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再发送。"
             return
         }
+        activeChatLease = chatLease
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(message, true)
         input.text.clear()
@@ -983,7 +985,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
-                    chatLease.close()
+                    closeChatLease(chatLease)
                     memorySendInProgress = false
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
@@ -992,7 +994,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
-                    chatLease.close()
+                    closeChatLease(chatLease)
                     memorySendInProgress = false
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
@@ -1012,7 +1014,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 },
                 onSuccess = { (removed, context) ->
                     localEngine.resetConversation(context) { status ->
-                        chatLease.close()
+                        closeChatLease(chatLease)
                         runOnUiThread {
                             if (!activityDestroyed) {
                                 memorySendInProgress = false
@@ -1027,7 +1029,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
-                    chatLease.close()
+                    closeChatLease(chatLease)
                     memorySendInProgress = false
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
@@ -1036,7 +1038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (!localEngine.isReady) {
-            chatLease.close()
+            closeChatLease(chatLease)
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
@@ -1069,6 +1071,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun closeChatLease(lease: AppWorkGate.Lease) {
+        lease.close()
+        if (activeChatLease === lease) activeChatLease = null
+    }
+
     private fun startStreamingMessage(
         message: String,
         memoryContext: String,
@@ -1094,7 +1101,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val releaseChatLeaseWhenSpeechIdle = {
             if (speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
-            ) chatLease.close()
+            ) closeChatLease(chatLease)
         }
         cancelButton.isEnabled = true
         localEngine.sendStreaming(
@@ -3106,6 +3113,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             engineStatus.text = status
         } catch (error: Throwable) {
+            runCatching { tts?.stop() }
             completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
             engineStatus.text = "系统语音启动失败：" + (error.message ?: "未知错误")
         }
@@ -3843,7 +3851,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         verifyExecutor.shutdown()
         speechQueueExecutor.shutdownNow()
-        localEngine.close()
+        localEngine.close {
+            activeChatLease?.close()
+            activeChatLease = null
+            rollingSummaryLease?.close()
+            rollingSummaryLease = null
+        }
         activeRecognizer?.destroy()
         activeRecognizer = null
         tts?.stop()

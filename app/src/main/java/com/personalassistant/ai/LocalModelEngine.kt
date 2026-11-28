@@ -548,12 +548,15 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    fun close() {
+    fun close(onClosed: () -> Unit = {}) {
         // Do not let teardown pass between the final cancellation check and
         // sendMessageAsync(): either generation starts first and is cancellable,
         // or close wins and the generation task exits without starting native work.
         val active = synchronized(generationLifecycleLock) {
-            if (!closeRequested.compareAndSet(false, true)) return
+            if (!closeRequested.compareAndSet(false, true)) {
+                runCatching(onClosed)
+                return
+            }
             activeConversationForGeneration
         }
         if (isGenerating && active != null) {
@@ -561,19 +564,23 @@ class LocalModelEngine(context: Context) {
         }
         try {
             worker.execute {
-                releaseResources()
-                activeModelPath = null
-                activeConversationForGeneration = null
-                activeCancellation = null
-                isGenerating = false
-                worker.shutdown()
+                try {
+                    releaseResources()
+                    activeModelPath = null
+                    activeConversationForGeneration = null
+                    activeCancellation = null
+                    isGenerating = false
+                } finally {
+                    worker.shutdown()
+                    runCatching(onClosed)
+                }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // A concurrent close already shut the executor down. Keep teardown idempotent.
             isReady = false
             isGenerating = false
             activeConversationForGeneration = null
             activeCancellation = null
+            runCatching(onClosed)
         }
     }
 }
