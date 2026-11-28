@@ -2741,6 +2741,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
                 if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
+                    samples.fill(0.0f)
                     releaseOfflineAsrLease()
                     return@start
                 }
