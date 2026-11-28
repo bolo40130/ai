@@ -953,9 +953,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         checkLease.close()
                         if (availableBytes < requiredBytes) {
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "下载语音合成模型"
-                        engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "下载语音合成模型"
+                            engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
                         } else {
                             if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
                             if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
