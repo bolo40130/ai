@@ -115,6 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
+    @Volatile private var voiceRecordingLease: AppWorkGate.Lease? = null
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
@@ -2843,6 +2844,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun beginVoiceRecording() {
+        val recordingLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (recordingLease == null) {
+            voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后录制声音。"
+            return
+        }
+        voiceRecordingLease = recordingLease
         val language = selectedVoiceLanguage
         voiceDirectory.mkdirs()
         val output = File(voiceDirectory, "recorded_reference_${language}.wav.tmp")
@@ -2853,7 +2860,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             output,
             onComplete = { file ->
                 voiceImportInProgress = true
-                verifyExecutor.execute {
+                try {
+                    verifyExecutor.execute {
                     try {
                         val previous = importedVoiceFile(language)
                         val stored = File(voiceDirectory, "recorded_reference_$language.venc")
@@ -2872,22 +2880,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .apply()
                         previous?.takeIf { it != stored }?.delete()
                         runOnUiThread {
-                            voiceImportInProgress = false
-                            voiceButton.isEnabled = true
                             refreshVoiceSampleStatus()
+                            voiceButton.isEnabled = true
                             voiceStatus.text = "${voiceLanguageLabel(language)}录音已加密保存在本机（16 kHz 单声道 WAV）。现在可以执行“准备声音”并提取特征。"
                         }
                     } catch (error: Exception) {
                         file.delete()
                         runOnUiThread {
-                            voiceImportInProgress = false
                             voiceButton.isEnabled = true
                             voiceStatus.text = "声音加密保存失败：${error.message ?: "未知错误"}"
                         }
+                    } finally {
+                        recordingLease.close()
+                        if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
+                        runOnUiThread { voiceImportInProgress = false }
                     }
+                    }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    recordingLease.close()
+                    if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
+                    voiceImportInProgress = false
+                    voiceButton.isEnabled = true
+                    voiceStatus.text = "无法启动录音保存任务：" + (error.message ?: "任务队列已关闭")
                 }
             },
             onError = { message ->
+                recordingLease.close()
+                if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
                 runOnUiThread {
                     voiceButton.isEnabled = true
                     voiceButton.text = "录制我的声音"
@@ -3724,6 +3743,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
+        voiceRecorder.stop()
         asrModelManager.cancel()
         asrExecutor.execute { runCatching { asrEngine?.close() }; asrEngine = null }
         asrExecutor.shutdown()
