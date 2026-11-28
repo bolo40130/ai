@@ -15,6 +15,8 @@
 - [x] Release the warm Whisper native runtime before handing the lease to a non-ASR waiter.
 - [x] Serialize Whisper teardown across recognition completion, backgrounding, model deletion and Activity destruction.
 - [x] Expand the device snapshot with PSS, native/Java heap, available system RAM, thermal state, active task and queue depth.
+- [x] Expose active lease age and oldest queued task/wait time; flag leases held for 120 seconds for investigation without force-releasing possibly active native work.
+- [x] Add JVM coverage for active lease age and queue-wait diagnostics.
 - [x] Test the scheduler signal used to decide when Whisper should be evicted.
 - [x] Cancel pending work on Activity destruction.
 - [x] Add explicit ASR cancel-while-waiting behavior.
@@ -37,7 +39,7 @@
 
 ## Validation environment note
 
-The latest recorded Actions attempts on the previous PR head ended before runner allocation (`runner_id=0`), produced no step records and had no downloadable job logs. This does not establish a Gradle/source-code failure. Workflow reruns are deferred until Actions capacity/budget is available. During the current continuation, no new workflow, emulator, Gradle build or test run was started, per the user's instruction to focus on code changes only. The existing local Kotlin/JVM scheduler-test record is from an earlier iteration and is not validation of the latest branch head.
+The latest recorded Actions attempts on the prior PR head completed as failures but exposed no job steps or downloadable job logs; the combined status endpoint returned no status checks. These records do not establish a Gradle/source-code failure. This does not establish a Gradle/source-code failure. Workflow reruns are deferred until Actions capacity/budget is available. During this repair, no new workflow, emulator, Gradle build or test run was started, to avoid consuming the limited Actions budget. The added diagnostics tests are source changes only and have not yet been executed.
 
 ## Still required before merge
 
