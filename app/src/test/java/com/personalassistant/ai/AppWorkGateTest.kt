@@ -191,4 +191,23 @@ class AppWorkGateTest {
         assertTrue(agedMaintenance > freshChat)
     }
 
+    @Test
+    fun diagnosticsExposeActiveLeaseAgeAndOldestQueuedWait() {
+        val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+        val request = AppWorkGate.request(AppWorkGate.Task.OFFLINE_ASR) { it.close() }
+        val snapshot = AppWorkGate.diagnosticsSnapshot()
+
+        assertEquals(AppWorkGate.Task.EXCLUSIVE, snapshot.activeTask)
+        assertTrue(snapshot.activeLeaseAgeMs >= 0L)
+        assertEquals(1, snapshot.pendingCount)
+        assertEquals(AppWorkGate.Task.OFFLINE_ASR, snapshot.oldestPendingTask)
+        assertTrue(snapshot.oldestPendingWaitMs >= 0L)
+
+        request.cancel()
+        blocker.close()
+        val idle = AppWorkGate.diagnosticsSnapshot()
+        assertEquals(null, idle.activeTask)
+        assertEquals(0, idle.pendingCount)
+    }
+
 }
