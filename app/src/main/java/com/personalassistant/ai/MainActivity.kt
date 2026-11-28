@@ -929,6 +929,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
+        val chatLease = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if (chatLease == null) {
+            engineStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再发送。"
+            return
+        }
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(message, true)
         input.text.clear()
@@ -943,6 +948,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
+                    chatLease.close()
                     memorySendInProgress = false
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
@@ -951,6 +957,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
+                    chatLease.close()
                     memorySendInProgress = false
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
@@ -969,9 +976,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     removed to memoryStore.contextForModel()
                 },
                 onSuccess = { (removed, context) ->
-                    memorySendInProgress = false
                     localEngine.resetConversation(context) { status ->
-                        runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
+                        chatLease.close()
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                memorySendInProgress = false
+                                engineStatus.text = status
+                            }
+                        }
                     }
                     addViewMessage(
                         if (removed > 0) "已从本机长期记忆中删除 $removed 条匹配内容，并刷新当前对话上下文。"
@@ -980,6 +992,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 },
                 onFailure = {
+                    chatLease.close()
                     memorySendInProgress = false
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
@@ -988,6 +1001,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (!localEngine.isReady) {
+            chatLease.close()
             addViewMessage("请先点击“下载本地模型”，等待模型加载完成。", false)
             return
         }
@@ -1006,7 +1020,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt
+                    memoryPreparationStartedAt, contextReadyAt, chatLease
                 )
             },
             onFailure = {
@@ -1014,7 +1028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt
+                    memoryPreparationStartedAt, contextReadyAt, chatLease
                 )
             }
         )
@@ -1026,7 +1040,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         replyBubble: TextView,
         requestStartedAt: Long,
         memoryPreparationStartedAt: Long,
-        contextReadyAt: Long
+        contextReadyAt: Long,
+        chatLease: AppWorkGate.Lease
     ) {
         engineStatus.text = "本地模型正在生成…"
         val answer = StringBuilder()
@@ -1075,6 +1090,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onDone = {
+                chatLease.close()
                 val complete = synchronized(answer) { answer.toString().trim() }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
@@ -1096,6 +1112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onError = { error ->
+                chatLease.close()
                 val partial = synchronized(answer) { answer.toString().trim() }
                 if (streamingVoiceEnabled && responseEpoch == streamEpoch)
                     drainSpeechSegments(speechBuffer, flush = true, epoch = responseEpoch, flushRequested = speechFlushRequested)
@@ -1118,6 +1135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onCancelled = {
+                chatLease.close()
                 synchronized(speechBuffer) { speechBuffer.clear() }
                 val partial = synchronized(answer) { answer.toString().trim() }
                 if (partial.isNotBlank()) {
