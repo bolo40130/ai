@@ -3240,6 +3240,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
                 }
                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
+                    runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                 }
                 val embedding = try {
