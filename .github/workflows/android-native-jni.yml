@@ -44,8 +44,10 @@ jobs:
         run: |
           git clone https://github.com/Zyphra/ZONOS3-Mini.git upstream
           git -C upstream checkout "${UPSTREAM_COMMIT}"
+          test "$(git -C upstream rev-parse HEAD)" = "${UPSTREAM_COMMIT}"
           git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
+          test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
 
           # Upstream wires a host Cargo build to this imported target. The Android
           # workflow supplies its own ARM64 static archive, so drop only that host
