@@ -2633,6 +2633,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun scheduleOfflineAsrIdleEviction() {
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        if (asrEngine != null && !activityDestroyed && asrActivityForeground &&
+            !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null
+        ) {
+            mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
+        }
+    }
+
     private fun releaseOfflineAsrLease() {
         // Keep Whisper warm briefly for rapid repeated dictation, but do not retain
         // its native weights indefinitely while the user is chatting or idle.
@@ -2640,10 +2649,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (anotherTaskWaiting) closeAsrEngineSynchronously()
         offlineAsrLease?.close()
         offlineAsrLease = null
-        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
-        if (!anotherTaskWaiting && !activityDestroyed && asrActivityForeground) {
-            mainHandler.postDelayed(asrIdleEvictionRunnable, ASR_IDLE_EVICTION_MS)
-        }
+        if (anotherTaskWaiting) mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        else scheduleOfflineAsrIdleEviction()
     }
 
     private fun startOfflineAsrRecording() {
@@ -2661,6 +2668,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrStatus.text = "正在取消等待中的离线识别…"
             }
             refreshCancelButtonState()
+            scheduleOfflineAsrIdleEviction()
             return
         }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
@@ -2703,6 +2711,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (activityDestroyed || !asrActivityForeground || cancelAsrOnGrant) {
                             cancelAsrOnGrant = false
                             grantedLease.close()
+                            scheduleOfflineAsrIdleEviction()
                             if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
                         } else {
                             queuedAsrLease = grantedLease
@@ -2714,6 +2723,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         pendingAsrRequest = null
                         cancelAsrOnGrant = false
+                        scheduleOfflineAsrIdleEviction()
                         if (!activityDestroyed) asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
                     }
                 }
