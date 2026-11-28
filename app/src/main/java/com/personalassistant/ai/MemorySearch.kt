@@ -121,7 +121,7 @@ internal object MemorySearch {
 
         for (match in tokenRegex.findAll(normalized)) {
             val token = match.value
-            if (token.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+            if (Character.UnicodeScript.of(token.first().code) == Character.UnicodeScript.HAN) {
                 if (token.length == 1) {
                     addToken(token)
                 } else {
@@ -161,7 +161,7 @@ internal object MemorySearch {
         tokenRegex.findAll(normalized)
             .flatMap { match ->
                 val token = match.value
-                if (token.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+                if (Character.UnicodeScript.of(token.first().code) == Character.UnicodeScript.HAN) {
                     if (token.length == 1) sequenceOf(token)
                     else token.asSequence().map { it.toString() } +
                         (0 until token.length - 1).asSequence().map { token.substring(it, it + 2) }
