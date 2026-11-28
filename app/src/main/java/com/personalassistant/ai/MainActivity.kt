@@ -113,6 +113,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
+    @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
@@ -2268,6 +2269,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (asrBusy || asrRecorder.isCaptureActive()) return
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
+        if (lease == null) {
+            asrStatus.text = "另一个高负载任务刚刚取得设备资源，请稍后再试。"
+            return
+        }
+        offlineAsrLease = lease
         asrCancelled = false
         val selectedMode = asrMode
         speechInputButton.text = "⏹ 停止录音"
@@ -2276,7 +2283,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
-                if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) return@start
+                if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
+                    offlineAsrLease?.close()
+                    offlineAsrLease = null
+                    return@start
+                }
                 asrBusy = true
                 runOnUiThread {
                     if (!activityDestroyed) {
@@ -2351,11 +2362,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } finally {
                         asrBusy = false
                         asrCancelled = false
+                        offlineAsrLease?.close()
+                        offlineAsrLease = null
                         runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
                     }
                 }
             },
             onError = { message ->
+                offlineAsrLease?.close()
+                offlineAsrLease = null
                 runOnUiThread {
                     if (!activityDestroyed) {
                         finishPronunciationPractice()
