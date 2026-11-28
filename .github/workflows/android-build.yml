@@ -95,7 +95,9 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 3072 -cores 4
           script: |
             set -euo pipefail
-            diag="${GITHUB_WORKSPACE}/.ci/android-test-diagnostics"
+            # The action executes this script in its own shell; GITHUB_WORKSPACE
+            # is not guaranteed to be exported there. PWD is the checked-out repo.
+            diag="$PWD/.ci/android-test-diagnostics"
             mkdir -p "$diag"
             gradle assembleDebug assembleDebugAndroidTest testDebugUnitTest --no-daemon
             # Let android-emulator-runner own the ADB server. Repeatedly killing
