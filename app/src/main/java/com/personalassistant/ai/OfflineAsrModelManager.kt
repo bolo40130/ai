@@ -111,6 +111,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         if (!valid) {
             cachedInstalledModel = null
+            marker.delete()
             return null
         }
 
