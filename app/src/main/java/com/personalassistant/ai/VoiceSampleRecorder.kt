@@ -56,19 +56,20 @@ class VoiceSampleRecorder {
 
             worker = Thread {
                 var totalBytes = 0
+                var audioBuffer = ByteArray(0)
                 try {
                     FileOutputStream(output).use { stream ->
                         stream.write(ByteArray(HEADER_SIZE))
-                        val buffer = ByteArray(maxOf(minBuffer, 4096))
+                        audioBuffer = ByteArray(maxOf(minBuffer, 4096))
                         val startedAt = System.currentTimeMillis()
                         while (isRecording.get()) {
                             if (System.currentTimeMillis() - startedAt >= MAX_DURATION_MS) {
                                 isRecording.set(false)
                                 break
                             }
-                            val count = audioRecord.read(buffer, 0, buffer.size)
+                            val count = audioRecord.read(audioBuffer, 0, audioBuffer.size)
                             if (count > 0) {
-                                stream.write(buffer, 0, count)
+                                stream.write(audioBuffer, 0, count)
                                 totalBytes += count
                             } else if (count < 0) {
                                 if (!isRecording.get()) break
@@ -88,6 +89,7 @@ class VoiceSampleRecorder {
                     onError(error.message ?: "录音失败")
                 } finally {
                     isRecording.set(false)
+                    audioBuffer.fill(0)
                     try { audioRecord.release() } catch (_: Exception) {}
                     if (recorder === audioRecord) recorder = null
                 }
