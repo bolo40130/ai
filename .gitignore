@@ -26,12 +26,15 @@ Thumbs.db
 *.part
 
 # Downloaded model weights and local model caches
-models/
+/models/
 model-cache/
 **/model-cache/
 *.gguf
-*.safetensors
+*.litertlm
+*.onnx
 *.onnx.data
+*.tflite
+*.safetensors
 
 # Private voice recordings and local-only voice data
 voice-samples/
