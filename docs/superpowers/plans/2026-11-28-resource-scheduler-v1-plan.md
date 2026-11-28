@@ -23,11 +23,18 @@
 - [x] Release chat ownership after the prior turn's main-thread state is finalized.
 - [x] Add JVM tests for priority, FIFO, cancellation, timeout, queue bounds, concurrent admission and failure cleanup.
 - [x] Compile and execute the scheduler test methods with a local Kotlin/JVM harness; repository Gradle/Android tasks remain pending.
-- [x] Document the scheduler and its limitations in README.
+- [x] Persist file fingerprints after full SHA-256 verification for the chat model, speaker encoder and TTS assets; cache ASR model file stamps in its verification manifest to avoid repeated multi-hundred-megabyte hashing.
+- [x] Keep Whisper warm for a short 60-second foreground idle window, then evict its native runtime; evict immediately when another task is waiting or the app backgrounds.
+- [x] Stream PCM16 file reads, VAD resampling and selected-window resampling so five-minute voice imports do not allocate full-recording or full-minute sample arrays.
+- [x] Use a fixed-size PCM16 scratch buffer for cloned-audio playback instead of a second full-length waveform copy.
+- [x] Bound bilingual memory retrieval to query-term frequency statistics, lazily tokenize Chinese bigrams and cap each retrieval query at 96 unique terms.
+- [x] Clear temporary microphone, VAD, ASR, TTS and speaker-embedding buffers on completion, cancellation and failure paths.
+- [x] Preserve typed chat text when the local model is not yet ready instead of clearing an unsent message.
+- [x] Perform a source-only diff review; no whitespace errors or newly added TODO/FIXME markers remain.
 
 ## Validation environment note
 
-The latest recorded Actions attempts on the previous PR head ended before runner allocation (`runner_id=0`), produced no step records and had no downloadable job logs. This does not establish a Gradle/source-code failure. Workflow reruns are deferred until Actions capacity/budget is available; local Kotlin/JVM scheduler tests are not a substitute for Android build and instrumentation validation.
+The latest recorded Actions attempts on the previous PR head ended before runner allocation (`runner_id=0`), produced no step records and had no downloadable job logs. This does not establish a Gradle/source-code failure. Workflow reruns are deferred until Actions capacity/budget is available. During the current continuation, no new workflow, emulator, Gradle build or test run was started, per the user's instruction to focus on code changes only. The existing local Kotlin/JVM scheduler-test record is from an earlier iteration and is not validation of the latest branch head.
 
 ## Still required before merge
 
