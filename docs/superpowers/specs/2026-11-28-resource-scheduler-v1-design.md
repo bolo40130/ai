@@ -55,7 +55,7 @@ The pending queue is capped at 16. A queued request expires after 120 seconds by
 - Offline ASR recording plus recognition.
 - Manual cloned TTS and system-TTS batches.
 - Initial local chat-model loading (priority between chat and ASR).
-- Adaptive Whisper runtime eviction before a non-ASR waiter receives the device lease.
+- Adaptive Whisper runtime eviction before a non-ASR waiter receives the device lease, plus a 60-second foreground idle eviction window to limit resident ASR memory.
 
 Other short maintenance actions retain fast-fail admission. They cannot bypass queued interactive work.
 
@@ -69,6 +69,6 @@ A local Kotlin compiler smoke test also exercises priority/FIFO handoff, timeout
 
 - Run `:app:testDebugUnitTest`, standard Debug APK build, Android API 34 instrumentation, and native ARM64 build when GitHub Actions capacity is available.
 - On the ROG Phone 7, measure queue wait, PSS/native heap, cold/warm ASR, chat first-token latency, TTS startup, cancellation, repeated-session memory growth and thermal throttling.
-- The device performance snapshot now reports process PSS, native heap, Java heap, system-available RAM/low-memory status, active scheduler task, queue depth, and thermal status. The Whisper runtime stays warm between dictation sessions when no other task is waiting. Before releasing an ASR lease to any non-ASR waiter, the app closes the resident Whisper engine so its native weights do not compete with the next task; the next dictation pays a cold-load cost.
-- The ZONOS3 TTS runtime may remain resident after synthesis. The scheduler does not yet automatically evict TTS weights when chat/model loading starts. Peak memory and resident-model interaction must be measured on the target phone before changing this policy.
+- The device performance snapshot now reports process PSS, native heap, Java heap, system-available RAM/low-memory status, active scheduler task, queue depth, and thermal status. The Whisper runtime stays warm for up to 60 seconds while foregrounded to accelerate rapid repeated dictation, then is closed on the ASR executor; it is also closed immediately before releasing an ASR lease to a non-ASR waiter and when the Activity backgrounds.
+- The ZONOS3 TTS runtime may remain resident after synthesis to avoid repeated cold loads. It is not automatically evicted while the Activity remains alive because cloned-voice playback does not yet transparently reload it on demand. Peak memory and resident-model interaction must be measured on the target phone before changing this policy.
 - Do not merge or claim device acceptance until automated checks and the required physical-device checks are reviewed.
