@@ -4037,8 +4037,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val memoryInfo = android.app.ActivityManager.MemoryInfo()
         (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
         val systemAvailableMb = memoryInfo.availMem / (1024.0 * 1024.0)
-        val activeTask = AppWorkGate.activeTaskForDiagnostics()?.name ?: "空闲"
-        val queuedTasks = AppWorkGate.pendingCountForDiagnostics()
+        val scheduler = AppWorkGate.diagnosticsSnapshot()
+        val activeTask = scheduler.activeTask?.name ?: "空闲"
+        val queuedTasks = scheduler.pendingCount
+        val leaseAgeSeconds = scheduler.activeLeaseAgeMs / 1000L
+        val oldestWaitSeconds = scheduler.oldestPendingWaitMs / 1000L
+        val schedulerWarning = if (scheduler.activeTask != null && scheduler.activeLeaseAgeMs >= 120_000L) {
+            "；警告：当前租约已持续超过 120 秒，请检查对应任务是否仍在运行"
+        } else ""
         val thermal = if (Build.VERSION.SDK_INT >= 29) {
             val power = getSystemService(android.os.PowerManager::class.java)
             when (power.currentThermalStatus) {
@@ -4052,9 +4058,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "未知"
             }
         } else "系统版本不提供热状态"
-        val report = "进程 PSS：%.1f MB\nNative Heap：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统可用内存：%.1f MB（低内存：%s）\n资源任务：%s（等待 %d）\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
+        val report = "进程 PSS：%.1f MB\nNative Heap：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统可用内存：%.1f MB（低内存：%s）\n资源任务：%s（已持有 %d 秒；等待 %d 个，最久 %d 秒，首位 %s）%s\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
             Locale.ROOT, pssMb, nativeHeapMb, heapUsedMb, heapMaxMb, systemAvailableMb,
-            if (memoryInfo.lowMemory) "是" else "否", activeTask, queuedTasks, thermal,
+            if (memoryInfo.lowMemory) "是" else "否", activeTask, leaseAgeSeconds, queuedTasks,
+            oldestWaitSeconds, scheduler.oldestPendingTask?.name ?: "无", schedulerWarning, thermal,
             if (localEngine.isReady) "已加载" else "未加载",
             if (asrEngine != null) "已加载" else "未加载",
             if (nativeTtsReady) "已加载" else "未加载"
