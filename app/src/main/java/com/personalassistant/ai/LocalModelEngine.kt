@@ -2,6 +2,7 @@ package com.personalassistant.ai
 
 import android.content.Context
 import android.os.SystemClock
+import android.os.Debug
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
@@ -22,7 +23,9 @@ data class ModelPerformanceMetrics(
     val timeToFirstChunkMs: Long?,
     val totalMs: Long,
     val chunkCount: Int,
-    val characterCount: Int
+    val characterCount: Int,
+    val processPssKb: Long? = null,
+    val processPssDeltaKb: Long? = null
 ) {
     val charactersPerSecond: Double
         get() = if (totalMs <= 0L) 0.0 else characterCount * 1000.0 / totalMs
@@ -198,6 +201,7 @@ class LocalModelEngine(context: Context) {
             }
             isGenerating = true
             val startedAt = SystemClock.elapsedRealtime()
+            val startPssKb = runCatching { Debug.getPss().toLong() }.getOrNull()
             val firstChunkAt = AtomicLong(0L)
             val chunkCount = AtomicInteger(0)
             val characterCount = AtomicInteger(0)
@@ -252,12 +256,15 @@ class LocalModelEngine(context: Context) {
                     onDone.invoke()
                     val firstAt = firstChunkAt.get()
                     runCatching {
+                        val endPssKb = Debug.getPss().toLong()
                         onMetrics(
                             ModelPerformanceMetrics(
                                 timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
                                 totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
                                 chunkCount = chunkCount.get(),
-                                characterCount = characterCount.get()
+                                characterCount = characterCount.get(),
+                                processPssKb = endPssKb,
+                                processPssDeltaKb = startPssKb?.let { endPssKb - it }
                             )
                         )
                     }
