@@ -429,6 +429,15 @@ class LocalModelEngine(context: Context) {
 
             fun finishCancelled() {
                 if (!completed.compareAndSet(false, true)) return
+                // close() owns final native teardown. Do not allocate a replacement
+                // conversation when the Activity is already destroying this engine.
+                if (closeRequested.get()) {
+                    isGenerating = false
+                    activeCancellation = null
+                    activeConversationForGeneration = null
+                    onCancelled.invoke()
+                    return
+                }
                 // cancelProcess() poisons the current native session. Rebuild the
                 // conversation from the latest encrypted memory snapshot before the
                 // UI is told that cancellation is complete and another turn is allowed.
@@ -436,22 +445,26 @@ class LocalModelEngine(context: Context) {
                     worker.execute {
                         var recoveryError: Throwable? = null
                         try {
-                            if (conversation === activeConversation) {
-                                try { activeConversation.close() } catch (_: Exception) {}
-                                val activeEngine = engine
-                                    ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
-                                // Each new turn injects one fresh encrypted-memory snapshot.
-                                conversation = createConversation(activeEngine)
+                            // Serialize the final close check and session recreation with
+                            // close(): either recovery completes first, or teardown wins
+                            // and no second KV cache is allocated.
+                            synchronized(generationLifecycleLock) {
+                                if (!closeRequested.get() && conversation === activeConversation) {
+                                    try { activeConversation.close() } catch (_: Exception) {}
+                                    val activeEngine = engine
+                                        ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                    conversation = createConversation(activeEngine)
+                                }
                             }
                         } catch (error: Throwable) {
                             recoveryError = error
-                            isReady = false
+                            if (!closeRequested.get()) isReady = false
                         } finally {
                             isGenerating = false
                             activeCancellation = null
                             activeConversationForGeneration = null
                         }
-                        if (recoveryError == null) onCancelled.invoke()
+                        if (closeRequested.get() || recoveryError == null) onCancelled.invoke()
                         else onError.invoke(recoveryError)
                     }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
