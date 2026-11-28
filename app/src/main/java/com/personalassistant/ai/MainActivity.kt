@@ -2295,9 +2295,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         asrStatus.text = "录音完成（" + (samples.size / 16000.0) + " 秒），正在本机识别…"
                     }
                 }
-                asrExecutor.execute {
-                    try {
-                        if (asrCancelled) throw InterruptedException("Recognition cancelled")
+                try {
+                    asrExecutor.execute {
+                        try {
+                            if (asrCancelled) throw InterruptedException("Recognition cancelled")
                         val engine = asrEngine ?: run {
                             // Hash the model files only on first load, not before every recording.
                             val files = asrModelManager.installedModel()
@@ -2365,6 +2366,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         offlineAsrLease?.close()
                         offlineAsrLease = null
                         runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
+                    }
+                    }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    asrBusy = false
+                    offlineAsrLease?.close()
+                    offlineAsrLease = null
+                    runOnUiThread {
+                        if (!activityDestroyed) asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
                     }
                 }
             },
