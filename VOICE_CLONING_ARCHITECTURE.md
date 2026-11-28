@@ -34,7 +34,7 @@ A successful native build does not prove the library can be loaded or that gener
 
 ## Privacy and consent
 
-Voice samples are personal biometric-like data. Only use the user's own voice or a voice with explicit permission. Source recordings, prepared references and speaker embeddings are encrypted at rest with AES-256-GCM using a non-exportable Android Keystore key; profile and asset-kind metadata are authenticated as additional data. Temporary plaintext may exist during local decoding, preparation or inference and is removed by the relevant cleanup paths. This app-level protection is not a guarantee against a compromised or rooted device. Do not commit recordings, embeddings, credentials or personal model files to the repository.
+Voice samples are personal biometric-like data. Only use the user's own voice or a voice with explicit permission. Audio processing is intended to remain local; source samples and embeddings are stored in app-private storage. They are not encrypted separately by the current implementation. Do not commit recordings, embeddings, credentials or personal model files to the repository.
 
 ## Important distinctions
 
