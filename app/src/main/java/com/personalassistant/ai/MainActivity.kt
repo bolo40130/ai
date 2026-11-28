@@ -270,6 +270,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 13f
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, 4, 0, 6)
         }
         root.addView(engineStatus)
@@ -397,7 +399,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showPronunciationPracticeDialog() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "学习进度 / 错题本"
+            text = "跟读统计 / 错题本"
             setOnClickListener { showItalianLearningProgress() }
         })
 
@@ -554,11 +556,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showVocabularyNotebook() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "意大利语学习进度 · 语法纠错记录"
+            text = "学习总览 · 词汇 / 语法"
             setOnClickListener { showItalianLearningDashboard() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "意大利语主动学习计划 · 今日任务"
+            text = "今日意大利语学习任务"
             setOnClickListener { showItalianStudyPlan() }
         })
 
