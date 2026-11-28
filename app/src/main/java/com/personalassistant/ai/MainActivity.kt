@@ -900,6 +900,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        if (!AppWorkGate.canStartChat(
+                asrRecording = asrRecorder.isRecording(),
+                asrBusy = asrBusy
+            )
+        ) {
+            engineStatus.text = "离线录音或识别正在进行，请完成或取消后再发送聊天消息。"
+            return
+        }
         if (localEngine.isGenerating || memorySendInProgress) {
             if (automaticSummaryInProgress) {
                 pendingUserSendAfterSummary = true
@@ -2215,6 +2223,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startOfflineAsrRecording() {
+        val speechPlaybackInProgress = speechQueueExecutor.activeCount > 0 ||
+            !speechQueueExecutor.queue.isEmpty() || tts?.isSpeaking == true
+        if (!AppWorkGate.canStartOfflineAsr(
+                modelGenerating = ::localEngine.isInitialized && localEngine.isGenerating,
+                memoryOperationInProgress = memorySendInProgress,
+                nativeTtsInProgress = nativeTtsBusy,
+                backupOrRestoreInProgress = backupBusy || AppStorageCoordinator.backupRecoveryFailed,
+                voiceImportInProgress = voiceImportInProgress,
+                voicePrepareInProgress = voicePrepareInProgress,
+                asrModelInstallInProgress = AppStorageCoordinator.asrModelInstallInProgress,
+                speechPlaybackInProgress = speechPlaybackInProgress
+            )
+        ) {
+            asrStatus.text = "当前聊天、语音播放或数据操作正在占用设备资源，请完成后再开始语音识别。"
+            return
+        }
         if (!asrModelManager.isInstalled()) {
             finishPronunciationPractice()
             asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
