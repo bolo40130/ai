@@ -31,7 +31,7 @@ internal object MemorySearch {
     fun rank(candidates: List<Candidate>, query: String, limit: Int): List<Int> {
         if (limit <= 0 || candidates.isEmpty()) return emptyList()
         val normalizedQuery = normalize(query)
-        val queryTerms = tokenListNormalized(normalizedQuery).take(MAX_QUERY_TERMS).toSet()
+        val queryTerms = tokenListNormalized(normalizedQuery).distinct().take(MAX_QUERY_TERMS).toSet()
         if (queryTerms.isEmpty()) return emptyList()
 
         // Retain only counts for query terms, not every token from every old message.
@@ -84,7 +84,7 @@ internal object MemorySearch {
     /** Single-document BM25 score; duplicate query terms count once. */
     fun score(text: String, query: String): Double {
         val normalizedQuery = normalize(query)
-        val queryTerms = tokenListNormalized(normalizedQuery).take(MAX_QUERY_TERMS).toSet()
+        val queryTerms = tokenListNormalized(normalizedQuery).distinct().take(MAX_QUERY_TERMS).toSet()
         if (queryTerms.isEmpty()) return 0.0
         val normalizedText = normalize(text)
         val stats = documentStatsNormalized(normalizedText, queryTerms)
