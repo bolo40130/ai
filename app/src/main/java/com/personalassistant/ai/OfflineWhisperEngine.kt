@@ -94,7 +94,8 @@ class OfflineWhisperEngine(
         }
 
         val started = System.nanoTime()
-        val segments = OfflineSpeechChunker.split(samples).ifEmpty { listOf(samples) }
+        // Do not bypass VAD: silence/transient-only recordings should return an empty transcript.
+        val segments = OfflineSpeechChunker.split(samples)
 
         val transcripts = mutableListOf<String>()
         val languages = linkedSetOf<String>()
