@@ -1234,11 +1234,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
                             "（变化 " + value + " MB）"
                         } ?: ""
+                        val peakPss = metrics.peakProcessPssKb?.let { " · 峰值 PSS " + (it / 1024) + " MB" } ?: ""
                         val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
                         val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
                         val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
                         engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst + " · 推理总计 " + metrics.totalMs +
-                            " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta
+                            " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
                     }
                 }
             }

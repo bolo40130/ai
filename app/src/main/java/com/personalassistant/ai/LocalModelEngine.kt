@@ -26,6 +26,7 @@ data class ModelPerformanceMetrics(
     val characterCount: Int,
     val processPssKb: Long? = null,
     val processPssDeltaKb: Long? = null,
+    val peakProcessPssKb: Long? = null,
     val queueAndContextMs: Long? = null,
     val inferenceTimeToFirstChunkMs: Long? = null,
     val memoryPreparationMs: Long? = null,
@@ -411,6 +412,13 @@ class LocalModelEngine(context: Context) {
             isGenerating = true
             val startedAt = SystemClock.elapsedRealtime()
             val startPssKb = runCatching { Debug.getPss().toLong() }.getOrNull()
+            val peakPssKb = AtomicLong(startPssKb ?: -1L)
+            val lastPssSampleAt = AtomicLong(startedAt)
+            fun recordPeakPss(sampleKb: Long) {
+                peakPssKb.getAndUpdate { current ->
+                    if (current < 0L || sampleKb > current) sampleKb else current
+                }
+            }
             val firstChunkAt = AtomicLong(0L)
             val chunkCount = AtomicInteger(0)
             val characterCount = AtomicInteger(0)
@@ -466,6 +474,7 @@ class LocalModelEngine(context: Context) {
                     val firstAt = firstChunkAt.get()
                     runCatching {
                         val endPssKb = Debug.getPss().toLong()
+                        recordPeakPss(endPssKb)
                         onMetrics(
                             ModelPerformanceMetrics(
                                 timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
@@ -476,6 +485,7 @@ class LocalModelEngine(context: Context) {
                                 characterCount = characterCount.get(),
                                 processPssKb = endPssKb,
                                 processPssDeltaKb = startPssKb?.let { endPssKb - it },
+                                peakProcessPssKb = peakPssKb.get().takeIf { it >= 0L },
                                 queueAndContextMs = requestStartedAtElapsedMs?.let {
                                     (startedAt - it).coerceAtLeast(0L)
                                 },
@@ -497,7 +507,12 @@ class LocalModelEngine(context: Context) {
                     val chunk = message.toString()
                     // Native runtimes may deliver a late token after onDone; ignore it once the turn is terminal.
                     if (chunk.isNotEmpty() && !cancelled.get() && !completed.get()) {
-                        firstChunkAt.compareAndSet(0L, SystemClock.elapsedRealtime())
+                        val now = SystemClock.elapsedRealtime()
+                        firstChunkAt.compareAndSet(0L, now)
+                        val lastSample = lastPssSampleAt.get()
+                        if (now - lastSample >= 1_000L && lastPssSampleAt.compareAndSet(lastSample, now)) {
+                            runCatching { recordPeakPss(Debug.getPss().toLong()) }
+                        }
                         chunkCount.incrementAndGet()
                         characterCount.addAndGet(chunk.length)
                         onChunk(chunk)
