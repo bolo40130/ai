@@ -171,22 +171,15 @@ object VoiceAudioPreprocessor {
                     if (skipped <= 0) throw IllegalStateException("无法定位到筛选出的音频片段。")
                     bytesToSkip -= skipped.toLong()
                 }
-                require(selectedSamples <= Int.MAX_VALUE.toLong()) { "筛选后的音频片段过大。" }
-                val sourceSamples = ShortArray(selectedSamples.toInt())
-                for (i in sourceSamples.indices) sourceSamples[i] = input.readShortLE()
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
                     writeWavHeader(output, outputFrames)
-                    for (outIndex in 0 until outputFrames) {
-                        val sourcePosition = outIndex.toDouble() * sampleRate / TARGET_SAMPLE_RATE
-                        val leftIndex = min(sourceSamples.lastIndex.toLong(), floor(sourcePosition).toLong()).toInt()
-                        val rightIndex = min(sourceSamples.lastIndex, leftIndex + 1)
-                        val fraction = (sourcePosition - leftIndex).coerceIn(0.0, 1.0)
-                        val value = sourceSamples[leftIndex] * (1.0 - fraction) +
-                            sourceSamples[rightIndex] * fraction
-                        val pcm = value.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                        output.write(pcm and 0xff)
-                        output.write((pcm shr 8) and 0xff)
-                    }
+                    writeResampledPcm16(
+                        input = input,
+                        output = output,
+                        sourceSampleCount = selectedSamples,
+                        outputFrames = outputFrames,
+                        sourceSampleRate = sampleRate
+                    )
                 }
             }
             val durationMs = outputFrames.toLong() * 1000L / TARGET_SAMPLE_RATE
@@ -221,39 +214,88 @@ object VoiceAudioPreprocessor {
         frameCount: Int,
         detector: TenVadDetector
     ): BooleanArray {
-        require(sampleCount <= Int.MAX_VALUE.toLong()) { "音频过长，无法执行 VAD 分析。" }
-        val sourceSamples = ShortArray(sampleCount.toInt())
-        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
-            for (index in sourceSamples.indices) sourceSamples[index] = input.readShortLE()
-        }
-        val targetCount = ceil(sampleCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
+        require(sampleCount > 0L) { "音频没有可分析的采样。" }
+        val targetCountLong = ceil(sampleCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toLong()
+        require(targetCountLong in 1..Int.MAX_VALUE.toLong()) { "重采样后的音频过长。" }
+        val targetCount = targetCountLong.toInt()
         val aggregator = VadFrameAggregator(
             frameCount = frameCount,
             sourceSampleRate = sampleRate,
             sourceFrameSamples = frameSamples
         )
         val hop = ShortArray(TenVadDetector.HOP_SIZE)
-        var targetOffset = 0
-        while (targetOffset + hop.size <= targetCount) {
-            for (i in hop.indices) {
-                val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
-                val left = min(sourceSamples.lastIndex.toLong(), floor(sourcePosition).toLong()).toInt()
-                val right = min(sourceSamples.lastIndex, left + 1)
-                val fraction = (sourcePosition - left).coerceIn(0.0, 1.0)
-                hop[i] = (sourceSamples[left] * (1.0 - fraction) +
-                    sourceSamples[right] * fraction).toInt().coerceIn(
-                    Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
-                ).toShort()
+        DataInputStream(BufferedInputStream(FileInputStream(raw))).use { input ->
+            // Linear resampling uses a two-sample window. Read the decoded PCM
+            // sequentially instead of allocating a full-length ShortArray.
+            var leftIndex = 0L
+            var leftValue = input.readShortLE().toInt()
+            var rightValue = if (sampleCount > 1L) input.readShortLE().toInt() else leftValue
+            var targetOffset = 0
+            while (targetOffset + hop.size <= targetCount) {
+                for (i in hop.indices) {
+                    val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
+                    val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sampleCount - 1L)
+                    while (leftIndex < desiredLeft) {
+                        leftValue = rightValue
+                        leftIndex++
+                        rightValue = if (leftIndex < sampleCount - 1L) {
+                            input.readShortLE().toInt()
+                        } else {
+                            leftValue
+                        }
+                    }
+                    val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
+                    val value = leftValue * (1.0 - fraction) + rightValue * fraction
+                    hop[i] = value.toInt().coerceIn(
+                        Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
+                    ).toShort()
+                }
+                val probability = detector.probability(hop)
+                aggregator.addHop(
+                    targetStartSample = targetOffset,
+                    hopSize = hop.size,
+                    voiced = probability >= TenVadDetector.DEFAULT_THRESHOLD
+                )
+                targetOffset += hop.size
             }
-            val probability = detector.probability(hop)
-            aggregator.addHop(
-                targetStartSample = targetOffset,
-                hopSize = hop.size,
-                voiced = probability >= TenVadDetector.DEFAULT_THRESHOLD
-            )
-            targetOffset += hop.size
         }
+        hop.fill(0)
         return aggregator.toBooleanArray(minimumVoicedRatio = 0.5)
+    }
+
+    /**
+     * Resample one selected PCM window with a two-sample rolling buffer. This
+     * avoids retaining up to a minute of high-rate source PCM in a second array.
+     */
+    private fun writeResampledPcm16(
+        input: DataInputStream,
+        output: BufferedOutputStream,
+        sourceSampleCount: Long,
+        outputFrames: Int,
+        sourceSampleRate: Int
+    ) {
+        require(sourceSampleCount > 0L && outputFrames > 0)
+        var leftIndex = 0L
+        var leftValue = input.readShortLE().toInt()
+        var rightValue = if (sourceSampleCount > 1L) input.readShortLE().toInt() else leftValue
+        for (outIndex in 0 until outputFrames) {
+            val sourcePosition = outIndex.toDouble() * sourceSampleRate / TARGET_SAMPLE_RATE
+            val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sourceSampleCount - 1L)
+            while (leftIndex < desiredLeft) {
+                leftValue = rightValue
+                leftIndex++
+                rightValue = if (leftIndex < sourceSampleCount - 1L) {
+                    input.readShortLE().toInt()
+                } else {
+                    leftValue
+                }
+            }
+            val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
+            val value = leftValue * (1.0 - fraction) + rightValue * fraction
+            val pcm = value.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            output.write(pcm and 0xff)
+            output.write((pcm shr 8) and 0xff)
+        }
     }
 
     private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
