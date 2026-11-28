@@ -508,9 +508,27 @@ class LocalMemoryStore(context: Context) {
     /** Recent turns plus bilingual keyword-relevant older turns and explicit long-term facts. */
     @Synchronized
     fun contextForModel(query: String = ""): String {
-        val all = history()
-        val facts = facts()
-        val expandedQuery = if (query.isBlank()) query else MemorySearch.expandQuery(query, vocabulary())
+        // Parse the decrypted root once per turn. The previous path called history(),
+        // facts() and vocabulary() separately, repeatedly cloning/parsing the same JSON.
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val all = buildList {
+            for (index in 0 until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(Message(role, content, item.optLong("time", 0L)))
+                }
+            }
+        }
+        val factsArray = root.optJSONArray("facts") ?: JSONArray()
+        val facts = (0 until factsArray.length()).map { factsArray.optString(it) }.filter { it.isNotBlank() }
+        val expandedQuery = if (query.isBlank()) query else {
+            val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+            val vocabulary = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.let(::parseVocabularyCard) }
+            MemorySearch.expandQuery(query, vocabulary)
+        }
         val recent = all.takeLast(RECENT_MESSAGES)
         val older = all.dropLast(recent.size)
         val relevantIndexes = if (query.isBlank()) emptyList() else MemorySearch.rank(
@@ -873,6 +891,6 @@ class LocalMemoryStore(context: Context) {
         private const val RECENT_MESSAGES = 16
         private const val MAX_RELEVANT_MESSAGES = 6
         private const val MAX_RELEVANT_FACTS = 8
-        private const val MAX_CONTEXT_CHARS = 4500
+        private const val MAX_CONTEXT_CHARS = 3600
     }
 }

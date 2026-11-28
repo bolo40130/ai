@@ -101,6 +101,16 @@ class LocalModelEngine(context: Context) {
                 onStatus("本地模型已经就绪")
                 return@execute
             }
+            if (isGenerating) {
+                onStatus("当前回复尚未结束，暂不能切换模型；请等待或先停止回复。")
+                return@execute
+            }
+            // Release a previously loaded model before allocating another one.
+            // Keeping both native engines alive can cause avoidable RAM/GPU spikes.
+            if (engine != null || conversation != null) {
+                releaseResources()
+                activeModelPath = null
+            }
             onStatus("正在加载本地模型，请稍候…")
             try {
                 val gpuEngine = tryLoad(modelPath, useGpu = true)
