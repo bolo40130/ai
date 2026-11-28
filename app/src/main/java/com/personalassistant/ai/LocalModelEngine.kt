@@ -272,7 +272,19 @@ class LocalModelEngine(context: Context) {
                 try {
                     worker.execute { cleanup() }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
-                    cleanup()
+                    // close() has already queued native resource teardown and shut down
+                    // the worker. Never close the same Conversation concurrently from
+                    // this callback thread; let releaseResources() own final cleanup.
+                    if (closeRequested.get()) {
+                        if (activeConversationForGeneration === summaryConversation) {
+                            activeConversationForGeneration = null
+                            activeCancellation = null
+                            isGenerating = false
+                        }
+                        onCancelled()
+                    } else {
+                        cleanup()
+                    }
                 }
             }
 
