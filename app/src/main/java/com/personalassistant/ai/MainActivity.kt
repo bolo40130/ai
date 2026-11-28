@@ -93,6 +93,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
     private val pendingTtsAssetVerificationIds = ConcurrentHashMap.newKeySet<Long>()
+    private val verifiedTtsAssetIds = ConcurrentHashMap.newKeySet<String>()
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
@@ -825,6 +826,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val validation = runCatching {
                     val backboneValid = TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)
                     val decoderValid = TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)
+                    if (backboneValid) verifiedTtsAssetIds.add("backbone") else verifiedTtsAssetIds.remove("backbone")
+                    if (decoderValid) verifiedTtsAssetIds.add("decoder") else verifiedTtsAssetIds.remove("decoder")
                     val requiredBytes =
                         (if (backboneValid) 0L else TtsModelStore.backbone.bytes) +
                         (if (decoderValid) 0L else TtsModelStore.decoder.bytes) +
@@ -870,6 +873,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val existingId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
         if (existingId >= 0L) return
         val destination = TtsModelStore.file(this, asset)
+        verifiedTtsAssetIds.remove(asset.id)
         if (destination.exists()) destination.delete()
         try {
             val request = DownloadManager.Request(Uri.parse(asset.url))
@@ -909,13 +913,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyExecutor.execute {
                 val file = TtsModelStore.file(this, asset)
                 val valid = runCatching { TtsModelStore.isValid(file, asset) }.getOrDefault(false)
-                val bothValid = valid && runCatching {
-                    TtsModelStore.isValid(
-                        TtsModelStore.file(this, TtsModelStore.backbone), TtsModelStore.backbone
-                    ) && TtsModelStore.isValid(
-                        TtsModelStore.file(this, TtsModelStore.decoder), TtsModelStore.decoder
-                    )
-                }.getOrDefault(false)
+                if (valid) verifiedTtsAssetIds.add(asset.id) else verifiedTtsAssetIds.remove(asset.id)
+                val otherAsset = if (asset.id == "backbone") TtsModelStore.decoder else TtsModelStore.backbone
+                val otherValid = verifiedTtsAssetIds.contains(otherAsset.id) ||
+                    runCatching {
+                        TtsModelStore.isValid(TtsModelStore.file(this, otherAsset), otherAsset)
+                    }.getOrDefault(false)
+                if (otherValid) verifiedTtsAssetIds.add(otherAsset.id)
+                val bothValid = valid && otherValid
                 runOnUiThread {
                     verifyLease.close()
                     pendingTtsAssetVerificationIds.remove(downloadId)
@@ -3571,6 +3576,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 deleteOnWorker()
             }
             3, 4 -> {
+                verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
                 if (activeBackboneDownloadId >= 0L) {
                     downloadManager.remove(activeBackboneDownloadId)
                     activeBackboneDownloadId = -1L
