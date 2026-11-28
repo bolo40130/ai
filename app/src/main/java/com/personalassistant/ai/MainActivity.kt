@@ -604,36 +604,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 4, 0, 0)
+        }
         input = EditText(this).apply {
             hint = "Scrivi in italiano o 中文…"
             minLines = 1
             maxLines = 3
         }
-        controls.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        speechInputButton = Button(this).apply {
-            text = "🎙 离线识别"
-            contentDescription = "Start or stop local offline speech recognition"
-            setOnClickListener { toggleOfflineAsrRecording() }
-        }
-        controls.addView(speechInputButton)
-        controls.addView(Button(this).apply {
-            text = "朗读"
-            contentDescription = "Read the latest assistant reply aloud"
-            setOnClickListener {
-                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
-                else addViewMessage("还没有可朗读的回复。", false)
-            }
-        })
-        controls.addView(Button(this).apply {
-            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-            setOnClickListener {
-                streamingVoiceEnabled = !streamingVoiceEnabled
-                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
-            }
-        })
-        controls.addView(Button(this).apply {
+        inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        inputRow.addView(Button(this).apply {
             text = "发送"
             setOnClickListener { sendMessage() }
         })
@@ -642,7 +625,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = false
             setOnClickListener { cancelCurrentResponse() }
         }
-        controls.addView(cancelButton)
+        inputRow.addView(cancelButton)
+
+        speechInputButton = Button(this).apply {
+            text = "🎙 离线识别"
+            contentDescription = "Start or stop local offline speech recognition"
+            setOnClickListener { toggleOfflineAsrRecording() }
+        }
+        actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        actionRow.addView(Button(this).apply {
+            text = "朗读"
+            contentDescription = "Read the latest assistant reply aloud"
+            setOnClickListener {
+                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
+                else addViewMessage("还没有可朗读的回复。", false)
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actionRow.addView(Button(this).apply {
+            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+            setOnClickListener {
+                streamingVoiceEnabled = !streamingVoiceEnabled
+                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
+                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        controls.addView(inputRow)
+        controls.addView(actionRow)
         chatScreen.addView(controls)
 
         setContentView(root)
