@@ -2648,8 +2648,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startOfflineAsrRecording() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
-        if (pendingAsrRequest != null) {
-            asrStatus.text = "离线识别已在等待设备资源，请再次点击可取消等待。"
+        pendingAsrRequest?.let { request ->
+            if (request.isPending) {
+                request.cancel()
+                pendingAsrRequest = null
+                cancelAsrOnGrant = false
+                asrStatus.text = "已取消等待中的离线识别。"
+            } else {
+                // The gate has granted the lease but its main-thread handoff has
+                // not run yet. Let that callback close the lease without recording.
+                cancelAsrOnGrant = true
+                asrStatus.text = "正在取消等待中的离线识别…"
+            }
+            refreshCancelButtonState()
             return
         }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
