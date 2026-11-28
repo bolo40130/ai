@@ -49,6 +49,7 @@ object OfflineSpeechChunker {
         val threshold = maxOf(0.006f, peak * 0.035f)
         val silenceFrames = MIN_SILENCE_MS / FRAME_MS
         val padFrames = EDGE_PADDING_MS / FRAME_MS
+        val minFrames = MIN_CHUNK_MS / FRAME_MS
         val minSpeechFrames = MIN_SPEECH_MS / FRAME_MS
         val maxFrames = MAX_CHUNK_MS / FRAME_MS
 
@@ -83,7 +84,7 @@ object OfflineSpeechChunker {
                 val proposedEnd = minOf(spanEnd, startFrame + maxFrames)
                 var endFrame = proposedEnd
                 if (proposedEnd < spanEnd) {
-                    val searchStart = maxOf(startFrame + maxFrames - 50, startFrame + maxFrames / 2)
+                    val searchStart = maxOf(startFrame + maxFrames - 50, startFrame + minFrames)
                     val searchEnd = minOf(spanEnd - 1, startFrame + maxFrames + 50)
                     var lowest = Float.MAX_VALUE
                     for (candidate in searchStart..searchEnd) {
