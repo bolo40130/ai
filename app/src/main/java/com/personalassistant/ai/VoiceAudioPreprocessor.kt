@@ -164,7 +164,9 @@ object VoiceAudioPreprocessor {
             )
             require(outputFrames >= TARGET_SAMPLE_RATE) { "筛选后的音频不足 1 秒。" }
             Pcm16StreamReader(FileInputStream(rawMono)).use { input ->
-                require(rawMono.length() / 2L == sampleCount) { "临时音频数据不完整。" }
+                require(rawMono.length() % 2L == 0L && rawMono.length() / 2L == sampleCount) {
+                    "临时音频数据不完整。"
+                }
                 input.skipSamples(selectedSampleStart)
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
                     writeWavHeader(output, outputFrames)
