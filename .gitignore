@@ -1,6 +1,8 @@
 # Android / Gradle build output
 .gradle/
+.kotlin/
 **/build/
+.ci/android-test-diagnostics/
 local.properties
 
 # IDE and local machine state
@@ -21,6 +23,7 @@ Thumbs.db
 # Generated Android packages
 *.apk
 *.aab
+*.part
 
 # Downloaded model weights and local model caches
 models/
