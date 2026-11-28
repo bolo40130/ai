@@ -12,11 +12,12 @@ class ModelIntegrityCacheTest {
         val directory = Files.createTempDirectory("model-integrity-").toFile()
         try {
             val model = File(directory, "chat-model.bin").apply { writeText("verified-model") }
-            val cache = ModelIntegrityCache(model, "expected-sha256")
+            val expectedSha = "a".repeat(64)
+            val cache = ModelIntegrityCache(model, expectedSha)
 
             assertFalse(cache.isVerified())
-            assertFalse(cache.markVerified("wrong-sha256"))
-            assertTrue(cache.markVerified("expected-sha256"))
+            assertFalse(cache.markVerified("b".repeat(64)))
+            assertTrue(cache.markVerified(expectedSha))
             assertTrue(cache.isVerified())
 
             model.writeText("model-content-changed")
