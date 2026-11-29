@@ -104,9 +104,12 @@ class PortableAppBackup(
             return false
         }
         require(journal.length() in 1L..MAX_RESTORE_JOURNAL_BYTES) { "恢复日志大小无效。" }
-        val journalData = JSONObject(
-            voiceVault.decryptBytes(journal.readBytes(), "mix", "source").toString(Charsets.UTF_8)
-        )
+        val journalPlaintext = voiceVault.decryptBytes(journal.readBytes(), "mix", "source")
+        val journalData = try {
+            JSONObject(journalPlaintext.toString(Charsets.UTF_8))
+        } finally {
+            journalPlaintext.fill(0)
+        }
         require(journalData.optInt("format", -1) == RESTORE_JOURNAL_VERSION)
         if (!journalData.optBoolean("committed", false)) {
             rollbackFromJournal(journalData, rollback)
