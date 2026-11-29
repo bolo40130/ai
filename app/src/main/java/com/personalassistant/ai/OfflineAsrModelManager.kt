@@ -166,19 +166,34 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         val staging = File(parent, modelDirectory.name + ".staging")
         val previous = File(parent, modelDirectory.name + ".previous")
+        var recoveredPrevious = false
         if (previous.exists()) {
             cachedInstalledModel = null
             when {
-                !modelDirectory.exists() -> require(previous.renameTo(modelDirectory)) {
-                    "Cannot recover the previous ASR model after an interrupted install"
+                !modelDirectory.exists() -> {
+                    require(previous.renameTo(modelDirectory)) {
+                        "Cannot recover the previous ASR model after an interrupted install"
+                    }
+                    recoveredPrevious = true
                 }
-                installedModel() != null -> previous.deleteRecursively()
+                installedModel() != null -> {
+                    previous.deleteRecursively()
+                    recoveredPrevious = true
+                }
                 else -> {
                     modelDirectory.deleteRecursively()
                     require(previous.renameTo(modelDirectory)) {
                         "Cannot restore the previous ASR model after an interrupted install"
                     }
+                    recoveredPrevious = true
                 }
+            }
+        }
+        if (recoveredPrevious) {
+            cachedInstalledModel = null
+            installedModel()?.let {
+                onProgress(AsrInstallProgress("Restored verified Whisper model"))
+                return it
             }
         }
         // A killed extraction may leave a large staging tree; it is never publishable.
