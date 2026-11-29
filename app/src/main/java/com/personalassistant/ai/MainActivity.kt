@@ -4713,6 +4713,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                 else if (file.isFile) file.length() else 0L
             val transferActive = isManagedModelTransferActive(index)
+            val verificationActive = when (index) {
+                0 -> modelVerificationInProgress
+                1 -> AppStorageCoordinator.asrModelInstallInProgress &&
+                    listOf("校验", "Verifying", "Checking", "Publishing").any {
+                        AppStorageCoordinator.asrModelInstallStatus.contains(it, ignoreCase = true)
+                    }
+                2 -> speakerVerificationInProgress
+                3 -> activeBackboneDownloadId >= 0L &&
+                    pendingTtsAssetVerificationIds.contains(activeBackboneDownloadId)
+                4 -> activeDecoderDownloadId >= 0L &&
+                    pendingTtsAssetVerificationIds.contains(activeDecoderDownloadId)
+                else -> false
+            }
             val verified = when (index) {
                 0 -> modelIntegrityCache.isVerified()
                 1 -> runCatching { asrModelManager.isInstalled() }.getOrDefault(false)
@@ -4721,12 +4734,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 4 -> ttsDecoderIntegrity.isVerified()
                 else -> false
             }
-            val state = when {
-                transferActive -> "下载 / 安装中"
-                !exists || bytes <= 0L -> "未安装"
-                verified -> "已校验"
-                else -> "待校验"
-            }
+            val state = ModelInventoryPolicy.state(
+                fileExists = exists,
+                bytes = bytes,
+                transferActive = transferActive,
+                verificationActive = verificationActive,
+                verified = verified
+            ).label
             val (revision, expectedSha) = sourcePins[index]
             val shaLabel = if (index == 1) "清单SHA" else "SHA"
             "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel ${expectedSha.take(8)}"
