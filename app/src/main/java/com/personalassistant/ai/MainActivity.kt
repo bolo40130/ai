@@ -60,7 +60,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var cancelButton: Button
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
-    private lateinit var voiceButton: Button
     private var voiceImportInProgress: Boolean
         get() = AppStorageCoordinator.voiceImportInProgress
         set(value) { AppStorageCoordinator.voiceImportInProgress = value }
@@ -69,7 +68,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         set(value) { AppStorageCoordinator.voicePrepareInProgress = value }
     private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
-    private val voiceRecorder = VoiceSampleRecorder()
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
@@ -128,7 +126,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingTtsRequest: AppWorkGate.Request? = null
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
-    @Volatile private var voiceRecordingLease: AppWorkGate.Lease? = null
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
@@ -386,61 +383,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         voiceStatus = TextView(this).apply {
             textSize = 13f
-            text = "尚未录制声音样本"
+            text = "尚未导入声音文件"
         }
         root.addView(voiceStatus)
         root.addView(TextView(this).apply {
-            text = "建议朗读（中文和意大利语都可以）：\\nCiao, oggi voglio parlare con calma e in modo naturale. Mi piace imparare l'italiano ogni giorno.\\n你好，我正在练习意大利语和中文，希望用清晰、自然、放松的语气表达自己。"
+            text = "请分别为中文和意大利语导入你本人的清晰语音，或已获明确授权的声音样本。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
-        val voiceControls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        voiceButton = Button(this).apply {
-            text = "录制我的声音"
-            setOnClickListener {
-                if (voiceRecorder.isActive()) stopVoiceRecording() else requestVoiceRecording()
-            }
-        }
-        voiceControls.addView(voiceButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        voiceControls.addView(Button(this).apply {
-            text = "删除声音样本"
-            setOnClickListener { deleteVoiceSample() }
-        })
-        root.addView(voiceControls)
         fun addLanguageVoiceControls(language: String, title: String) {
             root.addView(TextView(this).apply {
                 text = "$title 声音档案"
                 textSize = 15f
                 setPadding(0, 8, 0, 0)
             })
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(Button(this).apply {
+            val importAndPrepare = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            importAndPrepare.addView(Button(this).apply {
                 text = "导入${title}音频"
-                setOnClickListener { selectedVoiceLanguage = language; chooseVoiceAudioFile(language) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(Button(this).apply {
-                text = "录制${title}声音"
                 setOnClickListener {
                     selectedVoiceLanguage = language
-                    requestVoiceRecording()
+                    refreshVoiceSampleStatus()
+                    chooseVoiceAudioFile(language)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(Button(this).apply {
-                text = "准备${title}声音"
-                setOnClickListener { selectedVoiceLanguage = language; prepareVoiceReference() }
+            importAndPrepare.addView(Button(this).apply {
+                text = "分析/准备"
+                setOnClickListener {
+                    selectedVoiceLanguage = language
+                    refreshVoiceSampleStatus()
+                    prepareVoiceReference()
+                }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            root.addView(row)
-            root.addView(Button(this).apply {
-                text = "提取${title}说话人特征（192 维）"
-                setOnClickListener { extractVoiceEmbedding(language) }
-            })
+            root.addView(importAndPrepare)
+
+            val profileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            profileActions.addView(Button(this).apply {
+                text = "提取说话人特征"
+                setOnClickListener {
+                    selectedVoiceLanguage = language
+                    refreshVoiceSampleStatus()
+                    extractVoiceEmbedding(language)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            profileActions.addView(Button(this).apply {
+                text = "删除${title}档案"
+                setOnClickListener {
+                    selectedVoiceLanguage = language
+                    refreshVoiceSampleStatus()
+                    deleteVoiceSample(language)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(profileActions)
         }
-        // Keep exactly two source recordings: Chinese and Italian. Mixed speech
-        // switches between these profiles at text-segment boundaries.
+        // Mixed speech selects the matching zh/it embedding at language-segment boundaries.
+        // The user imports one source audio file for each language; no in-app voice recording is needed.
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
 
@@ -477,7 +473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showConversationHistory() }
         })
         root.addView(Button(this).apply {
-            text = "加密备份 / 恢复（记忆 + 三种声音档案）"
+            text = "加密备份 / 恢复（记忆 + 中意声音档案）"
             setOnClickListener { showPortableBackupMenu() }
         })
         root.addView(Button(this).apply {
@@ -3028,12 +3024,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
             }
-        } else if (requestCode == VOICE_RECORD_PERMISSION_REQUEST) {
-            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestVoiceRecording()
-            } else {
-                voiceStatus.text = "未获得麦克风权限，未录制任何声音。"
-            }
         }
     }
 
@@ -3048,7 +3038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         selectedVoiceLanguage = language
         val label = voiceLanguageLabel(language)
         AlertDialog.Builder(this).setTitle("选择${label}声音参考文件")
-            .setMessage("请选择你本人用${label}说话的录音，或已获明确授权的声音。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
+            .setMessage("请选择你本人用${label}录制的音频文件，或已获明确授权的声音样本。\\n\\n支持最长 5 分钟、最大 100 MB 的音频。两个语言档案分开保存，文件仅保存在本机。")
             .setNegativeButton("取消", null)
             .setPositiveButton("选择文件") { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -3145,7 +3135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
             .setMessage(
-                "App 将在本机分析整段录音，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
+                "App 将在本机分析整段音频，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
                     "首次使用会下载约 544 KB 的本地语音检测组件；音频不会上传。" +
                     "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
             )
@@ -3187,7 +3177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .apply()
                         runOnUiThread {
                             voiceStatus.text =
-                                "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原录音约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
+                                "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                     "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
                                     "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
                         }
@@ -3327,122 +3317,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         return null
     }
-    private fun requestVoiceRecording() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.RECORD_AUDIO),
-                VOICE_RECORD_PERMISSION_REQUEST
-            )
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("录制你自己的声音")
-            .setMessage(
-                "确认录制的是你本人的声音，并同意仅在本机保存和用于后续声音克隆测试。\n\n" +
-                    "请在安静环境中自然朗读一段话，录音最长 30 秒。录音不会上传。"
-            )
-            .setNegativeButton("取消", null)
-            .setPositiveButton("开始录制") { _, _ -> beginVoiceRecording() }
-            .show()
-    }
-
-    private fun beginVoiceRecording() {
-        val recordingLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
-        if (recordingLease == null) {
-            voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后录制声音。"
-            return
-        }
-        voiceRecordingLease = recordingLease
-        val language = selectedVoiceLanguage
-        voiceDirectory.mkdirs()
-        val output = File(voiceDirectory, "recorded_reference_${language}.wav.tmp")
-        voiceButton.isEnabled = false
-        voiceButton.text = "正在录制${voiceLanguageLabel(language)}…"
-        voiceStatus.text = "正在录制${voiceLanguageLabel(language)}档案。请用自然语速朗读，保持手机与嘴部约 15–20 厘米距离。最长 30 秒。"
-        voiceRecorder.start(
-            output,
-            onComplete = { file ->
-                voiceImportInProgress = true
-                try {
-                    verifyExecutor.execute {
-                    try {
-                        val previous = importedVoiceFile(language)
-                        val stored = File(voiceDirectory, "recorded_reference_$language.venc")
-                        val durationMs = ((file.length() - 44L).coerceAtLeast(0L) * 1000L) /
-                            (VoiceSampleRecorder.SAMPLE_RATE * 2L)
-                        voiceVault.encryptFile(file, stored, language, "source")
-                        file.delete()
-                        preparedVoiceFile(language).delete()
-                        voiceEmbeddingFile(language).delete()
-                        voicePrefs.edit()
-                            .putString("imported_file_name_$language", stored.name)
-                            .putString("imported_display_name_$language", "本机录制的${voiceLanguageLabel(language)}声音（已加密）")
-                            .putString("imported_mime_type_$language", "audio/wav")
-                            .putLong("imported_duration_ms_$language", durationMs)
-                            .remove("prepared_duration_ms_$language")
-                            .apply()
-                        previous?.takeIf { it != stored }?.delete()
-                        runOnUiThread {
-                            refreshVoiceSampleStatus()
-                            voiceButton.isEnabled = true
-                            voiceStatus.text = "${voiceLanguageLabel(language)}录音已加密保存在本机（16 kHz 单声道 WAV）。现在可以执行“准备声音”并提取特征。"
-                        }
-                    } catch (error: Exception) {
-                        file.delete()
-                        runOnUiThread {
-                            voiceButton.isEnabled = true
-                            voiceStatus.text = "声音加密保存失败：${error.message ?: "未知错误"}"
-                        }
-                    } finally {
-                        recordingLease.close()
-                        if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
-                        runOnUiThread { voiceImportInProgress = false }
-                    }
-                    }
-                } catch (error: java.util.concurrent.RejectedExecutionException) {
-                    recordingLease.close()
-                    if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
-                    voiceImportInProgress = false
-                    voiceButton.isEnabled = true
-                    voiceStatus.text = "无法启动录音保存任务：" + (error.message ?: "任务队列已关闭")
-                }
-            },
-            onError = { message ->
-                recordingLease.close()
-                if (voiceRecordingLease === recordingLease) voiceRecordingLease = null
-                runOnUiThread {
-                    voiceButton.isEnabled = true
-                    voiceButton.text = "录制我的声音"
-                    voiceStatus.text = "录音未完成：$message"
-                }
-            }
-        )
-    }
-
-    private fun stopVoiceRecording() {
-        voiceButton.isEnabled = false
-        voiceButton.text = "正在保存…"
-        voiceStatus.text = "正在保存声音样本…"
-        voiceRecorder.stop()
-    }
-
     private fun refreshVoiceSampleStatus() {
-        val imported = importedVoiceFile(selectedVoiceLanguage)
+        val language = selectedVoiceLanguage
+        val imported = importedVoiceFile(language)
         if (imported != null) {
-            val displayName = voicePrefs.getString("imported_display_name_$selectedVoiceLanguage", imported.name) ?: imported.name
-            val duration = voicePrefs.getLong("imported_duration_ms_$selectedVoiceLanguage", 0L)
-            val preparedDuration = voicePrefs.getLong("prepared_duration_ms_$selectedVoiceLanguage", 0L)
-            val preparedLabel = if (preparedVoiceFile(selectedVoiceLanguage).isFile && preparedDuration > 0L) "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}" else "；尚未预处理"
-            voiceStatus.text = "已导入：$displayName（${formatDuration(duration)}，${imported.length() / (1024 * 1024)} MB），仅保存在本机$preparedLabel。"
-            voiceButton.text = if (isValidVoiceSample()) "重新录制声音" else "录制我的声音"
-        } else if (isValidVoiceSample()) {
-            voiceStatus.text = "本机已有录音样本（16 kHz WAV，${voiceSampleFile.length() / 1024} KB）。"
-            voiceButton.text = "重新录制声音"
+            val displayName = voicePrefs.getString("imported_display_name_$language", imported.name) ?: imported.name
+            val duration = voicePrefs.getLong("imported_duration_ms_$language", 0L)
+            val preparedDuration = voicePrefs.getLong("prepared_duration_ms_$language", 0L)
+            val preparedLabel = if (preparedVoiceFile(language).isFile && preparedDuration > 0L) {
+                "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}"
+            } else {
+                "；尚未预处理"
+            }
+            val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
+            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel。"
+        } else if (language == "it" && isValidVoiceSample()) {
+            voiceStatus.text = "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
         } else {
-            voiceStatus.text = "尚未选择或录制声音样本"
-            voiceButton.text = "录制我的声音"
+            voiceStatus.text = "${voiceLanguageLabel(language)}声音档案：尚未导入音频。"
         }
     }
 
@@ -3465,38 +3357,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun deleteVoiceSample() {
+    private fun deleteVoiceSample(language: String) {
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
-            voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除样本。"
+            voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
             return
         }
-        if (voiceRecorder.isActive()) {
-            voiceStatus.text = "请先停止录音，再删除声音样本。"
-            return
-        }
-        val imported = importedVoiceFile()
-        if (!voiceSampleFile.exists() && imported == null) {
-            voiceStatus.text = "当前没有保存的声音样本。"
+        val imported = importedVoiceFile(language)
+        val legacySample = if (language == "it" && isValidVoiceSample()) voiceSampleFile else null
+        if (imported == null && legacySample == null &&
+            !preparedVoiceFile(language).exists() && !voiceEmbeddingFile(language).exists()
+        ) {
+            voiceStatus.text = "当前没有保存的${voiceLanguageLabel(language)}声音档案。"
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("删除本机声音样本？")
-            .setMessage("将删除已录制和已导入的声音文件，且无法恢复。此操作不会影响聊天记录或语言模型。")
+            .setTitle("删除${voiceLanguageLabel(language)}声音档案？")
+            .setMessage("将删除该语言的导入音频、处理后的参考片段和说话人特征。此操作不会影响另一种语言的档案、聊天记录或语言模型。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
                 val deleteLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
                 if (deleteLease == null) {
-                    voiceStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除声音样本。"
+                    voiceStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除声音档案。"
                     return@setPositiveButton
                 }
                 try {
-                    voiceSampleFile.delete()
                     imported?.delete()
-                    preparedVoiceFile(selectedVoiceLanguage).delete()
-                    voiceEmbeddingFile(selectedVoiceLanguage).delete()
-                    voicePrefs.edit().remove("imported_file_name_$selectedVoiceLanguage").remove("imported_display_name_$selectedVoiceLanguage").remove("imported_mime_type_$selectedVoiceLanguage").remove("imported_duration_ms_$selectedVoiceLanguage").remove("prepared_duration_ms_$selectedVoiceLanguage").apply()
+                    legacySample?.delete()
+                    preparedVoiceFile(language).delete()
+                    voiceEmbeddingFile(language).delete()
+                    voicePrefs.edit()
+                        .remove("imported_file_name_$language")
+                        .remove("imported_display_name_$language")
+                        .remove("imported_mime_type_$language")
+                        .remove("imported_duration_ms_$language")
+                        .remove("prepared_duration_ms_$language")
+                        .remove("prepared_start_seconds_$language")
+                        .remove("prepared_voiced_ratio_$language")
+                        .apply()
                     refreshVoiceSampleStatus()
-                    voiceStatus.text = "本机声音样本已删除。"
+                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已删除。"
                 } finally {
                     deleteLease.close()
                 }
@@ -4430,7 +4329,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
-        voiceRecorder.stop()
         asrModelManager.cancel()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
@@ -4510,7 +4408,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     companion object {
         private const val SPEECH_REQUEST = 4102
         private const val AUDIO_PERMISSION_REQUEST = 4103
-        private const val VOICE_RECORD_PERMISSION_REQUEST = 4104
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107

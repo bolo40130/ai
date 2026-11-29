@@ -45,7 +45,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Conversation history can be searched and individual turns deleted. Starting a new chat clears conversation messages while preserving explicit facts, vocabulary, grammar corrections and learning progress.
 - Disk operations run on a process-wide serial background worker. A decrypted snapshot cache exists only in process memory; no plaintext search index is written to disk.
 - Authentication, key, and schema errors fail closed. Existing encrypted data is not silently replaced with an empty store.
-- Android Auto Backup is disabled, but the app now provides an explicit portable encrypted backup through the system document picker. The archive includes memory, vocabulary, original/prepared voice audio, 192-d speaker embeddings and the three profile settings. It is encrypted independently with PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM, so it can be restored on another device; restored app data is re-encrypted with that device's Android Keystore key.
+- Android Auto Backup is disabled, but the app now provides an explicit portable encrypted backup through the system document picker. The archive includes memory, vocabulary, original/prepared voice audio, 192-d speaker embeddings and profile settings for the two user-facing language profiles plus backward-compatible legacy metadata. It is encrypted independently with PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM, so it can be restored on another device; restored app data is re-encrypted with that device's Android Keystore key.
 - The backup password is never saved by the app. A password of at least 12 characters is required; losing it makes the backup unrecoverable. The archive excludes large model weights, which can be downloaded again. Restore replaces the current local memory, vocabulary and voice profiles after explicit user action. Wrong-password and malformed-data paths fail before publishing plaintext; handled restore errors roll back the profile files, preferences and memory. An encrypted, Keystore-authenticated recovery journal and persistent encrypted rollback copies now recover interrupted multi-file restores on next startup; Android instrumentation coverage exercises the recovery path.
 - Without a manual backup, clearing app data or uninstalling still removes local memory and voice profiles. The Android Keystore key is never exported.
 
@@ -64,7 +64,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 ### Voice reference profiles and cloning runtime
 
 - Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed (`mix`).
-- Audio can be recorded or imported through Android's document picker. Imported audio is limited to 5 minutes and 100 MB.
+- Voice-clone reference audio is imported through Android's document picker; the app does not record voice-cloning samples. Imported audio is limited to 5 minutes and 100 MB per language profile.
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
 - The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
 - TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
