@@ -84,6 +84,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Add guarded model deletion and reuse existing download flows for reinstall; preserve active download IDs if DownloadManager cancellation fails, and never delete a destination while a transfer may still be writing.
 - [x] Pin chat and ZONOS3 model source revisions; display source revision and expected SHA-256 fingerprints in the inventory, and validate the exact chat-model byte count before hashing.
 - [x] Add byte-range resume for ASR downloads with strict HTTP Content-Range checks, exact archive-size checks and final pinned SHA-256 verification; ETag is not relied on.
+- [x] Show retained/resumable ASR archive data in the model inventory and distinguish a cancelled/missing second ZONOS3 asset from an active peer download.
 - [ ] Add runtime compatibility guards for future model-format/tokenizer changes; source revision and SHA pins do not replace runtime compatibility testing.
 - [ ] Test low-storage and network interruption recovery.
 
@@ -94,6 +95,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] UI/audio cancellation and stale-chunk suppression.
 - [x] Add model TTFT, total generation time and character throughput metrics at the engine boundary.
 - [x] Add process PSS, Java heap and Android thermal-state snapshot diagnostics.
+- [x] Add a 100-iteration unit stress test for resource-gate cancellation versus lease grant races.
+- [x] Handle chat/voice OutOfMemoryError paths by releasing the affected runtime instead of attempting additional large allocations.
 - [ ] Add continuous CPU and battery/power profiling on the target device.
 - [ ] Stress-test `Conversation.cancelProcess()` on ROG Phone 7 to confirm native decoding stops promptly, resources are released, and repeated cancel/restart cycles remain stable; do not assume immediate hard interruption from the UI stop.
 - [ ] Benchmark chat, ASR and TTS separately and together under thermal load.
