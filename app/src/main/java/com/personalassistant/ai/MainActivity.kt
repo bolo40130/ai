@@ -278,7 +278,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 true
             }
         }
-        if (shouldClean) VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
+        if (shouldClean) {
+            VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
+            // Backup export/restore work directories can contain decrypted voice
+            // samples if Android kills the process before the normal finally block.
+            // Restore recovery is journaled in voiceDirectory and does not depend
+            // on these cache work trees.
+            File(cacheDir, "portable-backup-create").deleteRecursively()
+            File(cacheDir, "portable-backup-restore").deleteRecursively()
+        }
     }
 
     private fun importedVoiceFile(language: String = selectedVoiceLanguage): File? {
