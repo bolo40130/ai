@@ -47,6 +47,10 @@ internal object VerifiedDirectoryPublisher {
                         error
                     )
                 }
+            } else {
+                // A first install has no previous directory to restore; never leave
+                // a failed candidate looking like an installed model.
+                if (target.exists()) target.deleteRecursively()
             }
             throw error
         }
