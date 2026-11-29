@@ -88,6 +88,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
     @Volatile private var nativeTtsReady = false
+    @Volatile private var nativeTtsLoadInProgress = false
     private var tts: TextToSpeech? = null
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
@@ -1416,6 +1417,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         decoder: File,
         existingLease: AppWorkGate.Lease? = null
     ) {
+        if (nativeTtsReady) {
+            existingLease?.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "本地语音模型已加载"
+            return
+        }
+        if (nativeTtsLoadInProgress) {
+            existingLease?.close()
+            return
+        }
         val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (loadLease == null) {
             if (pendingTtsModelLoadRequest != null) {
@@ -1448,6 +1459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             return
         }
+        nativeTtsLoadInProgress = true
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
         engineStatus.text = if (localEngine.isReady) {
@@ -1459,6 +1471,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             target = RuntimeResidencyPolicy.Target.TTS,
             onReady = {
                 if (activityDestroyed) {
+                    nativeTtsLoadInProgress = false
                     loadLease.close()
                 } else {
                     ttsModelButton.text = "正在加载语音模型…"
@@ -1477,6 +1490,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             // Publish readiness before releasing the gate so queued TTS
                             // work cannot observe a stale runtime state.
                             nativeTtsReady = result
+                            nativeTtsLoadInProgress = false
                             if (activityDestroyed && result) {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 nativeTtsReady = false
@@ -1494,6 +1508,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
+                        nativeTtsLoadInProgress = false
                         loadLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新加载本地语音模型"
@@ -1502,6 +1517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onFailure = { reason ->
+                nativeTtsLoadInProgress = false
                 loadLease.close()
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = "重新加载本地语音模型"
