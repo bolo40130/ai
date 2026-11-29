@@ -81,8 +81,10 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] SHA-256 verification for model artifacts; ASR archive extraction uses staging and rollback.
 - [x] GPU-first / CPU fallback for the local chat runtime.
 - [x] Add unified model inventory, approximate storage estimate and per-model file status.
-- [x] Add guarded model deletion and reuse existing download flows for reinstall; preserve active download IDs if DownloadManager cancellation fails, and never delete a destination while a transfer may still be writing.\n- [x] Pin chat and ZONOS3 model source revisions; display source revision and expected SHA-256 fingerprints in the inventory, and validate the exact chat-model byte count before hashing.
+- [x] Add guarded model deletion and reuse existing download flows for reinstall; preserve active download IDs if DownloadManager cancellation fails, and never delete a destination while a transfer may still be writing.
+- [x] Pin chat and ZONOS3 model source revisions; display source revision and expected SHA-256 fingerprints in the inventory, and validate the exact chat-model byte count before hashing.
 - [x] Add byte-range resume for ASR downloads with strict HTTP Content-Range checks, exact archive-size checks and final pinned SHA-256 verification; ETag is not relied on.
+- [ ] Add runtime compatibility guards for future model-format/tokenizer changes; source revision and SHA pins do not replace runtime compatibility testing.
 - [ ] Test low-storage and network interruption recovery.
 
 ### 3. Performance and cancellation
