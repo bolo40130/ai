@@ -103,7 +103,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     fun isCancelled(): Boolean = cancelled
 
-    /** Clear a previous cancellation before a new worker task is enqueued.
+    /** Clear a previous cancellation before a new worker task is enqueued. */
     fun resetCancellation() {
         cancelled = false
     }
@@ -301,8 +301,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             onProgress(AsrInstallProgress("Checking installed Whisper model"))
             var installed: WhisperModelFiles? = null
             VerifiedDirectoryPublisher.publish(staging, modelDirectory, previous) {
+                // Cancellation may arrive after extraction but before publication.
+                // Make the publish transaction roll back rather than install anyway.
+                checkNotCancelled()
                 cachedInstalledModel = null
                 installed = installedModel()
+                checkNotCancelled()
                 installed != null
             }
             val verifiedInstalled = installed

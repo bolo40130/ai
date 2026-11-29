@@ -1205,6 +1205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun verifyDownloadedModel() {
         mainHandler.removeCallbacks(progressCheck)
+        val verifyingDownloadId = activeDownloadId
         if (modelVerificationInProgress) return
         val verifyLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (verifyLease == null) {
@@ -1212,7 +1213,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelVerificationRetryScheduled = true
                 mainHandler.postDelayed({
                     modelVerificationRetryScheduled = false
-                    if (!activityDestroyed) verifyDownloadedModel()
+                    if (!activityDestroyed && activeDownloadId == verifyingDownloadId) {
+                        verifyDownloadedModel()
+                    }
                 }, 1_000L)
             }
             return
@@ -1237,6 +1240,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     modelVerificationInProgress = false
                     verifyLease.close()
                     if (activityDestroyed) return@runOnUiThread
+                    // A user may cancel while the checksum worker is running. Ignore
+                    // its late result so it cannot load a cancelled transfer.
+                    if (activeDownloadId != verifyingDownloadId) {
+                        // A replacement transfer may already be running. Resume its
+                        // progress watcher instead of dropping its completion event.
+                        if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
+                        return@runOnUiThread
+                    }
                     activeDownloadId = -1L
                     chatDownloadMissingCount = 0
                     lastChatDownloadBytes = -1L
@@ -1324,6 +1335,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyDownloadedSpeakerEncoder() {
+        val verifyingDownloadId = activeSpeakerEncoderDownloadId
         if (speakerVerificationInProgress) return
         speakerVerificationInProgress = true
         speakerEncoderButton.isEnabled = false
@@ -1347,6 +1359,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 speakerVerificationInProgress = false
                 if (activityDestroyed) return@runOnUiThread
+                // Cancellation invalidates this transfer while the background
+                // checksum may still be running; do not publish its stale result.
+                if (activeSpeakerEncoderDownloadId != verifyingDownloadId) {
+                    // A replacement download may have completed while this checksum
+                    // was running. Reconcile its DownloadManager state after release.
+                    if (activeSpeakerEncoderDownloadId >= 0L) reconcilePrimaryDownloads()
+                    return@runOnUiThread
+                }
                 activeSpeakerEncoderDownloadId = -1L
                 downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
@@ -1690,7 +1710,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyDownloadedTtsAsset(asset: TtsModelStore.Asset, downloadId: Long) {
-        if (!pendingTtsAssetVerificationIds.add(downloadId)) return
+        val currentDownloadId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
+        if (currentDownloadId != downloadId || !pendingTtsAssetVerificationIds.add(downloadId)) return
         val verifyLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (verifyLease == null) {
             mainHandler.postDelayed({
@@ -1717,6 +1738,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyLease.close()
                     pendingTtsAssetVerificationIds.remove(downloadId)
                     if (activityDestroyed) return@runOnUiThread
+                    val stillCurrent = if (asset.id == "backbone") {
+                        activeBackboneDownloadId == downloadId
+                    } else {
+                        activeDecoderDownloadId == downloadId
+                    }
+                    if (!stillCurrent) {
+                        if (activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+                            reconcileTtsDownloads()
+                        }
+                        return@runOnUiThread
+                    }
                     if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
                         activeBackboneDownloadId = -1L
                         voicePrefs.edit().remove("tts_download_backbone").apply()

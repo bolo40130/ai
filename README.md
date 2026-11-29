@@ -102,8 +102,8 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Build and validation
 
-- `android-build.yml` runs automatically for app/build changes on pull requests and pushes to `main`: pull requests run JVM unit tests and build/verify a standard Debug APK; pushes to `main` also run the Android API 34 instrumentation suite. It remains manually dispatchable.
-- `android-native-jni.yml` runs automatically for app/build changes pushed to `main` and remains manually dispatchable. It produces the integrated ARM64 JNI/TTS Debug APK, runs JVM unit tests, verifies the packaged AArch64 library and publishes a SHA-256 checksum. It is intentionally not run on every pull request to limit expensive native runner use.
+- Both Android build workflows are deliberately manual-only (`workflow_dispatch`). They are reserved until the integrated release is merged; intermediate pull requests and pushes do not consume build runners.
+- `android-native-jni.yml` is also manually dispatched after the integrated release is merged. It produces the integrated ARM64 JNI/TTS Debug APK, runs JVM unit tests, verifies the packaged AArch64 library and publishes a SHA-256 checksum.
 - The ZONOS3 feasibility probe remains manual-only because it is an exploratory build, not a release gate.
 - The standard Android workflow runs JVM unit tests and builds a basic Debug APK. It does **not** package the ZONOS3 JNI library, so it is not the complete voice-cloning test artifact.
 - The native Android workflow builds the ARM64 JNI/TTS-enabled Debug APK against pinned ZONOS3 source and text-normalizer revisions. This is the intended integrated test artifact for the ROG Phone 7.
