@@ -28,6 +28,23 @@ class SpeechSegmenterTest {
     }
 
     @Test
+    fun splitAllBoundsLongChineseManualSpeech() {
+        val text = "这".repeat(100)
+        val chunks = SpeechSegmenter.splitAll(text)
+        assertEquals(text, chunks.joinToString(""))
+        assertEquals(true, chunks.all { it.length <= 42 })
+        assertEquals(3, chunks.size)
+    }
+
+    @Test
+    fun splitAllPreservesItalianSentenceBoundaries() {
+        assertEquals(
+            listOf("Buongiorno.", "Come stai?"),
+            SpeechSegmenter.splitAll("Buongiorno. Come stai?")
+        )
+    }
+
+    @Test
     fun shortPendingTextWaitsUntilFlush() {
         assertNull(SpeechSegmenter.nextSafeBoundary("Ciao", flush = false))
         assertEquals(4, SpeechSegmenter.nextSafeBoundary("Ciao", flush = true))
