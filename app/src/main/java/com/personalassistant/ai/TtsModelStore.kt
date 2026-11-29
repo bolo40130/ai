@@ -10,6 +10,8 @@ import java.security.MessageDigest
  * SHA-256 values are published in Zyphra's model conversion metadata.
  */
 object TtsModelStore {
+    const val SOURCE_REVISION = "d78708d60375ab377501bad854bfe111b0b28d63"
+
     data class Asset(
         val id: String,
         val fileName: String,

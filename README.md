@@ -17,6 +17,7 @@ An Android-first personal assistant for Chinese and Italian conversation, practi
 - Default model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm` (approximately 614 MB).
 - Model weights are downloaded separately into app-specific storage; they are **not bundled in the APK**.
 - SHA-256 is checked before a downloaded model is used.
+- The LiteRT artifact is pinned to Hugging Face revision e6687177e00897731e7716267eebd4eba0dde7c2; its expected size is 613,722,264 bytes and its pinned SHA-256 is c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108.
 - GPU is attempted first, with CPU fallback.
 - Text inference runs locally after the model and required assets have been downloaded.
 
@@ -68,6 +69,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
 - The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
 - TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
+- The speaker encoder, ZONOS3 backbone and Keep2 decoder are pinned to source revision d78708d60375ab377501bad854bfe111b0b28d63, with independent SHA-256 pins and exact expected file sizes.
 - The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries. Mandarin (cmn) and Italian (it) text normalization use the pinned upstream ZONOS3 normalizer before synthesis; mixed-script segments preserve both scripts without forcing one grammar.
 - A successful native build proves that the JNI libraries were compiled and packaged; it does **not** prove that voice cloning or synthesis works on the phone. Native library loading, model assets, voice similarity, Chinese/Italian pronunciation, and thermal/memory behavior still require physical-device verification.
 - Voice cloning is only for the user's own voice or a voice for which explicit permission has been obtained.
