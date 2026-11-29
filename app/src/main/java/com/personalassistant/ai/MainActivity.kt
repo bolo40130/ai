@@ -2488,13 +2488,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // AudioTrack's blocking writes pace the next synthesis segment.
                 try {
                     if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
+                    if (error is OutOfMemoryError) throw error
                     if (epoch == streamEpoch) enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
                 } finally {
                     audio.fill(0f)
                 }
             } else if (epoch == streamEpoch) {
                 enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_segment")
+            }
+        } catch (error: OutOfMemoryError) {
+            // A system-TTS fallback can allocate more buffers and worsen memory
+            // pressure; stop this utterance and let the caller release its lease.
+            if (epoch == streamEpoch) runOnUiThread {
+                engineStatus.text = "设备内存不足，已停止本段克隆语音。请稍后重试。"
             }
         } catch (_: Throwable) {
             if (epoch == streamEpoch) enqueueStreamingSystemSpeech(
@@ -4544,17 +4551,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 "已使用你的" + voiceLanguageLabel(profile) + "声音完成朗读。"
                         }
                     } catch (error: Throwable) {
-                        // Release the native synthesis lease before starting its
-                        // asynchronous system-TTS fallback batch.
+                        // Release the native synthesis lease before reporting or
+                        // falling back. Do not allocate a second audio pipeline on OOM.
                         nativeTtsBusy = false
                         ttsLease.close()
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                speakSystemTtsBatch(
-                                    listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
-                                    "克隆语音暂不可用，已切换系统语音：" +
-                                        (error.message ?: "原生合成错误")
-                                )
+                                if (error is OutOfMemoryError) {
+                                    engineStatus.text = "设备内存不足，已停止克隆语音。请关闭其他应用后重试。"
+                                } else {
+                                    speakSystemTtsBatch(
+                                        listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
+                                        "克隆语音暂不可用，已切换系统语音：" +
+                                            (error.message ?: "原生合成错误")
+                                    )
+                                }
                             }
                         }
                     } finally {
