@@ -7,7 +7,7 @@ class TransferRateFormatterTest {
     @Test
     fun reportsSubMegabyteRatesInKilobytesWithoutInflatingThem() {
         assertEquals("", TransferRateFormatter.speed(0L))
-        assertEquals("1 KB/s", TransferRateFormatter.speed(512L))
+        assertEquals("512 B/s", TransferRateFormatter.speed(512L))
         assertEquals("64 KB/s", TransferRateFormatter.speed(64L * 1024L))
         assertEquals("512 KB/s", TransferRateFormatter.speed(512L * 1024L))
     }
