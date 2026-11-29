@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #define TTS_LOG_TAG "PersonalAITTS"
@@ -27,8 +28,14 @@ class ScopedVectorWipe {
 public:
     explicit ScopedVectorWipe(std::vector<T> &values) : values_(values) {}
     ~ScopedVectorWipe() {
-        volatile T *data = values_.data();
-        for (size_t i = 0; i < values_.size(); ++i) data[i] = T{};
+        static_assert(std::is_trivially_copyable<T>::value,
+                      "ScopedVectorWipe is only for trivially copyable buffers");
+        // Wipe the entire allocation, not only size(): vectors may have been
+        // shortened with erase() while old audio samples remain in spare capacity.
+        volatile unsigned char *data =
+            reinterpret_cast<volatile unsigned char *>(values_.data());
+        const size_t bytes = values_.capacity() * sizeof(T);
+        for (size_t i = 0; i < bytes; ++i) data[i] = 0;
     }
     ScopedVectorWipe(const ScopedVectorWipe &) = delete;
     ScopedVectorWipe &operator=(const ScopedVectorWipe &) = delete;
