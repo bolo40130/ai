@@ -37,11 +37,14 @@ Do not uninstall an existing installation merely to work around a signing mismat
 ## ROG Phone 7 — model and audio acceptance (later, after smoke test)
 
 - [ ] Download/load the local chat model; verify GPU and CPU fallback.
+- [ ] Verify model inventory states for active, verified, pending-verification and missing assets.
+- [ ] Cancel chat, speaker-encoder, ZONOS3 and Whisper downloads; confirm UI recovery and ASR partial-download continuation.
 - [ ] Chinese and Italian text chat; stream ordering, first-token latency and response stability.
 - [ ] Learning mode quality: natural everyday Italian, gentle correction, role-play and practical vocabulary.
 - [ ] Download Whisper and verify Chinese, Italian and mixed-language recognition using real samples.
 - [ ] Verify offline ASR in airplane mode after model installation; transcript remains editable before sending.
 - [ ] Test system TTS and native ZONOS3 TTS generation/playback.
+- [ ] Test long Chinese and Italian manual/streaming speech for bounded chunking, natural joins, no truncation and per-chunk system-TTS fallback.
 - [ ] Import source audio up to 5 minutes; prove the selected encoder reference never exceeds 60 seconds.
 - [ ] Independently prepare and test zh, it and mix voice profiles.
 - [ ] Verify speaker embedding extraction, pronunciation and voice similarity.
