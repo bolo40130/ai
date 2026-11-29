@@ -102,7 +102,9 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Build and validation
 
-- All repository workflows are **manual-dispatch only**. Pushing or merging to `main` does not start Android builds, emulator tests, or native probes automatically.
+- `android-build.yml` runs automatically for app/build changes on pull requests and pushes to `main`: pull requests run JVM unit tests and build/verify a standard Debug APK; pushes to `main` also run the Android API 34 instrumentation suite. It remains manually dispatchable.
+- `android-native-jni.yml` runs automatically for app/build changes pushed to `main` and remains manually dispatchable. It produces the integrated ARM64 JNI/TTS Debug APK, runs JVM unit tests, verifies the packaged AArch64 library and publishes a SHA-256 checksum. It is intentionally not run on every pull request to limit expensive native runner use.
+- The ZONOS3 feasibility probe remains manual-only because it is an exploratory build, not a release gate.
 - The standard Android workflow runs JVM unit tests and builds a basic Debug APK. It does **not** package the ZONOS3 JNI library, so it is not the complete voice-cloning test artifact.
 - The native Android workflow builds the ARM64 JNI/TTS-enabled Debug APK against pinned ZONOS3 source and text-normalizer revisions. This is the intended integrated test artifact for the ROG Phone 7.
 - The API 34 instrumentation job is part of the standard Android workflow and is only run when that workflow is manually dispatched. It covers Android Keystore-backed memory and voice encryption, migration, authentication/tampering, portable backup/restore and recovery paths.
