@@ -84,6 +84,23 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun retainedWhisperArchiveIsDetectedForResume() {
+        val root = Files.createTempDirectory("whisper-resume-").toFile()
+        try {
+            val modelDirectory = File(root, "asr/whisper-tiny")
+            val archive = File(modelDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME + ".part")
+            archive.parentFile?.mkdirs()
+            val manager = OfflineAsrModelManager(modelDirectory)
+
+            assertTrue(!manager.hasPendingArchive())
+            archive.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(manager.hasPendingArchive())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun silenceDoesNotProduceSpeechChunks() {
         assertTrue(OfflineSpeechChunker.split(FloatArray(16_000)).isEmpty())
     }
