@@ -8,6 +8,9 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 - [x] PR #22 (resource scheduler diagnostics) merged into `main`.
 - [x] Keep standard Android validation and native ARM64 voice build available through manual dispatch.
 - [x] Disable PR/push triggers so intermediate merges do not consume build capacity; run both workflows only after the integrated release is merged to main.
+- [x] Add model inventory policy tests for verification, retained Whisper data and verified-model precedence.
+- [x] Add 100-iteration AppWorkGate cancellation-versus-grant race test.
+- [x] Add voice temporary-file cleanup tests and model-asset manifest tests.
 - [ ] Build the standard Debug APK and pass JVM unit tests.
 - [ ] Build the native-enabled ARM64 Debug APK; this is the intended integrated test artifact.
 - [ ] Inspect APK package, ABI, manifest and packaged JNI libraries.
@@ -37,7 +40,7 @@ Do not uninstall an existing installation merely to work around a signing mismat
 ## ROG Phone 7 — model and audio acceptance (later, after smoke test)
 
 - [ ] Download/load the local chat model; verify GPU and CPU fallback.
-- [ ] Verify model inventory states for active transfer, active verification, verified, pending-verification and missing assets; confirm pinned revision and SHA-256 fingerprints.
+- [ ] Verify model inventory states for active transfer, active verification, retained/resumable Whisper data, verified, pending-verification and missing assets; confirm pinned revision and SHA-256 fingerprints.
 - [ ] Cancel chat, speaker-encoder, ZONOS3 and Whisper downloads; confirm UI recovery and ASR partial-download continuation.
 - [ ] Verify cancellation failures retain DownloadManager IDs and that delete actions never remove files while transfers are still active.
 - [ ] Chinese and Italian text chat; stream ordering, first-token latency and response stability.
@@ -60,7 +63,8 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - [x] Add JNI-side 4 KiB TTS input bound and scoped clearing of temporary speaker embeddings, codec buffers and generated PCM.
 - [x] Wipe the full allocated capacity of native temporary vectors, including unused capacity after vector shrink/erase.
 - [x] Catch native allocation failures at JNI boundaries and map them to Java OutOfMemoryError rather than allowing C++ exceptions to escape.
-- [x] Zeroize voice-vault streaming plaintext/cipher buffers and clean known interrupted plaintext voice/backup work files once per app process.
+- [x] Zeroize voice-vault and portable-backup streaming plaintext/cipher buffers; wipe decrypted restore-journal bytes and clean known interrupted plaintext voice/backup work files once per app process.
+- [x] Handle OutOfMemoryError in chat model load, summary recovery, voice import, audio preprocessing and speaker extraction by releasing native resources instead of attempting more allocations.
 - [ ] Verify encrypted memory and voice assets at rest, including restore and failure rollback paths.
 - [ ] Confirm Android backup policy does not unintentionally export private memory or voice samples.
 - [ ] Configure a production signing key outside the repository.
