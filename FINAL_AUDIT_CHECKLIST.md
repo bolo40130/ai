@@ -6,9 +6,8 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 
 - [x] PR #21 (memory v2) merged into `main`.
 - [x] PR #22 (resource scheduler diagnostics) merged into `main`.
-- [x] Configure automatic PR validation (JVM unit tests + standard Debug APK).
-- [x] Configure automatic main-branch validation (JVM tests + API 34 instrumentation + native ARM64 APK build).
-- [x] Keep expensive native cross-compilation off pull requests; retain manual dispatch for both build workflows.
+- [x] Keep standard Android validation and native ARM64 voice build available through manual dispatch.
+- [x] Disable PR/push triggers so intermediate merges do not consume build capacity; run both workflows only after the integrated release is merged to main.
 - [ ] Build the standard Debug APK and pass JVM unit tests.
 - [ ] Build the native-enabled ARM64 Debug APK; this is the intended integrated test artifact.
 - [ ] Inspect APK package, ABI, manifest and packaged JNI libraries.
@@ -73,15 +72,16 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - Production signing and physical-device acceptance remain separate release gates.
 
 
-## 2026-11-29 follow-up — automated CI configuration
+## 2026-11-29 follow-up — final-release workflow policy
 
-The CI change in branch `ci/automatic-android-validation` is designed to use the following gates:
+PR #36 changes both Android workflows to `workflow_dispatch` only. Intermediate pull requests and main-branch merges must not automatically start Gradle, emulator or native ARM64 builds.
 
-- Pull request targeting `main`: standard Android Debug build, JVM unit tests, APK archive/signature verification and checksum artifact. Emulator instrumentation is deliberately skipped on PRs.
-- Push to `main` after merge: standard build plus API 34 instrumentation tests, and a separate ARM64 native-enabled build with JVM tests, JNI ELF architecture verification and checksum artifact.
-- Manual dispatch remains available for both build workflows. The ZONOS3 feasibility probe remains manual-only.
-- Path filters limit automatic runs to app/build/workflow changes. Native cross-compilation is not spent on every PR.
+After the complete integrated release has been merged to `main`, manually run:
+1. `Android debug APK` for JVM tests, standard APK integrity, and API 34 instrumentation.
+2. `Android native voice and TTS build` for the ARM64 JNI-enabled APK, ELF architecture verification and SHA-256 artifact.
 
-**Important:** workflow configuration is not test evidence. The latest main commit reviewed before this CI change is `0bb0aa13bb379f6cbbb4cdf7d8b561130178fc09`. No successful build, unit-test, emulator, or native build result for that exact commit was available during this review. A successful PR run and post-merge main runs must be observed before calling CI green.
+The native-enabled artifact `personal-ai-native-tts-debug-apk` is the required phone-test APK. The standard APK is not a substitute.
+
+**Important:** workflow configuration is not test evidence. No successful final-head build, unit-test, emulator, native build or ROG Phone 7 acceptance result is claimed until the final manual runs and device checks have actually completed.
 
 The source review remains subject to the outstanding ROG Phone 7 acceptance gates below. GitHub-hosted CI cannot prove device-specific ASR/TTS output, thermal behavior, long-session stability or actual memory peaks.
