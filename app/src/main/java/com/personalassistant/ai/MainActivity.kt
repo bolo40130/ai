@@ -4837,7 +4837,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()
-        if (::speakerEncoderButton.isInitialized && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
+        if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
             verifyDownloadedSpeakerEncoder()
         }
         if (::ttsModelButton.isInitialized && (nativeTtsReady || nativeTtsLoadInProgress || voicePrefs.getBoolean("tts_auto_load_pending", false))) {
