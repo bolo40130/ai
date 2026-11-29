@@ -113,7 +113,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 ### 5. Architecture and UX
 
 - [x] Core ASR, memory, encryption, voice vault and backup logic separated into dedicated classes.
-- [ ] Split the remaining MainActivity orchestration into lifecycle-aware components/ViewModels.\n- [x] Add encrypted conversation history search/deletion and a new-chat action that preserves facts, vocabulary and learning progress.
+- [ ] Split the remaining MainActivity orchestration into lifecycle-aware components/ViewModels.
+- [x] Add encrypted conversation history search/deletion and a new-chat action that preserves facts, vocabulary and learning progress.
 - [ ] Standardize loading, retry, cancellation, error and empty states.
 - [ ] Review accessibility, large text, screen reader labels and permission explanations.
 - [ ] Add unified settings and model management screen.
