@@ -303,10 +303,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 installed = installedModel()
                 installed != null
             }
-            installed = installed ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
+            val verifiedInstalled = installed
+                ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
             archive.delete()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
-            return installed
+            return verifiedInstalled
         } catch (error: Exception) {
             staging.deleteRecursively()
             // If publication or the final verification failed, restore the previous
@@ -498,7 +499,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val READ_TIMEOUT_MS = 90_000
         private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
 
-        fun parseContentRange(header: String?): ParsedContentRange? {
+        internal fun parseContentRange(header: String?): ParsedContentRange? {
             val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
             val start = match.groupValues[1].toLongOrNull() ?: return null
             val end = match.groupValues[2].toLongOrNull() ?: return null
