@@ -166,7 +166,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (!autoLoadPending && !nativeTtsLoadInProgress) {
                 if (::ttsModelButton.isInitialized) {
                     ttsModelButton.isEnabled = true
-                    ttsModelButton.text = "重新加载本地语音模型"
+                    ttsModelButton.text = when {
+                        activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L -> "语音模型下载中…"
+                        TtsModelStore.file(this@MainActivity, TtsModelStore.backbone).isFile &&
+                            TtsModelStore.file(this@MainActivity, TtsModelStore.decoder).isFile -> "检查并加载本地语音模型"
+                        else -> "下载语音合成模型（约 1.12 GB）"
+                    }
                 }
                 return
             }
