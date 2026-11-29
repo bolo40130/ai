@@ -8,8 +8,10 @@ internal object TransferRateFormatter {
         if (bytesPerSecond <= 0L) return ""
         return if (bytesPerSecond >= 1024L * 1024L) {
             String.format(Locale.ROOT, "%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+        } else if (bytesPerSecond >= 1024L) {
+            "${bytesPerSecond / 1024L} KB/s"
         } else {
-            "${(bytesPerSecond / 1024L).coerceAtLeast(1L)} KB/s"
+            "$bytesPerSecond B/s"
         }
     }
 
