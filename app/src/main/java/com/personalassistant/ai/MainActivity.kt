@@ -1105,7 +1105,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
                 if (cursor == null) {
-                    onFailure("无法查询下载记录，请重新检查或下载。")
+                    // A transient DownloadManager query failure is not proof that the
+                    // persisted transfer was deleted. Keep its ID for the next resume.
+                    engineStatus.text = "下载服务暂时无法查询状态；任务记录已保留，稍后会重新检查。"
                     return
                 }
                 cursor.use {
@@ -1124,7 +1126,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (error: Exception) {
-                onFailure("无法恢复下载状态：${error.message ?: "未知错误"}")
+                // Do not discard a resumable DownloadManager ID on a transient query error.
+                engineStatus.text = "恢复下载状态暂时失败；任务记录已保留。"
             }
         }
         reconcile(activeDownloadId, { verifyDownloadedModel() }, { message ->
@@ -1460,16 +1463,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
                 if (cursor == null) {
-                    if (asset.id == "backbone") {
-                        activeBackboneDownloadId = -1L
-                        voicePrefs.edit().remove("tts_download_backbone").apply()
-                    } else {
-                        activeDecoderDownloadId = -1L
-                        voicePrefs.edit().remove("tts_download_decoder").apply()
-                    }
+                    // A null cursor can be a transient system-service failure. Preserve
+                    // the task ID so a later onResume reconciliation can recover it.
                     ttsModelButton.isEnabled = true
-                    ttsModelButton.text = "重新下载语音合成模型"
-                    engineStatus.text = "无法查询语音模型下载状态，请重新检查。"
+                    ttsModelButton.text = "重新检查语音模型下载"
+                    engineStatus.text = "暂时无法查询语音模型下载状态；下载记录已保留，请稍后重新检查。"
                     return@forEach
                 }
                 cursor.use {
@@ -1506,7 +1504,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (_: Exception) {
-                // Keep the persisted download id; the next user action can retry the check.
+                // Keep the persisted download id; the next onResume can retry the check.
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = "重新检查语音模型下载"
+                engineStatus.text = "语音模型下载状态暂时不可用；原下载任务记录已保留。"
             }
         }
     }
