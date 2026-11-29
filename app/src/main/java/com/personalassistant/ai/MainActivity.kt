@@ -315,9 +315,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val remainingSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
                         val etaText = TransferRateFormatter.eta(remainingSeconds)
                         val etaLabel = if (etaText.isNotEmpty()) " · $etaText" else ""
-                        engineStatus.text = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB$speedLabel$etaLabel"
+                        val progressText = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB$speedLabel$etaLabel"
+                        engineStatus.text = progressText
+                        downloadButton.text = progressText
                     } else {
-                        engineStatus.text = "聊天模型下载中 · 正在获取文件大小…"
+                        val progressText = "聊天模型下载中 · 正在获取文件大小…"
+                        engineStatus.text = progressText
+                        downloadButton.text = progressText
                     }
                 }
             }
@@ -1082,6 +1086,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             activeDownloadId = -1L
             downloadPrefs.edit().remove("chat_download_id").apply()
             downloadButton.isEnabled = true
+            downloadButton.text = "重新下载本地模型"
             engineStatus.text = message
         })
         reconcile(activeSpeakerEncoderDownloadId, { verifyDownloadedSpeakerEncoder() }, { message ->
