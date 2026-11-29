@@ -1064,7 +1064,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         DownloadManager.STATUS_FAILED -> onFailure(
                             "下载失败（错误码 ${it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），可重试。"
                         )
-                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> mainHandler.post(progressCheck)
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                            mainHandler.post(progressCheck)
+                            mainHandler.post(downloadStatusRunnable)
+                        }
                     }
                 }
             } catch (error: Exception) {
@@ -1227,6 +1230,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setDestinationInExternalFilesDir(this, "voice_models", SPEAKER_ENCODER_FILE_NAME)
             activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
             downloadPrefs.edit().putLong("speaker_download_id", activeSpeakerEncoderDownloadId).apply()
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
             speakerEncoderButton.isEnabled = false
             speakerEncoderButton.text = "正在下载说话人特征模型…"
             voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
@@ -1412,6 +1417,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                         DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                            mainHandler.post(downloadStatusRunnable)
+                        }
                         DownloadManager.STATUS_FAILED -> {
                             if (asset.id == "backbone") {
                                 activeBackboneDownloadId = -1L
@@ -1572,6 +1580,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeDecoderDownloadId = id
                 voicePrefs.edit().putLong("tts_download_decoder", id).apply()
             }
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
         } catch (error: Exception) {
             ttsModelButton.isEnabled = true
             engineStatus.text = "无法开始下载 ${asset.fileName}：${error.message ?: "未知错误"}"
