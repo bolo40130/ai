@@ -1358,21 +1358,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refresh(
                 activeSpeakerEncoderDownloadId,
                 "说话人特征模型",
-                voiceStatus,
+                speakerEncoderButton,
                 { _ -> verifyDownloadedSpeakerEncoder() },
                 { reconcilePrimaryDownloads() }
             )
             refresh(
                 activeBackboneDownloadId,
                 "ZONOS3 主模型",
-                engineStatus,
+                ttsModelButton,
                 { completedId -> verifyDownloadedTtsAsset(TtsModelStore.backbone, completedId) },
                 { reconcileTtsDownloads() }
             )
             refresh(
                 activeDecoderDownloadId,
                 "ZONOS3 解码器",
-                engineStatus,
+                ttsModelButton,
                 { completedId -> verifyDownloadedTtsAsset(TtsModelStore.decoder, completedId) },
                 { reconcileTtsDownloads() }
             )
