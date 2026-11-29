@@ -181,6 +181,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
             }
         }
+        // A killed extraction may leave a large staging tree; it is never publishable.
+        staging.deleteRecursively()
         val archive = File(parent, "$ARCHIVE_NAME.part")
         if (archive.length() > ARCHIVE_BYTES) archive.delete()
         val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
