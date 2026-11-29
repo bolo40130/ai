@@ -4650,11 +4650,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val available = runCatching {
             StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L)
         }.getOrDefault(-1L)
-        val labels = entries.map { (name, file) ->
+        val ttsBackboneIntegrity = ModelIntegrityCache(backbone, TtsModelStore.backbone.sha256)
+        val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
+        val labels = entries.mapIndexed { index, (name, file) ->
             val exists = file.exists()
             val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                 else if (file.isFile) file.length() else 0L
-            val state = if (exists && bytes > 0L) "已下载" else "未安装"
+            val transferActive = when (index) {
+                0 -> activeDownloadId >= 0L
+                1 -> AppStorageCoordinator.asrModelInstallInProgress
+                2 -> activeSpeakerEncoderDownloadId >= 0L
+                3 -> activeBackboneDownloadId >= 0L
+                4 -> activeDecoderDownloadId >= 0L
+                else -> false
+            }
+            val verified = when (index) {
+                0 -> modelIntegrityCache.isVerified()
+                1 -> asrModelManager.isInstalled()
+                2 -> speakerEncoderIntegrityCache.isVerified()
+                3 -> ttsBackboneIntegrity.isVerified()
+                4 -> ttsDecoderIntegrity.isVerified()
+                else -> false
+            }
+            val state = when {
+                transferActive -> "下载 / 安装中"
+                !exists || bytes <= 0L -> "未安装"
+                verified -> "已校验"
+                else -> "待校验"
+            }
             "$name · $state · ${bytes / (1024L * 1024L)} MB"
         }.toTypedArray()
         AlertDialog.Builder(this)
