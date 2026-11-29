@@ -17,11 +17,11 @@ internal object ModelInventoryPolicy {
         transferActive: Boolean,
         verificationActive: Boolean,
         verified: Boolean,
-        partialDownload: Boolean = false
+        resumableDownload: Boolean = false
     ): ModelInventoryState = when {
         verificationActive -> ModelInventoryState.VERIFYING
         transferActive -> ModelInventoryState.TRANSFERRING
-        partialDownload -> ModelInventoryState.RESUMABLE_DOWNLOAD
+        resumableDownload -> ModelInventoryState.RESUMABLE_DOWNLOAD
         !fileExists || bytes <= 0L -> ModelInventoryState.NOT_INSTALLED
         verified -> ModelInventoryState.VERIFIED
         else -> ModelInventoryState.PENDING_VERIFICATION
