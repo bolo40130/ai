@@ -33,9 +33,9 @@ class ModelInventoryPolicyTest {
     }
 
     @Test
-    fun partialAsrArchiveIsShownAsResumableBeforeVerification() {
+    fun retainedAsrArchiveIsShownAsResumableBeforeVerification() {
         assertEquals(
-            ModelInventoryState.PARTIAL_DOWNLOAD,
+            ModelInventoryState.RESUMABLE_DOWNLOAD,
             ModelInventoryPolicy.state(
                 fileExists = true,
                 bytes = 1024L,
