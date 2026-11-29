@@ -4625,24 +4625,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 deleteLease.close()
                 engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
             }
-            1 -> try {
-                // Native Whisper teardown can take time; keep it off the UI thread
-                // and serialize it behind any queued ASR cleanup on its own executor.
-                asrExecutor.execute {
-                    val closed = closeAsrEngineSynchronously()
-                    if (closed) {
-                        asrModelManager.invalidateInstalledCache()
-                        deleteOnWorker()
-                    } else {
+            1 -> {
+                pendingAsrInstallRequest?.cancel()
+                pendingAsrInstallRequest = null
+                try {
+                    // Native Whisper teardown can take time; keep it off the UI thread
+                    // and serialize it behind any queued ASR cleanup on its own executor.
+                    asrExecutor.execute {
+                        val closed = closeAsrEngineSynchronously()
+                        if (closed) {
+                            asrModelManager.invalidateInstalledCache()
+                            val asrParent = file.absoluteFile.parentFile ?: filesDir
+                            File(asrParent, OfflineAsrModelManager.ARCHIVE_NAME + ".part").delete()
+                            File(asrParent, file.name + ".staging").deleteRecursively()
+                            File(asrParent, file.name + ".previous").deleteRecursively()
+                            deleteOnWorker()
+                        } else {
                         deleteLease.close()
                         runOnUiThread {
                             if (!activityDestroyed) engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
                         }
                     }
                 }
-            } catch (error: java.util.concurrent.RejectedExecutionException) {
-                deleteLease.close()
-                engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    deleteLease.close()
+                    engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
+                }
             }
             2 -> {
                 if (activeSpeakerEncoderDownloadId >= 0L) {
