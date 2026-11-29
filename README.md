@@ -17,7 +17,7 @@ An Android-first personal assistant for Chinese and Italian conversation, practi
 - Default model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm` (approximately 614 MB).
 - Model weights are downloaded separately into app-specific storage; they are **not bundled in the APK**.
 - SHA-256 is checked before a downloaded model is used.
-- The LiteRT artifact is pinned to Hugging Face revision e6687177e00897731e7716267eebd4eba0dde7c2; its pinned SHA-256 is c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108.
+- The LiteRT artifact is pinned to Hugging Face revision e6687177e00897731e7716267eebd4eba0dde7c2; its expected size is 613,722,264 bytes and its pinned SHA-256 is c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108.
 - GPU is attempted first, with CPU fallback.
 - Text inference runs locally after the model and required assets have been downloaded.
 
