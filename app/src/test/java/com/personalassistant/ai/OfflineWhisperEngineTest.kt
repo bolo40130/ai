@@ -73,6 +73,17 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun checksumParserRejectsPathLikeExpectedFilename() {
+        val manifest = "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "../sherpa-onnx-whisper-tiny.tar.bz2")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "folder\\\\sherpa-onnx-whisper-tiny.tar.bz2")
+        }
+    }
+
+    @Test
     fun silenceDoesNotProduceSpeechChunks() {
         assertTrue(OfflineSpeechChunker.split(FloatArray(16_000)).isEmpty())
     }
