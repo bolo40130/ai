@@ -176,6 +176,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
+    private var lastChatDownloadBytes = -1L
+    private var lastChatDownloadSampleAtMs = 0L
     private val downloadPrefs by lazy { getSharedPreferences("model_downloads", Context.MODE_PRIVATE) }
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
@@ -252,10 +254,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         DownloadManager.COLUMN_TOTAL_SIZE_BYTES
                     ))
                     if (total > 0L) {
+                        val now = System.nanoTime() / 1_000_000L
+                        val elapsed = now - lastChatDownloadSampleAtMs
+                        val speedBytes = if (lastChatDownloadBytes >= 0L && elapsed > 0L && downloaded >= lastChatDownloadBytes) {
+                            (downloaded - lastChatDownloadBytes) * 1000L / elapsed
+                        } else 0L
+                        lastChatDownloadBytes = downloaded
+                        lastChatDownloadSampleAtMs = now
                         val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
                         val downloadedMb = downloaded / (1024L * 1024L)
                         val totalMb = total / (1024L * 1024L)
-                        engineStatus.text = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB"
+                        val speedLabel = when {
+                            speedBytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, " · %.1f MB/s", speedBytes / (1024.0 * 1024.0))
+                            speedBytes > 0L -> " · " + (speedBytes / 1024L).coerceAtLeast(1L) + " KB/s"
+                            else -> ""
+                        }
+                        val remainingSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
+                        val etaLabel = if (remainingSeconds > 0L) " · 剩余 ${remainingSeconds / 60L}分${remainingSeconds % 60L}秒" else ""
+                        engineStatus.text = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB$speedLabel$etaLabel"
                     } else {
                         engineStatus.text = "聊天模型下载中 · 正在获取文件大小…"
                     }
@@ -1000,6 +1016,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, null, MODEL_FILE_NAME)
             activeDownloadId = downloadManager.enqueue(request)
+            lastChatDownloadBytes = -1L
+            lastChatDownloadSampleAtMs = 0L
             downloadPrefs.edit().putLong("chat_download_id", activeDownloadId).apply()
             downloadButton.isEnabled = false
             engineStatus.text = "已开始下载。建议使用 Wi-Fi，并保持手机有足够存储空间。"
@@ -1044,6 +1062,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyLease.close()
                     if (activityDestroyed) return@runOnUiThread
                     activeDownloadId = -1L
+                    lastChatDownloadBytes = -1L
+                    lastChatDownloadSampleAtMs = 0L
                     downloadPrefs.edit().remove("chat_download_id").apply()
                     downloadButton.isEnabled = true
                     if (!valid) {
