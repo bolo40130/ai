@@ -4780,12 +4780,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         else -> false
     }
 
+    private fun tryRemoveManagedDownload(downloadId: Long): Boolean {
+        if (downloadId < 0L) return true
+        return runCatching {
+            downloadManager.remove(downloadId)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun cancelManagedModelTransfer(index: Int, name: String) {
         when (index) {
             0 -> {
                 val id = activeDownloadId
+                if (!tryRemoveManagedDownload(id)) {
+                    engineStatus.text = "$name 取消失败；下载任务记录已保留，请稍后重试。"
+                    return
+                }
                 activeDownloadId = -1L
-                if (id >= 0L) downloadManager.remove(id)
                 downloadPrefs.edit().remove("chat_download_id").apply()
                 lastChatDownloadBytes = -1L
                 lastChatDownloadSampleAtMs = 0L
@@ -4813,24 +4824,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             2 -> {
                 val id = activeSpeakerEncoderDownloadId
+                if (!tryRemoveManagedDownload(id)) {
+                    engineStatus.text = "$name 取消失败；下载任务记录已保留，请稍后重试。"
+                    return
+                }
                 activeSpeakerEncoderDownloadId = -1L
-                if (id >= 0L) downloadManager.remove(id)
                 downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
                 speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
             }
             3 -> {
                 val id = activeBackboneDownloadId
+                if (!tryRemoveManagedDownload(id)) {
+                    engineStatus.text = "$name 取消失败；下载任务记录已保留，请稍后重试。"
+                    return
+                }
                 activeBackboneDownloadId = -1L
-                if (id >= 0L) downloadManager.remove(id)
                 voicePrefs.edit().remove("tts_download_backbone").apply()
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = if (activeDecoderDownloadId >= 0L) "语音模型下载中…" else "重新检查语音模型"
             }
             4 -> {
                 val id = activeDecoderDownloadId
+                if (!tryRemoveManagedDownload(id)) {
+                    engineStatus.text = "$name 取消失败；下载任务记录已保留，请稍后重试。"
+                    return
+                }
                 activeDecoderDownloadId = -1L
-                if (id >= 0L) downloadManager.remove(id)
                 voicePrefs.edit().remove("tts_download_decoder").apply()
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = if (activeBackboneDownloadId >= 0L) "语音模型下载中…" else "重新检查语音模型"
@@ -4900,7 +4920,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (index) {
             0 -> {
                 if (activeDownloadId >= 0L) {
-                    downloadManager.remove(activeDownloadId)
+                    if (!tryRemoveManagedDownload(activeDownloadId)) {
+                        deleteLease.close()
+                        engineStatus.text = "无法取消聊天模型下载；原文件未删除，下载任务记录已保留。"
+                        return
+                    }
                     activeDownloadId = -1L
                     downloadPrefs.edit().remove("chat_download_id").apply()
                     lastChatDownloadBytes = -1L
@@ -4953,7 +4977,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             2 -> {
                 if (activeSpeakerEncoderDownloadId >= 0L) {
-                    downloadManager.remove(activeSpeakerEncoderDownloadId)
+                    if (!tryRemoveManagedDownload(activeSpeakerEncoderDownloadId)) {
+                        deleteLease.close()
+                        engineStatus.text = "无法取消说话人模型下载；原文件未删除，下载任务记录已保留。"
+                        return
+                    }
                     activeSpeakerEncoderDownloadId = -1L
                 }
                 downloadPrefs.edit().remove("speaker_download_id").apply()
@@ -4962,17 +4990,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             3, 4 -> {
                 pendingTtsModelLoadRequest?.cancel()
                 pendingTtsModelLoadRequest = null
+                var transferRemovalFailed = false
+                if (activeBackboneDownloadId >= 0L) {
+                    if (tryRemoveManagedDownload(activeBackboneDownloadId)) {
+                        activeBackboneDownloadId = -1L
+                    } else {
+                        transferRemovalFailed = true
+                    }
+                }
+                if (activeDecoderDownloadId >= 0L) {
+                    if (tryRemoveManagedDownload(activeDecoderDownloadId)) {
+                        activeDecoderDownloadId = -1L
+                    } else {
+                        transferRemovalFailed = true
+                    }
+                }
+                if (transferRemovalFailed) {
+                    voicePrefs.edit()
+                        .putBoolean("tts_auto_load_pending", false)
+                        .apply()
+                    deleteLease.close()
+                    engineStatus.text = "无法取消全部语音模型下载；未删除模型文件，剩余下载任务记录已保留。"
+                    return
+                }
                 voicePrefs.edit().remove("tts_download_backbone").remove("tts_download_decoder")
                     .putBoolean("tts_auto_load_pending", false).apply()
                 verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
-                if (activeBackboneDownloadId >= 0L) {
-                    downloadManager.remove(activeBackboneDownloadId)
-                    activeBackboneDownloadId = -1L
-                }
-                if (activeDecoderDownloadId >= 0L) {
-                    downloadManager.remove(activeDecoderDownloadId)
-                    activeDecoderDownloadId = -1L
-                }
                 deleteOnWorker {
                     if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                     nativeTtsReady = false
