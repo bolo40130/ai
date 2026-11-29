@@ -14,7 +14,9 @@ import java.security.MessageDigest
 data class AsrInstallProgress(
     val phase: String,
     val downloadedBytes: Long = 0L,
-    val totalBytes: Long = 0L
+    val totalBytes: Long = 0L,
+    val speedBytesPerSecond: Long = 0L,
+    val estimatedRemainingSeconds: Long = 0L
 )
 
 /**
@@ -157,6 +159,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB."
         }
 
+        onProgress(AsrInstallProgress("正在连接并校验模型清单"))
         val checksumText = downloadChecksumManifest()
         val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
         val archive = File(parent, "$ARCHIVE_NAME.part")
@@ -297,6 +300,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 FileOutputStream(destination, offset > 0L).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var received = 0L
+                    val startedAtNanos = System.nanoTime()
                     while (true) {
                         checkNotCancelled()
                         val count = input.read(buffer)
@@ -305,8 +309,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                         require(received <= expectedRemaining) { "Whisper archive exceeded its expected size" }
                         output.write(buffer, 0, count)
                         val total = offset + received
-                        if (total % (512 * 1024) < count) {
-                            onProgress(AsrInstallProgress("Downloading Whisper model", total, ARCHIVE_BYTES))
+                        if (total % (512 * 1024) < count || total == ARCHIVE_BYTES) {
+                            val elapsedSeconds = maxOf(1L, (System.nanoTime() - startedAtNanos) / 1_000_000_000L)
+                            val speed = received / elapsedSeconds
+                            val remaining = if (speed > 0L) (ARCHIVE_BYTES - total) / speed else 0L
+                            onProgress(AsrInstallProgress(
+                                "Downloading Whisper model", total, ARCHIVE_BYTES, speed, remaining
+                            ))
                         }
                     }
                     output.fd.sync()
