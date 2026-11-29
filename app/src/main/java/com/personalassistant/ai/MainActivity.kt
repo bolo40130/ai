@@ -229,6 +229,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val failed: Boolean = false
     )
     private val downloadUiSamples = mutableMapOf<Long, Pair<Long, Long>>()
+    private val downloadUiMissingCounts = mutableMapOf<Long, Int>()
     private var activeSpeakerEncoderDownloadId = -1L
     @Volatile private var speakerVerificationInProgress = false
     private var activeBackboneDownloadId = -1L
@@ -1351,7 +1352,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var hasActiveDownload = false
             fun refresh(id: Long, label: String, target: TextView, onSuccess: (Long) -> Unit, onFailure: () -> Unit) {
                 if (id < 0L) return
-                val snapshot = queryDownloadUiSnapshot(id, label) ?: run { onFailure(); return }
+                val snapshot = queryDownloadUiSnapshot(id, label)
+                if (snapshot == null) {
+                    val misses = (downloadUiMissingCounts[id] ?: 0) + 1
+                    downloadUiMissingCounts[id] = misses
+                    if (misses >= 3) {
+                        downloadUiMissingCounts.remove(id)
+                        downloadUiSamples.remove(id)
+                        onFailure()
+                    } else {
+                        hasActiveDownload = true
+                    }
+                    return
+                }
+                downloadUiMissingCounts.remove(id)
                 target.text = snapshot.text
                 if (snapshot.successful) onSuccess(id)
                 if (snapshot.failed) onFailure()
