@@ -440,7 +440,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
-        private val CONTENT_RANGE_PATTERN = Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""", RegexOption.IGNORE_CASE)
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
 
         fun parseContentRange(header: String?): ParsedContentRange? {
             val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
