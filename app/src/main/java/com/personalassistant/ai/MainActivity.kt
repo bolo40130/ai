@@ -1268,15 +1268,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun installTtsModels() {
+    private fun installTtsModels(existingLease: AppWorkGate.Lease? = null) {
         if (nativeTtsReady) {
+            existingLease?.close()
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            ttsModelButton.isEnabled = true
             ttsModelButton.text = "本地语音模型已加载"
             engineStatus.text = "ZONOS3 本地语音模型已经加载，无需重复占用内存加载。"
             return
         }
-        val checkLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (nativeTtsLoadInProgress) {
+            existingLease?.close()
+            return
+        }
+        val checkLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (checkLease == null) {
-            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后检查语音模型。"
+            if (pendingTtsModelLoadRequest != null) return
+            ttsModelButton.isEnabled = false
+            ttsModelButton.text = "等待设备资源…"
+            engineStatus.text = "正在等待设备资源，空闲后会自动检查并加载语音模型…"
+            pendingTtsModelLoadRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.MODEL_LOAD,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (activityDestroyed) grantedLease.close()
+                        else installTtsModels(grantedLease)
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (!activityDestroyed) {
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新检查语音模型"
+                            engineStatus.text = "等待设备资源超时或队列已满；模型文件仍保留，可稍后重试。"
+                        }
+                    }
+                }
+            )
             return
         }
         val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
@@ -1318,8 +1348,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val (backboneValid, decoderValid) = validity
                     if (backboneValid && decoderValid) {
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
                         loadNativeTtsModels(backboneFile, decoderFile, checkLease)
                     } else {
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                         checkLease.close()
                         if (availableBytes < requiredBytes) {
                             ttsModelButton.isEnabled = true
@@ -1416,6 +1448,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else if (bothValid) {
                         val backboneFile = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone)
                         val decoderFile = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder)
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
                         engineStatus.text = "两个语音模型均已校验通过，正在自动安装并加载…"
                         loadNativeTtsModels(backboneFile, decoderFile)
                     } else {
@@ -1516,6 +1549,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (activityDestroyed && result) {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 nativeTtsReady = false
+                            } else {
+                                voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             }
                             loadLease.close()
                             runOnUiThread {
@@ -1531,6 +1566,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
                         nativeTtsLoadInProgress = false
+                        if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                         loadLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新加载本地语音模型"
@@ -1540,6 +1576,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onFailure = { reason ->
                 nativeTtsLoadInProgress = false
+                if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                 loadLease.close()
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = "重新加载本地语音模型"
