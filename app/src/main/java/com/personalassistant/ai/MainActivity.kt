@@ -215,6 +215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeDownloadId = -1L
     private var lastChatDownloadBytes = -1L
     private var lastChatDownloadSampleAtMs = 0L
+    private var chatDownloadMissingCount = 0
     private val downloadPrefs by lazy { getSharedPreferences("model_downloads", Context.MODE_PRIVATE) }
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
@@ -289,14 +290,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val progressCheck = object : Runnable {
         override fun run() {
-            if (activeDownloadId < 0L) return
-            val query = DownloadManager.Query().setFilterById(activeDownloadId)
-            downloadManager.query(query)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(
+            if (activityDestroyed || activeDownloadId < 0L) return
+            try {
+                val query = DownloadManager.Query().setFilterById(activeDownloadId)
+                val cursor = downloadManager.query(query)
+                if (cursor == null) {
+                    handleChatDownloadQueryMiss("下载服务暂时无法查询状态")
+                    return
+                }
+                cursor.use {
+                    if (!it.moveToFirst()) {
+                        handleChatDownloadQueryMiss("下载记录暂时不可用")
+                        return
+                    }
+                    chatDownloadMissingCount = 0
+                    val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            mainHandler.removeCallbacks(this)
+                            verifyDownloadedModel()
+                            return
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            mainHandler.removeCallbacks(this)
+                            activeDownloadId = -1L
+                            downloadPrefs.edit().remove("chat_download_id").apply()
+                            lastChatDownloadBytes = -1L
+                            lastChatDownloadSampleAtMs = 0L
+                            downloadButton.isEnabled = true
+                            downloadButton.text = "重新下载本地模型"
+                            engineStatus.text = "聊天模型下载失败（错误码 $reason），可重新下载。"
+                            return
+                        }
+                    }
+                    val downloaded = it.getLong(it.getColumnIndexOrThrow(
                         DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR
                     ))
-                    val total = cursor.getLong(cursor.getColumnIndexOrThrow(
+                    val total = it.getLong(it.getColumnIndexOrThrow(
                         DownloadManager.COLUMN_TOTAL_SIZE_BYTES
                     ))
                     if (total > 0L) {
@@ -324,9 +355,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         downloadButton.text = progressText
                     }
                 }
+            } catch (error: Exception) {
+                handleChatDownloadQueryMiss("下载状态检查暂时失败：${error.message ?: "未知错误"}")
+                return
             }
-            mainHandler.postDelayed(this, 1000L)
+            if (!activityDestroyed && activeDownloadId >= 0L) mainHandler.postDelayed(this, 1_000L)
         }
+    }
+
+    private fun handleChatDownloadQueryMiss(message: String) {
+        chatDownloadMissingCount += 1
+        if (chatDownloadMissingCount < 3) {
+            engineStatus.text = "$message，正在重试（$chatDownloadMissingCount/3）…"
+            mainHandler.postDelayed(progressCheck, 1_000L)
+            return
+        }
+        mainHandler.removeCallbacks(progressCheck)
+        reconcilePrimaryDownloads()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
