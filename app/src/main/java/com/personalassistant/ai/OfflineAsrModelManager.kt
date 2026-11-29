@@ -286,7 +286,6 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
             checkNotCancelled()
             onProgress(AsrInstallProgress("Publishing verified Whisper model"))
-            onProgress(AsrInstallProgress("Publishing verified Whisper model"))
             onProgress(AsrInstallProgress("Checking installed Whisper model"))
             var installed: WhisperModelFiles? = null
             VerifiedDirectoryPublisher.publish(staging, modelDirectory, previous) {
