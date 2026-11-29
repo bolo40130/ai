@@ -8,12 +8,36 @@ package com.personalassistant.ai
  * sentence parser; the LLM output remains untouched.
  */
 internal object SpeechSegmenter {
+    private const val DEFAULT_MAX_CHUNK_CHARS = 90
+    private const val CJK_MAX_CHUNK_CHARS = 42
+
+    /**
+     * ZONOS3 is capped at roughly 12 seconds of generated frames per call.
+     * Chinese text is denser per character than Italian, so use shorter chunks
+     * whenever the pending text contains CJK characters.
+     */
+    fun maxChunkChars(text: CharSequence): Int =
+        if (text.any { it.code in 0x4E00..0x9FFF }) CJK_MAX_CHUNK_CHARS
+        else DEFAULT_MAX_CHUNK_CHARS
+
     private val italianAbbreviations = setOf(
         "sig", "sigg", "sig.ra", "sig.na", "dott", "dr", "prof",
         "ing", "avv", "arch", "geom", "rag", "ecc", "es", "p.es",
         "cfr", "n", "nr", "art", "cap", "pag", "vol", "tel",
         "mr", "mrs", "ms", "e.g", "i.e", "etc", "vs"
     )
+
+    fun nextSafeBoundary(text: CharSequence, flush: Boolean): Int? {
+        if (text.isEmpty()) return null
+        val maxChars = maxChunkChars(text)
+        val sentenceBoundary = nextBoundary(text)
+        if (sentenceBoundary != null && sentenceBoundary <= maxChars) return sentenceBoundary
+        if (text.length >= maxChars) {
+            return nextBoundary(text.subSequence(0, maxChars))
+                ?: fallbackBoundary(text, maxChars)
+        }
+        return if (flush) text.length else null
+    }
 
     fun nextBoundary(text: CharSequence, commaAfter: Int = 45): Int? {
         for (index in text.indices) {
