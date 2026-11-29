@@ -99,6 +99,28 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun failedFirstWhisperPublicationDoesNotLeaveCandidateDirectoryBehind() {
+        val root = Files.createTempDirectory("whisper-first-install-rollback-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            staging.mkdirs()
+            File(staging, "candidate.bin").writeText("not verified")
+
+            assertThrows(IllegalStateException::class.java) {
+                VerifiedDirectoryPublisher.publish(staging, target, previous) { false }
+            }
+
+            assertTrue(!target.exists())
+            assertTrue(!previous.exists())
+            assertTrue(!staging.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun successfulWhisperPublicationRemovesPreviousBackupOnlyAfterVerification() {
         val root = Files.createTempDirectory("whisper-publish-success-").toFile()
         try {
