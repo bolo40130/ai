@@ -45,13 +45,21 @@ object PortableBackupCrypto {
             output.write(header)
             FileInputStream(source).use { input ->
                 val buffer = ByteArray(BUFFER_BYTES)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    cipher.update(buffer, 0, count)?.let(output::write)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val encrypted = cipher.update(buffer, 0, count)
+                        if (encrypted != null) {
+                            try { output.write(encrypted) } finally { encrypted.fill(0) }
+                        }
+                    }
+                } finally {
+                    buffer.fill(0)
                 }
             }
-            output.write(cipher.doFinal())
+            val finalCiphertext = cipher.doFinal()
+            try { output.write(finalCiphertext) } finally { finalCiphertext.fill(0) }
         }
     }
 
@@ -74,20 +82,32 @@ object PortableBackupCrypto {
             writeAtomically(target) { output ->
                 val buffer = ByteArray(BUFFER_BYTES)
                 var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    val plain = cipher.update(buffer, 0, count)
-                    if (plain != null) {
-                        total += plain.size
-                        require(total <= MAX_BACKUP_BYTES) { "解密后的备份超过 512 MB。" }
-                        output.write(plain)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val plain = cipher.update(buffer, 0, count)
+                        if (plain != null) {
+                            try {
+                                total += plain.size
+                                require(total <= MAX_BACKUP_BYTES) { "解密后的备份超过 512 MB。" }
+                                output.write(plain)
+                            } finally {
+                                plain.fill(0)
+                            }
+                        }
                     }
+                    val final = cipher.doFinal() // Wrong password/corruption fails before rename.
+                    try {
+                        total += final.size
+                        require(total in 1..MAX_BACKUP_BYTES) { "解密后的备份为空或超过 512 MB。" }
+                        output.write(final)
+                    } finally {
+                        final.fill(0)
+                    }
+                } finally {
+                    buffer.fill(0)
                 }
-                val final = cipher.doFinal() // Wrong password/corruption fails before rename.
-                total += final.size
-                require(total in 1..MAX_BACKUP_BYTES) { "解密后的备份为空或超过 512 MB。" }
-                output.write(final)
             }
         }
     }
