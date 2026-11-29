@@ -153,16 +153,18 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IllegalStateException("Cannot create ASR model storage directory")
         }
-        val requiredBytes = ARCHIVE_BYTES + MINIMUM_EXTRACTION_SPACE
+        val archive = File(parent, "$ARCHIVE_NAME.part")
+        if (archive.length() > ARCHIVE_BYTES) archive.delete()
+        val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
+        val requiredBytes = remainingArchiveBytes + MINIMUM_EXTRACTION_SPACE
         val availableBytes = StatFs(parent.absolutePath).availableBytes
         require(availableBytes >= requiredBytes) {
-            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB."
+            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB for the remaining download and extraction."
         }
 
         onProgress(AsrInstallProgress("正在连接并校验模型清单"))
         val checksumText = downloadChecksumManifest()
         val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
-        val archive = File(parent, "$ARCHIVE_NAME.part")
         val staging = File(parent, modelDirectory.name + ".staging")
         val previous = File(parent, modelDirectory.name + ".previous")
         try {
@@ -194,6 +196,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             )
 
             checkNotCancelled()
+            onProgress(AsrInstallProgress("Publishing verified Whisper model"))
             previous.deleteRecursively()
             if (modelDirectory.exists() && !modelDirectory.renameTo(previous)) {
                 throw IllegalStateException("Cannot preserve the previous ASR model")
@@ -204,6 +207,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             cachedInstalledModel = null
             previous.deleteRecursively()
+            onProgress(AsrInstallProgress("Checking installed Whisper model"))
             val installed = installedModel()
                 ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
             archive.delete()
