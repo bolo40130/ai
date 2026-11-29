@@ -158,6 +158,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (::ttsModelButton.isInitialized) {
                     ttsModelButton.isEnabled = true
                     ttsModelButton.text = "本地语音模型已加载"
+                    engineStatus.text = "ZONOS3 本地语音合成已就绪。"
                 }
                 return
             }
@@ -1489,9 +1490,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (loadLease == null) {
             if (pendingTtsModelLoadRequest != null) {
+                ttsModelButton.isEnabled = false
+                ttsModelButton.text = "等待设备资源…"
                 engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
                 return
             }
+            ttsModelButton.isEnabled = false
+            ttsModelButton.text = "等待设备资源…"
             engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
             pendingTtsModelLoadRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.MODEL_LOAD,
