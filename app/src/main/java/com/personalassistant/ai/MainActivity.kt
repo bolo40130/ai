@@ -1329,6 +1329,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun installTtsModels(existingLease: AppWorkGate.Lease? = null) {
+        if (activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+            existingLease?.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "语音模型下载中…"
+            engineStatus.text = "ZONOS3 主模型或解码器仍在下载，完成后会自动校验并加载。"
+            return
+        }
         if (nativeTtsReady) {
             existingLease?.close()
             voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
