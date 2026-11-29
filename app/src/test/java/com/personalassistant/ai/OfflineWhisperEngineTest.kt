@@ -73,6 +73,121 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun failedWhisperPublicationRestoresPreviousVerifiedDirectory() {
+        val root = Files.createTempDirectory("whisper-publish-rollback-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            target.mkdirs()
+            staging.mkdirs()
+            File(target, "old-model.bin").writeText("known-good")
+            File(staging, "new-model.bin").writeText("candidate")
+
+            assertThrows(IllegalStateException::class.java) {
+                VerifiedDirectoryPublisher.publish(staging, target, previous) { false }
+            }
+
+            assertTrue(File(target, "old-model.bin").isFile)
+            assertEquals("known-good", File(target, "old-model.bin").readText())
+            assertTrue(!File(target, "new-model.bin").exists())
+            assertTrue(!previous.exists())
+            assertTrue(!staging.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedFirstWhisperPublicationDoesNotLeaveCandidateDirectoryBehind() {
+        val root = Files.createTempDirectory("whisper-first-install-rollback-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            staging.mkdirs()
+            File(staging, "candidate.bin").writeText("not verified")
+
+            assertThrows(IllegalStateException::class.java) {
+                VerifiedDirectoryPublisher.publish(staging, target, previous) { false }
+            }
+
+            assertTrue(!target.exists())
+            assertTrue(!previous.exists())
+            assertTrue(!staging.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun successfulWhisperPublicationRemovesPreviousBackupOnlyAfterVerification() {
+        val root = Files.createTempDirectory("whisper-publish-success-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            target.mkdirs()
+            staging.mkdirs()
+            File(target, "old-model.bin").writeText("known-good")
+            File(staging, "new-model.bin").writeText("verified")
+
+            VerifiedDirectoryPublisher.publish(staging, target, previous) {
+                File(target, "new-model.bin").readText() == "verified"
+            }
+
+            assertTrue(File(target, "new-model.bin").isFile)
+            assertTrue(!File(target, "old-model.bin").exists())
+            assertTrue(!previous.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun contentRangeParserRejectsMalformedAndImpossibleRanges() {
+        val valid = OfflineAsrModelManager.parseContentRange(
+            "Bytes 1024-${OfflineAsrModelManager.ARCHIVE_BYTES - 1L}/${OfflineAsrModelManager.ARCHIVE_BYTES}"
+        )
+        assertEquals(1024L, valid?.start)
+        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES - 1L, valid?.endInclusive)
+        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES, valid?.total)
+
+        assertTrue(OfflineAsrModelManager.parseContentRange(null) == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes nope-100/200") == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes 100-50/200") == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes 100-200/200") == null)
+    }
+
+    @Test
+    fun checksumParserRejectsPathLikeExpectedFilename() {
+        val manifest = "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "../sherpa-onnx-whisper-tiny.tar.bz2")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, "folder\\\\sherpa-onnx-whisper-tiny.tar.bz2")
+        }
+    }
+
+    @Test
+    fun retainedWhisperArchiveIsDetectedForResume() {
+        val root = Files.createTempDirectory("whisper-resume-").toFile()
+        try {
+            val modelDirectory = File(root, "asr/whisper-tiny")
+            val archive = File(modelDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME + ".part")
+            archive.parentFile?.mkdirs()
+            val manager = OfflineAsrModelManager(modelDirectory)
+
+            assertTrue(!manager.hasPendingArchive())
+            archive.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(manager.hasPendingArchive())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun silenceDoesNotProduceSpeechChunks() {
         assertTrue(OfflineSpeechChunker.split(FloatArray(16_000)).isEmpty())
     }

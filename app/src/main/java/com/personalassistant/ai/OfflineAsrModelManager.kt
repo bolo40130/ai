@@ -11,10 +11,68 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+internal data class ParsedContentRange(
+    val start: Long,
+    val endInclusive: Long,
+    val total: Long
+)
+
+/**
+ * Publishes a staged model directory while retaining the last verified copy
+ * until the new directory passes its final on-disk verification.
+ */
+internal object VerifiedDirectoryPublisher {
+    fun publish(
+        staging: File,
+        target: File,
+        previous: File,
+        verifyPublished: () -> Boolean
+    ) {
+        previous.deleteRecursively()
+        if (target.exists() && !target.renameTo(previous)) {
+            throw IllegalStateException("Cannot preserve the previous verified model")
+        }
+        try {
+            if (!staging.renameTo(target)) {
+                throw IllegalStateException("Cannot publish the verified model")
+            }
+            check(verifyPublished()) { "Published model failed its final integrity check" }
+            previous.deleteRecursively()
+        } catch (error: Throwable) {
+            if (previous.exists()) {
+                if (target.exists() && !target.deleteRecursively()) {
+                    throw IllegalStateException(
+                        "Model publication failed and the unverified directory could not be removed",
+                        error
+                    )
+                }
+                if (!previous.renameTo(target)) {
+                    throw IllegalStateException(
+                        "Model publication failed and the previous verified model could not be restored",
+                        error
+                    )
+                }
+            } else {
+                // A first install has no previous directory to restore; never leave
+                // a failed candidate looking like an installed model.
+                if (target.exists() && !target.deleteRecursively()) {
+                    throw IllegalStateException(
+                        "Failed first-install candidate could not be removed",
+                        error
+                    )
+                }
+            }
+            throw error
+        }
+    }
+}
+
 data class AsrInstallProgress(
     val phase: String,
     val downloadedBytes: Long = 0L,
-    val totalBytes: Long = 0L
+    val totalBytes: Long = 0L,
+    val speedBytesPerSecond: Long = 0L,
+    val estimatedRemainingSeconds: Long = 0L
 )
 
 /**
@@ -46,6 +104,17 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     /** Clear a previous cancellation before a new worker task is enqueued. */
     fun resetCancellation() {
         cancelled = false
+    }
+
+    fun invalidateInstalledCache() {
+        cachedInstalledModel = null
+    }
+
+    /** True when a complete or partial archive can be verified/resumed after process death. */
+    fun hasPendingArchive(): Boolean {
+        val parent = modelDirectory.absoluteFile.parentFile ?: return false
+        val archive = File(parent, "$ARCHIVE_NAME.part")
+        return archive.isFile && archive.length() in 1L..ARCHIVE_BYTES
     }
 
     fun isInstalled(): Boolean {
@@ -151,17 +220,52 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IllegalStateException("Cannot create ASR model storage directory")
         }
-        val requiredBytes = ARCHIVE_BYTES + MINIMUM_EXTRACTION_SPACE
-        val availableBytes = StatFs(parent.absolutePath).availableBytes
-        require(availableBytes >= requiredBytes) {
-            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB."
-        }
-
-        val checksumText = downloadChecksumManifest()
-        val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
-        val archive = File(parent, "$ARCHIVE_NAME.part")
         val staging = File(parent, modelDirectory.name + ".staging")
         val previous = File(parent, modelDirectory.name + ".previous")
+        var recoveredPrevious = false
+        if (previous.exists()) {
+            cachedInstalledModel = null
+            when {
+                !modelDirectory.exists() -> {
+                    require(previous.renameTo(modelDirectory)) {
+                        "Cannot recover the previous ASR model after an interrupted install"
+                    }
+                    recoveredPrevious = true
+                }
+                installedModel() != null -> {
+                    previous.deleteRecursively()
+                    recoveredPrevious = true
+                }
+                else -> {
+                    modelDirectory.deleteRecursively()
+                    require(previous.renameTo(modelDirectory)) {
+                        "Cannot restore the previous ASR model after an interrupted install"
+                    }
+                    recoveredPrevious = true
+                }
+            }
+        }
+        if (recoveredPrevious) {
+            cachedInstalledModel = null
+            installedModel()?.let {
+                onProgress(AsrInstallProgress("Restored verified Whisper model"))
+                return it
+            }
+        }
+        // A killed extraction may leave a large staging tree; it is never publishable.
+        staging.deleteRecursively()
+        val archive = File(parent, "$ARCHIVE_NAME.part")
+        if (archive.length() > ARCHIVE_BYTES) archive.delete()
+        val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
+        val requiredBytes = remainingArchiveBytes + MINIMUM_EXTRACTION_SPACE
+        val availableBytes = StatFs(parent.absolutePath).availableBytes
+        require(availableBytes >= requiredBytes) {
+            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB for the remaining download and extraction."
+        }
+
+        onProgress(AsrInstallProgress("正在连接并校验模型清单"))
+        val checksumText = downloadChecksumManifest()
+        val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
         try {
             checkNotCancelled()
             downloadArchive(archive, onProgress)
@@ -191,24 +295,32 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             )
 
             checkNotCancelled()
-            previous.deleteRecursively()
-            if (modelDirectory.exists() && !modelDirectory.renameTo(previous)) {
-                throw IllegalStateException("Cannot preserve the previous ASR model")
+            onProgress(AsrInstallProgress("Publishing verified Whisper model"))
+            onProgress(AsrInstallProgress("Checking installed Whisper model"))
+            var installed: WhisperModelFiles? = null
+            VerifiedDirectoryPublisher.publish(staging, modelDirectory, previous) {
+                cachedInstalledModel = null
+                installed = installedModel()
+                installed != null
             }
-            if (!staging.renameTo(modelDirectory)) {
-                if (previous.exists()) previous.renameTo(modelDirectory)
-                throw IllegalStateException("Cannot publish the verified ASR model")
-            }
-            cachedInstalledModel = null
-            previous.deleteRecursively()
-            val installed = installedModel()
-                ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
+            installed = installed ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
             archive.delete()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
             return installed
         } catch (error: Exception) {
             staging.deleteRecursively()
-            if (!modelDirectory.exists() && previous.exists()) previous.renameTo(modelDirectory)
+            // If publication or the final verification failed, restore the previous
+            // verified model even when a broken new directory already exists.
+            if (previous.exists()) {
+                if (modelDirectory.exists()) modelDirectory.deleteRecursively()
+                if (!previous.renameTo(modelDirectory)) {
+                    throw IllegalStateException(
+                        "Whisper installation failed and the previous model could not be restored",
+                        error
+                    )
+                }
+                cachedInstalledModel = null
+            }
             throw error
         }
     }
@@ -272,14 +384,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             connection.connect()
             val response = connection.responseCode
             if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
-                val range = connection.getHeaderField("Content-Range")
-                val match = CONTENT_RANGE_PATTERN.matchEntire(range.orEmpty())
+                val range = parseContentRange(connection.getHeaderField("Content-Range"))
                     ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
-                val rangeStart = match.groupValues[1].toLong()
-                val rangeEnd = match.groupValues[2].toLong()
-                val rangeTotal = match.groupValues[3].toLong()
-                require(rangeStart == offset && rangeEnd >= rangeStart && rangeTotal == ARCHIVE_BYTES) {
-                    "Server returned a mismatched Whisper resume range"
+                require(range.start == offset && range.endInclusive == ARCHIVE_BYTES - 1L && range.total == ARCHIVE_BYTES) {
+                    "Server returned a mismatched or incomplete Whisper resume range"
                 }
             } else if (response == HttpURLConnection.HTTP_OK) {
                 // A mirror may ignore Range. Restart from byte zero rather than append.
@@ -297,6 +405,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 FileOutputStream(destination, offset > 0L).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var received = 0L
+                    val startedAtNanos = System.nanoTime()
                     while (true) {
                         checkNotCancelled()
                         val count = input.read(buffer)
@@ -305,8 +414,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                         require(received <= expectedRemaining) { "Whisper archive exceeded its expected size" }
                         output.write(buffer, 0, count)
                         val total = offset + received
-                        if (total % (512 * 1024) < count) {
-                            onProgress(AsrInstallProgress("Downloading Whisper model", total, ARCHIVE_BYTES))
+                        if (total % (512 * 1024) < count || total == ARCHIVE_BYTES) {
+                            val elapsedSeconds = maxOf(1L, (System.nanoTime() - startedAtNanos) / 1_000_000_000L)
+                            val speed = received / elapsedSeconds
+                            val remaining = if (speed > 0L) (ARCHIVE_BYTES - total) / speed else 0L
+                            onProgress(AsrInstallProgress(
+                                "Downloading Whisper model", total, ARCHIVE_BYTES, speed, remaining
+                            ))
                         }
                     }
                     output.fd.sync()
@@ -373,7 +487,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
         const val CHECKSUM_MANIFEST_SHA256 =
-            "c556f72abc2bee69f244a062227e82244c115cff023ffccde78642d0cc99ff57"
+            "450a577c91d7998bf4a7a75cc18f00f0d113fa81ca2f4ad8ebdd499044725264"
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
@@ -382,7 +496,16 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
-        private val CONTENT_RANGE_PATTERN = Regex("""bytes (\d+)-(\d+)/(\d+)""")
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+
+        fun parseContentRange(header: String?): ParsedContentRange? {
+            val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val end = match.groupValues[2].toLongOrNull() ?: return null
+            val total = match.groupValues[3].toLongOrNull() ?: return null
+            if (start < 0L || end < start || total <= end) return null
+            return ParsedContentRange(start, end, total)
+        }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {

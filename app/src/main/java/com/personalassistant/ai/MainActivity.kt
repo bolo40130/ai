@@ -87,7 +87,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activeSpeechFlushRequested: AtomicBoolean? = null
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
-    @Volatile private var nativeTtsReady = false
+    private var nativeTtsReady: Boolean
+        get() = AppStorageCoordinator.nativeTtsRuntimeReady
+        set(value) { AppStorageCoordinator.nativeTtsRuntimeReady = value }
+    private var nativeTtsLoadInProgress: Boolean
+        get() = AppStorageCoordinator.nativeTtsLoadInProgress
+        set(value) { AppStorageCoordinator.nativeTtsLoadInProgress = value }
     private var tts: TextToSpeech? = null
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
@@ -122,9 +127,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedChatMessage: String? = null
     private var cancelChatOnGrant = false
     @Volatile private var pendingAsrRequest: AppWorkGate.Request? = null
+    private var pendingAsrInstallRequest: AppWorkGate.Request? = null
     private var queuedAsrLease: AppWorkGate.Lease? = null
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
+    private var pendingTtsModelLoadRequest: AppWorkGate.Request? = null
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
@@ -143,17 +150,89 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
     }
+    private val ttsAutoLoadResumeRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed || !asrActivityForeground) return
+            if (nativeTtsReady) {
+                voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                if (::ttsModelButton.isInitialized) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "本地语音模型已加载"
+                    engineStatus.text = "ZONOS3 本地语音合成已就绪。"
+                }
+                return
+            }
+            val autoLoadPending = voicePrefs.getBoolean("tts_auto_load_pending", false)
+            if (!autoLoadPending && !nativeTtsLoadInProgress) {
+                if (::ttsModelButton.isInitialized) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = when {
+                        activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L -> "语音模型下载中…"
+                        TtsModelStore.file(this@MainActivity, TtsModelStore.backbone).isFile &&
+                            TtsModelStore.file(this@MainActivity, TtsModelStore.decoder).isFile -> "检查并加载本地语音模型"
+                        else -> "下载语音合成模型（约 1.12 GB）"
+                    }
+                }
+                return
+            }
+            if (nativeTtsLoadInProgress || (::ttsModelButton.isInitialized && !ttsModelButton.isEnabled)) {
+                mainHandler.postDelayed(this, 750L)
+                return
+            }
+            if (autoLoadPending) installTtsModels()
+        }
+    }
+    private val asrInstallUiRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed || !asrActivityForeground) return
+            if (AppStorageCoordinator.asrModelInstallInProgress) {
+                if (::asrStatus.isInitialized) {
+                    AppStorageCoordinator.asrModelInstallStatus.takeIf { it.isNotBlank() }?.let {
+                        asrStatus.text = it
+                    }
+                }
+                mainHandler.postDelayed(this, 750L)
+                return
+            }
+            if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
+                if (asrModelManager.isInstalled()) {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "离线模型已安装"
+                    asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
+                } else {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "重试下载离线模型"
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
+                        "离线模型尚未安装，可重新下载。"
+                    }
+                }
+            }
+        }
+    }
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
+    private var lastChatDownloadBytes = -1L
+    private var lastChatDownloadSampleAtMs = 0L
+    private var chatDownloadMissingCount = 0
+    private val downloadPrefs by lazy { getSharedPreferences("model_downloads", Context.MODE_PRIVATE) }
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
     private var pendingModelLoadRequest: AppWorkGate.Request? = null
     private var queuedModelLoadLease: AppWorkGate.Lease? = null
     @Volatile private var modelLoadInProgress = false
     @Volatile private var activeModelLoadLease: AppWorkGate.Lease? = null
+    private data class DownloadUiSnapshot(
+        val text: String,
+        val active: Boolean,
+        val successful: Boolean = false,
+        val failed: Boolean = false
+    )
+    private val downloadUiSamples = mutableMapOf<Long, Pair<Long, Long>>()
+    private val downloadUiMissingCounts = mutableMapOf<Long, Int>()
     private var activeSpeakerEncoderDownloadId = -1L
+    @Volatile private var speakerVerificationInProgress = false
     private var activeBackboneDownloadId = -1L
     private var activeDecoderDownloadId = -1L
     private var receiverRegistered = false
@@ -211,24 +290,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val progressCheck = object : Runnable {
         override fun run() {
-            if (activeDownloadId < 0L) return
-            val query = DownloadManager.Query().setFilterById(activeDownloadId)
-            downloadManager.query(query)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(
+            if (activityDestroyed || activeDownloadId < 0L) return
+            try {
+                val query = DownloadManager.Query().setFilterById(activeDownloadId)
+                val cursor = downloadManager.query(query)
+                if (cursor == null) {
+                    handleChatDownloadQueryMiss("下载服务暂时无法查询状态")
+                    return
+                }
+                cursor.use {
+                    if (!it.moveToFirst()) {
+                        handleChatDownloadQueryMiss("下载记录暂时不可用")
+                        return
+                    }
+                    chatDownloadMissingCount = 0
+                    val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            mainHandler.removeCallbacks(this)
+                            verifyDownloadedModel()
+                            return
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            mainHandler.removeCallbacks(this)
+                            activeDownloadId = -1L
+                            downloadPrefs.edit().remove("chat_download_id").apply()
+                            lastChatDownloadBytes = -1L
+                            lastChatDownloadSampleAtMs = 0L
+                            downloadButton.isEnabled = true
+                            downloadButton.text = "重新下载本地模型"
+                            engineStatus.text = "聊天模型下载失败（错误码 $reason），可重新下载。"
+                            return
+                        }
+                    }
+                    val downloaded = it.getLong(it.getColumnIndexOrThrow(
                         DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR
                     ))
-                    val total = cursor.getLong(cursor.getColumnIndexOrThrow(
+                    val total = it.getLong(it.getColumnIndexOrThrow(
                         DownloadManager.COLUMN_TOTAL_SIZE_BYTES
                     ))
                     if (total > 0L) {
-                        val percent = (downloaded * 100L / total).toInt()
-                        engineStatus.text = "正在下载本地模型：$percent%（$downloaded / $total bytes）"
+                        val now = System.nanoTime() / 1_000_000L
+                        val elapsed = now - lastChatDownloadSampleAtMs
+                        val speedBytes = if (lastChatDownloadBytes >= 0L && elapsed > 0L && downloaded >= lastChatDownloadBytes) {
+                            (downloaded - lastChatDownloadBytes) * 1000L / elapsed
+                        } else 0L
+                        lastChatDownloadBytes = downloaded
+                        lastChatDownloadSampleAtMs = now
+                        val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                        val downloadedMb = downloaded / (1024L * 1024L)
+                        val totalMb = total / (1024L * 1024L)
+                        val speedText = TransferRateFormatter.speed(speedBytes)
+                        val speedLabel = if (speedText.isNotEmpty()) " · $speedText" else ""
+                        val remainingSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
+                        val etaText = TransferRateFormatter.eta(remainingSeconds)
+                        val etaLabel = if (etaText.isNotEmpty()) " · $etaText" else ""
+                        val progressText = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB$speedLabel$etaLabel"
+                        engineStatus.text = progressText
+                        downloadButton.text = progressText
+                    } else {
+                        val progressText = "聊天模型下载中 · 正在获取文件大小…"
+                        engineStatus.text = progressText
+                        downloadButton.text = progressText
                     }
                 }
+            } catch (error: Exception) {
+                handleChatDownloadQueryMiss("下载状态检查暂时失败：${error.message ?: "未知错误"}")
+                return
             }
-            mainHandler.postDelayed(this, 1000L)
+            if (!activityDestroyed && activeDownloadId >= 0L) mainHandler.postDelayed(this, 1_000L)
         }
+    }
+
+    private fun handleChatDownloadQueryMiss(message: String) {
+        chatDownloadMissingCount += 1
+        if (chatDownloadMissingCount < 3) {
+            engineStatus.text = "$message，正在重试（$chatDownloadMissingCount/3）…"
+            mainHandler.postDelayed(progressCheck, 1_000L)
+            return
+        }
+        mainHandler.removeCallbacks(progressCheck)
+        reconcilePrimaryDownloads()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -248,28 +391,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 18, 24, 14)
+            setPadding(14, 8, 14, 10)
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
 
-        root.addView(TextView(this).apply {
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2, 4, 2, 4)
+        }
+        val chatTabButton = TextView(this).apply {
             text = "Personal AI"
-            textSize = 24f
-        })
-
-        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val chatTabButton = Button(this).apply { text = "聊天" }
-        val toolsTabButton = Button(this).apply { text = "工具与设置" }
+            textSize = 21f
+            setTextColor(0xFF202123.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 8)
+        }
+        val toolsTabButton = Button(this).apply {
+            text = "☰ 工具"
+            isAllCaps = false
+            textSize = 13f
+            setPadding(12, 4, 12, 4)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 18f
+                setStroke(1, 0xFFE5E7EB.toInt())
+            }
+            setTextColor(0xFF343541.toInt())
+        }
         navigation.addView(chatTabButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         root.addView(navigation)
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
-            textSize = 13f
+            textSize = 12f
+            setTextColor(0xFF6B7280.toInt())
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, 4, 0, 6)
@@ -280,6 +442,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -287,7 +450,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 18)
+            setPadding(4, 4, 4, 22)
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
@@ -300,18 +464,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        chatTabButton.text = "聊天 ✓"
         chatTabButton.setOnClickListener {
             chatScreen.visibility = View.VISIBLE
             toolsScroll.visibility = View.GONE
-            chatTabButton.text = "聊天 ✓"
-            toolsTabButton.text = "工具与设置"
+            chatTabButton.text = "Personal AI"
+            toolsTabButton.text = "☰ 工具"
         }
         toolsTabButton.setOnClickListener {
-            chatScreen.visibility = View.GONE
-            toolsScroll.visibility = View.VISIBLE
-            chatTabButton.text = "聊天"
-            toolsTabButton.text = "工具与设置 ✓"
+            val showingTools = toolsScroll.visibility == View.VISIBLE
+            chatScreen.visibility = if (showingTools) View.VISIBLE else View.GONE
+            toolsScroll.visibility = if (showingTools) View.GONE else View.VISIBLE
+            chatTabButton.text = if (showingTools) "Personal AI" else "工具与设置"
+            toolsTabButton.text = if (showingTools) "☰ 工具" else "← 聊天"
         }
 
         modeButton = Button(this).apply {
@@ -322,7 +486,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
-        chatScreen.addView(modeButton)
+        toolsContent.addView(modeButton)
 
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
@@ -431,7 +595,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         asrDownloadButton = Button(this).apply {
-            text = if (asrModelManager.isInstalled()) "离线模型已安装" else "下载离线识别模型"
+            text = when {
+                asrModelManager.isInstalled() -> "离线模型已安装"
+                asrModelManager.hasPendingArchive() -> "继续下载 / 安装离线模型"
+                else -> "下载离线识别模型"
+            }
             setOnClickListener { installOfflineAsrModel() }
         }
         asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -502,13 +670,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLanguageVoiceControls("it", "意大利语")
 
         speakerEncoderButton = Button(this).apply {
-            text = "下载说话人特征模型（约 45 MB）"
+            text = if (speakerEncoderFile.isFile) "检查说话人特征模型" else "下载说话人特征模型（约 45 MB）"
             setOnClickListener { installSpeakerEncoder() }
         }
         toolsContent.addView(speakerEncoderButton)
 
         ttsModelButton = Button(this).apply {
-            text = "下载语音合成模型（约 1.12 GB）"
+            val backboneExists = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone).isFile
+            val decoderExists = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder).isFile
+            text = if (backboneExists && decoderExists) "检查并加载本地语音模型" else "下载语音合成模型（约 1.12 GB）"
             setOnClickListener { installTtsModels() }
         }
         toolsContent.addView(ttsModelButton)
@@ -599,23 +769,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatScroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 12, 0, 12)
+            setPadding(4, 14, 4, 14)
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(4, 10, 4, 4)
+            setBackgroundColor(0xFFF7F7F8.toInt())
+        }
         val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 4, 0, 0)
         }
         input = EditText(this).apply {
-            hint = "Scrivi in italiano o 中文…"
+            hint = "发消息…  Italiano o 中文"
             minLines = 1
-            maxLines = 3
+            maxLines = 5
+            textSize = 16f
+            setTextColor(0xFF202123.toInt())
+            setHintTextColor(0xFF8A8A8A.toInt())
+            setPadding(18, 12, 18, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 28f
+                setStroke(1, 0xFFE5E7EB.toInt())
+            }
         }
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         inputRow.addView(Button(this).apply {
@@ -657,6 +841,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(actionRow)
         chatScreen.addView(controls)
 
+        fun styleButtonsRecursively(view: View) {
+            if (view is Button && view !== toolsTabButton) {
+                val isPrimary = view.text?.toString() == "发送"
+                val isStop = view.text?.toString() == "停止"
+                view.isAllCaps = false
+                view.textSize = 13f
+                view.maxLines = 2
+                view.ellipsize = android.text.TextUtils.TruncateAt.END
+                view.minHeight = (42 * resources.displayMetrics.density).toInt()
+                view.setPadding(14, 7, 14, 7)
+                view.setTextColor(if (isPrimary) 0xFFFFFFFF.toInt() else 0xFF343541.toInt())
+                view.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(when {
+                        isPrimary -> 0xFF202123.toInt()
+                        isStop -> 0xFFF0F0F0.toInt()
+                        else -> 0xFFFFFFFF.toInt()
+                    })
+                    cornerRadius = 18f * resources.displayMetrics.density
+                    if (!isPrimary) setStroke(1, 0xFFE5E7EB.toInt())
+                }
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) styleButtonsRecursively(view.getChildAt(index))
+            }
+        }
+        styleButtonsRecursively(root)
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
             try {
@@ -693,6 +903,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
         activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
+        activeDownloadId = downloadPrefs.getLong("chat_download_id", -1L)
+        activeSpeakerEncoderDownloadId = downloadPrefs.getLong("speaker_download_id", -1L)
 
         // Initial encrypted history/context loading is queued after restore recovery completes.
 
@@ -704,6 +916,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             registerReceiver(downloadReceiver, filter)
         }
         receiverRegistered = true
+        reconcilePrimaryDownloads()
         reconcileTtsDownloads()
 
         if (modelFile.exists() && modelFile.length() > 0L) {
@@ -886,6 +1099,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun reconcilePrimaryDownloads() {
+        fun reconcile(id: Long, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
+            if (id < 0L) return
+            try {
+                val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
+                if (cursor == null) {
+                    // A transient DownloadManager query failure is not proof that the
+                    // persisted transfer was deleted. Keep its ID for the next resume.
+                    engineStatus.text = "下载服务暂时无法查询状态；任务记录已保留，稍后会重新检查。"
+                    return
+                }
+                cursor.use {
+                    if (!it.moveToFirst()) {
+                        onFailure("下载记录已不存在，请重新下载。")
+                    } else when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> onSuccess()
+                        DownloadManager.STATUS_FAILED -> onFailure(
+                            "下载失败（错误码 ${it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），可重试。"
+                        )
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                            mainHandler.post(progressCheck)
+                            mainHandler.removeCallbacks(downloadStatusRunnable)
+                            mainHandler.post(downloadStatusRunnable)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                // Do not discard a resumable DownloadManager ID on a transient query error.
+                engineStatus.text = "恢复下载状态暂时失败；任务记录已保留。"
+            }
+        }
+        reconcile(activeDownloadId, { verifyDownloadedModel() }, { message ->
+            activeDownloadId = -1L
+            downloadPrefs.edit().remove("chat_download_id").apply()
+            downloadButton.isEnabled = true
+            downloadButton.text = "重新下载本地模型"
+            engineStatus.text = message
+        })
+        reconcile(activeSpeakerEncoderDownloadId, { verifyDownloadedSpeakerEncoder() }, { message ->
+            activeSpeakerEncoderDownloadId = -1L
+            downloadPrefs.edit().remove("speaker_download_id").apply()
+            speakerEncoderButton.isEnabled = true
+            voiceStatus.text = message
+        })
+    }
+
+    private fun hasStorageForModelDownload(destination: File, estimatedBytes: Long, safetyMarginBytes: Long = DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES): Boolean {
+        return try {
+            val storagePath = destination.parentFile?.absolutePath ?: filesDir.absolutePath
+            val availableBytes = StatFs(storagePath).availableBytes
+            val requiredBytes = ModelDownloadStoragePolicy.requiredBytes(estimatedBytes, safetyMarginBytes)
+            if (ModelDownloadStoragePolicy.hasEnoughSpace(availableBytes, estimatedBytes, safetyMarginBytes)) {
+                true
+            } else {
+                val requiredMb = requiredBytes / (1024L * 1024L)
+                val availableMb = availableBytes / (1024L * 1024L)
+                engineStatus.text = "可用存储空间不足：需要约 ${requiredMb} MB（含安全余量），当前约 ${availableMb} MB。清理空间后再试。"
+                false
+            }
+        } catch (error: Exception) {
+            engineStatus.text = "无法检查模型存储空间：${error.message ?: "未知错误"}。为避免下载中断，本次暂不开始下载。"
+            false
+        }
+    }
+
     private fun installModel() {
         if (localEngine.isReady) {
             engineStatus.text = "本地 AI 已就绪"
@@ -900,6 +1178,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (!hasStorageForModelDownload(modelFile, CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES)) return
+
         try {
             // A new DownloadManager transfer must never inherit an old verification marker.
             modelIntegrityCache.invalidate()
@@ -911,6 +1191,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, null, MODEL_FILE_NAME)
             activeDownloadId = downloadManager.enqueue(request)
+            chatDownloadMissingCount = 0
+            lastChatDownloadBytes = -1L
+            lastChatDownloadSampleAtMs = 0L
+            downloadPrefs.edit().putLong("chat_download_id", activeDownloadId).apply()
             downloadButton.isEnabled = false
             engineStatus.text = "已开始下载。建议使用 Wi-Fi，并保持手机有足够存储空间。"
             mainHandler.post(progressCheck)
@@ -954,10 +1238,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyLease.close()
                     if (activityDestroyed) return@runOnUiThread
                     activeDownloadId = -1L
+                    chatDownloadMissingCount = 0
+                    lastChatDownloadBytes = -1L
+                    lastChatDownloadSampleAtMs = 0L
+                    downloadPrefs.edit().remove("chat_download_id").apply()
                     downloadButton.isEnabled = true
                     if (!valid) {
                         modelFile.delete()
                         modelIntegrityCache.invalidate()
+                        downloadButton.text = "重新下载本地模型"
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
                     }
@@ -998,6 +1287,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             modelVerificationInProgress = false
             verifyLease.close()
             downloadButton.isEnabled = true
+            downloadButton.text = "重新检查模型文件"
             engineStatus.text = "无法启动模型校验：" + (error.message ?: "任务队列已关闭")
         }
     }
@@ -1011,6 +1301,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyDownloadedSpeakerEncoder()
             return
         }
+        if (!hasStorageForModelDownload(speakerEncoderFile, SPEAKER_ENCODER_BYTES)) return
         try {
             speakerEncoderIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
@@ -1021,6 +1312,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, "voice_models", SPEAKER_ENCODER_FILE_NAME)
             activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
+            downloadPrefs.edit().putLong("speaker_download_id", activeSpeakerEncoderDownloadId).apply()
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
             speakerEncoderButton.isEnabled = false
             speakerEncoderButton.text = "正在下载说话人特征模型…"
             voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
@@ -1030,9 +1324,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyDownloadedSpeakerEncoder() {
+        if (speakerVerificationInProgress) return
+        speakerVerificationInProgress = true
         speakerEncoderButton.isEnabled = false
         speakerEncoderButton.text = "正在校验说话人特征模型…"
-        verifyExecutor.execute {
+        try {
+            verifyExecutor.execute {
             val valid = try {
                 if (!speakerEncoderFile.isFile ||
                     speakerEncoderFile.length() != SPEAKER_ENCODER_BYTES
@@ -1048,7 +1345,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (_: Exception) { false }
             runOnUiThread {
+                speakerVerificationInProgress = false
+                if (activityDestroyed) return@runOnUiThread
                 activeSpeakerEncoderDownloadId = -1L
+                downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
@@ -1060,10 +1360,120 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
                 }
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            speakerVerificationInProgress = false
+            if (!activityDestroyed) {
+                speakerEncoderButton.isEnabled = true
+                speakerEncoderButton.text = "重新检查说话人特征模型"
+                voiceStatus.text = "无法启动说话人模型校验：" + (error.message ?: "任务队列已关闭")
+            }
         }
     }
 
 
+
+    private fun queryDownloadUiSnapshot(id: Long, label: String): DownloadUiSnapshot? {
+        if (id < 0L) return null
+        return try {
+            val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id)) ?: return null
+            cursor.use {
+                if (!it.moveToFirst()) return@use null
+                val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                when (status) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        downloadUiSamples.remove(id)
+                        DownloadUiSnapshot("$label · 100% · 正在校验…", active = false, successful = true)
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        downloadUiSamples.remove(id)
+                        DownloadUiSnapshot("$label · 下载失败（错误码 $reason）", active = false, failed = true)
+                    }
+                    else -> {
+                        val downloaded = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val now = System.nanoTime() / 1_000_000L
+                        val previous = downloadUiSamples[id]
+                        val elapsed = previous?.let { now - it.second } ?: 0L
+                        val speedBytes = if (previous != null && elapsed > 0L && downloaded >= previous.first) {
+                            (downloaded - previous.first) * 1000L / elapsed
+                        } else 0L
+                        downloadUiSamples[id] = downloaded to now
+                        val phase = when (status) {
+                            DownloadManager.STATUS_PENDING -> "等待下载"
+                            DownloadManager.STATUS_PAUSED -> "下载暂停"
+                            else -> "下载中"
+                        }
+                        val detail = if (total > 0L) {
+                            val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                            val speedText = TransferRateFormatter.speed(speedBytes)
+                            val etaSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
+                            val etaText = TransferRateFormatter.eta(etaSeconds)
+                            val speedLabel = if (speedText.isNotEmpty()) " · $speedText" else ""
+                            val etaLabel = if (etaText.isNotEmpty()) " · $etaText" else ""
+                            "$percent% · ${downloaded / (1024L * 1024L)} / ${total / (1024L * 1024L)} MB$speedLabel$etaLabel"
+                        } else {
+                            "正在获取文件大小…"
+                        }
+                        DownloadUiSnapshot("$label · $phase · $detail", active = true)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val downloadStatusRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed) return
+            var hasActiveDownload = false
+            fun refresh(id: Long, label: String, target: TextView, onSuccess: (Long) -> Unit, onFailure: () -> Unit) {
+                if (id < 0L) return
+                val snapshot = queryDownloadUiSnapshot(id, label)
+                if (snapshot == null) {
+                    val misses = (downloadUiMissingCounts[id] ?: 0) + 1
+                    downloadUiMissingCounts[id] = misses
+                    if (misses >= 3) {
+                        downloadUiMissingCounts.remove(id)
+                        downloadUiSamples.remove(id)
+                        onFailure()
+                    } else {
+                        hasActiveDownload = true
+                    }
+                    return
+                }
+                downloadUiMissingCounts.remove(id)
+                target.text = snapshot.text
+                if (snapshot.successful) onSuccess(id)
+                if (snapshot.failed) onFailure()
+                if (snapshot.active) hasActiveDownload = true
+            }
+            refresh(
+                activeSpeakerEncoderDownloadId,
+                "说话人特征模型",
+                speakerEncoderButton,
+                { _ -> verifyDownloadedSpeakerEncoder() },
+                { reconcilePrimaryDownloads() }
+            )
+            refresh(
+                activeBackboneDownloadId,
+                "ZONOS3 主模型",
+                engineStatus,
+                { completedId -> verifyDownloadedTtsAsset(TtsModelStore.backbone, completedId) },
+                { reconcileTtsDownloads() }
+            )
+            refresh(
+                activeDecoderDownloadId,
+                "ZONOS3 解码器",
+                ttsModelButton,
+                { completedId -> verifyDownloadedTtsAsset(TtsModelStore.decoder, completedId) },
+                { reconcileTtsDownloads() }
+            )
+            if (hasActiveDownload) mainHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     private fun reconcileTtsDownloads() {
         val pending = listOf(
@@ -1073,10 +1483,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pending.forEach { (asset, id) ->
             if (id < 0L) return@forEach
             try {
-                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use
-                    when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
+                if (cursor == null) {
+                    // A null cursor can be a transient system-service failure. Preserve
+                    // the task ID so a later onResume reconciliation can recover it.
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新检查语音模型下载"
+                    engineStatus.text = "暂时无法查询语音模型下载状态；下载记录已保留，请稍后重新检查。"
+                    return@forEach
+                }
+                cursor.use {
+                    if (!it.moveToFirst()) {
+                        if (asset.id == "backbone") {
+                            activeBackboneDownloadId = -1L
+                            voicePrefs.edit().remove("tts_download_backbone").apply()
+                        } else {
+                            activeDecoderDownloadId = -1L
+                            voicePrefs.edit().remove("tts_download_decoder").apply()
+                        }
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新下载语音合成模型"
+                        engineStatus.text = "下载记录已不存在，请重新下载语音模型。"
+                        return@use
+                    }
+                    when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                         DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                            mainHandler.removeCallbacks(downloadStatusRunnable)
+                            mainHandler.post(downloadStatusRunnable)
+                        }
                         DownloadManager.STATUS_FAILED -> {
                             if (asset.id == "backbone") {
                                 activeBackboneDownloadId = -1L
@@ -1091,20 +1526,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (_: Exception) {
-                // Keep the persisted download id; the next user action can retry the check.
+                // Keep the persisted download id; the next onResume can retry the check.
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = "重新检查语音模型下载"
+                engineStatus.text = "语音模型下载状态暂时不可用；原下载任务记录已保留。"
             }
         }
     }
 
-    private fun installTtsModels() {
+    private fun installTtsModels(existingLease: AppWorkGate.Lease? = null) {
+        if (activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+            existingLease?.close()
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "语音模型下载中…"
+            engineStatus.text = "ZONOS3 主模型或解码器仍在下载，完成后会自动校验并加载。"
+            return
+        }
         if (nativeTtsReady) {
+            existingLease?.close()
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            ttsModelButton.isEnabled = true
             ttsModelButton.text = "本地语音模型已加载"
             engineStatus.text = "ZONOS3 本地语音模型已经加载，无需重复占用内存加载。"
             return
         }
-        val checkLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (nativeTtsLoadInProgress) {
+            existingLease?.close()
+            return
+        }
+        val bothAssetsPresent =
+            TtsModelStore.file(this, TtsModelStore.backbone).isFile &&
+                TtsModelStore.file(this, TtsModelStore.decoder).isFile
+        if (bothAssetsPresent) {
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+        }
+        val checkLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (checkLease == null) {
-            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后检查语音模型。"
+            if (pendingTtsModelLoadRequest != null) return
+            ttsModelButton.isEnabled = false
+            ttsModelButton.text = "等待设备资源…"
+            engineStatus.text = "正在等待设备资源，空闲后会自动检查并加载语音模型…"
+            pendingTtsModelLoadRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.MODEL_LOAD,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (activityDestroyed) grantedLease.close()
+                        else installTtsModels(grantedLease)
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (!activityDestroyed) {
+                            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新检查语音模型"
+                            engineStatus.text = "等待设备资源超时或队列已满；模型文件仍保留，可稍后重试。"
+                        }
+                    }
+                }
+            )
             return
         }
         val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
@@ -1138,6 +1621,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         return@runOnUiThread
                     }
                     val (validity, requiredBytes, availableBytes) = validation.getOrElse {
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                         checkLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新检查语音模型"
@@ -1146,8 +1630,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val (backboneValid, decoderValid) = validity
                     if (backboneValid && decoderValid) {
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
                         loadNativeTtsModels(backboneFile, decoderFile, checkLease)
                     } else {
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                         checkLease.close()
                         if (availableBytes < requiredBytes) {
                             ttsModelButton.isEnabled = true
@@ -1164,6 +1650,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
             checkLease.close()
             ttsModelButton.isEnabled = true
             ttsModelButton.text = "重新检查语音模型"
@@ -1194,6 +1681,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeDecoderDownloadId = id
                 voicePrefs.edit().putLong("tts_download_decoder", id).apply()
             }
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
         } catch (error: Exception) {
             ttsModelButton.isEnabled = true
             engineStatus.text = "无法开始下载 ${asset.fileName}：${error.message ?: "未知错误"}"
@@ -1241,14 +1730,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新下载语音合成模型"
                         engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
+                    } else if (bothValid) {
+                        val backboneFile = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone)
+                        val decoderFile = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder)
+                        voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                        engineStatus.text = "两个语音模型均已校验通过，正在自动安装并加载…"
+                        loadNativeTtsModels(backboneFile, decoderFile)
                     } else {
                         ttsModelButton.isEnabled = true
-                        ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
-                        engineStatus.text = if (bothValid) {
-                            "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
-                        } else {
-                            "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
-                        }
+                        ttsModelButton.text = "语音模型下载中…"
+                        engineStatus.text = "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
                     }
                 }
             }
@@ -1266,11 +1757,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         decoder: File,
         existingLease: AppWorkGate.Lease? = null
     ) {
-        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
-        if (loadLease == null) {
-            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后加载语音模型。"
+        if (nativeTtsReady) {
+            existingLease?.close()
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "本地语音模型已加载"
             return
         }
+        if (nativeTtsLoadInProgress) {
+            existingLease?.close()
+            return
+        }
+        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
+        if (loadLease == null) {
+            if (pendingTtsModelLoadRequest != null) {
+                ttsModelButton.isEnabled = false
+                ttsModelButton.text = "等待设备资源…"
+                engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
+                return
+            }
+            ttsModelButton.isEnabled = false
+            ttsModelButton.text = "等待设备资源…"
+            engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
+            pendingTtsModelLoadRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.MODEL_LOAD,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (activityDestroyed) {
+                            grantedLease.close()
+                        } else {
+                            loadNativeTtsModels(backbone, decoder, grantedLease)
+                        }
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (!activityDestroyed) {
+                            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新加载本地语音模型"
+                            engineStatus.text = "等待设备资源超时或队列已满；模型文件仍已保存，可稍后重试。"
+                        }
+                    }
+                }
+            )
+            return
+        }
+        nativeTtsLoadInProgress = true
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
         engineStatus.text = if (localEngine.isReady) {
@@ -1282,6 +1817,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             target = RuntimeResidencyPolicy.Target.TTS,
             onReady = {
                 if (activityDestroyed) {
+                    nativeTtsLoadInProgress = false
                     loadLease.close()
                 } else {
                     ttsModelButton.text = "正在加载语音模型…"
@@ -1303,7 +1839,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (activityDestroyed && result) {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 nativeTtsReady = false
+                            } else {
+                                voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             }
+                            nativeTtsLoadInProgress = false
                             loadLease.close()
                             runOnUiThread {
                                 if (activityDestroyed) return@runOnUiThread
@@ -1317,6 +1856,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
+                        nativeTtsLoadInProgress = false
+                        if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                         loadLease.close()
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新加载本地语音模型"
@@ -1325,6 +1866,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onFailure = { reason ->
+                nativeTtsLoadInProgress = false
+                if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                 loadLease.close()
                 ttsModelButton.isEnabled = true
                 ttsModelButton.text = "重新加载本地语音模型"
@@ -1797,15 +2340,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
-            setPadding(18, 12, 18, 12)
-            setBackgroundColor(if (fromUser) 0xFFE3F2FD.toInt() else 0xFFF1F1F1.toInt())
+            setTextColor(if (fromUser) 0xFF202123.toInt() else 0xFF202123.toInt())
+            setPadding(16, 12, 16, 12)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (fromUser) 0xFFE9E9EB.toInt() else 0xFFFFFFFF.toInt())
+                cornerRadius = 22f
+                if (!fromUser) setStroke(1, 0xFFE5E7EB.toInt())
+            }
         }
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = 8
-            bottomMargin = 8
+            topMargin = 6
+            bottomMargin = 6
+            leftMargin = if (fromUser) 36 else 2
+            rightMargin = if (fromUser) 2 else 36
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(bubble, params)
@@ -2813,7 +3364,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun installOfflineAsrModel() {
+    private fun installOfflineAsrModel(existingLease: AppWorkGate.Lease? = null) {
         if (AppStorageCoordinator.asrModelInstallInProgress) {
             asrStatus.text = "离线模型正在安装，请等待完成后再操作。"
             return
@@ -2827,28 +3378,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrDownloadButton.text = "离线模型已安装"
             return
         }
-        val installLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        val installLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (installLease == null) {
-            asrStatus.text = "另一个高负载任务正在使用设备资源，请稍后安装模型。"
+            if (pendingAsrInstallRequest != null) {
+                asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+                return
+            }
+            asrDownloadButton.isEnabled = false
+            asrDownloadButton.text = "等待设备资源…"
+            asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+            pendingAsrInstallRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.EXCLUSIVE,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingAsrInstallRequest = null
+                        if (activityDestroyed) grantedLease.close()
+                        else installOfflineAsrModel(grantedLease)
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingAsrInstallRequest = null
+                        if (!activityDestroyed) {
+                            asrDownloadButton.isEnabled = true
+                            asrDownloadButton.text = "下载离线识别模型"
+                            asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                        }
+                    }
+                }
+            )
             return
         }
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
-        asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
+        asrStatus.text = if (asrModelManager.hasPendingArchive()) {
+            "检测到上次保留的下载文件，正在从断点继续下载并完成安装…"
+        } else {
+            "正在下载并校验约 116 MB 的中意多语言模型…"
+        }
+        AppStorageCoordinator.asrModelInstallStatus = "正在准备离线语音模型安装…"
         asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
         try {
             asrExecutor.execute {
             try {
                 asrModelManager.install { progress ->
+                    val statusText = if (progress.totalBytes > 0L) {
+                            val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
+                            val speedText = TransferRateFormatter.speed(progress.speedBytesPerSecond)
+                            val speed = if (speedText.isNotEmpty()) " · $speedText" else ""
+                            val etaText = TransferRateFormatter.eta(progress.estimatedRemainingSeconds)
+                            val eta = if (etaText.isNotEmpty()) " · $etaText" else ""
+                        progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）" + speed + eta
+                    } else progress.phase
+                    AppStorageCoordinator.asrModelInstallStatus = statusText
                     mainHandler.post {
                         if (activityDestroyed) return@post
-                        asrStatus.text = if (progress.totalBytes > 0L) {
-                            val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt()
-                            progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）"
-                        } else progress.phase
+                        asrStatus.text = statusText
                     }
                 }
+                AppStorageCoordinator.asrModelInstallStatus = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
@@ -2856,11 +3445,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
             } catch (error: Exception) {
+                AppStorageCoordinator.asrModelInstallStatus = "离线模型安装失败：" + (error.message ?: "未知错误")
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "重试下载离线模型"
-                    asrStatus.text = "离线模型安装失败：" + (error.message ?: "未知错误")
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
                 }
             } finally {
                 AppStorageCoordinator.asrModelInstallInProgress = false
@@ -2869,6 +3459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             AppStorageCoordinator.asrModelInstallInProgress = false
+            AppStorageCoordinator.asrModelInstallStatus = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
             installLease.close()
             asrDownloadButton.isEnabled = true
             asrDownloadButton.text = "重试下载离线模型"
@@ -4073,6 +4664,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun deleteManagedModel(index: Int, file: File, name: String) {
         if (asrBusy || AppStorageCoordinator.asrModelInstallInProgress || nativeTtsBusy ||
+            nativeTtsLoadInProgress || speakerVerificationInProgress || modelVerificationInProgress ||
             localEngine.isGenerating || voiceImportInProgress || voicePrepareInProgress ||
             backupBusy || memorySendInProgress) {
             engineStatus.text = "当前有模型推理、音频或数据操作，暂时不能删除模型。"
@@ -4096,6 +4688,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!activityDestroyed) {
                             engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
                             else "$name 删除失败；原文件仍保留，请稍后重试。"
+                            if (deleted) {
+                                when (index) {
+                                    0 -> {
+                                        downloadButton.isEnabled = true
+                                        downloadButton.text = "下载本地模型"
+                                        modelIntegrityCache.invalidate()
+                                    }
+                                    1 -> {
+                                        asrDownloadButton.isEnabled = true
+                                        asrDownloadButton.text = "下载离线识别模型"
+                                        asrStatus.text = "离线 Whisper 模型及未完成的下载文件已删除。"
+                                    }
+                                    2 -> {
+                                        speakerEncoderButton.isEnabled = true
+                                        speakerEncoderButton.text = "下载说话人特征模型（约 45 MB）"
+                                        voiceStatus.text = "说话人特征模型已删除。"
+                                    }
+                                    3, 4 -> {
+                                        ttsModelButton.isEnabled = true
+                                        ttsModelButton.text = "下载语音合成模型（约 1.12 GB）"
+                                        engineStatus.text = "ZONOS3 语音模型文件已删除。"
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -4105,43 +4721,72 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         when (index) {
-            0 -> try {
-                localEngine.unload { unloaded ->
-                    if (!unloaded) {
-                        deleteLease.close()
-                        runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
-                    } else deleteOnWorker()
+            0 -> {
+                if (activeDownloadId >= 0L) {
+                    downloadManager.remove(activeDownloadId)
+                    activeDownloadId = -1L
+                    downloadPrefs.edit().remove("chat_download_id").apply()
+                    lastChatDownloadBytes = -1L
+                    lastChatDownloadSampleAtMs = 0L
+                    mainHandler.removeCallbacks(progressCheck)
                 }
-            } catch (error: java.util.concurrent.RejectedExecutionException) {
-                deleteLease.close()
-                engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
-            }
-            1 -> try {
-                // Native Whisper teardown can take time; keep it off the UI thread
-                // and serialize it behind any queued ASR cleanup on its own executor.
-                asrExecutor.execute {
-                    val closed = closeAsrEngineSynchronously()
-                    if (closed) {
-                        deleteOnWorker()
-                    } else {
-                        deleteLease.close()
-                        runOnUiThread {
-                            if (!activityDestroyed) engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
+                modelIntegrityCache.invalidate()
+                try {
+                    localEngine.unload { unloaded ->
+                        if (!unloaded) {
+                            deleteLease.close()
+                            runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
+                        } else {
+                            deleteOnWorker()
                         }
                     }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    deleteLease.close()
+                    engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
                 }
-            } catch (error: java.util.concurrent.RejectedExecutionException) {
-                deleteLease.close()
-                engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
+            }
+            1 -> {
+                pendingAsrInstallRequest?.cancel()
+                pendingAsrInstallRequest = null
+                try {
+                    // Native Whisper teardown can take time; keep it off the UI thread
+                    // and serialize it behind any queued ASR cleanup on its own executor.
+                    asrExecutor.execute {
+                        val closed = closeAsrEngineSynchronously()
+                        if (closed) {
+                            asrModelManager.invalidateInstalledCache()
+                            val asrParent = file.absoluteFile.parentFile ?: filesDir
+                            File(asrParent, OfflineAsrModelManager.ARCHIVE_NAME + ".part").delete()
+                            File(asrParent, file.name + ".staging").deleteRecursively()
+                            File(asrParent, file.name + ".previous").deleteRecursively()
+                            deleteOnWorker()
+                        } else {
+                            deleteLease.close()
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
+                                }
+                            }
+                        }
+                    }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    deleteLease.close()
+                    engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
+                }
             }
             2 -> {
                 if (activeSpeakerEncoderDownloadId >= 0L) {
                     downloadManager.remove(activeSpeakerEncoderDownloadId)
                     activeSpeakerEncoderDownloadId = -1L
                 }
+                downloadPrefs.edit().remove("speaker_download_id").apply()
                 deleteOnWorker()
             }
             3, 4 -> {
+                pendingTtsModelLoadRequest?.cancel()
+                pendingTtsModelLoadRequest = null
+                voicePrefs.edit().remove("tts_download_backbone").remove("tts_download_decoder")
+                    .putBoolean("tts_auto_load_pending", false).apply()
                 verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
                 if (activeBackboneDownloadId >= 0L) {
                     downloadManager.remove(activeBackboneDownloadId)
@@ -4414,6 +5059,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onStop() {
         mainHandler.removeCallbacks(automaticSummaryRunnable)
+        mainHandler.removeCallbacks(progressCheck)
+        mainHandler.removeCallbacks(downloadStatusRunnable)
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
@@ -4450,6 +5097,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+        mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
         try {
             asrExecutor.execute {
                 closeAsrEngineSynchronously()
@@ -4465,7 +5114,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "🎙 离线识别"
         }
+        if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
+        if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
+        }
         refreshRestoredConversationIfNeeded()
+        if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
+            verifyDownloadedSpeakerEncoder()
+        }
+        if (::ttsModelButton.isInitialized && (nativeTtsReady || nativeTtsLoadInProgress || voicePrefs.getBoolean("tts_auto_load_pending", false))) {
+            ttsModelButton.isEnabled = !nativeTtsLoadInProgress
+            ttsModelButton.text = when {
+                nativeTtsReady -> "本地语音模型已加载"
+                nativeTtsLoadInProgress -> "正在加载语音模型…"
+                else -> "正在恢复语音模型加载…"
+            }
+            mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
+            mainHandler.post(ttsAutoLoadResumeRunnable)
+        }
+        if (::ttsModelButton.isInitialized && !nativeTtsReady && !nativeTtsLoadInProgress &&
+            !voicePrefs.getBoolean("tts_auto_load_pending", false)
+        ) {
+            ttsModelButton.isEnabled = pendingTtsAssetVerificationIds.isEmpty()
+            ttsModelButton.text = when {
+                pendingTtsAssetVerificationIds.isNotEmpty() -> "正在校验语音模型…"
+                activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L -> "语音模型下载中…"
+                TtsModelStore.file(this, TtsModelStore.backbone).isFile &&
+                    TtsModelStore.file(this, TtsModelStore.decoder).isFile -> "检查并加载本地语音模型"
+                else -> "下载语音合成模型（约 1.12 GB）"
+            }
+        }
+        if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
+            when {
+                asrModelManager.isInstalled() -> {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "离线模型已安装"
+                    asrStatus.text = "Whisper tiny 多语言模型已校验并安装。可在断网状态下识别。"
+                }
+                AppStorageCoordinator.asrModelInstallInProgress -> {
+                    asrDownloadButton.isEnabled = false
+                    asrDownloadButton.text = "正在下载…"
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
+                        "离线语音模型仍在后台安装；页面重建不会取消下载。"
+                    }
+                    mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+                    mainHandler.post(asrInstallUiRefreshRunnable)
+                }
+                else -> {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "下载离线识别模型"
+                    }
+                    if (asrModelManager.hasPendingArchive()) {
+                        asrStatus.text = "发现上次未完成的下载文件；点击继续即可断点恢复并自动安装。"
+                    }
+                }
+            }
+        }
         scheduleAutomaticSummary()
     }
 
@@ -4540,13 +5248,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         queuedChatMessage = null
         cancelChatOnGrant = false
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+        mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
+        mainHandler.removeCallbacks(progressCheck)
+        mainHandler.removeCallbacks(downloadStatusRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
+        pendingAsrInstallRequest?.cancel()
+        pendingAsrInstallRequest = null
         queuedAsrLease?.close()
         queuedAsrLease = null
         cancelAsrOnGrant = false
         pendingTtsRequest?.cancel()
         pendingTtsRequest = null
+        pendingTtsModelLoadRequest?.cancel()
+        pendingTtsModelLoadRequest = null
         queuedTtsLease?.close()
         queuedTtsLease = null
         cancelTtsOnGrant = false
@@ -4561,7 +5277,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
-        asrModelManager.cancel()
+        // A configuration recreation must not destroy a valid in-flight model transfer.
+        // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
+        if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
@@ -4651,6 +5369,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
         private const val SPEAKER_ENCODER_BYTES = 45_385_728L
+        private const val CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES = 614L * 1024L * 1024L
+        private const val DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES = 128L * 1024L * 1024L
         private const val SPEAKER_ENCODER_SHA256 = "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
         private const val MODEL_URL =
             "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
