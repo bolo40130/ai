@@ -4,7 +4,7 @@ package com.personalassistant.ai
 internal enum class ModelInventoryState(val label: String) {
     TRANSFERRING("下载 / 安装中"),
     VERIFYING("校验中"),
-    PARTIAL_DOWNLOAD("部分下载 · 可续传"),
+    RESUMABLE_DOWNLOAD("下载数据已保留 · 可继续/安装"),
     VERIFIED("已校验"),
     PENDING_VERIFICATION("待校验"),
     NOT_INSTALLED("未安装")
@@ -21,7 +21,7 @@ internal object ModelInventoryPolicy {
     ): ModelInventoryState = when {
         verificationActive -> ModelInventoryState.VERIFYING
         transferActive -> ModelInventoryState.TRANSFERRING
-        partialDownload -> ModelInventoryState.PARTIAL_DOWNLOAD
+        partialDownload -> ModelInventoryState.RESUMABLE_DOWNLOAD
         !fileExists || bytes <= 0L -> ModelInventoryState.NOT_INSTALLED
         verified -> ModelInventoryState.VERIFIED
         else -> ModelInventoryState.PENDING_VERIFICATION
