@@ -48,6 +48,21 @@ class ModelInventoryPolicyTest {
     }
 
     @Test
+    fun verifiedInstalledModelTakesPrecedenceOverRetainedArchive() {
+        assertEquals(
+            ModelInventoryState.VERIFIED,
+            ModelInventoryPolicy.state(
+                fileExists = true,
+                bytes = 1024L,
+                transferActive = false,
+                verificationActive = false,
+                verified = true,
+                resumableDownload = true
+            )
+        )
+    }
+
+    @Test
     fun presentButUnverifiedAssetIsClearlyMarkedForVerification() {
         assertEquals(
             ModelInventoryState.PENDING_VERIFICATION,
