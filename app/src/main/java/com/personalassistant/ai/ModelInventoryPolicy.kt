@@ -21,9 +21,9 @@ internal object ModelInventoryPolicy {
     ): ModelInventoryState = when {
         verificationActive -> ModelInventoryState.VERIFYING
         transferActive -> ModelInventoryState.TRANSFERRING
-        resumableDownload -> ModelInventoryState.RESUMABLE_DOWNLOAD
         !fileExists || bytes <= 0L -> ModelInventoryState.NOT_INSTALLED
         verified -> ModelInventoryState.VERIFIED
+        resumableDownload -> ModelInventoryState.RESUMABLE_DOWNLOAD
         else -> ModelInventoryState.PENDING_VERIFICATION
     }
 }
