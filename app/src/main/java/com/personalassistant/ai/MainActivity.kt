@@ -222,6 +222,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedModelLoadLease: AppWorkGate.Lease? = null
     @Volatile private var modelLoadInProgress = false
     @Volatile private var activeModelLoadLease: AppWorkGate.Lease? = null
+    private data class DownloadUiSnapshot(
+        val text: String,
+        val active: Boolean,
+        val successful: Boolean = false,
+        val failed: Boolean = false
+    )
+    private val downloadUiSamples = mutableMapOf<Long, Pair<Long, Long>>()
     private var activeSpeakerEncoderDownloadId = -1L
     @Volatile private var speakerVerificationInProgress = false
     private var activeBackboneDownloadId = -1L
@@ -1277,6 +1284,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun queryDownloadUiSnapshot(id: Long, label: String): DownloadUiSnapshot? {
+        if (id < 0L) return null
+        return try {
+            val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id)) ?: return null
+            cursor.use {
+                if (!it.moveToFirst()) return@use null
+                val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                when (status) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        downloadUiSamples.remove(id)
+                        DownloadUiSnapshot("$label · 100% · 正在校验…", active = false, successful = true)
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        downloadUiSamples.remove(id)
+                        DownloadUiSnapshot("$label · 下载失败（错误码 $reason）", active = false, failed = true)
+                    }
+                    else -> {
+                        val downloaded = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val now = System.nanoTime() / 1_000_000L
+                        val previous = downloadUiSamples[id]
+                        val elapsed = previous?.let { now - it.second } ?: 0L
+                        val speedBytes = if (previous != null && elapsed > 0L && downloaded >= previous.first) {
+                            (downloaded - previous.first) * 1000L / elapsed
+                        } else 0L
+                        downloadUiSamples[id] = downloaded to now
+                        val phase = when (status) {
+                            DownloadManager.STATUS_PENDING -> "等待下载"
+                            DownloadManager.STATUS_PAUSED -> "下载暂停"
+                            else -> "下载中"
+                        }
+                        val detail = if (total > 0L) {
+                            val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                            val speedText = TransferRateFormatter.speed(speedBytes)
+                            val etaSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
+                            val etaText = TransferRateFormatter.eta(etaSeconds)
+                            val speedLabel = if (speedText.isNotEmpty()) " · $speedText" else ""
+                            val etaLabel = if (etaText.isNotEmpty()) " · $etaText" else ""
+                            "$percent% · ${downloaded / (1024L * 1024L)} / ${total / (1024L * 1024L)} MB$speedLabel$etaLabel"
+                        } else {
+                            "正在获取文件大小…"
+                        }
+                        DownloadUiSnapshot("$label · $phase · $detail", active = true)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val downloadStatusRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed) return
+            var hasActiveDownload = false
+            fun refresh(id: Long, label: String, target: TextView, onSuccess: () -> Unit, onFailure: () -> Unit) {
+                if (id < 0L) return
+                val snapshot = queryDownloadUiSnapshot(id, label) ?: return
+                target.text = snapshot.text
+                if (snapshot.successful) onSuccess()
+                if (snapshot.failed) onFailure()
+                if (snapshot.active) hasActiveDownload = true
+            }
+            refresh(
+                activeSpeakerEncoderDownloadId,
+                "说话人特征模型",
+                voiceStatus,
+                { verifyDownloadedSpeakerEncoder() },
+                { reconcilePrimaryDownloads() }
+            )
+            refresh(
+                activeBackboneDownloadId,
+                "ZONOS3 主模型",
+                engineStatus,
+                { verifyDownloadedTtsAsset(TtsModelStore.backbone, activeBackboneDownloadId) },
+                { reconcileTtsDownloads() }
+            )
+            refresh(
+                activeDecoderDownloadId,
+                "ZONOS3 解码器",
+                engineStatus,
+                { verifyDownloadedTtsAsset(TtsModelStore.decoder, activeDecoderDownloadId) },
+                { reconcileTtsDownloads() }
+            )
+            if (hasActiveDownload) mainHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     private fun reconcileTtsDownloads() {
         val pending = listOf(
