@@ -36,14 +36,21 @@ class VoiceSampleVault(context: Context) {
             output.write(cipher.iv)
             FileInputStream(source).use { input ->
                 val buffer = ByteArray(BUFFER_BYTES)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    val encrypted = cipher.update(buffer, 0, count)
-                    if (encrypted != null) output.write(encrypted)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val encrypted = cipher.update(buffer, 0, count)
+                        if (encrypted != null) {
+                            try { output.write(encrypted) } finally { encrypted.fill(0) }
+                        }
+                    }
+                } finally {
+                    buffer.fill(0)
                 }
             }
-            output.write(cipher.doFinal())
+            val finalCiphertext = cipher.doFinal()
+            try { output.write(finalCiphertext) } finally { finalCiphertext.fill(0) }
         }
     }
 
@@ -68,14 +75,21 @@ class VoiceSampleVault(context: Context) {
             cipher.updateAAD(aad(profile, kind))
             writeAtomically(target) { output ->
                 val buffer = ByteArray(BUFFER_BYTES)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    val plain = cipher.update(buffer, 0, count)
-                    if (plain != null) output.write(plain)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val plain = cipher.update(buffer, 0, count)
+                        if (plain != null) {
+                            try { output.write(plain) } finally { plain.fill(0) }
+                        }
+                    }
+                    // doFinal verifies the GCM tag. The temp file is not published before this succeeds.
+                    val finalPlaintext = cipher.doFinal()
+                    try { output.write(finalPlaintext) } finally { finalPlaintext.fill(0) }
+                } finally {
+                    buffer.fill(0)
                 }
-                // doFinal verifies the GCM tag. The temp file is not published before this succeeds.
-                output.write(cipher.doFinal())
             }
         }
     }
