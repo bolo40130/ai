@@ -2,7 +2,7 @@ name: Android debug APK
 
 on:
   pull_request:
-    branches: [main, "ci/**"]
+    branches: [main]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -11,7 +11,7 @@ on:
       - ".github/workflows/android-build.yml"
       - ".github/workflows/android-native-jni.yml"
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "app/**"
       - "*.gradle.kts"
