@@ -4594,14 +4594,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     1 -> {
                                         asrDownloadButton.isEnabled = true
                                         asrDownloadButton.text = "下载离线识别模型"
+                                        asrStatus.text = "离线 Whisper 模型及未完成的下载文件已删除。"
                                     }
                                     2 -> {
                                         speakerEncoderButton.isEnabled = true
                                         speakerEncoderButton.text = "下载说话人特征模型（约 45 MB）"
+                                        voiceStatus.text = "说话人特征模型已删除。"
                                     }
                                     3, 4 -> {
                                         ttsModelButton.isEnabled = true
                                         ttsModelButton.text = "下载语音合成模型（约 1.12 GB）"
+                                        engineStatus.text = "ZONOS3 语音模型文件已删除。"
                                     }
                                 }
                             }
