@@ -1365,7 +1365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refresh(
                 activeBackboneDownloadId,
                 "ZONOS3 主模型",
-                ttsModelButton,
+                engineStatus,
                 { completedId -> verifyDownloadedTtsAsset(TtsModelStore.backbone, completedId) },
                 { reconcileTtsDownloads() }
             )
