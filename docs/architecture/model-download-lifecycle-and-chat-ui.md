@@ -33,24 +33,22 @@ Each model card displays:
 
 A 100% network transfer is not installed. Only publish READY after checksum validation, extraction, atomic placement, runtime registration, and UI state publication have completed.
 
-## Bugs and risks found in current implementation
+## Current status and remaining gaps
 
-- MainActivity builds the whole screen imperatively with basic TextViews and Buttons. The chat and tools split exists, but the chat surface is not a modern conversation-first composer experience.
-- Main model DownloadManager progress currently writes raw byte counts into one status TextView; speaker/TTS assets do not share a consistent progress presentation.
-- TTS transfer completion verifies files, but completion of the second asset does not reliably mean the runtime has been loaded. The user must see separate downloaded, verified, and runtime-ready states.
-- Offline Whisper uses a custom HTTP download/extract path. It reports coarse progress only during archive transfer and extraction; checksum-manifest retrieval, verification, staging, publication, and errors are not represented as a unified lifecycle.
-- Activity configuration recreation now leaves an in-flight Whisper transfer running on its original single-thread executor; progress text is shared process-wide and refreshed by the new Activity. Explicit Activity finish cancels the transfer, while process death can still interrupt it; the `.part` archive is retained and a later retry resumes with HTTP Range when supported. A persistent WorkManager foreground transfer is not yet implemented. The tools page detects the retained archive and labels the action as a resume/install operation.
-- ASR installation progress and completion/error text are now shared process-wide so a recreated Activity can display the latest phase and detect completion without requiring the user to exit and reopen the app. This is a focused lifecycle bridge, not yet a full unified model-state repository.
-- Native TTS readiness/loading state is now process-wide. Verified ZONOS3 assets persist an auto-load-pending marker; after Activity recreation or process restart, the app re-verifies the files and resumes loading when device resources become available. Duplicate completion callbacks are guarded against starting multiple native loads.
-- Whisper progress now includes transfer speed and ETA (B/s, KB/s, or MB/s); chat, speaker-encoder, and both TTS DownloadManager transfers show percentage, transferred size, speed, and ETA in the app. A reusable model-card UI and consistent pause/cancel controls are still outstanding.
+- MainActivity still builds much of the screen imperatively. The first UI pass now provides a compact Personal AI header, one chat/tools toggle, restrained message bubbles, a rounded multiline composer, and consistent button styling. A dedicated reusable model-card component, richer responsive layouts, and dark-mode palette support remain outstanding.
+- DownloadManager task IDs for the chat model, speaker encoder, and both TTS assets are persisted and reconciled. The app displays percentage, transferred size, speed, and ETA for active transfers; the chat model has its own progress line.
+- ZONOS3 files are verified separately from runtime readiness. Once both assets pass SHA-256 checks, runtime loading is queued through AppWorkGate. Readiness/loading state is shared across Activity recreation, and a persisted pending marker allows re-verification and auto-load recovery after process restart. Duplicate completion callbacks are guarded.
+- Whisper's stale checksum-manifest pin was updated against the current upstream asset digest. HTTP 206 Content-Range is parsed and checked strictly; partial archives resume with Range when supported; the UI exposes transfer speed/ETA and distinct verification, extraction, publication, and installed-model phases.
+- Whisper Activity configuration recreation does not cancel an active transfer. Explicit Activity finish can cancel it; process death can still interrupt the custom transfer, but the partial archive remains and the tools page offers resume/install on the next launch. A persistent WorkManager foreground transfer is not yet implemented.
+- Interrupted Whisper publication now recovers or validates the previous model directory and discards incomplete staging data before retrying. Model deletion also clears related task IDs and temporary files.
+- ASR install progress and status are shared process-wide as a focused lifecycle bridge, not yet a unified persistent model-state repository. Downloaded, verified, installed, and runtime-ready remain separate states.
 
-## Implementation and verification order
+## Remaining implementation and verification work
 
-1. Reproduce each failure from a clean install and from a partially downloaded state; capture HTTP response, exception, file sizes, checksums, and device storage.
-2. Fix Whisper download source/redirect/range handling and checksum-manifest access. Verify expected archive size and pinned digest against the current upstream release before changing either constant. Keep extraction restricted to the three required regular files and publish atomically.
-3. Build a single lifecycle/state repository for chat, Whisper ASR, speaker encoder, and both TTS assets. Persist/reconcile state across Activity recreation and process restart.
-4. Trigger automatic post-download verification and installation. ZONOS3 now starts runtime loading after both assets verify, and both TTS runtime loading and ASR installation queue behind AppWorkGate instead of immediately failing when resources are busy. Runtime readiness remains distinct from downloaded-file readiness.
-5. Replace the existing single-line progress labels with reusable model cards and a download detail view.
-6. The first UI pass now uses a compact Personal AI header, one tools/chat toggle, a clean message surface, rounded multiline composer, and shared rounded button styling; language mode is moved into Tools. A fuller visual pass is still needed for responsive model cards, download details, and dark-mode palette support.
-7. Add tests for HTTP 200/206, ignored Range, invalid Content-Range, truncated/oversized files, checksum mismatch, cancellation/resume, low storage, Activity recreation, duplicate completion broadcasts, and resource-gate contention.
-8. Per the project owner's requested release sequence, keep GitHub Actions/workflow validation deferred until after the final merge. Before merge, complete code review and add/prepare targeted tests without dispatching workflows. After merge, build the APK and run unit/instrumentation checks, then request ROG Phone 7 device verification. Do not claim device-level stability without a real-device run.
+1. Finish code review of the DownloadManager and custom Whisper transfer edge cases, especially process interruption, stale task IDs, low storage, and duplicate completion.
+2. Consolidate the scattered model-specific state into a reusable model lifecycle repository so all model surfaces observe the same persistent state.
+3. Replace remaining progress labels/buttons with reusable model cards and a download detail view, including pause/resume/cancel controls where the underlying transfer supports them.
+4. Complete responsive layout, dark-mode palette, and accessibility review for the ChatGPT-inspired conversation surface.
+5. Expand unit tests for HTTP 200/206, ignored Range, invalid Content-Range, truncated/oversized files, checksum mismatch, cancellation/resume, low storage, Activity recreation, duplicate completion broadcasts, and resource-gate contention.
+6. Per the project owner's requested release sequence, keep GitHub Actions/workflow validation deferred until after the final merge. Before merge, complete code review and prepare targeted tests without dispatching workflows. After merge, build the APK and run unit/instrumentation checks, then request ROG Phone 7 device verification. Do not claim device-level stability without a real-device run.
+
