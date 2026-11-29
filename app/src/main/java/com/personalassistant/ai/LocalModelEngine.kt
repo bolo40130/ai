@@ -251,6 +251,12 @@ class LocalModelEngine(context: Context) {
                     onCancelled()
                     return@execute
                 }
+                if (error is OutOfMemoryError) {
+                    releaseResources()
+                    activeModelPath = null
+                    onError(error)
+                    return@execute
+                }
                 try {
                     conversation = createConversation(activeEngine)
                 } catch (_: Throwable) {
@@ -276,6 +282,17 @@ class LocalModelEngine(context: Context) {
                             isGenerating = false
                         }
                         onCancelled()
+                    } else if (error is OutOfMemoryError) {
+                        // Do not allocate a replacement chat KV cache after the summary
+                        // path has already exhausted memory. Release the entire runtime.
+                        releaseResources()
+                        activeModelPath = null
+                        if (activeConversationForGeneration === summaryConversation) {
+                            activeConversationForGeneration = null
+                            activeCancellation = null
+                            isGenerating = false
+                        }
+                        onError(error)
                     } else {
                         var recoveryError: Throwable? = null
                         try { summaryConversation.close() } catch (_: Throwable) {}
@@ -287,6 +304,10 @@ class LocalModelEngine(context: Context) {
                             } catch (failure: Throwable) {
                                 recoveryError = failure
                                 isReady = false
+                                if (failure is OutOfMemoryError) {
+                                    releaseResources()
+                                    activeModelPath = null
+                                }
                             }
                         }
                         if (activeConversationForGeneration === summaryConversation) {
@@ -392,6 +413,10 @@ class LocalModelEngine(context: Context) {
                             onCancelled()
                         } catch (failure: Throwable) {
                             isReady = false
+                            if (failure is OutOfMemoryError) {
+                                releaseResources()
+                                activeModelPath = null
+                            }
                             onError(failure)
                         }
                     }
