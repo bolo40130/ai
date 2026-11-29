@@ -4759,8 +4759,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val asrArchive = if (index == 1) {
                 File(asrDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME + ".part")
             } else null
-            val asrPartialDownload = index == 1 && asrModelManager.hasPendingArchive()
-            val exists = file.exists() || asrPartialDownload
+            val asrRetainedDownloadData = index == 1 && asrModelManager.hasPendingArchive()
+            val exists = file.exists() || asrRetainedDownloadData
             val bytes = if (file.isDirectory) {
                 file.walkTopDown().filter { it.isFile }.sumOf { it.length() } +
                     (asrArchive?.takeIf { it.isFile }?.length() ?: 0L)
@@ -4795,7 +4795,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 transferActive = transferActive,
                 verificationActive = verificationActive,
                 verified = verified,
-                partialDownload = asrPartialDownload
+                resumableDownload = asrRetainedDownloadData
             ).label
             val (revision, expectedSha) = sourcePins[index]
             val shaLabel = if (index == 1) "清单SHA" else "SHA"
