@@ -2,7 +2,7 @@ name: Android debug APK
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -76,7 +76,7 @@ jobs:
   android-instrumented:
     # Keep the emulator suite off PRs to reduce runner use. It runs after main
     # updates and remains manually dispatchable for targeted verification.
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 45
     runs-on: ubuntu-latest
     env:
