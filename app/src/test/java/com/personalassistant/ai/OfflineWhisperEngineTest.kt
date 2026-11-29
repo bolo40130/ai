@@ -99,6 +99,33 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun cancelledWhisperPublicationRestoresPreviousVerifiedDirectory() {
+        val root = Files.createTempDirectory("whisper-publish-cancel-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            target.mkdirs()
+            staging.mkdirs()
+            File(target, "old-model.bin").writeText("known-good")
+            File(staging, "new-model.bin").writeText("candidate")
+
+            assertThrows(InterruptedException::class.java) {
+                VerifiedDirectoryPublisher.publish(staging, target, previous) {
+                    throw InterruptedException("cancelled before publish commit")
+                }
+            }
+
+            assertEquals("known-good", File(target, "old-model.bin").readText())
+            assertTrue(!File(target, "new-model.bin").exists())
+            assertTrue(!previous.exists())
+            assertTrue(!staging.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun failedFirstWhisperPublicationDoesNotLeaveCandidateDirectoryBehind() {
         val root = Files.createTempDirectory("whisper-first-install-rollback-").toFile()
         try {
