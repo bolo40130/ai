@@ -50,11 +50,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         cancelled = false
     }
 
-    /** True when a complete or partial archive can be verified/resumed after process death. */
     fun invalidateInstalledCache() {
         cachedInstalledModel = null
     }
 
+    /** True when a complete or partial archive can be verified/resumed after process death. */
     fun hasPendingArchive(): Boolean {
         val parent = modelDirectory.absoluteFile.parentFile ?: return false
         val archive = File(parent, "$ARCHIVE_NAME.part")
