@@ -20,6 +20,26 @@
 
 namespace {
 std::mutex g_mutex;
+
+// Clear temporary raw voice samples and biometric-derived embeddings on every
+// exit path. This is best-effort process-memory hygiene, not a substitute for
+// the encrypted-at-rest voice vault.
+template <typename T>
+class ScopedVectorWipe {
+public:
+    explicit ScopedVectorWipe(std::vector<T> &values) : values_(values) {}
+    ~ScopedVectorWipe() {
+        volatile T *data = values_.data();
+        for (size_t i = 0; i < values_.size(); ++i) data[i] = T{};
+    }
+    ScopedVectorWipe(const ScopedVectorWipe &) = delete;
+    ScopedVectorWipe &operator=(const ScopedVectorWipe &) = delete;
+
+private:
+    std::vector<T> &values_;
+};
+
+constexpr uint32_t kMaxReferencePcmBytes = 16000u * 2u * 60u;
 spk_model g_model;
 bool g_loaded = false;
 std::string g_model_path;
@@ -54,13 +74,14 @@ bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio)
     uint16_t format = 0, channels = 0, bits = 0;
     uint32_t sample_rate = 0;
     std::vector<unsigned char> pcm;
+    ScopedVectorWipe<unsigned char> wipe_pcm(pcm);
     while (file && !(have_fmt && have_data)) {
         unsigned char chunk[8];
         if (!file.read(reinterpret_cast<char *>(chunk), sizeof(chunk))) break;
         const uint32_t size = u32(chunk + 4);
         if (size > 64u * 1024u * 1024u) return false;
         if (std::memcmp(chunk, "fmt ", 4) == 0) {
-            if (size < 16) return false;
+            if (size < 16 || size > 64) return false;
             std::vector<unsigned char> fmt(size);
             if (!file.read(reinterpret_cast<char *>(fmt.data()), size)) return false;
             format = u16(fmt.data());
@@ -69,6 +90,7 @@ bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio)
             bits = u16(fmt.data() + 14);
             have_fmt = true;
         } else if (std::memcmp(chunk, "data", 4) == 0) {
+            if (size > kMaxReferencePcmBytes) return false;
             pcm.resize(size);
             if (!file.read(reinterpret_cast<char *>(pcm.data()), size)) return false;
             have_data = true;
@@ -130,6 +152,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     const std::string path = to_string(env, wav_path);
     if (path.empty()) return nullptr;
     std::vector<float> audio;
+    ScopedVectorWipe<float> wipe_audio(audio);
     if (!read_pcm16_mono_16k_wav(path, audio)) {
         LOGE("Expected mono PCM16 16 kHz WAV: %s", path.c_str());
         return nullptr;
@@ -141,6 +164,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
         return nullptr;
     }
     std::vector<float> embedding;
+    ScopedVectorWipe<float> wipe_embedding(embedding);
     if (!spk_embed(g_model, audio.data(), static_cast<int64_t>(audio.size()),
                    16000, embedding) || embedding.size() != 192) {
         LOGE("MECT-B2 embedding extraction failed");
