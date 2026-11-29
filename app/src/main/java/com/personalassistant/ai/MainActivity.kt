@@ -4694,11 +4694,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ttsBackboneIntegrity = ModelIntegrityCache(backbone, TtsModelStore.backbone.sha256)
         val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
         val sourcePins = listOf(
-            "e6687177" to EXPECTED_SHA256,
+            MODEL_SOURCE_REVISION.take(8) to EXPECTED_SHA256,
             "asr-models" to OfflineAsrModelManager.CHECKSUM_MANIFEST_SHA256,
-            "d78708d6" to SPEAKER_ENCODER_SHA256,
-            "d78708d6" to TtsModelStore.backbone.sha256,
-            "d78708d6" to TtsModelStore.decoder.sha256
+            SPEAKER_ENCODER_SOURCE_REVISION.take(8) to SPEAKER_ENCODER_SHA256,
+            TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.backbone.sha256,
+            TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.decoder.sha256
         )
         val labels = entries.mapIndexed { index, (name, file) ->
             val exists = file.exists()
