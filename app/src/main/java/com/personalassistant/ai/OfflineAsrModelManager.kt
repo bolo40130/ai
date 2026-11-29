@@ -11,6 +11,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+internal data class ParsedContentRange(
+    val start: Long,
+    val endInclusive: Long,
+    val total: Long
+)
+
 data class AsrInstallProgress(
     val phase: String,
     val downloadedBytes: Long = 0L,
@@ -322,13 +328,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             connection.connect()
             val response = connection.responseCode
             if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
-                val range = connection.getHeaderField("Content-Range")
-                val match = CONTENT_RANGE_PATTERN.matchEntire(range.orEmpty())
+                val range = parseContentRange(connection.getHeaderField("Content-Range"))
                     ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
-                val rangeStart = match.groupValues[1].toLong()
-                val rangeEnd = match.groupValues[2].toLong()
-                val rangeTotal = match.groupValues[3].toLong()
-                require(rangeStart == offset && rangeEnd == ARCHIVE_BYTES - 1L && rangeTotal == ARCHIVE_BYTES) {
+                require(range.start == offset && range.endInclusive == ARCHIVE_BYTES - 1L && range.total == ARCHIVE_BYTES) {
                     "Server returned a mismatched or incomplete Whisper resume range"
                 }
             } else if (response == HttpURLConnection.HTTP_OK) {
@@ -438,7 +440,16 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
-        private val CONTENT_RANGE_PATTERN = Regex("""bytes (\d+)-(\d+)/(\d+)""")
+        private val CONTENT_RANGE_PATTERN = Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""", RegexOption.IGNORE_CASE)
+
+        fun parseContentRange(header: String?): ParsedContentRange? {
+            val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val end = match.groupValues[2].toLongOrNull() ?: return null
+            val total = match.groupValues[3].toLongOrNull() ?: return null
+            if (start < 0L || end < start || total <= end) return null
+            return ParsedContentRange(start, end, total)
+        }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
