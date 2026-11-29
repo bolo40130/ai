@@ -4927,6 +4927,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onStop() {
         mainHandler.removeCallbacks(automaticSummaryRunnable)
+        mainHandler.removeCallbacks(progressCheck)
+        mainHandler.removeCallbacks(downloadStatusRunnable)
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
@@ -4979,6 +4981,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrActivityForeground = true
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "🎙 离线识别"
+        }
+        if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
+        if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+            mainHandler.removeCallbacks(downloadStatusRunnable)
+            mainHandler.post(downloadStatusRunnable)
         }
         refreshRestoredConversationIfNeeded()
         if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
@@ -5111,6 +5118,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
         mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
+        mainHandler.removeCallbacks(progressCheck)
+        mainHandler.removeCallbacks(downloadStatusRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
         pendingAsrInstallRequest?.cancel()
