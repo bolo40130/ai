@@ -10,11 +10,11 @@
 - Guards TTS fallback paths so stale queued segments do not begin speaking after cancellation.
 - Keeps the existing single active LLM request guard.
 
-## Important limitation
+## Current cancellation status (updated 2026-11-28)
 
-This is cooperative cancellation at the application layer. The currently used LiteRT-LM `sendMessageAsync` callback surface in this project does not expose a verified native cancel handle. Therefore the Stop button immediately stops visible output and speech, but the underlying model may continue decoding until LiteRT-LM calls `onDone` or `onError`. A new request remains blocked until that callback releases the active generation.
+Later integration added a call to LiteRT-LM `Conversation.cancelProcess()` for the active conversation. The callback path suppresses late chunks and rebuilds the conversation before allowing the next turn. This is the current code path; the earlier statement that the integration had no cancellation API is historical and no longer describes the source.
 
-Do not describe this as hard interruption of native inference.
+The API call and immediate UI/audio stop still do not replace device-level verification. Measure whether native decoding actually stops promptly, whether its resources are released, and whether repeated cancel/restart cycles remain stable on the ROG Phone 7. Do not claim hard, instantaneous interruption until those checks pass.
 
 ## Validation required
 
@@ -29,4 +29,4 @@ Do not describe this as hard interruption of native inference.
 
 ## Next
 
-Investigate whether the pinned LiteRT-LM version provides a supported cancellation API or request handle. If not, retain cooperative cancellation rather than closing a live Conversation or Engine unsafely.
+Stress-test the supported `Conversation.cancelProcess()` path on the target device, including cancellation during long generation, immediate restart, repeated cycles, Activity backgrounding and resource release. Do not close a live Engine unsafely.
