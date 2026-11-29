@@ -4523,6 +4523,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrExecutor.execute {
                     val closed = closeAsrEngineSynchronously()
                     if (closed) {
+                        asrModelManager.invalidateInstalledCache()
                         deleteOnWorker()
                     } else {
                         deleteLease.close()
