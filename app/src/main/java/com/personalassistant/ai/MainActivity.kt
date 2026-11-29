@@ -3999,6 +3999,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putLong("imported_duration_ms_$language", durationMs).apply()
                 previous?.takeIf { it != target }?.delete()
                 runOnUiThread { refreshVoiceSampleStatus() }
+            } catch (_: OutOfMemoryError) {
+                temporary.delete()
+                runOnUiThread {
+                    voiceStatus.text = "设备内存不足，声音导入已停止。请关闭其他应用后重试。"
+                }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
@@ -4075,6 +4080,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                     "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
                                     "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
+                        }
+                    } catch (_: OutOfMemoryError) {
+                        preparedVoiceFile(language).delete()
+                        voiceEmbeddingFile(language).delete()
+                        runOnUiThread {
+                            voiceStatus.text = "设备内存不足，${voiceLanguageLabel(language)}音频分析已停止。请关闭其他应用后重试。"
                         }
                     } catch (error: Exception) {
                         preparedVoiceFile(language).delete()
@@ -4183,6 +4194,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 runOnUiThread {
                                     voicePrepareInProgress = false
                                     voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                }
+                            } catch (_: OutOfMemoryError) {
+                                runOnUiThread {
+                                    voicePrepareInProgress = false
+                                    voiceStatus.text = "设备内存不足，${voiceLanguageLabel(language)}说话人特征提取已停止。请关闭其他应用后重试。"
                                 }
                             } catch (error: Exception) {
                                 runOnUiThread {
