@@ -125,6 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedAsrLease: AppWorkGate.Lease? = null
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
+    private var pendingTtsModelLoadRequest: AppWorkGate.Request? = null
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
@@ -1331,9 +1332,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         decoder: File,
         existingLease: AppWorkGate.Lease? = null
     ) {
-        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        val loadLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (loadLease == null) {
-            engineStatus.text = "另一个高负载任务正在使用设备资源，请稍后加载语音模型。"
+            if (pendingTtsModelLoadRequest != null) {
+                engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
+                return
+            }
+            engineStatus.text = "语音模型正在等待设备资源，空闲后会自动加载…"
+            pendingTtsModelLoadRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.MODEL_LOAD,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (activityDestroyed) {
+                            grantedLease.close()
+                        } else {
+                            loadNativeTtsModels(backbone, decoder, grantedLease)
+                        }
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingTtsModelLoadRequest = null
+                        if (!activityDestroyed) {
+                            ttsModelButton.isEnabled = true
+                            ttsModelButton.text = "重新加载本地语音模型"
+                            engineStatus.text = "等待设备资源超时或队列已满；模型文件仍已保存，可稍后重试。"
+                        }
+                    }
+                }
+            )
             return
         }
         ttsModelButton.isEnabled = false
@@ -2918,8 +2946,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (activityDestroyed) return@post
                         asrStatus.text = if (progress.totalBytes > 0L) {
                             val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
-                            val speed = if (progress.speedBytesPerSecond > 0L) {
-                                " · " + (progress.speedBytesPerSecond / (1024L * 1024L)).coerceAtLeast(1L) + " MB/s"
+                            val speed = if (progress.speedBytesPerSecond >= 1024L * 1024L) {
+                                " · " + String.format(java.util.Locale.ROOT, "%.1f MB/s", progress.speedBytesPerSecond / (1024.0 * 1024.0))
+                            } else if (progress.speedBytesPerSecond > 0L) {
+                                " · " + (progress.speedBytesPerSecond / 1024L).coerceAtLeast(1L) + " KB/s"
                             } else ""
                             val eta = if (progress.estimatedRemainingSeconds > 0L) {
                                 val seconds = progress.estimatedRemainingSeconds
@@ -4546,6 +4576,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()
+        if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
+            when {
+                asrModelManager.isInstalled() -> {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "离线模型已安装"
+                    asrStatus.text = "Whisper tiny 多语言模型已校验并安装。可在断网状态下识别。"
+                }
+                AppStorageCoordinator.asrModelInstallInProgress -> {
+                    asrDownloadButton.isEnabled = false
+                    asrDownloadButton.text = "正在下载…"
+                    asrStatus.text = "离线语音模型仍在后台安装；页面重建不会取消下载。完成后重新进入此页即可刷新状态。"
+                }
+            }
+        }
         scheduleAutomaticSummary()
     }
 
@@ -4627,6 +4671,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelAsrOnGrant = false
         pendingTtsRequest?.cancel()
         pendingTtsRequest = null
+        pendingTtsModelLoadRequest?.cancel()
+        pendingTtsModelLoadRequest = null
         queuedTtsLease?.close()
         queuedTtsLease = null
         cancelTtsOnGrant = false
@@ -4641,7 +4687,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
-        asrModelManager.cancel()
+        // A configuration recreation must not destroy a valid in-flight model transfer.
+        // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
+        if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
