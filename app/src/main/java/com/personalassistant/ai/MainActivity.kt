@@ -2376,18 +2376,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         synchronized(buffer) {
             while (buffer.isNotEmpty() && speechQueueExecutor.queue.remainingCapacity() > 0) {
                 if (epoch != streamEpoch) return
-                val maxChunkChars = SpeechSegmenter.maxChunkChars(buffer)
-                val boundary = SpeechSegmenter.nextBoundary(buffer)
-                val boundedBoundary = boundary?.takeIf { it <= maxChunkChars }
-                    ?: if (buffer.length >= maxChunkChars) {
-                        SpeechSegmenter.nextBoundary(buffer.subSequence(0, maxChunkChars))
-                            ?: SpeechSegmenter.fallbackBoundary(buffer, maxChunkChars)
-                    } else null
-                val splitAt = when {
-                    boundedBoundary != null -> boundedBoundary
-                    flushRequested.get() -> buffer.length
-                    else -> 0
-                }
+                val splitAt = SpeechSegmenter.nextSafeBoundary(buffer, flushRequested.get()) ?: 0
                 if (splitAt <= 0) break
                 val segment = buffer.substring(0, splitAt).trim()
                 buffer.delete(0, splitAt)
