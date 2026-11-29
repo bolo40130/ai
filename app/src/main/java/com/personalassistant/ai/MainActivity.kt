@@ -1225,7 +1225,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 val valid = runCatching {
-                    if (!modelFile.isFile) {
+                    if (!modelFile.isFile || modelFile.length() != MODEL_FILE_BYTES) {
                         false
                     } else if (modelIntegrityCache.isVerified()) {
                         true
@@ -5525,7 +5525,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val SPEAKER_ENCODER_SOURCE_REVISION = "d78708d60375ab377501bad854bfe111b0b28d63"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/d78708d60375ab377501bad854bfe111b0b28d63/gguf/spk-encoder.gguf"
         private const val SPEAKER_ENCODER_BYTES = 45_385_728L
-        private const val CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES = 614L * 1024L * 1024L
+        private const val MODEL_FILE_BYTES = 613_722_264L
+        private const val CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES = MODEL_FILE_BYTES
         private const val DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES = 128L * 1024L * 1024L
         private const val SPEAKER_ENCODER_SHA256 = "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
         private const val MODEL_URL =
