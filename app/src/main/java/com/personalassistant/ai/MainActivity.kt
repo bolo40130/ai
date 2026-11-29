@@ -4994,6 +4994,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (activeBackboneDownloadId >= 0L) {
                     if (tryRemoveManagedDownload(activeBackboneDownloadId)) {
                         activeBackboneDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_backbone").apply()
                     } else {
                         transferRemovalFailed = true
                     }
@@ -5001,6 +5002,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (activeDecoderDownloadId >= 0L) {
                     if (tryRemoveManagedDownload(activeDecoderDownloadId)) {
                         activeDecoderDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_decoder").apply()
                     } else {
                         transferRemovalFailed = true
                     }
