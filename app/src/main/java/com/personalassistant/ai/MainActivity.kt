@@ -1726,13 +1726,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyExecutor.execute {
                 val file = TtsModelStore.file(this, asset)
                 val valid = runCatching { TtsModelStore.isValid(file, asset) }.getOrDefault(false)
-                if (valid) verifiedTtsAssetIds.add(asset.id) else verifiedTtsAssetIds.remove(asset.id)
                 val otherAsset = if (asset.id == "backbone") TtsModelStore.decoder else TtsModelStore.backbone
                 val otherFile = TtsModelStore.file(this, otherAsset)
-                val otherValid = otherFile.isFile && otherFile.length() == otherAsset.bytes &&
-                    (verifiedTtsAssetIds.contains(otherAsset.id) ||
-                        runCatching { TtsModelStore.isValid(otherFile, otherAsset) }.getOrDefault(false))
-                if (otherValid) verifiedTtsAssetIds.add(otherAsset.id)
+                // Never trust the in-memory set as proof: a DownloadManager removal
+                // or external file change can make a previously verified asset stale.
+                // TtsModelStore.isValid uses the persisted SHA/size/mtime marker to
+                // avoid re-hashing unchanged large files.
+                val otherValid = runCatching {
+                    TtsModelStore.isValid(otherFile, otherAsset)
+                }.getOrDefault(false)
                 val bothValid = valid && otherValid
                 runOnUiThread {
                     verifyLease.close()
@@ -1749,6 +1751,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         return@runOnUiThread
                     }
+                    // Publish in-memory verification state only after confirming
+                    // that this callback still belongs to the active transfer.
+                    if (valid) verifiedTtsAssetIds.add(asset.id)
+                    else verifiedTtsAssetIds.remove(asset.id)
+                    if (otherValid) verifiedTtsAssetIds.add(otherAsset.id)
+                    else verifiedTtsAssetIds.remove(otherAsset.id)
                     if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
                         activeBackboneDownloadId = -1L
                         voicePrefs.edit().remove("tts_download_backbone").apply()
