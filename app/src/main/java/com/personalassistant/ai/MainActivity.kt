@@ -532,7 +532,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         asrDownloadButton = Button(this).apply {
-            text = if (asrModelManager.isInstalled()) "离线模型已安装" else "下载离线识别模型"
+            text = when {
+                asrModelManager.isInstalled() -> "离线模型已安装"
+                asrModelManager.hasPendingArchive() -> "继续下载 / 安装离线模型"
+                else -> "下载离线识别模型"
+            }
             setOnClickListener { installOfflineAsrModel() }
         }
         asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -3166,7 +3170,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
-        asrStatus.text = "正在下载并校验约 116 MB 的中意多语言模型…"
+        asrStatus.text = if (asrModelManager.hasPendingArchive()) {
+            "检测到上次保留的下载文件，正在从断点继续下载并完成安装…"
+        } else {
+            "正在下载并校验约 116 MB 的中意多语言模型…"
+        }
         AppStorageCoordinator.asrModelInstallStatus = "正在准备离线语音模型安装…"
         asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
@@ -4835,6 +4843,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
                     mainHandler.post(asrInstallUiRefreshRunnable)
+                }
+                else -> {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "下载离线识别模型"
+                    }
+                    if (asrModelManager.hasPendingArchive()) {
+                        asrStatus.text = "发现上次未完成的下载文件；点击继续即可断点恢复并自动安装。"
+                    }
                 }
             }
         }
