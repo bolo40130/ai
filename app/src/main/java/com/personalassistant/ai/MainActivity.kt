@@ -1167,6 +1167,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, null, MODEL_FILE_NAME)
             activeDownloadId = downloadManager.enqueue(request)
+            chatDownloadMissingCount = 0
             lastChatDownloadBytes = -1L
             lastChatDownloadSampleAtMs = 0L
             downloadPrefs.edit().putLong("chat_download_id", activeDownloadId).apply()
@@ -1213,6 +1214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyLease.close()
                     if (activityDestroyed) return@runOnUiThread
                     activeDownloadId = -1L
+                    chatDownloadMissingCount = 0
                     lastChatDownloadBytes = -1L
                     lastChatDownloadSampleAtMs = 0L
                     downloadPrefs.edit().remove("chat_download_id").apply()
