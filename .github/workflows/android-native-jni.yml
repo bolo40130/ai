@@ -1,16 +1,8 @@
 name: Android native voice and TTS build
 
 on:
-  # Native cross-compilation is the expensive integrated artifact build. Run it
-  # automatically only after changes reach main, not for every pull request.
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "gradle/**"
-      - ".github/workflows/android-native-jni.yml"
+  # Deliberately manual: build the native voice APK only after the integrated
+  # release is merged and the final build window is approved.
   workflow_dispatch:
 
 permissions:
