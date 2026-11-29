@@ -37,8 +37,9 @@ Do not uninstall an existing installation merely to work around a signing mismat
 ## ROG Phone 7 — model and audio acceptance (later, after smoke test)
 
 - [ ] Download/load the local chat model; verify GPU and CPU fallback.
-- [ ] Verify model inventory states for active, verified, pending-verification and missing assets.
+- [ ] Verify model inventory states for active transfer, active verification, verified, pending-verification and missing assets; confirm pinned revision and SHA-256 fingerprints.
 - [ ] Cancel chat, speaker-encoder, ZONOS3 and Whisper downloads; confirm UI recovery and ASR partial-download continuation.
+- [ ] Verify cancellation failures retain DownloadManager IDs and that delete actions never remove files while transfers are still active.
 - [ ] Chinese and Italian text chat; stream ordering, first-token latency and response stability.
 - [ ] Learning mode quality: natural everyday Italian, gentle correction, role-play and practical vocabulary.
 - [ ] Download Whisper and verify Chinese, Italian and mixed-language recognition using real samples.
@@ -57,6 +58,9 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - [ ] Confirm voice consent UX and local data deletion behavior.
 - [x] Add JNI-side 60-second / 16 kHz PCM16 speaker-reference bound and scoped clearing of temporary raw audio and extracted embeddings.
 - [x] Add JNI-side 4 KiB TTS input bound and scoped clearing of temporary speaker embeddings, codec buffers and generated PCM.
+- [x] Wipe the full allocated capacity of native temporary vectors, including unused capacity after vector shrink/erase.
+- [x] Catch native allocation failures at JNI boundaries and map them to Java OutOfMemoryError rather than allowing C++ exceptions to escape.
+- [x] Zeroize voice-vault streaming plaintext/cipher buffers and clean known interrupted plaintext voice/backup work files once per app process.
 - [ ] Verify encrypted memory and voice assets at rest, including restore and failure rollback paths.
 - [ ] Confirm Android backup policy does not unintentionally export private memory or voice samples.
 - [ ] Configure a production signing key outside the repository.
@@ -74,6 +78,7 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - Stop cancels the LiteRT-LM conversation and suppresses late UI chunks, but hard native decode termination and resource-release timing require phone stress tests.
 - Native voice/TTS source code and ARM64 build workflow exist; successful phone-side loading, pronunciation, similarity and thermal behavior are not yet accepted.
 - The Italian tutor is prompt-guided rather than fine-tuned.
+- Manual pause controls are not provided for Android DownloadManager transfers; the system may pause/resume them automatically under network conditions. Users can cancel and restart these transfers. Whisper has a custom validated byte-range resume path.
 - Production signing and physical-device acceptance remain separate release gates.
 
 
