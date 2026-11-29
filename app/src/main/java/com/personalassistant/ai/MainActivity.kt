@@ -797,6 +797,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isStop = view.text?.toString() == "停止"
                 view.isAllCaps = false
                 view.textSize = 13f
+                view.maxLines = 2
+                view.ellipsize = android.text.TextUtils.TruncateAt.END
                 view.minHeight = (42 * resources.displayMetrics.density).toInt()
                 view.setPadding(14, 7, 14, 7)
                 view.setTextColor(if (isPrimary) 0xFFFFFFFF.toInt() else 0xFF343541.toInt())
