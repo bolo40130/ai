@@ -147,6 +147,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
+    private val downloadPrefs by lazy { getSharedPreferences("model_downloads", Context.MODE_PRIVATE) }
     @Volatile private var modelVerificationInProgress = false
     @Volatile private var modelVerificationRetryScheduled = false
     private var pendingModelLoadRequest: AppWorkGate.Request? = null
@@ -222,8 +223,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         DownloadManager.COLUMN_TOTAL_SIZE_BYTES
                     ))
                     if (total > 0L) {
-                        val percent = (downloaded * 100L / total).toInt()
-                        engineStatus.text = "正在下载本地模型：$percent%（$downloaded / $total bytes）"
+                        val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                        val downloadedMb = downloaded / (1024L * 1024L)
+                        val totalMb = total / (1024L * 1024L)
+                        engineStatus.text = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB"
+                    } else {
+                        engineStatus.text = "聊天模型下载中 · 正在获取文件大小…"
                     }
                 }
             }
@@ -248,12 +253,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 18, 24, 14)
+            setPadding(18, 12, 18, 12)
+            setBackgroundColor(0xFF101418.toInt())
         }
 
         root.addView(TextView(this).apply {
             text = "Personal AI"
-            textSize = 24f
+            textSize = 22f
+            setTextColor(0xFFF4F6F8.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(4, 8, 4, 12)
         })
 
         val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -269,7 +278,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
-            textSize = 13f
+            textSize = 12f
+            setTextColor(0xFFB7C0C8.toInt())
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, 4, 0, 6)
@@ -280,6 +290,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF101418.toInt())
         }
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -287,7 +298,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 18)
+            setPadding(4, 4, 4, 22)
+            setBackgroundColor(0xFF101418.toInt())
         }
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
@@ -599,23 +611,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatScroll = ScrollView(this)
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 12, 0, 12)
+            setPadding(4, 14, 4, 14)
+            setBackgroundColor(0xFF101418.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(4, 10, 4, 4)
+            setBackgroundColor(0xFF101418.toInt())
+        }
         val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 4, 0, 0)
         }
         input = EditText(this).apply {
-            hint = "Scrivi in italiano o 中文…"
+            hint = "发消息…  Italiano o 中文"
             minLines = 1
-            maxLines = 3
+            maxLines = 5
+            textSize = 16f
+            setTextColor(0xFFF4F6F8.toInt())
+            setHintTextColor(0xFF89939D.toInt())
+            setPadding(18, 12, 18, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF20272E.toInt())
+                cornerRadius = 28f
+                setStroke(1, 0xFF343D46.toInt())
+            }
         }
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         inputRow.addView(Button(this).apply {
@@ -693,6 +719,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         activeBackboneDownloadId = voicePrefs.getLong("tts_download_backbone", -1L)
         activeDecoderDownloadId = voicePrefs.getLong("tts_download_decoder", -1L)
+        activeDownloadId = downloadPrefs.getLong("chat_download_id", -1L)
+        activeSpeakerEncoderDownloadId = downloadPrefs.getLong("speaker_download_id", -1L)
 
         // Initial encrypted history/context loading is queued after restore recovery completes.
 
@@ -704,6 +732,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             registerReceiver(downloadReceiver, filter)
         }
         receiverRegistered = true
+        reconcilePrimaryDownloads()
         reconcileTtsDownloads()
 
         if (modelFile.exists() && modelFile.length() > 0L) {
@@ -886,6 +915,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun reconcilePrimaryDownloads() {
+        fun reconcile(id: Long, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
+            if (id < 0L) return
+            runCatching {
+                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                    if (!cursor.moveToFirst()) {
+                        onFailure("下载记录已不存在，请重新下载。")
+                    } else when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> onSuccess()
+                        DownloadManager.STATUS_FAILED -> onFailure(
+                            "下载失败（错误码 ${cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），可重试。"
+                        )
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> mainHandler.post(progressCheck)
+                    }
+                }
+            }.onFailure { onFailure("无法恢复下载状态：${it.message ?: "未知错误"}") }
+        }
+        reconcile(activeDownloadId, { verifyDownloadedModel() }, { message ->
+            activeDownloadId = -1L
+            downloadPrefs.edit().remove("chat_download_id").apply()
+            downloadButton.isEnabled = true
+            engineStatus.text = message
+        })
+        reconcile(activeSpeakerEncoderDownloadId, { verifyDownloadedSpeakerEncoder() }, { message ->
+            activeSpeakerEncoderDownloadId = -1L
+            downloadPrefs.edit().remove("speaker_download_id").apply()
+            speakerEncoderButton.isEnabled = true
+            voiceStatus.text = message
+        })
+    }
+
     private fun installModel() {
         if (localEngine.isReady) {
             engineStatus.text = "本地 AI 已就绪"
@@ -911,6 +971,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, null, MODEL_FILE_NAME)
             activeDownloadId = downloadManager.enqueue(request)
+            downloadPrefs.edit().putLong("chat_download_id", activeDownloadId).apply()
             downloadButton.isEnabled = false
             engineStatus.text = "已开始下载。建议使用 Wi-Fi，并保持手机有足够存储空间。"
             mainHandler.post(progressCheck)
@@ -954,6 +1015,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyLease.close()
                     if (activityDestroyed) return@runOnUiThread
                     activeDownloadId = -1L
+                    downloadPrefs.edit().remove("chat_download_id").apply()
                     downloadButton.isEnabled = true
                     if (!valid) {
                         modelFile.delete()
@@ -1021,6 +1083,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, "voice_models", SPEAKER_ENCODER_FILE_NAME)
             activeSpeakerEncoderDownloadId = downloadManager.enqueue(request)
+            downloadPrefs.edit().putLong("speaker_download_id", activeSpeakerEncoderDownloadId).apply()
             speakerEncoderButton.isEnabled = false
             speakerEncoderButton.text = "正在下载说话人特征模型…"
             voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
@@ -1049,6 +1112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) { false }
             runOnUiThread {
                 activeSpeakerEncoderDownloadId = -1L
+                downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
@@ -1241,14 +1305,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ttsModelButton.isEnabled = true
                         ttsModelButton.text = "重新下载语音合成模型"
                         engineStatus.text = "${asset.fileName} 完整性校验失败，文件已删除，请重新下载。"
+                    } else if (bothValid) {
+                        val backboneFile = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone)
+                        val decoderFile = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder)
+                        engineStatus.text = "两个语音模型均已校验通过，正在自动安装并加载…"
+                        loadNativeTtsModels(backboneFile, decoderFile)
                     } else {
                         ttsModelButton.isEnabled = true
-                        ttsModelButton.text = if (bothValid) "加载本地语音模型" else "语音模型下载中…"
-                        engineStatus.text = if (bothValid) {
-                            "ZONOS3 两个模型文件均已下载并通过 SHA-256 校验。点击按钮加载。"
-                        } else {
-                            "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
-                        }
+                        ttsModelButton.text = "语音模型下载中…"
+                        engineStatus.text = "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
                     }
                 }
             }
@@ -1797,15 +1862,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
-            setPadding(18, 12, 18, 12)
-            setBackgroundColor(if (fromUser) 0xFFE3F2FD.toInt() else 0xFFF1F1F1.toInt())
+            setTextColor(if (fromUser) 0xFFF5F7FA.toInt() else 0xFFE7EBEF.toInt())
+            setPadding(16, 12, 16, 12)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (fromUser) 0xFF263746.toInt() else 0xFF171E24.toInt())
+                cornerRadius = 22f
+                if (!fromUser) setStroke(1, 0xFF252E36.toInt())
+            }
         }
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = 8
-            bottomMargin = 8
+            topMargin = 6
+            bottomMargin = 6
+            leftMargin = if (fromUser) 36 else 2
+            rightMargin = if (fromUser) 2 else 36
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(bubble, params)
