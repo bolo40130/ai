@@ -1175,6 +1175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!valid) {
                         modelFile.delete()
                         modelIntegrityCache.invalidate()
+                        downloadButton.text = "重新下载本地模型"
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
                     }
@@ -1215,6 +1216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             modelVerificationInProgress = false
             verifyLease.close()
             downloadButton.isEnabled = true
+            downloadButton.text = "重新检查模型文件"
             engineStatus.text = "无法启动模型校验：" + (error.message ?: "任务队列已关闭")
         }
     }
