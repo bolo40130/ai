@@ -39,6 +39,19 @@ internal object SpeechSegmenter {
         return if (flush) text.length else null
     }
 
+    fun splitAll(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        val pending = StringBuilder(text)
+        val result = mutableListOf<String>()
+        while (pending.isNotEmpty()) {
+            val splitAt = nextSafeBoundary(pending, flush = true) ?: break
+            val segment = pending.substring(0, splitAt).trim()
+            pending.delete(0, splitAt)
+            if (segment.isNotEmpty()) result += segment
+        }
+        return result
+    }
+
     fun nextBoundary(text: CharSequence, commaAfter: Int = 45): Int? {
         for (index in text.indices) {
             val char = text[index]

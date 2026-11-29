@@ -4335,11 +4335,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
             return
         }
-        val segments = VoiceLanguageSegmenter.split(text)
-        val mixed = segments.map { it.language }.distinct().size > 1
+        val segments = VoiceLanguageSegmenter.split(text).flatMap { languageRun ->
+            SpeechSegmenter.splitAll(languageRun.text).map { chunk ->
+                VoiceTextSegment(languageRun.language, chunk)
+            }
+        }
+        val requiresBatch = segments.size > 1 || segments.map { it.language }.distinct().size > 1
         val playbackEpoch = streamEpoch
 
-        if (mixed) {
+        if (requiresBatch) {
             val profilesReady = nativeTtsReady && segments.all {
                 voiceEmbeddingFile(it.language).isFile
             }
@@ -4350,54 +4354,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     queueManualTts { speakText(text) }
                     return
                 }
-                engineStatus.text = "正在按中文和意大利语分别使用你的声音生成…"
+                engineStatus.text = "正在分句使用你的声音生成语音…"
                 nativeTtsBusy = true
                 try {
                     verifyExecutor.execute {
                         try {
+                            var fallbackCount = 0
                             for (segment in segments) {
                                 if (playbackEpoch != streamEpoch || activityDestroyed) break
                                 val profile = segment.language
-                                val embeddingBytes = voiceVault.decryptBytes(
-                                    voiceEmbeddingFile(profile).readBytes(), profile, "embedding"
-                                )
-                                val embedding = try {
-                                    require(embeddingBytes.size == 192 * 4) {
-                                        "加密的说话人特征长度异常。"
+                                try {
+                                    val embeddingBytes = voiceVault.decryptBytes(
+                                        voiceEmbeddingFile(profile).readBytes(), profile, "embedding"
+                                    )
+                                    val embedding = try {
+                                        require(embeddingBytes.size == 192 * 4) {
+                                            "加密的说话人特征长度异常。"
+                                        }
+                                        FloatArray(192).also {
+                                            ByteBuffer.wrap(embeddingBytes)
+                                                .order(ByteOrder.LITTLE_ENDIAN)
+                                                .asFloatBuffer()
+                                                .get(it)
+                                        }
+                                    } finally {
+                                        embeddingBytes.fill(0)
                                     }
-                                    FloatArray(192).also {
-                                        ByteBuffer.wrap(embeddingBytes)
-                                            .order(ByteOrder.LITTLE_ENDIAN)
-                                            .asFloatBuffer()
-                                            .get(it)
+                                    val languageCode = if (profile == "zh") "cmn" else "it"
+                                    val audio = try {
+                                        NativeVoiceEngine.nativeGenerateSpeech(
+                                            segment.text, embedding, languageCode
+                                        ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
+                                    } finally {
+                                        embedding.fill(0f)
                                     }
-                                } finally {
-                                    embeddingBytes.fill(0)
+                                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                                    if (playbackEpoch == streamEpoch) {
+                                        playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                                    } else {
+                                        audio.fill(0f)
+                                    }
+                                } catch (error: Throwable) {
+                                    if (error is OutOfMemoryError) throw error
+                                    if (playbackEpoch != streamEpoch || activityDestroyed) break
+                                    fallbackCount++
+                                    enqueueStreamingSystemSpeech(
+                                        segment.text,
+                                        if (profile == "zh") "zh-CN" else "it-IT",
+                                        playbackEpoch,
+                                        "manual_native_fallback"
+                                    )
                                 }
-                                val languageCode = if (profile == "zh") "cmn" else "it"
-                                val audio = try {
-                                    NativeVoiceEngine.nativeGenerateSpeech(
-                                        segment.text, embedding, languageCode
-                                    ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
-                                } finally {
-                                    embedding.fill(0f)
-                                }
-                                if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                                if (playbackEpoch != streamEpoch) {
-                                    audio.fill(0f)
-                                    break
-                                }
-                                playClonedAudio(audio, expectedEpoch = playbackEpoch)
                             }
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = "已按中文和意大利语切换使用你的声音完成朗读。"
+                                    engineStatus.text = if (fallbackCount > 0) {
+                                        "部分句段克隆语音不可用，已自动切换系统语音。"
+                                    } else {
+                                        "已完成分句克隆语音朗读。"
+                                    }
                                 }
                             }
                         } catch (error: Throwable) {
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = "混合语音生成失败：" +
+                                    engineStatus.text = "分句克隆语音生成失败：" +
                                         (error.message ?: "原生合成错误")
                                 }
                             }
