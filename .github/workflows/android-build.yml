@@ -1,24 +1,8 @@
 name: Android debug APK
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "gradle/**"
-      - ".github/workflows/android-build.yml"
-      - ".github/workflows/android-native-jni.yml"
-  push:
-    branches: [main, "ci/**"]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "gradle/**"
-      - ".github/workflows/android-build.yml"
-      - ".github/workflows/android-native-jni.yml"
+  # Deliberately manual: do not spend runner capacity on intermediate merges.
+  # Dispatch once the complete integrated release has been merged to main.
   workflow_dispatch:
 
 permissions:
