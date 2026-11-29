@@ -254,13 +254,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 12, 18, 12)
-            setBackgroundColor(0xFF101418.toInt())
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
 
         root.addView(TextView(this).apply {
             text = "Personal AI"
             textSize = 22f
-            setTextColor(0xFFF4F6F8.toInt())
+            setTextColor(0xFF202123.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(4, 8, 4, 12)
         })
@@ -279,7 +279,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
-            setTextColor(0xFFB7C0C8.toInt())
+            setTextColor(0xFF6B7280.toInt())
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, 4, 0, 6)
@@ -290,7 +290,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF101418.toInt())
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -299,7 +299,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(4, 4, 4, 22)
-            setBackgroundColor(0xFF101418.toInt())
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
@@ -612,7 +612,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(4, 14, 4, 14)
-            setBackgroundColor(0xFF101418.toInt())
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
@@ -622,7 +622,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(4, 10, 4, 4)
-            setBackgroundColor(0xFF101418.toInt())
+            setBackgroundColor(0xFFF7F7F8.toInt())
         }
         val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val actionRow = LinearLayout(this).apply {
@@ -634,13 +634,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minLines = 1
             maxLines = 5
             textSize = 16f
-            setTextColor(0xFFF4F6F8.toInt())
-            setHintTextColor(0xFF89939D.toInt())
+            setTextColor(0xFF202123.toInt())
+            setHintTextColor(0xFF8A8A8A.toInt())
             setPadding(18, 12, 18, 12)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF20272E.toInt())
+                setColor(0xFFFFFFFF.toInt())
                 cornerRadius = 28f
-                setStroke(1, 0xFF343D46.toInt())
+                setStroke(1, 0xFFE5E7EB.toInt())
             }
         }
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1862,13 +1862,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
-            setTextColor(if (fromUser) 0xFFF5F7FA.toInt() else 0xFFE7EBEF.toInt())
+            setTextColor(if (fromUser) 0xFF202123.toInt() else 0xFF202123.toInt())
             setPadding(16, 12, 16, 12)
             maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFF263746.toInt() else 0xFF171E24.toInt())
+                setColor(if (fromUser) 0xFFE9E9EB.toInt() else 0xFFFFFFFF.toInt())
                 cornerRadius = 22f
-                if (!fromUser) setStroke(1, 0xFF252E36.toInt())
+                if (!fromUser) setStroke(1, 0xFFE5E7EB.toInt())
             }
         }
         val params = LinearLayout.LayoutParams(
