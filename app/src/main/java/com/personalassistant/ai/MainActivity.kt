@@ -298,26 +298,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 12)
+            setPadding(14, 8, 14, 10)
             setBackgroundColor(0xFFF7F7F8.toInt())
         }
 
-        root.addView(TextView(this).apply {
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2, 4, 2, 4)
+        }
+        val chatTabButton = TextView(this).apply {
             text = "Personal AI"
-            textSize = 22f
+            textSize = 21f
             setTextColor(0xFF202123.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(4, 8, 4, 12)
-        })
-
-        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val chatTabButton = Button(this).apply { text = "聊天" }
-        val toolsTabButton = Button(this).apply { text = "工具与设置" }
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 8)
+        }
+        val toolsTabButton = Button(this).apply {
+            text = "☰ 工具"
+            isAllCaps = false
+            textSize = 13f
+            setPadding(12, 4, 12, 4)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 18f
+                setStroke(1, 0xFFE5E7EB.toInt())
+            }
+            setTextColor(0xFF343541.toInt())
+        }
         navigation.addView(chatTabButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         root.addView(navigation)
 
@@ -357,18 +371,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        chatTabButton.text = "聊天 ✓"
         chatTabButton.setOnClickListener {
             chatScreen.visibility = View.VISIBLE
             toolsScroll.visibility = View.GONE
-            chatTabButton.text = "聊天 ✓"
-            toolsTabButton.text = "工具与设置"
+            chatTabButton.text = "Personal AI"
+            toolsTabButton.text = "☰ 工具"
         }
         toolsTabButton.setOnClickListener {
-            chatScreen.visibility = View.GONE
-            toolsScroll.visibility = View.VISIBLE
-            chatTabButton.text = "聊天"
-            toolsTabButton.text = "工具与设置 ✓"
+            val showingTools = toolsScroll.visibility == View.VISIBLE
+            chatScreen.visibility = if (showingTools) View.VISIBLE else View.GONE
+            toolsScroll.visibility = if (showingTools) View.GONE else View.VISIBLE
+            chatTabButton.text = if (showingTools) "Personal AI" else "工具与设置"
+            toolsTabButton.text = if (showingTools) "☰ 工具" else "← 聊天"
         }
 
         modeButton = Button(this).apply {
@@ -379,7 +393,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
-        chatScreen.addView(modeButton)
+        toolsContent.addView(modeButton)
 
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
@@ -728,6 +742,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(actionRow)
         chatScreen.addView(controls)
 
+        fun styleButtonsRecursively(view: View) {
+            if (view is Button && view !== toolsTabButton) {
+                val isPrimary = view.text?.toString() == "发送"
+                val isStop = view.text?.toString() == "停止"
+                view.isAllCaps = false
+                view.textSize = 13f
+                view.minHeight = (42 * resources.displayMetrics.density).toInt()
+                view.setPadding(14, 7, 14, 7)
+                view.setTextColor(if (isPrimary) 0xFFFFFFFF.toInt() else 0xFF343541.toInt())
+                view.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(when {
+                        isPrimary -> 0xFF202123.toInt()
+                        isStop -> 0xFFF0F0F0.toInt()
+                        else -> 0xFFFFFFFF.toInt()
+                    })
+                    cornerRadius = 18f * resources.displayMetrics.density
+                    if (!isPrimary) setStroke(1, 0xFFE5E7EB.toInt())
+                }
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) styleButtonsRecursively(view.getChildAt(index))
+            }
+        }
+        styleButtonsRecursively(root)
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
             try {
