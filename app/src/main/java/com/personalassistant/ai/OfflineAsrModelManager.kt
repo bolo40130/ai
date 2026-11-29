@@ -101,7 +101,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         runCatching { activeConnection?.disconnect() }
     }
 
-    /** Clear a previous cancellation before a new worker task is enqueued. */
+    fun isCancelled(): Boolean = cancelled
+
+    /** Clear a previous cancellation before a new worker task is enqueued.
     fun resetCancellation() {
         cancelled = false
     }
