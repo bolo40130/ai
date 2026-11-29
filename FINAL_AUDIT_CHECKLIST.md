@@ -20,7 +20,7 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 
 **Artifact selection:** the standard Debug APK does not include the ZONOS3 JNI library. Use the native-enabled artifact named `personal-ai-native-tts-debug-apk` for the integrated ROG Phone 7 feature test. Do not treat the standard APK as the complete voice-cloning build.
 
-**Current validation status:** after the 2026-11-28 merges, no build, unit-test, emulator, or model-inference pass is claimed. The initial phone smoke test is intentionally planned without downloading or running models.
+**Current validation status:** after the source merges through 2026-11-29, no final-head build, JVM unit-test, emulator, or model-inference pass is claimed. Additional inventory, cancellation-race, voice-cleanup and model-manifest tests have been added but remain unexecuted. The initial phone smoke test is intentionally planned without downloading or running models.
 
 ## ROG Phone 7 — initial phone smoke test (no model inference)
 
