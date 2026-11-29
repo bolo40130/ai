@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -51,13 +52,27 @@ spk_model g_model;
 bool g_loaded = false;
 std::string g_model_path;
 
+class ScopedUtfChars {
+public:
+    ScopedUtfChars(JNIEnv *env, jstring value)
+        : env_(env), value_(value),
+          chars_(value ? env->GetStringUTFChars(value, nullptr) : nullptr) {}
+    ~ScopedUtfChars() {
+        if (chars_) env_->ReleaseStringUTFChars(value_, chars_);
+    }
+    const char *get() const { return chars_; }
+    ScopedUtfChars(const ScopedUtfChars &) = delete;
+    ScopedUtfChars &operator=(const ScopedUtfChars &) = delete;
+
+private:
+    JNIEnv *env_;
+    jstring value_;
+    const char *chars_;
+};
+
 std::string to_string(JNIEnv *env, jstring value) {
-    if (!value) return {};
-    const char *chars = env->GetStringUTFChars(value, nullptr);
-    if (!chars) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+    ScopedUtfChars chars(env, value);
+    return chars.get() ? std::string(chars.get()) : std::string();
 }
 
 uint16_t u16(const unsigned char *p) {
@@ -122,6 +137,7 @@ bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio)
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     JNIEnv *env, jclass, jstring model_path) {
+    try {
     const std::string path = to_string(env, model_path);
     if (path.empty()) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -139,6 +155,13 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     g_loaded = true;
     LOGI("MECT-B2 speaker encoder loaded (CPU)");
     return JNI_TRUE;
+    } catch (const std::exception &error) {
+        LOGE("Speaker encoder load threw an exception: %s", error.what());
+        return JNI_FALSE;
+    } catch (...) {
+        LOGE("Speaker encoder load failed with an unknown native exception");
+        return JNI_FALSE;
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -156,6 +179,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadSpeakerEncoder(
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     JNIEnv *env, jclass, jstring wav_path) {
+    try {
     const std::string path = to_string(env, wav_path);
     if (path.empty()) return nullptr;
     std::vector<float> audio;
@@ -187,4 +211,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     if (!result) return nullptr;
     env->SetFloatArrayRegion(result, 0, 192, embedding.data());
     return result;
+    } catch (const std::exception &error) {
+        LOGE("Speaker embedding extraction threw an exception: %s", error.what());
+        return nullptr;
+    } catch (...) {
+        LOGE("Speaker embedding extraction failed with an unknown native exception");
+        return nullptr;
+    }
 }

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <mutex>
 #include <string>
 #include <type_traits>
@@ -52,13 +53,27 @@ bool g_backbone_loaded = false;
 bool g_decoder_loaded = false;
 zs::TextNormalizer g_text_normalizer;
 
+class ScopedUtfChars {
+public:
+    ScopedUtfChars(JNIEnv *env, jstring value)
+        : env_(env), value_(value),
+          chars_(value ? env->GetStringUTFChars(value, nullptr) : nullptr) {}
+    ~ScopedUtfChars() {
+        if (chars_) env_->ReleaseStringUTFChars(value_, chars_);
+    }
+    const char *get() const { return chars_; }
+    ScopedUtfChars(const ScopedUtfChars &) = delete;
+    ScopedUtfChars &operator=(const ScopedUtfChars &) = delete;
+
+private:
+    JNIEnv *env_;
+    jstring value_;
+    const char *chars_;
+};
+
 std::string java_string(JNIEnv *env, jstring value) {
-    if (!value) return {};
-    const char *chars = env->GetStringUTFChars(value, nullptr);
-    if (!chars) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+    ScopedUtfChars chars(env, value);
+    return chars.get() ? std::string(chars.get()) : std::string();
 }
 
 void unload_locked() {
@@ -78,6 +93,7 @@ void unload_locked() {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     JNIEnv *env, jclass, jstring backbone_path, jstring decoder_path) {
+    try {
     const std::string backbone = java_string(env, backbone_path);
     const std::string decoder = java_string(env, decoder_path);
     if (backbone.empty() || decoder.empty()) return JNI_FALSE;
@@ -99,6 +115,13 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     g_decoder_loaded = true;
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
+    } catch (const std::exception &error) {
+        TTS_LOGE("TTS runtime load threw an exception: %s", error.what());
+        return JNI_FALSE;
+    } catch (...) {
+        TTS_LOGE("TTS runtime load failed with an unknown native exception");
+        return JNI_FALSE;
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -116,6 +139,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadTtsRuntime(
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value, jstring language_value) {
+    try {
     const std::string text = java_string(env, text_value);
     const std::string language = java_string(env, language_value);
     if (text.empty() || text.size() > kMaxTtsInputUtf8Bytes ||
@@ -212,4 +236,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     env->SetFloatArrayRegion(result, 0, static_cast<jsize>(audio.size()), audio.data());
     TTS_LOGI("Generated %zu PCM samples (%.2f seconds)", audio.size(), audio.size() / 44100.0);
     return result;
+    } catch (const std::exception &error) {
+        TTS_LOGE("TTS generation threw an exception: %s", error.what());
+        return nullptr;
+    } catch (...) {
+        TTS_LOGE("TTS generation failed with an unknown native exception");
+        return nullptr;
+    }
 }
