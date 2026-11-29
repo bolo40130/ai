@@ -12,6 +12,7 @@
 #include <fstream>
 #include <limits>
 #include <mutex>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -85,6 +86,14 @@ uint32_t u32(const unsigned char *p) {
            (static_cast<uint32_t>(p[3]) << 24);
 }
 
+void throw_java_oom(JNIEnv *env, const char *message) {
+    jclass error_class = env->FindClass("java/lang/OutOfMemoryError");
+    if (error_class) {
+        env->ThrowNew(error_class, message);
+        env->DeleteLocalRef(error_class);
+    }
+}
+
 bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return false;
@@ -155,6 +164,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     g_loaded = true;
     LOGI("MECT-B2 speaker encoder loaded (CPU)");
     return JNI_TRUE;
+    } catch (const std::bad_alloc &) {
+        LOGE("Speaker encoder load ran out of native memory");
+        throw_java_oom(env, "Not enough native memory to load the speaker encoder");
+        return JNI_FALSE;
     } catch (const std::exception &error) {
         LOGE("Speaker encoder load threw an exception: %s", error.what());
         return JNI_FALSE;
@@ -211,6 +224,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     if (!result) return nullptr;
     env->SetFloatArrayRegion(result, 0, 192, embedding.data());
     return result;
+    } catch (const std::bad_alloc &) {
+        LOGE("Speaker embedding extraction ran out of native memory");
+        throw_java_oom(env, "Not enough native memory to extract the speaker embedding");
+        return nullptr;
     } catch (const std::exception &error) {
         LOGE("Speaker embedding extraction threw an exception: %s", error.what());
         return nullptr;
