@@ -82,6 +82,10 @@ class LocalModelEngine(context: Context) {
                     if (enabled) "意大利语学习模式已开启 · 主题：$focus"
                     else "已切换为普通聊天模式。"
                 )
+            } catch (_: OutOfMemoryError) {
+                releaseResources()
+                activeModelPath = null
+                onStatus("设备内存不足，已释放本地模型。请关闭其他应用后重新加载。")
             } catch (error: Exception) {
                 onStatus("切换学习模式失败：${error.message ?: "未知错误"}")
             }
@@ -132,6 +136,10 @@ class LocalModelEngine(context: Context) {
                 conversation = createConversation(loaded)
                 isReady = true
                 onStatus(if (usingGpu) "本地 AI 已就绪（GPU）" else "本地 AI 已就绪（CPU）")
+            } catch (_: OutOfMemoryError) {
+                releaseResources()
+                activeModelPath = null
+                onStatus("设备内存不足，无法加载本地模型。请关闭其他应用后重试。")
             } catch (error: Exception) {
                 releaseResources()
                 onStatus("模型加载失败：${error.message ?: "未知错误"}")
@@ -150,6 +158,11 @@ class LocalModelEngine(context: Context) {
         return try {
             candidate.initialize()
             candidate
+        } catch (error: OutOfMemoryError) {
+            // Do not attempt CPU fallback after exhausting memory; first release the
+            // partially initialized GPU candidate and let load() report the condition.
+            runCatching { candidate.close() }
+            throw error
         } catch (_: Exception) {
             // GPU initialization can fail after allocating native resources. Close the
             // partial candidate before attempting the CPU fallback to avoid RAM/GPU leaks.
@@ -180,6 +193,10 @@ class LocalModelEngine(context: Context) {
                 conversation?.close()
                 conversation = createConversation(activeEngine)
                 onStatus("当前对话上下文已清除；长期记忆仍保留")
+            } catch (_: OutOfMemoryError) {
+                releaseResources()
+                activeModelPath = null
+                onStatus("设备内存不足，已释放本地模型。请重新加载后继续。")
             } catch (error: Exception) {
                 onStatus("清除对话上下文失败：${error.message ?: "未知错误"}")
             }
@@ -512,7 +529,16 @@ class LocalModelEngine(context: Context) {
                             )
                         )
                     }
-                } else onError.invoke(error)
+                } else {
+                    if (error is OutOfMemoryError && !closeRequested.get()) {
+                        // Serialize native teardown after the terminal callback. This
+                        // prevents another queued turn from reusing a poisoned session.
+                        isReady = false
+                        activeModelPath = null
+                        runCatching { worker.execute { releaseResources() } }
+                    }
+                    onError.invoke(error)
+                }
             }
 
             val callback = object : MessageCallback {
@@ -556,9 +582,9 @@ class LocalModelEngine(context: Context) {
 
     private fun releaseResources() {
         isReady = false
-        try { conversation?.close() } catch (_: Exception) {}
+        try { conversation?.close() } catch (_: Throwable) {}
         conversation = null
-        try { engine?.close() } catch (_: Exception) {}
+        try { engine?.close() } catch (_: Throwable) {}
         engine = null
         usingGpu = false
     }
