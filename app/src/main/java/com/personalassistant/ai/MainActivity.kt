@@ -2376,12 +2376,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         synchronized(buffer) {
             while (buffer.isNotEmpty() && speechQueueExecutor.queue.remainingCapacity() > 0) {
                 if (epoch != streamEpoch) return
+                val maxChunkChars = SpeechSegmenter.maxChunkChars(buffer)
                 val boundary = SpeechSegmenter.nextBoundary(buffer)
+                val boundedBoundary = boundary?.takeIf { it <= maxChunkChars }
+                    ?: if (buffer.length >= maxChunkChars) {
+                        SpeechSegmenter.nextBoundary(buffer.subSequence(0, maxChunkChars))
+                            ?: SpeechSegmenter.fallbackBoundary(buffer, maxChunkChars)
+                    } else null
                 val splitAt = when {
-                    boundary != null -> boundary
+                    boundedBoundary != null -> boundedBoundary
                     flushRequested.get() -> buffer.length
-                    buffer.length >= STREAM_TTS_CHUNK_CHARS ->
-                        SpeechSegmenter.fallbackBoundary(buffer, STREAM_TTS_CHUNK_CHARS)
                     else -> 0
                 }
                 if (splitAt <= 0) break
@@ -5363,7 +5367,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val BACKUP_RESTORE_REQUEST = 4107
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
-        private const val STREAM_TTS_CHUNK_CHARS = 90
         private const val ASR_IDLE_EVICTION_MS = 60_000L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
