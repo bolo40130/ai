@@ -33,6 +33,21 @@ class ModelInventoryPolicyTest {
     }
 
     @Test
+    fun retainedAsrArchiveIsShownAsResumableBeforeVerification() {
+        assertEquals(
+            ModelInventoryState.RESUMABLE_DOWNLOAD,
+            ModelInventoryPolicy.state(
+                fileExists = true,
+                bytes = 1024L,
+                transferActive = false,
+                verificationActive = false,
+                verified = false,
+                resumableDownload = true
+            )
+        )
+    }
+
+    @Test
     fun presentButUnverifiedAssetIsClearlyMarkedForVerification() {
         assertEquals(
             ModelInventoryState.PENDING_VERIFICATION,
