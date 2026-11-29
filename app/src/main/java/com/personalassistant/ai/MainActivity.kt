@@ -4599,6 +4599,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             else "$name 删除失败；原文件仍保留，请稍后重试。"
                             if (deleted) {
                                 when (index) {
+                                    0 -> {
+                                        downloadButton.isEnabled = true
+                                        downloadButton.text = "下载本地模型"
+                                        modelIntegrityCache.invalidate()
+                                    }
                                     1 -> {
                                         asrDownloadButton.isEnabled = true
                                         asrDownloadButton.text = "下载离线识别模型"
@@ -4625,16 +4630,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         when (index) {
-            0 -> try {
-                localEngine.unload { unloaded ->
-                    if (!unloaded) {
+            0 -> {
+                if (activeDownloadId >= 0L) {
+                    downloadManager.remove(activeDownloadId)
+                    activeDownloadId = -1L
+                    downloadPrefs.edit().remove("chat_download_id").apply()
+                    lastChatDownloadBytes = -1L
+                    lastChatDownloadSampleAtMs = 0L
+                    mainHandler.removeCallbacks(progressCheck)
+                }
+                modelIntegrityCache.invalidate()
+                try {
+                    localEngine.unload { unloaded ->
+                        if (!unloaded) {
                         deleteLease.close()
                         runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
-                    } else deleteOnWorker()
+                        } else deleteOnWorker()
+                    }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    deleteLease.close()
+                    engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
                 }
-            } catch (error: java.util.concurrent.RejectedExecutionException) {
-                deleteLease.close()
-                engineStatus.text = "无法卸载聊天模型：" + (error.message ?: "任务队列已关闭")
             }
             1 -> {
                 pendingAsrInstallRequest?.cancel()
