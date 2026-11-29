@@ -1464,6 +1464,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             existingLease?.close()
             return
         }
+        val bothAssetsPresent =
+            TtsModelStore.file(this, TtsModelStore.backbone).isFile &&
+                TtsModelStore.file(this, TtsModelStore.decoder).isFile
+        if (bothAssetsPresent) {
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+        }
         val checkLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
         if (checkLease == null) {
             if (pendingTtsModelLoadRequest != null) return
