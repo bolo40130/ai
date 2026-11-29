@@ -2917,8 +2917,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         if (activityDestroyed) return@post
                         asrStatus.text = if (progress.totalBytes > 0L) {
-                            val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt()
-                            progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）"
+                            val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
+                            val speed = if (progress.speedBytesPerSecond > 0L) {
+                                " · " + (progress.speedBytesPerSecond / (1024L * 1024L)).coerceAtLeast(1L) + " MB/s"
+                            } else ""
+                            val eta = if (progress.estimatedRemainingSeconds > 0L) {
+                                val seconds = progress.estimatedRemainingSeconds
+                                " · 剩余 " + (seconds / 60L) + "分" + (seconds % 60L) + "秒"
+                            } else ""
+                            progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）" + speed + eta
                         } else progress.phase
                     }
                 }
