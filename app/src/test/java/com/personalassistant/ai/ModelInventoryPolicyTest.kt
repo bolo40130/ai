@@ -42,7 +42,7 @@ class ModelInventoryPolicyTest {
                 transferActive = false,
                 verificationActive = false,
                 verified = false,
-                partialDownload = true
+                resumableDownload = true
             )
         )
     }
