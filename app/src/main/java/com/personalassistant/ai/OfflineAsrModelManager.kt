@@ -164,6 +164,23 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IllegalStateException("Cannot create ASR model storage directory")
         }
+        val staging = File(parent, modelDirectory.name + ".staging")
+        val previous = File(parent, modelDirectory.name + ".previous")
+        if (previous.exists()) {
+            cachedInstalledModel = null
+            when {
+                !modelDirectory.exists() -> require(previous.renameTo(modelDirectory)) {
+                    "Cannot recover the previous ASR model after an interrupted install"
+                }
+                installedModel() != null -> previous.deleteRecursively()
+                else -> {
+                    modelDirectory.deleteRecursively()
+                    require(previous.renameTo(modelDirectory)) {
+                        "Cannot restore the previous ASR model after an interrupted install"
+                    }
+                }
+            }
+        }
         val archive = File(parent, "$ARCHIVE_NAME.part")
         if (archive.length() > ARCHIVE_BYTES) archive.delete()
         val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
@@ -176,8 +193,6 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         onProgress(AsrInstallProgress("正在连接并校验模型清单"))
         val checksumText = downloadChecksumManifest()
         val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
-        val staging = File(parent, modelDirectory.name + ".staging")
-        val previous = File(parent, modelDirectory.name + ".previous")
         try {
             checkNotCancelled()
             downloadArchive(archive, onProgress)
