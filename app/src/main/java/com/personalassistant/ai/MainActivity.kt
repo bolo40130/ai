@@ -1036,9 +1036,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun reconcilePrimaryDownloads() {
         fun reconcile(id: Long, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
             if (id < 0L) return
-            runCatching {
+            try {
                 val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
-                    ?: run { onFailure("无法查询下载记录，请重新检查或下载。") ; return }
+                if (cursor == null) {
+                    onFailure("无法查询下载记录，请重新检查或下载。")
+                    return
+                }
                 cursor.use {
                     if (!it.moveToFirst()) {
                         onFailure("下载记录已不存在，请重新下载。")
@@ -1050,7 +1053,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> mainHandler.post(progressCheck)
                     }
                 }
-            }.onFailure { onFailure("无法恢复下载状态：${it.message ?: "未知错误"}") }
+            } catch (error: Exception) {
+                onFailure("无法恢复下载状态：${error.message ?: "未知错误"}")
+            }
         }
         reconcile(activeDownloadId, { verifyDownloadedModel() }, { message ->
             activeDownloadId = -1L
