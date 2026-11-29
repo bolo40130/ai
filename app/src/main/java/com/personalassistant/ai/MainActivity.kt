@@ -150,6 +150,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
     }
+    private val ttsAutoLoadResumeRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed || !asrActivityForeground) return
+            if (nativeTtsReady) {
+                voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                if (::ttsModelButton.isInitialized) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "本地语音模型已加载"
+                }
+                return
+            }
+            if (nativeTtsLoadInProgress) {
+                mainHandler.postDelayed(this, 750L)
+                return
+            }
+            if (voicePrefs.getBoolean("tts_auto_load_pending", false)) installTtsModels()
+        }
+    }
     private val asrInstallUiRefreshRunnable = object : Runnable {
         override fun run() {
             if (activityDestroyed || !asrActivityForeground) return
@@ -4692,6 +4710,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+        mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
         try {
             asrExecutor.execute {
                 closeAsrEngineSynchronously()
@@ -4708,6 +4727,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()
+        if (::ttsModelButton.isInitialized && (nativeTtsReady || nativeTtsLoadInProgress || voicePrefs.getBoolean("tts_auto_load_pending", false))) {
+            ttsModelButton.isEnabled = !nativeTtsLoadInProgress && !nativeTtsReady
+            ttsModelButton.text = when {
+                nativeTtsReady -> "本地语音模型已加载"
+                nativeTtsLoadInProgress -> "正在加载语音模型…"
+                else -> "正在恢复语音模型加载…"
+            }
+            mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
+            mainHandler.post(ttsAutoLoadResumeRunnable)
+        }
         if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
             when {
                 asrModelManager.isInstalled() -> {
@@ -4801,6 +4830,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelChatOnGrant = false
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+        mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
         pendingAsrInstallRequest?.cancel()
