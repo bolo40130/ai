@@ -18,6 +18,27 @@
 
 namespace {
 std::mutex g_tts_mutex;
+
+// Best-effort zeroization for temporary speaker-conditioned buffers. These
+// vectors can contain biometric-derived embeddings, codec tokens or generated
+// voice samples; clear them on every return path, including JNI failures.
+template <typename T>
+class ScopedVectorWipe {
+public:
+    explicit ScopedVectorWipe(std::vector<T> &values) : values_(values) {}
+    ~ScopedVectorWipe() {
+        volatile T *data = values_.data();
+        for (size_t i = 0; i < values_.size(); ++i) data[i] = T{};
+    }
+    ScopedVectorWipe(const ScopedVectorWipe &) = delete;
+    ScopedVectorWipe &operator=(const ScopedVectorWipe &) = delete;
+
+private:
+    std::vector<T> &values_;
+};
+
+constexpr size_t kMaxTtsInputUtf8Bytes = 4096;
+
 zonos3_model g_backbone;
 zac_model g_decoder;
 bool g_backbone_loaded = false;
@@ -90,13 +111,16 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value, jstring language_value) {
     const std::string text = java_string(env, text_value);
     const std::string language = java_string(env, language_value);
-    if (text.empty() || (language != "cmn" && language != "it" && language != "mixed") ||
+    if (text.empty() || text.size() > kMaxTtsInputUtf8Bytes ||
+        (language != "cmn" && language != "it" && language != "mixed") ||
         !embedding_value || env->GetArrayLength(embedding_value) != 192) {
-        TTS_LOGE("TTS requires non-empty text and a 192-value speaker embedding");
+        TTS_LOGE("TTS requires 1..%zu UTF-8 bytes and a 192-value speaker embedding",
+                 kMaxTtsInputUtf8Bytes);
         return nullptr;
     }
 
     std::vector<float> embedding(192);
+    ScopedVectorWipe<float> wipe_embedding(embedding);
     env->GetFloatArrayRegion(embedding_value, 0, 192, embedding.data());
     if (env->ExceptionCheck()) return nullptr;
     for (float value : embedding) {
@@ -134,6 +158,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
 
     zonos3_sampling sampling;
     std::vector<int32_t> generated;
+    ScopedVectorWipe<int32_t> wipe_generated(generated);
     int eos_frame = -1;
     const int generated_frames = zonos3_generate(
         g_backbone, prompt, max_frames, sampling, 1.0f,
@@ -146,10 +171,12 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
 
     const int n_codebooks = static_cast<int>(g_backbone.hp.n_codebooks);
     std::vector<int32_t> codes = zonos3_prefill_codes(g_backbone, prompt);
+    ScopedVectorWipe<int32_t> wipe_codes(codes);
     codes.insert(codes.end(), generated.begin(), generated.end());
     const int total_frames = prompt.prefill_frames + generated_frames;
 
     std::vector<float> audio;
+    ScopedVectorWipe<float> wipe_audio(audio);
     if (!zac_decode(g_decoder, codes.data(), total_frames, n_codebooks, eos_frame, audio)) {
         TTS_LOGE("ZAC keep2 waveform decoding failed");
         return nullptr;
