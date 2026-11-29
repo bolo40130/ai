@@ -27,7 +27,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
 
       - name: Build debug APK and run unit tests
         uses: gradle/gradle-build-action@v3
@@ -35,11 +35,23 @@ jobs:
           gradle-version: "8.9"
           arguments: testDebugUnitTest assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Verify APK archive and calculate SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk" | tee "$apk.sha256"
+
+      - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
           name: personal-ai-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -128,7 +140,7 @@ jobs:
             test_status=$?
             set -e
             cat "$diag/instrumentation.txt"
-            if ! grep -Eq "^OK \\([0-9]+ tests?\\)$" "$diag/instrumentation.txt"; then
+            if ! grep -Eq "^OK \\([1-9][0-9]* tests?\\)$" "$diag/instrumentation.txt"; then
               test_status=1
             fi
             adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
