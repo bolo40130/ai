@@ -52,6 +52,8 @@ Do not uninstall an existing installation merely to work around a signing mismat
 ## Security and production release gates
 
 - [ ] Confirm voice consent UX and local data deletion behavior.
+- [x] Add JNI-side 60-second / 16 kHz PCM16 speaker-reference bound and scoped clearing of temporary raw audio and extracted embeddings.
+- [x] Add JNI-side 4 KiB TTS input bound and scoped clearing of temporary speaker embeddings, codec buffers and generated PCM.
 - [ ] Verify encrypted memory and voice assets at rest, including restore and failure rollback paths.
 - [ ] Confirm Android backup policy does not unintentionally export private memory or voice samples.
 - [ ] Configure a production signing key outside the repository.

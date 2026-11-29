@@ -18,7 +18,7 @@ Total TTS pair: 1,115,476,064 bytes (about 1.04 GiB / 1.12 GB decimal). The spea
 ## Implemented
 
 - `TtsModelStore` defines the exact model filenames, pinned URLs, sizes and SHA-256 values.
-- Downloads are stored under app-specific external storage in `voice_models/zonos3`.
+- Downloads are stored under app-specific external storage in `voice_models`.
 - Android DownloadManager handles the two large downloads and exposes system download notifications.
 - Download IDs are persisted in app preferences and reconciled when the app is opened again.
 - Completed files are checked against both exact byte size and SHA-256 before they can be loaded.
