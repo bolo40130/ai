@@ -14,6 +14,7 @@ internal object VoiceTemporaryFileCleanup {
         val names = languages.flatMap { language ->
             listOf(
                 "voice_import_pending_$language.tmp",
+                "voice_decode_mono.tmp",
                 "voice_source_$language.tmp",
                 "voice_prepared_$language.tmp.wav",
                 "voice_encoder_input_$language.tmp.wav",

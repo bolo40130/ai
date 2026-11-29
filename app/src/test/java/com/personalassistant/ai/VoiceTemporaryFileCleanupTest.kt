@@ -13,6 +13,7 @@ class VoiceTemporaryFileCleanupTest {
         try {
             val transientNames = listOf(
                 "voice_import_pending_zh.tmp",
+                "voice_decode_mono.tmp",
                 "voice_source_it.tmp",
                 "voice_prepared_zh.tmp.wav",
                 "voice_encoder_input_it.tmp.wav",
