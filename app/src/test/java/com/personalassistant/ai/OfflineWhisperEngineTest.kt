@@ -73,6 +73,56 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun failedWhisperPublicationRestoresPreviousVerifiedDirectory() {
+        val root = Files.createTempDirectory("whisper-publish-rollback-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            target.mkdirs()
+            staging.mkdirs()
+            File(target, "old-model.bin").writeText("known-good")
+            File(staging, "new-model.bin").writeText("candidate")
+
+            assertThrows(IllegalStateException::class.java) {
+                VerifiedDirectoryPublisher.publish(staging, target, previous) { false }
+            }
+
+            assertTrue(File(target, "old-model.bin").isFile)
+            assertEquals("known-good", File(target, "old-model.bin").readText())
+            assertTrue(!File(target, "new-model.bin").exists())
+            assertTrue(!previous.exists())
+            assertTrue(!staging.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun successfulWhisperPublicationRemovesPreviousBackupOnlyAfterVerification() {
+        val root = Files.createTempDirectory("whisper-publish-success-").toFile()
+        try {
+            val target = File(root, "whisper-tiny")
+            val staging = File(root, "whisper-tiny.staging")
+            val previous = File(root, "whisper-tiny.previous")
+            target.mkdirs()
+            staging.mkdirs()
+            File(target, "old-model.bin").writeText("known-good")
+            File(staging, "new-model.bin").writeText("verified")
+
+            VerifiedDirectoryPublisher.publish(staging, target, previous) {
+                File(target, "new-model.bin").readText() == "verified"
+            }
+
+            assertTrue(File(target, "new-model.bin").isFile)
+            assertTrue(!File(target, "old-model.bin").exists())
+            assertTrue(!previous.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun contentRangeParserRejectsMalformedAndImpossibleRanges() {
         val valid = OfflineAsrModelManager.parseContentRange(
             "Bytes 1024-${OfflineAsrModelManager.ARCHIVE_BYTES - 1L}/${OfflineAsrModelManager.ARCHIVE_BYTES}"
