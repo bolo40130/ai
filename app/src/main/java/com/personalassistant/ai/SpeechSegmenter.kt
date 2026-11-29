@@ -27,6 +27,18 @@ internal object SpeechSegmenter {
         "mr", "mrs", "ms", "e.g", "i.e", "etc", "vs"
     )
 
+    fun nextSafeBoundary(text: CharSequence, flush: Boolean): Int? {
+        if (text.isEmpty()) return null
+        val maxChars = maxChunkChars(text)
+        val sentenceBoundary = nextBoundary(text)
+        if (sentenceBoundary != null && sentenceBoundary <= maxChars) return sentenceBoundary
+        if (text.length >= maxChars) {
+            return nextBoundary(text.subSequence(0, maxChars))
+                ?: fallbackBoundary(text, maxChars)
+        }
+        return if (flush) text.length else null
+    }
+
     fun nextBoundary(text: CharSequence, commaAfter: Int = 45): Int? {
         for (index in text.indices) {
             val char = text[index]
