@@ -4756,9 +4756,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.decoder.sha256
         )
         val labels = entries.mapIndexed { index, (name, file) ->
-            val exists = file.exists()
-            val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                else if (file.isFile) file.length() else 0L
+            val asrArchive = if (index == 1) {
+                File(asrDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME)
+            } else null
+            val asrPartialDownload = index == 1 && asrModelManager.hasPendingArchive()
+            val exists = file.exists() || asrPartialDownload
+            val bytes = if (file.isDirectory) {
+                file.walkTopDown().filter { it.isFile }.sumOf { it.length() } +
+                    (asrArchive?.takeIf { it.isFile }?.length() ?: 0L)
+            } else if (file.isFile) file.length() else {
+                asrArchive?.takeIf { it.isFile }?.length() ?: 0L
+            }
             val transferActive = isManagedModelTransferActive(index)
             val verificationActive = when (index) {
                 0 -> modelVerificationInProgress
@@ -4786,7 +4794,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bytes = bytes,
                 transferActive = transferActive,
                 verificationActive = verificationActive,
-                verified = verified
+                verified = verified,
+                partialDownload = asrPartialDownload
             ).label
             val (revision, expectedSha) = sourcePins[index]
             val shaLabel = if (index == 1) "清单SHA" else "SHA"
