@@ -122,6 +122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedChatMessage: String? = null
     private var cancelChatOnGrant = false
     @Volatile private var pendingAsrRequest: AppWorkGate.Request? = null
+    private var pendingAsrInstallRequest: AppWorkGate.Request? = null
     private var queuedAsrLease: AppWorkGate.Lease? = null
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
@@ -2941,7 +2942,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun installOfflineAsrModel() {
+    private fun installOfflineAsrModel(existingLease: AppWorkGate.Lease? = null) {
         if (AppStorageCoordinator.asrModelInstallInProgress) {
             asrStatus.text = "离线模型正在安装，请等待完成后再操作。"
             return
@@ -2955,9 +2956,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrDownloadButton.text = "离线模型已安装"
             return
         }
-        val installLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        val installLease = existingLease ?: AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (installLease == null) {
-            asrStatus.text = "另一个高负载任务正在使用设备资源，请稍后安装模型。"
+            if (pendingAsrInstallRequest != null) {
+                asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+                return
+            }
+            asrDownloadButton.isEnabled = false
+            asrDownloadButton.text = "等待设备资源…"
+            asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+            pendingAsrInstallRequest = AppWorkGate.request(
+                task = AppWorkGate.Task.EXCLUSIVE,
+                onGranted = { grantedLease ->
+                    mainHandler.post {
+                        pendingAsrInstallRequest = null
+                        if (activityDestroyed) grantedLease.close()
+                        else installOfflineAsrModel(grantedLease)
+                    }
+                },
+                onRejected = {
+                    mainHandler.post {
+                        pendingAsrInstallRequest = null
+                        if (!activityDestroyed) {
+                            asrDownloadButton.isEnabled = true
+                            asrDownloadButton.text = "下载离线识别模型"
+                            asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                        }
+                    }
+                }
+            )
             return
         }
         asrDownloadButton.isEnabled = false
@@ -4704,6 +4731,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
+        pendingAsrInstallRequest?.cancel()
+        pendingAsrInstallRequest = null
         queuedAsrLease?.close()
         queuedAsrLease = null
         cancelAsrOnGrant = false
