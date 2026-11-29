@@ -1066,6 +1066,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         )
                         DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
                             mainHandler.post(progressCheck)
+                            mainHandler.removeCallbacks(downloadStatusRunnable)
                             mainHandler.post(downloadStatusRunnable)
                         }
                     }
@@ -1348,7 +1349,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var hasActiveDownload = false
             fun refresh(id: Long, label: String, target: TextView, onSuccess: (Long) -> Unit, onFailure: () -> Unit) {
                 if (id < 0L) return
-                val snapshot = queryDownloadUiSnapshot(id, label) ?: return
+                val snapshot = queryDownloadUiSnapshot(id, label) ?: run { onFailure(); return }
                 target.text = snapshot.text
                 if (snapshot.successful) onSuccess(id)
                 if (snapshot.failed) onFailure()
@@ -1418,6 +1419,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                         DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
                         DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                            mainHandler.removeCallbacks(downloadStatusRunnable)
                             mainHandler.post(downloadStatusRunnable)
                         }
                         DownloadManager.STATUS_FAILED -> {
