@@ -1145,6 +1145,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+    private fun hasStorageForModelDownload(destination: File, estimatedBytes: Long, safetyMarginBytes: Long = DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES): Boolean {
+        return try {
+            val storagePath = destination.parentFile?.absolutePath ?: filesDir.absolutePath
+            val availableBytes = StatFs(storagePath).availableBytes
+            val requiredBytes = estimatedBytes.coerceAtLeast(0L) + safetyMarginBytes
+            if (availableBytes >= requiredBytes) {
+                true
+            } else {
+                val requiredMb = requiredBytes / (1024L * 1024L)
+                val availableMb = availableBytes / (1024L * 1024L)
+                engineStatus.text = "可用存储空间不足：需要约 ${requiredMb} MB（含安全余量），当前约 ${availableMb} MB。清理空间后再试。"
+                false
+            }
+        } catch (error: Exception) {
+            engineStatus.text = "无法检查模型存储空间：${error.message ?: "未知错误"}。为避免下载中断，本次暂不开始下载。"
+            false
+        }
+    }
+
     private fun installModel() {
         if (localEngine.isReady) {
             engineStatus.text = "本地 AI 已就绪"
@@ -1158,6 +1177,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyDownloadedModel()
             return
         }
+
+        if (!hasStorageForModelDownload(modelFile, CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES)) return
 
         try {
             // A new DownloadManager transfer must never inherit an old verification marker.
@@ -1280,6 +1301,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyDownloadedSpeakerEncoder()
             return
         }
+        if (!hasStorageForModelDownload(speakerEncoderFile, SPEAKER_ENCODER_BYTES)) return
         try {
             speakerEncoderIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
@@ -5347,6 +5369,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
         private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
         private const val SPEAKER_ENCODER_BYTES = 45_385_728L
+        private const val CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES = 614L * 1024L * 1024L
+        private const val DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES = 128L * 1024L * 1024L
         private const val SPEAKER_ENCODER_SHA256 = "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
         private const val MODEL_URL =
             "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
