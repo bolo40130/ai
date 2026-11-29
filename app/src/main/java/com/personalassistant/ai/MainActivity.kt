@@ -1206,7 +1206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun verifyDownloadedModel() {
         mainHandler.removeCallbacks(progressCheck)
         val verifyingDownloadId = activeDownloadId
-        if (verifyingDownloadId < 0L || modelVerificationInProgress) return
+        if (modelVerificationInProgress) return
         val verifyLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (verifyLease == null) {
             if (!modelVerificationRetryScheduled) {
@@ -1329,7 +1329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun verifyDownloadedSpeakerEncoder() {
         val verifyingDownloadId = activeSpeakerEncoderDownloadId
-        if (verifyingDownloadId < 0L || speakerVerificationInProgress) return
+        if (speakerVerificationInProgress) return
         speakerVerificationInProgress = true
         speakerEncoderButton.isEnabled = false
         speakerEncoderButton.text = "正在校验说话人特征模型…"
