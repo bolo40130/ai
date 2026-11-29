@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <exception>
 #include <mutex>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -76,6 +77,14 @@ std::string java_string(JNIEnv *env, jstring value) {
     return chars.get() ? std::string(chars.get()) : std::string();
 }
 
+void throw_java_oom(JNIEnv *env, const char *message) {
+    jclass error_class = env->FindClass("java/lang/OutOfMemoryError");
+    if (error_class) {
+        env->ThrowNew(error_class, message);
+        env->DeleteLocalRef(error_class);
+    }
+}
+
 void unload_locked() {
     if (g_decoder_loaded) {
         zac_free(g_decoder);
@@ -115,6 +124,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     g_decoder_loaded = true;
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
+    } catch (const std::bad_alloc &) {
+        TTS_LOGE("TTS runtime load ran out of native memory");
+        throw_java_oom(env, "Not enough native memory to load the ZONOS3 runtime");
+        return JNI_FALSE;
     } catch (const std::exception &error) {
         TTS_LOGE("TTS runtime load threw an exception: %s", error.what());
         return JNI_FALSE;
@@ -236,6 +249,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     env->SetFloatArrayRegion(result, 0, static_cast<jsize>(audio.size()), audio.data());
     TTS_LOGI("Generated %zu PCM samples (%.2f seconds)", audio.size(), audio.size() / 44100.0);
     return result;
+    } catch (const std::bad_alloc &) {
+        TTS_LOGE("TTS generation ran out of native memory");
+        throw_java_oom(env, "Not enough native memory to generate speech");
+        return nullptr;
     } catch (const std::exception &error) {
         TTS_LOGE("TTS generation threw an exception: %s", error.what());
         return nullptr;
