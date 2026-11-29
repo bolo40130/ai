@@ -74,10 +74,10 @@ Do not uninstall an existing installation merely to work around a signing mismat
 ## 2026-11-29 final source review (main: 7afc002af4d2d8048eebbffee6fac70e6c0c2155)
 
 ### Repository state
-- PRs #23–#30 are merged; no open pull requests were returned by GitHub at the time of review.
-- Repository visibility remains private.
-- The latest main commit includes import-only voice profiles, mutually exclusive chat/TTS residency, separated chat/tools navigation, and two-row chat controls.
-- All workflows are manual-dispatch only. No post-merge workflow run, APK artifact, compiler result, unit-test result, or device test is available for this commit.
+- PRs #23–#30 are merged; PR #31 contains this audit update.
+- Repository visibility is public as of the 2026-11-29 follow-up check.
+- The latest main commit reviewed here includes import-only voice profiles, mutually exclusive chat/TTS residency, separated chat/tools navigation, and two-row chat controls.
+- All workflows are manual-dispatch only. A later native-enabled build completed successfully on main commit `7afc002af4d2d8048eebbffee6fac70e6c0c2155` (run #269, artifact `personal-ai-native-tts-debug-apk`, 35,111,448 bytes, SHA-256 `9e6a0ce3f15450c4c619c433b5f0b619317afa488e01704e8fac12e609c782d1`). This proves compilation and packaging of the ARM64 JNI library, not runtime operation or test-suite success.
 
 ### Static review observations
 - Android manifest requests only microphone and Internet permissions; app backup is disabled. User-selected audio and backup files are accessed through the system document picker.
@@ -91,9 +91,9 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - The native-enabled workflow builds and packages the ARM64 JNI library but does not run JVM or instrumentation tests. The standard workflow runs tests but does not include ZONOS3 JNI. Both workflows need successful evidence before release acceptance.
 
 ### Release gate — not yet passed
-- [ ] Native-enabled ARM64 APK builds from the exact main commit and its SHA-256 is recorded.
-- [ ] Standard JVM unit tests pass on the same source commit.
-- [ ] Android instrumentation tests pass, especially Keystore, migration, tamper detection and interrupted restore recovery.
+- [x] Native-enabled ARM64 APK builds from the exact main commit and its SHA-256 is recorded (run #269; see checksum above).
+- [ ] Standard JVM unit tests pass on the same source commit (not covered by native-enabled run #269).
+- [ ] Android instrumentation tests pass, especially Keystore, migration, tamper detection and interrupted restore recovery (not covered by native-enabled run #269).
 - [ ] APK inspection confirms package ID, min/target SDK, ARM64 JNI library, permissions and absence of bundled model weights.
 - [ ] ROG Phone 7 install/launch, navigation, permission, backup/restore and lifecycle smoke tests pass.
 - [ ] Chat, Whisper, ZONOS3 TTS and speaker encoder are exercised individually and in repeated switching sequences; peak PSS/native heap, temperature, battery and reload latency are recorded.
