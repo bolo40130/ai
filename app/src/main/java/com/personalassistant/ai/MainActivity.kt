@@ -269,6 +269,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         get() = File(File(filesDir, "voice"), "my_voice_reference.wav")
     private val voiceDirectory: File
         get() = File(filesDir, "voice")
+
+    private fun cleanupInterruptedVoiceWorkFilesOnce() {
+        val shouldClean = synchronized(voiceTempCleanupLock) {
+            if (voiceTempCleanupDone) false
+            else {
+                voiceTempCleanupDone = true
+                true
+            }
+        }
+        if (shouldClean) VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
+    }
+
     private fun importedVoiceFile(language: String = selectedVoiceLanguage): File? {
         val name = voicePrefs.getString("imported_file_name_$language", null) ?: return null
         val file = File(voiceDirectory, name)
@@ -376,6 +388,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupInterruptedVoiceWorkFilesOnce()
         localEngine = LocalModelEngine(this)
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
@@ -5589,6 +5602,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     companion object {
+        private val voiceTempCleanupLock = Any()
+        private var voiceTempCleanupDone = false
         private const val SPEECH_REQUEST = 4102
         private const val AUDIO_PERMISSION_REQUEST = 4103
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
