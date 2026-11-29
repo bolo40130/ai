@@ -3438,11 +3438,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
             } catch (error: Exception) {
-                AppStorageCoordinator.asrModelInstallStatus = "离线模型安装失败：" + (error.message ?: "未知错误")
+                val cancelled = asrModelManager.isCancelled()
+                AppStorageCoordinator.asrModelInstallStatus = if (cancelled) {
+                    "离线模型下载已取消；已下载的部分文件已保留，可继续下载。"
+                } else {
+                    "离线模型安装失败：" + (error.message ?: "未知错误")
+                }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = "重试下载离线模型"
+                    asrDownloadButton.text = if (cancelled && asrModelManager.hasPendingArchive()) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "重试下载离线模型"
+                    }
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
                 }
             } finally {
@@ -4658,7 +4667,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else if (file.isFile) file.length() else 0L
             val transferActive = when (index) {
                 0 -> activeDownloadId >= 0L
-                1 -> AppStorageCoordinator.asrModelInstallInProgress
+                1 -> AppStorageCoordinator.asrModelInstallInProgress || pendingAsrInstallRequest != null
                 2 -> activeSpeakerEncoderDownloadId >= 0L
                 3 -> activeBackboneDownloadId >= 0L
                 4 -> activeDecoderDownloadId >= 0L
@@ -4684,7 +4693,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("本地模型管理（可用空间：${available} MB）")
             .setItems(labels) { _, which ->
                 val (name, file) = entries[which]
-                if (!file.exists()) {
+                if (isManagedModelTransferActive(which)) {
+                    AlertDialog.Builder(this)
+                        .setTitle("取消$name下载？")
+                        .setMessage("取消后，已完成校验的其他模型不会受影响。离线 Whisper 会保留可验证的部分下载数据，之后可以继续。")
+                        .setNegativeButton("继续下载", null)
+                        .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(which, name) }
+                        .show()
+                } else if (!file.exists()) {
                     engineStatus.text = "$name 尚未安装，无需删除。"
                 } else {
                     AlertDialog.Builder(this)
@@ -4697,6 +4713,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("关闭", null)
             .show()
+    }
+
+    private fun isManagedModelTransferActive(index: Int): Boolean = when (index) {
+        0 -> activeDownloadId >= 0L
+        1 -> AppStorageCoordinator.asrModelInstallInProgress || pendingAsrInstallRequest != null
+        2 -> activeSpeakerEncoderDownloadId >= 0L
+        3 -> activeBackboneDownloadId >= 0L
+        4 -> activeDecoderDownloadId >= 0L
+        else -> false
+    }
+
+    private fun cancelManagedModelTransfer(index: Int, name: String) {
+        when (index) {
+            0 -> {
+                val id = activeDownloadId
+                activeDownloadId = -1L
+                if (id >= 0L) downloadManager.remove(id)
+                downloadPrefs.edit().remove("chat_download_id").apply()
+                lastChatDownloadBytes = -1L
+                lastChatDownloadSampleAtMs = 0L
+                mainHandler.removeCallbacks(progressCheck)
+                downloadButton.isEnabled = true
+                downloadButton.text = "重新下载本地模型"
+            }
+            1 -> {
+                pendingAsrInstallRequest?.cancel()
+                pendingAsrInstallRequest = null
+                if (AppStorageCoordinator.asrModelInstallInProgress) {
+                    asrModelManager.cancel()
+                    asrDownloadButton.isEnabled = false
+                    asrDownloadButton.text = "正在取消…"
+                    asrStatus.text = "已请求取消离线模型下载；正在安全停止当前网络或安装步骤…"
+                } else {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "下载离线识别模型"
+                    }
+                    asrStatus.text = "已取消等待设备资源的安装请求。"
+                }
+            }
+            2 -> {
+                val id = activeSpeakerEncoderDownloadId
+                activeSpeakerEncoderDownloadId = -1L
+                if (id >= 0L) downloadManager.remove(id)
+                downloadPrefs.edit().remove("speaker_download_id").apply()
+                speakerEncoderButton.isEnabled = true
+                speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
+            }
+            3 -> {
+                val id = activeBackboneDownloadId
+                activeBackboneDownloadId = -1L
+                if (id >= 0L) downloadManager.remove(id)
+                voicePrefs.edit().remove("tts_download_backbone").apply()
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = "重新检查语音模型"
+            }
+            4 -> {
+                val id = activeDecoderDownloadId
+                activeDecoderDownloadId = -1L
+                if (id >= 0L) downloadManager.remove(id)
+                voicePrefs.edit().remove("tts_download_decoder").apply()
+                ttsModelButton.isEnabled = true
+                ttsModelButton.text = "重新检查语音模型"
+            }
+        }
+        engineStatus.text = "$name 已请求取消下载。"
     }
 
     private fun deleteManagedModel(index: Int, file: File, name: String) {
