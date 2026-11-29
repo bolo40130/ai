@@ -1,0 +1,42 @@
+# Android / Gradle build output
+.gradle/
+.kotlin/
+**/build/
+.ci/android-test-diagnostics/
+local.properties
+
+# IDE and local machine state
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local signing material and secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+
+# Generated Android packages
+*.apk
+*.aab
+*.part
+
+# Downloaded model weights and local model caches
+/models/
+model-cache/
+**/model-cache/
+*.gguf
+*.litertlm
+*.onnx
+*.onnx.data
+*.tflite
+*.safetensors
+
+# Private voice recordings and local-only voice data
+voice-samples/
+local-audio/
+private-audio/
