@@ -4770,7 +4770,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (id >= 0L) downloadManager.remove(id)
                 voicePrefs.edit().remove("tts_download_decoder").apply()
                 ttsModelButton.isEnabled = true
-                ttsModelButton.text = "重新检查语音模型"
+                ttsModelButton.text = if (activeBackboneDownloadId >= 0L) "语音模型下载中…" else "重新检查语音模型"
             }
         }
         engineStatus.text = "$name 已请求取消下载。"
