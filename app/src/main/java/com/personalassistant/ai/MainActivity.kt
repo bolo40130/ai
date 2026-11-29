@@ -264,13 +264,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
                         val downloadedMb = downloaded / (1024L * 1024L)
                         val totalMb = total / (1024L * 1024L)
-                        val speedLabel = when {
-                            speedBytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, " · %.1f MB/s", speedBytes / (1024.0 * 1024.0))
-                            speedBytes > 0L -> " · " + (speedBytes / 1024L).coerceAtLeast(1L) + " KB/s"
-                            else -> ""
-                        }
+                        val speedText = TransferRateFormatter.speed(speedBytes)
+                        val speedLabel = if (speedText.isNotEmpty()) " · $speedText" else ""
                         val remainingSeconds = if (speedBytes > 0L) (total - downloaded).coerceAtLeast(0L) / speedBytes else 0L
-                        val etaLabel = if (remainingSeconds > 0L) " · 剩余 ${remainingSeconds / 60L}分${remainingSeconds % 60L}秒" else ""
+                        val etaText = TransferRateFormatter.eta(remainingSeconds)
+                        val etaLabel = if (etaText.isNotEmpty()) " · $etaText" else ""
                         engineStatus.text = "聊天模型下载中 · $percent% · $downloadedMb / $totalMb MB$speedLabel$etaLabel"
                     } else {
                         engineStatus.text = "聊天模型下载中 · 正在获取文件大小…"
@@ -3056,15 +3054,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrModelManager.install { progress ->
                     val statusText = if (progress.totalBytes > 0L) {
                             val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
-                            val speed = if (progress.speedBytesPerSecond >= 1024L * 1024L) {
-                                " · " + String.format(java.util.Locale.ROOT, "%.1f MB/s", progress.speedBytesPerSecond / (1024.0 * 1024.0))
-                            } else if (progress.speedBytesPerSecond > 0L) {
-                                " · " + (progress.speedBytesPerSecond / 1024L).coerceAtLeast(1L) + " KB/s"
-                            } else ""
-                            val eta = if (progress.estimatedRemainingSeconds > 0L) {
-                                val seconds = progress.estimatedRemainingSeconds
-                                " · 剩余 " + (seconds / 60L) + "分" + (seconds % 60L) + "秒"
-                            } else ""
+                            val speedText = TransferRateFormatter.speed(progress.speedBytesPerSecond)
+                            val speed = if (speedText.isNotEmpty()) " · $speedText" else ""
+                            val etaText = TransferRateFormatter.eta(progress.estimatedRemainingSeconds)
+                            val eta = if (etaText.isNotEmpty()) " · $etaText" else ""
                         progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）" + speed + eta
                     } else progress.phase
                     AppStorageCoordinator.asrModelInstallStatus = statusText
