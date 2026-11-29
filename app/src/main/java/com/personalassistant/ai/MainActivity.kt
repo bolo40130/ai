@@ -29,6 +29,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -247,13 +248,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 18)
+            setPadding(24, 18, 24, 14)
         }
 
         root.addView(TextView(this).apply {
             text = "Personal AI"
-            textSize = 26f
+            textSize = 24f
         })
+
+        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chatTabButton = Button(this).apply { text = "聊天" }
+        val toolsTabButton = Button(this).apply { text = "工具与设置" }
+        navigation.addView(chatTabButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        root.addView(navigation)
+
+        engineStatus = TextView(this).apply {
+            text = "本地 AI：尚未安装模型"
+            textSize = 13f
+            setPadding(0, 4, 0, 6)
+        }
+        root.addView(engineStatus)
+        pendingMemoryError?.let { engineStatus.text = it }
+
+        val contentFrame = FrameLayout(this)
+        val chatScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val toolsScroll = ScrollView(this).apply {
+            isFillViewport = true
+            visibility = View.GONE
+        }
+        val toolsContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 18)
+        }
+        toolsScroll.addView(toolsContent)
+        contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        contentFrame.addView(toolsScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(contentFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        chatTabButton.text = "聊天 ✓"
+        chatTabButton.setOnClickListener {
+            chatScreen.visibility = View.VISIBLE
+            toolsScroll.visibility = View.GONE
+            chatTabButton.text = "聊天 ✓"
+            toolsTabButton.text = "工具与设置"
+        }
+        toolsTabButton.setOnClickListener {
+            chatScreen.visibility = View.GONE
+            toolsScroll.visibility = View.VISIBLE
+            chatTabButton.text = "聊天"
+            toolsTabButton.text = "工具与设置 ✓"
+        }
 
         modeButton = Button(this).apply {
             text = "Italiano · 中文"
@@ -263,7 +320,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
-        root.addView(modeButton)
+        chatScreen.addView(modeButton)
 
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
@@ -322,6 +379,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         }
+        toolsContent.addView(TextView(this).apply {
+            text = "意大利语学习"
+            textSize = 18f
+            setPadding(0, 4, 0, 4)
+        })
         val learningControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         learningControls.addView(learningModeButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -329,31 +391,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        root.addView(learningControls)
-        root.addView(Button(this).apply {
+        toolsContent.addView(learningControls)
+        toolsContent.addView(Button(this).apply {
             text = "意大利语跟读练习"
             setOnClickListener { showPronunciationPracticeDialog() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "学习进度 / 错题本"
             setOnClickListener { showItalianLearningProgress() }
         })
 
-        engineStatus = TextView(this).apply {
-            text = "本地 AI：尚未安装模型"
-            textSize = 13f
-            setPadding(0, 6, 0, 6)
-        }
-        root.addView(engineStatus)
-        pendingMemoryError?.let { engineStatus.text = it }
-
+        toolsContent.addView(TextView(this).apply {
+            text = "本地模型"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
         downloadButton = Button(this).apply {
             text = "下载本地模型（约 614 MB）"
             setOnClickListener { installModel() }
         }
-        root.addView(downloadButton)
+        toolsContent.addView(downloadButton)
 
-        root.addView(TextView(this).apply {
+        toolsContent.addView(TextView(this).apply {
             text = "离线语音识别（断网可用）"
             textSize = 18f
             setPadding(0, 12, 0, 2)
@@ -362,7 +421,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 13f
             text = if (asrModelManager.isInstalled()) "Whisper tiny 多语言模型已安装。识别音频只在本机处理。" else "首次使用需下载约 116 MB 的中意多语言模型；下载后可断网识别。"
         }
-        root.addView(asrStatus)
+        toolsContent.addView(asrStatus)
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         asrModeButton = Button(this).apply {
             text = asrModeLabel(asrMode)
@@ -374,9 +433,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { installOfflineAsrModel() }
         }
         asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(asrControls)
+        toolsContent.addView(asrControls)
 
-        root.addView(TextView(this).apply {
+        toolsContent.addView(TextView(this).apply {
             text = "我的声音（仅保存在本机）"
             textSize = 18f
             setPadding(0, 12, 0, 2)
@@ -385,14 +444,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 13f
             text = "尚未导入声音文件"
         }
-        root.addView(voiceStatus)
-        root.addView(TextView(this).apply {
+        toolsContent.addView(voiceStatus)
+        toolsContent.addView(TextView(this).apply {
             text = "请分别为中文和意大利语导入你本人的清晰语音，或已获明确授权的声音样本。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
         fun addLanguageVoiceControls(language: String, title: String) {
-            root.addView(TextView(this).apply {
+            toolsContent.addView(TextView(this).apply {
                 text = "$title 声音档案"
                 textSize = 15f
                 setPadding(0, 8, 0, 0)
@@ -414,7 +473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prepareVoiceReference()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            root.addView(importAndPrepare)
+            toolsContent.addView(importAndPrepare)
 
             val profileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             profileActions.addView(Button(this).apply {
@@ -433,7 +492,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     deleteVoiceSample(language)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            root.addView(profileActions)
+            toolsContent.addView(profileActions)
         }
         // Mixed speech selects the matching zh/it embedding at language-segment boundaries.
         // The user imports one source audio file for each language; no in-app voice recording is needed.
@@ -444,56 +503,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "下载说话人特征模型（约 45 MB）"
             setOnClickListener { installSpeakerEncoder() }
         }
-        root.addView(speakerEncoderButton)
+        toolsContent.addView(speakerEncoderButton)
 
         ttsModelButton = Button(this).apply {
             text = "下载语音合成模型（约 1.12 GB）"
             setOnClickListener { installTtsModels() }
         }
-        root.addView(ttsModelButton)
-        root.addView(Button(this).apply {
+        toolsContent.addView(ttsModelButton)
+        toolsContent.addView(Button(this).apply {
             text = "模型管理 · 查看空间 / 删除 / 重新下载"
             setOnClickListener { showModelManagement() }
         })
 
-        root.addView(Button(this).apply {
+        toolsContent.addView(TextView(this).apply {
+            text = "记忆与数据"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
+        toolsContent.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
             setOnClickListener { showLongTermMemories() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "阶段总结 · 查看 / 新建 / 更新"
             setOnClickListener { showStageSummaries() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "自动滚动摘要 · 生成 / 更新"
             setOnClickListener { generateRollingSummary() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "对话历史 · 搜索 / 删除 / 新对话"
             setOnClickListener { showConversationHistory() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "加密备份 / 恢复（记忆 + 中意声音档案）"
             setOnClickListener { showPortableBackupMenu() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "设备性能诊断"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(TextView(this).apply {
+            text = "意大利语学习工具"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
+        toolsContent.addView(Button(this).apply {
             text = "意大利语词汇本 · 今日复习"
             setOnClickListener { showVocabularyNotebook() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "意大利语学习进度 · 语法纠错记录"
             setOnClickListener { showItalianLearningDashboard() }
         })
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "意大利语主动学习计划 · 今日任务"
             setOnClickListener { showItalianStudyPlan() }
         })
 
-        root.addView(Button(this).apply {
+        toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
@@ -531,7 +600,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 12)
         }
         chatScroll.addView(conversation)
-        root.addView(chatScroll, LinearLayout.LayoutParams(
+        chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
@@ -574,7 +643,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { cancelCurrentResponse() }
         }
         controls.addView(cancelButton)
-        root.addView(controls)
+        chatScreen.addView(controls)
 
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
