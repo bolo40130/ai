@@ -73,6 +73,21 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun contentRangeParserRejectsMalformedAndImpossibleRanges() {
+        val valid = OfflineAsrModelManager.parseContentRange(
+            "Bytes 1024-${OfflineAsrModelManager.ARCHIVE_BYTES - 1L}/${OfflineAsrModelManager.ARCHIVE_BYTES}"
+        )
+        assertEquals(1024L, valid?.start)
+        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES - 1L, valid?.endInclusive)
+        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES, valid?.total)
+
+        assertTrue(OfflineAsrModelManager.parseContentRange(null) == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes nope-100/200") == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes 100-50/200") == null)
+        assertTrue(OfflineAsrModelManager.parseContentRange("bytes 100-200/200") == null)
+    }
+
+    @Test
     fun checksumParserRejectsPathLikeExpectedFilename() {
         val manifest = "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
         assertThrows(IllegalArgumentException::class.java) {
