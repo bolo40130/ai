@@ -4665,14 +4665,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val exists = file.exists()
             val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                 else if (file.isFile) file.length() else 0L
-            val transferActive = when (index) {
-                0 -> activeDownloadId >= 0L
-                1 -> AppStorageCoordinator.asrModelInstallInProgress || pendingAsrInstallRequest != null
-                2 -> activeSpeakerEncoderDownloadId >= 0L
-                3 -> activeBackboneDownloadId >= 0L
-                4 -> activeDecoderDownloadId >= 0L
-                else -> false
-            }
+            val transferActive = isManagedModelTransferActive(index)
             val verified = when (index) {
                 0 -> modelIntegrityCache.isVerified()
                 1 -> runCatching { asrModelManager.isInstalled() }.getOrDefault(false)
@@ -4769,7 +4762,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (id >= 0L) downloadManager.remove(id)
                 voicePrefs.edit().remove("tts_download_backbone").apply()
                 ttsModelButton.isEnabled = true
-                ttsModelButton.text = "重新检查语音模型"
+                ttsModelButton.text = if (activeDecoderDownloadId >= 0L) "语音模型下载中…" else "重新检查语音模型"
             }
             4 -> {
                 val id = activeDecoderDownloadId
