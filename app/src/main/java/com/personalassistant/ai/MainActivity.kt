@@ -286,6 +286,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // on these cache work trees.
             File(cacheDir, "portable-backup-create").deleteRecursively()
             File(cacheDir, "portable-backup-restore").deleteRecursively()
+            File(cacheDir, "portable-backup-transfer.paib").delete()
+            File(cacheDir, "portable-backup-transfer.paib.tmp").delete()
         }
     }
 
