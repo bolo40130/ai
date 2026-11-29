@@ -15,7 +15,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Unit coverage for checksum parsing, VAD bounds, silence handling and repeated-word stitching.
 - [ ] Final-head CI and emulator instrumentation must pass.
 - [ ] ROG Phone 7 airplane-mode, Chinese/Italian/mixed WER, cold-start, real-time factor, memory, thermal and battery tests.
-- Limitation: auto-mixed detection is per VAD segment, not word-level code-switching inside one uninterrupted segment. Interrupted model downloads restart; byte-range resume is not yet implemented.
+- Limitation: auto-mixed detection is per VAD segment, not word-level code-switching inside one uninterrupted segment. Whisper archive downloads retain partial data and resume with HTTP Range only after strict Content-Range validation; the pinned final SHA-256 remains authoritative. No ETag is used because the release URL and checksum are pinned.
 
 ### 2. Voice reference and cloning pipeline
 
@@ -53,7 +53,7 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] Activity destruction cancels/cleans active ASR capture and native handles through serialized workers.
 - [x] Add process-death restore recovery and Activity-recreation-safe process-wide operation guards.
 - [ ] Test low storage, permission denial, OOM, interrupted downloads, and no data loss on ROG Phone 7.
-- [ ] Review all plaintext temporary-file paths and verify cleanup on each failure branch.
+- [x] Review voice-profile and portable-backup plaintext temporary paths; add per-buffer zeroization, allowlisted process-start cleanup after process death, and stale backup work-tree cleanup. Continue reviewing any newly added temporary paths.
 
 ### 5. Physical device acceptance
 
@@ -81,8 +81,8 @@ This roadmap is the delivery checklist for the single integrated branch and fina
 - [x] SHA-256 verification for model artifacts; ASR archive extraction uses staging and rollback.
 - [x] GPU-first / CPU fallback for the local chat runtime.
 - [x] Add unified model inventory, approximate storage estimate and per-model file status.
-- [x] Add guarded model deletion and reuse existing download flows for reinstall.\n- [ ] Add explicit model-version compatibility checks and cryptographic status display in the inventory.
-- [ ] Add byte-resume for ASR downloads only with validated HTTP Range/ETag behavior.
+- [x] Add guarded model deletion and reuse existing download flows for reinstall; preserve active download IDs if DownloadManager cancellation fails, and never delete a destination while a transfer may still be writing.\n- [x] Pin chat and ZONOS3 model source revisions; display source revision and expected SHA-256 fingerprints in the inventory, and validate the exact chat-model byte count before hashing.
+- [x] Add byte-range resume for ASR downloads with strict HTTP Content-Range checks, exact archive-size checks and final pinned SHA-256 verification; ETag is not relied on.
 - [ ] Test low-storage and network interruption recovery.
 
 ### 3. Performance and cancellation
