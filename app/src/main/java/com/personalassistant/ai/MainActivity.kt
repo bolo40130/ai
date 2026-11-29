@@ -87,8 +87,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activeSpeechFlushRequested: AtomicBoolean? = null
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
-    @Volatile private var nativeTtsReady = false
-    @Volatile private var nativeTtsLoadInProgress = false
+    private var nativeTtsReady: Boolean
+        get() = AppStorageCoordinator.nativeTtsRuntimeReady
+        set(value) { AppStorageCoordinator.nativeTtsRuntimeReady = value }
+    private var nativeTtsLoadInProgress: Boolean
+        get() = AppStorageCoordinator.nativeTtsLoadInProgress
+        set(value) { AppStorageCoordinator.nativeTtsLoadInProgress = value }
     private var tts: TextToSpeech? = null
     private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
     private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
