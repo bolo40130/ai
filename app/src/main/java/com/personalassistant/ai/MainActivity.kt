@@ -1800,9 +1800,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         engineStatus.text = "两个语音模型均已校验通过，正在自动安装并加载…"
                         loadNativeTtsModels(backboneFile, decoderFile)
                     } else {
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "语音模型下载中…"
-                        engineStatus.text = "${asset.fileName} 已校验通过，等待另一个模型下载完成。"
+                        val otherTransferActive = if (otherAsset.id == "backbone") {
+                            activeBackboneDownloadId >= 0L
+                        } else {
+                            activeDecoderDownloadId >= 0L
+                        }
+                        ttsModelButton.isEnabled = !otherTransferActive
+                        ttsModelButton.text = if (otherTransferActive) {
+                            "语音模型下载中…"
+                        } else {
+                            "继续下载缺失语音模型"
+                        }
+                        engineStatus.text = if (otherTransferActive) {
+                            "${asset.fileName} 已校验通过，正在等待另一个模型下载完成。"
+                        } else {
+                            "${asset.fileName} 已校验通过；另一个模型未安装或下载已取消，点击按钮可继续下载。"
+                        }
                     }
                 }
             }
