@@ -218,6 +218,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelLoadInProgress = false
     @Volatile private var activeModelLoadLease: AppWorkGate.Lease? = null
     private var activeSpeakerEncoderDownloadId = -1L
+    @Volatile private var speakerVerificationInProgress = false
     private var activeBackboneDownloadId = -1L
     private var activeDecoderDownloadId = -1L
     private var receiverRegistered = false
@@ -607,7 +608,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLanguageVoiceControls("it", "意大利语")
 
         speakerEncoderButton = Button(this).apply {
-            text = "下载说话人特征模型（约 45 MB）"
+            text = if (speakerEncoderFile.isFile) "检查说话人特征模型" else "下载说话人特征模型（约 45 MB）"
             setOnClickListener { installSpeakerEncoder() }
         }
         toolsContent.addView(speakerEncoderButton)
@@ -1216,9 +1217,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyDownloadedSpeakerEncoder() {
+        if (speakerVerificationInProgress) return
+        speakerVerificationInProgress = true
         speakerEncoderButton.isEnabled = false
         speakerEncoderButton.text = "正在校验说话人特征模型…"
-        verifyExecutor.execute {
+        try {
+            verifyExecutor.execute {
             val valid = try {
                 if (!speakerEncoderFile.isFile ||
                     speakerEncoderFile.length() != SPEAKER_ENCODER_BYTES
@@ -1234,6 +1238,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (_: Exception) { false }
             runOnUiThread {
+                speakerVerificationInProgress = false
+                if (activityDestroyed) return@runOnUiThread
                 activeSpeakerEncoderDownloadId = -1L
                 downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
@@ -1246,6 +1252,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
                 }
+            }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            speakerVerificationInProgress = false
+            if (!activityDestroyed) {
+                speakerEncoderButton.isEnabled = true
+                speakerEncoderButton.text = "重新检查说话人特征模型"
+                voiceStatus.text = "无法启动说话人模型校验：" + (error.message ?: "任务队列已关闭")
             }
         }
     }
@@ -4818,6 +4832,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.text = "🎙 离线识别"
         }
         refreshRestoredConversationIfNeeded()
+        if (::speakerEncoderButton.isInitialized && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
+            verifyDownloadedSpeakerEncoder()
+        }
         if (::ttsModelButton.isInitialized && (nativeTtsReady || nativeTtsLoadInProgress || voicePrefs.getBoolean("tts_auto_load_pending", false))) {
             ttsModelButton.isEnabled = !nativeTtsLoadInProgress
             ttsModelButton.text = when {
