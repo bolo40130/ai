@@ -4641,12 +4641,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             File(asrParent, file.name + ".previous").deleteRecursively()
                             deleteOnWorker()
                         } else {
-                        deleteLease.close()
-                        runOnUiThread {
-                            if (!activityDestroyed) engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
+                            deleteLease.close()
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "离线识别引擎释放失败，模型文件未删除。"
+                                }
+                            }
                         }
                     }
-                }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
                     deleteLease.close()
                     engineStatus.text = "无法启动离线识别模型释放：" + (error.message ?: "任务队列已关闭")
