@@ -4335,8 +4335,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
             return
         }
-        val segments = VoiceLanguageSegmenter.split(text)
-        val mixed = segments.map { it.language }.distinct().size > 1
+        val segments = VoiceLanguageSegmenter.split(text).flatMap { languageRun ->
+            SpeechSegmenter.splitAll(languageRun.text).map { chunk ->
+                VoiceTextSegment(languageRun.language, chunk)
+            }
+        }
+        val mixed = segments.size > 1 || segments.map { it.language }.distinct().size > 1
         val playbackEpoch = streamEpoch
 
         if (mixed) {
@@ -4350,7 +4354,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     queueManualTts { speakText(text) }
                     return
                 }
-                engineStatus.text = "正在按中文和意大利语分别使用你的声音生成…"
+                engineStatus.text = "正在分句使用你的声音生成语音…"
                 nativeTtsBusy = true
                 try {
                     verifyExecutor.execute {
@@ -4391,13 +4395,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = "已按中文和意大利语切换使用你的声音完成朗读。"
+                                    engineStatus.text = "已完成分句克隆语音朗读。"
                                 }
                             }
                         } catch (error: Throwable) {
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = "混合语音生成失败：" +
+                                    engineStatus.text = "分句克隆语音生成失败：" +
                                         (error.message ?: "原生合成错误")
                                 }
                             }
