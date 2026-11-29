@@ -69,3 +69,36 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - Native voice/TTS source code and ARM64 build workflow exist; successful phone-side loading, pronunciation, similarity and thermal behavior are not yet accepted.
 - The Italian tutor is prompt-guided rather than fine-tuned.
 - Production signing and physical-device acceptance remain separate release gates.
+
+
+## 2026-11-29 final source review (main: 7afc002af4d2d8048eebbffee6fac70e6c0c2155)
+
+### Repository state
+- PRs #23–#30 are merged; no open pull requests were returned by GitHub at the time of review.
+- Repository visibility remains private.
+- The latest main commit includes import-only voice profiles, mutually exclusive chat/TTS residency, separated chat/tools navigation, and two-row chat controls.
+- All workflows are manual-dispatch only. No post-merge workflow run, APK artifact, compiler result, unit-test result, or device test is available for this commit.
+
+### Static review observations
+- Android manifest requests only microphone and Internet permissions; app backup is disabled. User-selected audio and backup files are accessed through the system document picker.
+- Memory and voice assets use Android Keystore-backed AES-GCM at rest. Portable backups use a separate password-derived encryption key and bounded archive handling. Restore has an encrypted recovery journal and rollback path.
+- Native TTS and speaker-encoder JNI entry points validate required inputs and serialize native model access with native mutexes. This source review does not prove ABI compatibility, absence of native crashes, or correct model output.
+- Chat and TTS are mutually exclusive long-lived residents by policy. Whisper has a foreground idle-eviction path and may temporarily coexist with one primary runtime.
+- Activity teardown intentionally waits for in-flight native work before releasing model resources. Native generation is synchronous and cannot be forcibly interrupted; a stuck native call can therefore delay teardown/resource release. This requires device stress testing.
+- MainActivity remains a large Activity coordinating UI, storage, downloads, ASR, TTS, memory and lifecycle. This is a maintainability and regression risk; avoid broad refactoring until a passing APK baseline exists.
+- No onTrimMemory-driven runtime eviction was found in the reviewed Activity source. Android may reclaim the process under pressure; graceful recovery and reload behavior need device validation.
+- targetSdk is 35. Insets, edge-to-edge behavior, permission denial/regrant, configuration changes and background/foreground transitions must be checked on the actual Android version of the target phone.
+- The native-enabled workflow builds and packages the ARM64 JNI library but does not run JVM or instrumentation tests. The standard workflow runs tests but does not include ZONOS3 JNI. Both workflows need successful evidence before release acceptance.
+
+### Release gate — not yet passed
+- [ ] Native-enabled ARM64 APK builds from the exact main commit and its SHA-256 is recorded.
+- [ ] Standard JVM unit tests pass on the same source commit.
+- [ ] Android instrumentation tests pass, especially Keystore, migration, tamper detection and interrupted restore recovery.
+- [ ] APK inspection confirms package ID, min/target SDK, ARM64 JNI library, permissions and absence of bundled model weights.
+- [ ] ROG Phone 7 install/launch, navigation, permission, backup/restore and lifecycle smoke tests pass.
+- [ ] Chat, Whisper, ZONOS3 TTS and speaker encoder are exercised individually and in repeated switching sequences; peak PSS/native heap, temperature, battery and reload latency are recorded.
+- [ ] Stop/cancel, incoming call, screen off, app backgrounding, Activity recreation and 30-minute sustained use complete without crash, ANR, audio leak or corrupted data.
+- [ ] Offline mode is verified after all required model assets are downloaded.
+- [ ] Upgrade/signature behavior and encrypted backup recovery are verified before using real personal data.
+
+**Conclusion:** source review only. The repository is not yet certified as stable for daily use. Do not install it as a replacement for a trusted daily-use app, and do not use irreplaceable memory/voice data until the build and device gates above pass.
