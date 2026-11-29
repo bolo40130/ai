@@ -4693,6 +4693,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrDefault(-1L)
         val ttsBackboneIntegrity = ModelIntegrityCache(backbone, TtsModelStore.backbone.sha256)
         val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
+        val sourcePins = listOf(
+            "e6687177" to EXPECTED_SHA256,
+            "asr-models" to OfflineAsrModelManager.CHECKSUM_MANIFEST_SHA256,
+            "d78708d6" to SPEAKER_ENCODER_SHA256,
+            "d78708d6" to TtsModelStore.backbone.sha256,
+            "d78708d6" to TtsModelStore.decoder.sha256
+        )
         val labels = entries.mapIndexed { index, (name, file) ->
             val exists = file.exists()
             val bytes = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -4712,7 +4719,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 verified -> "已校验"
                 else -> "待校验"
             }
-            "$name · $state · ${bytes / (1024L * 1024L)} MB"
+            val (revision, expectedSha) = sourcePins[index]
+            val shaLabel = if (index == 1) "清单SHA" else "SHA"
+            "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel ${expectedSha.take(8)}"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("本地模型管理（可用空间：${available} MB）")
@@ -5511,14 +5520,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val ASR_IDLE_EVICTION_MS = 60_000L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
+        private const val MODEL_SOURCE_REVISION = "e6687177e00897731e7716267eebd4eba0dde7c2"
         private const val SPEAKER_ENCODER_FILE_NAME = "spk-encoder.gguf"
-        private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/gguf/spk-encoder.gguf"
+        private const val SPEAKER_ENCODER_SOURCE_REVISION = "d78708d60375ab377501bad854bfe111b0b28d63"
+        private const val SPEAKER_ENCODER_URL = "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/d78708d60375ab377501bad854bfe111b0b28d63/gguf/spk-encoder.gguf"
         private const val SPEAKER_ENCODER_BYTES = 45_385_728L
         private const val CHAT_MODEL_DOWNLOAD_ESTIMATE_BYTES = 614L * 1024L * 1024L
         private const val DOWNLOAD_STORAGE_SAFETY_MARGIN_BYTES = 128L * 1024L * 1024L
         private const val SPEAKER_ENCODER_SHA256 = "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
         private const val MODEL_URL =
-            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
+            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/e6687177e00897731e7716267eebd4eba0dde7c2/Qwen3-0.6B.litertlm"
         private const val EXPECTED_SHA256 =
             "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"
     }
