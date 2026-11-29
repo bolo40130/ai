@@ -1213,7 +1213,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelVerificationRetryScheduled = true
                 mainHandler.postDelayed({
                     modelVerificationRetryScheduled = false
-                    if (!activityDestroyed) verifyDownloadedModel()
+                    if (!activityDestroyed && activeDownloadId == verifyingDownloadId) {
+                        verifyDownloadedModel()
+                    }
                 }, 1_000L)
             }
             return
@@ -1240,7 +1242,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed) return@runOnUiThread
                     // A user may cancel while the checksum worker is running. Ignore
                     // its late result so it cannot load a cancelled transfer.
-                    if (activeDownloadId != verifyingDownloadId) return@runOnUiThread
+                    if (activeDownloadId != verifyingDownloadId) {
+                        // A replacement transfer may already be running. Resume its
+                        // progress watcher instead of dropping its completion event.
+                        if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
+                        return@runOnUiThread
+                    }
                     activeDownloadId = -1L
                     chatDownloadMissingCount = 0
                     lastChatDownloadBytes = -1L
@@ -1354,7 +1361,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (activityDestroyed) return@runOnUiThread
                 // Cancellation invalidates this transfer while the background
                 // checksum may still be running; do not publish its stale result.
-                if (activeSpeakerEncoderDownloadId != verifyingDownloadId) return@runOnUiThread
+                if (activeSpeakerEncoderDownloadId != verifyingDownloadId) {
+                    // A replacement download may have completed while this checksum
+                    // was running. Reconcile its DownloadManager state after release.
+                    if (activeSpeakerEncoderDownloadId >= 0L) reconcilePrimaryDownloads()
+                    return@runOnUiThread
+                }
                 activeSpeakerEncoderDownloadId = -1L
                 downloadPrefs.edit().remove("speaker_download_id").apply()
                 speakerEncoderButton.isEnabled = true
@@ -1731,7 +1743,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         activeDecoderDownloadId == downloadId
                     }
-                    if (!stillCurrent) return@runOnUiThread
+                    if (!stillCurrent) {
+                        if (activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
+                            reconcileTtsDownloads()
+                        }
+                        return@runOnUiThread
+                    }
                     if (asset.id == "backbone" && activeBackboneDownloadId == downloadId) {
                         activeBackboneDownloadId = -1L
                         voicePrefs.edit().remove("tts_download_backbone").apply()
