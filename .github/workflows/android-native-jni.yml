@@ -1,6 +1,16 @@
 name: Android native voice and TTS build
 
 on:
+  # Native cross-compilation is the expensive integrated artifact build. Run it
+  # automatically only after changes reach main, not for every pull request.
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - ".github/workflows/android-native-jni.yml"
   workflow_dispatch:
 
 permissions:
@@ -48,10 +58,6 @@ jobs:
           git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
           test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
-
-          # Upstream wires a host Cargo build to this imported target. The Android
-          # workflow supplies its own ARM64 static archive, so drop only that host
-          # dependency while keeping the pinned upstream target and headers intact.
           sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
 
       - name: Cross-compile ZONOS3 text normalizer for Android arm64
@@ -69,7 +75,7 @@ jobs:
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon
+          arguments: testDebugUnitTest assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon
 
       - name: Verify native ARM64 library and record APK checksum
         shell: bash
