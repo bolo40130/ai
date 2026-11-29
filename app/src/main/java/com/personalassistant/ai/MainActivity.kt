@@ -1346,11 +1346,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun run() {
             if (activityDestroyed) return
             var hasActiveDownload = false
-            fun refresh(id: Long, label: String, target: TextView, onSuccess: () -> Unit, onFailure: () -> Unit) {
+            fun refresh(id: Long, label: String, target: TextView, onSuccess: (Long) -> Unit, onFailure: () -> Unit) {
                 if (id < 0L) return
                 val snapshot = queryDownloadUiSnapshot(id, label) ?: return
                 target.text = snapshot.text
-                if (snapshot.successful) onSuccess()
+                if (snapshot.successful) onSuccess(id)
                 if (snapshot.failed) onFailure()
                 if (snapshot.active) hasActiveDownload = true
             }
@@ -1358,21 +1358,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeSpeakerEncoderDownloadId,
                 "说话人特征模型",
                 voiceStatus,
-                { verifyDownloadedSpeakerEncoder() },
+                { _ -> verifyDownloadedSpeakerEncoder() },
                 { reconcilePrimaryDownloads() }
             )
             refresh(
                 activeBackboneDownloadId,
                 "ZONOS3 主模型",
                 engineStatus,
-                { verifyDownloadedTtsAsset(TtsModelStore.backbone, activeBackboneDownloadId) },
+                { completedId -> verifyDownloadedTtsAsset(TtsModelStore.backbone, completedId) },
                 { reconcileTtsDownloads() }
             )
             refresh(
                 activeDecoderDownloadId,
                 "ZONOS3 解码器",
                 engineStatus,
-                { verifyDownloadedTtsAsset(TtsModelStore.decoder, activeDecoderDownloadId) },
+                { completedId -> verifyDownloadedTtsAsset(TtsModelStore.decoder, completedId) },
                 { reconcileTtsDownloads() }
             )
             if (hasActiveDownload) mainHandler.postDelayed(this, 1_000L)
