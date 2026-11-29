@@ -50,6 +50,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         cancelled = false
     }
 
+    /** True when a complete or partial archive can be verified/resumed after process death. */
+    fun hasPendingArchive(): Boolean {
+        val parent = modelDirectory.absoluteFile.parentFile ?: return false
+        val archive = File(parent, "$ARCHIVE_NAME.part")
+        return archive.isFile && archive.length() in 1L..ARCHIVE_BYTES
+    }
+
     fun isInstalled(): Boolean {
         val marker = File(modelDirectory, ".verified")
         if (!marker.isFile) return false
