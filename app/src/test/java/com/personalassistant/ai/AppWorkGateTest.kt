@@ -150,6 +150,38 @@ class AppWorkGateTest {
     }
 
     @Test
+    fun concurrentCancelAndGrantRaceNeverLeaksTheReservedLease() {
+        repeat(100) {
+            val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
+            val grantedLease = java.util.concurrent.atomic.AtomicReference<AppWorkGate.Lease?>()
+            val request = AppWorkGate.request(AppWorkGate.Task.CHAT) {
+                grantedLease.set(it)
+            }
+            val start = java.util.concurrent.CountDownLatch(1)
+            val cancel = Thread {
+                start.await()
+                request.cancel()
+            }
+            val release = Thread {
+                start.await()
+                blocker.close()
+            }
+
+            cancel.start()
+            release.start()
+            start.countDown()
+            cancel.join()
+            release.join()
+
+            // If grant won the race, the callback owns the lease and must release it.
+            grantedLease.get()?.close()
+            assertFalse(request.isPending)
+            assertEquals(0, AppWorkGate.pendingCountForTest())
+            assertEquals(null, AppWorkGate.activeTaskForTest())
+        }
+    }
+
+    @Test
     fun pendingTaskInspectionDistinguishesAnotherWorkClass() {
         val blocker = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)!!
         val asr = AppWorkGate.request(AppWorkGate.Task.OFFLINE_ASR) { it.close() }
