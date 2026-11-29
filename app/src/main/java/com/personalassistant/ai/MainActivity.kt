@@ -4666,7 +4666,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             val verified = when (index) {
                 0 -> modelIntegrityCache.isVerified()
-                1 -> asrModelManager.isInstalled()
+                1 -> runCatching { asrModelManager.isInstalled() }.getOrDefault(false)
                 2 -> speakerEncoderIntegrityCache.isVerified()
                 3 -> ttsBackboneIntegrity.isVerified()
                 4 -> ttsDecoderIntegrity.isVerified()
