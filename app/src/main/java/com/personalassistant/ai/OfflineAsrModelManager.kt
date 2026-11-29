@@ -292,8 +292,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 val rangeStart = match.groupValues[1].toLong()
                 val rangeEnd = match.groupValues[2].toLong()
                 val rangeTotal = match.groupValues[3].toLong()
-                require(rangeStart == offset && rangeEnd >= rangeStart && rangeTotal == ARCHIVE_BYTES) {
-                    "Server returned a mismatched Whisper resume range"
+                require(rangeStart == offset && rangeEnd == ARCHIVE_BYTES - 1L && rangeTotal == ARCHIVE_BYTES) {
+                    "Server returned a mismatched or incomplete Whisper resume range"
                 }
             } else if (response == HttpURLConnection.HTTP_OK) {
                 // A mirror may ignore Range. Restart from byte zero rather than append.
