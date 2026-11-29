@@ -1149,8 +1149,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return try {
             val storagePath = destination.parentFile?.absolutePath ?: filesDir.absolutePath
             val availableBytes = StatFs(storagePath).availableBytes
-            val requiredBytes = estimatedBytes.coerceAtLeast(0L) + safetyMarginBytes
-            if (availableBytes >= requiredBytes) {
+            val requiredBytes = ModelDownloadStoragePolicy.requiredBytes(estimatedBytes, safetyMarginBytes)
+            if (ModelDownloadStoragePolicy.hasEnoughSpace(availableBytes, estimatedBytes, safetyMarginBytes)) {
                 true
             } else {
                 val requiredMb = requiredBytes / (1024L * 1024L)
