@@ -4757,7 +4757,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         val labels = entries.mapIndexed { index, (name, file) ->
             val asrArchive = if (index == 1) {
-                File(asrDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME)
+                File(asrDirectory.parentFile, OfflineAsrModelManager.ARCHIVE_NAME + ".part")
             } else null
             val asrPartialDownload = index == 1 && asrModelManager.hasPendingArchive()
             val exists = file.exists() || asrPartialDownload
