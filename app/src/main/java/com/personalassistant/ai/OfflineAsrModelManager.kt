@@ -255,16 +255,29 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 throw IllegalStateException("Cannot publish the verified ASR model")
             }
             cachedInstalledModel = null
-            previous.deleteRecursively()
             onProgress(AsrInstallProgress("Checking installed Whisper model"))
             val installed = installedModel()
                 ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
+            // Keep the previous verified model until the newly published directory
+            // passes its final on-disk integrity check. Only then discard the backup.
+            previous.deleteRecursively()
             archive.delete()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
             return installed
         } catch (error: Exception) {
             staging.deleteRecursively()
-            if (!modelDirectory.exists() && previous.exists()) previous.renameTo(modelDirectory)
+            // If publication or the final verification failed, restore the previous
+            // verified model even when a broken new directory already exists.
+            if (previous.exists()) {
+                if (modelDirectory.exists()) modelDirectory.deleteRecursively()
+                if (!previous.renameTo(modelDirectory)) {
+                    throw IllegalStateException(
+                        "Whisper installation failed and the previous model could not be restored",
+                        error
+                    )
+                }
+                cachedInstalledModel = null
+            }
             throw error
         }
     }
