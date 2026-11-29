@@ -4863,8 +4863,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::ttsModelButton.isInitialized && !nativeTtsReady && !nativeTtsLoadInProgress &&
             !voicePrefs.getBoolean("tts_auto_load_pending", false)
         ) {
-            ttsModelButton.isEnabled = true
+            ttsModelButton.isEnabled = pendingTtsAssetVerificationIds.isEmpty()
             ttsModelButton.text = when {
+                pendingTtsAssetVerificationIds.isNotEmpty() -> "正在校验语音模型…"
                 activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L -> "语音模型下载中…"
                 TtsModelStore.file(this, TtsModelStore.backbone).isFile &&
                     TtsModelStore.file(this, TtsModelStore.decoder).isFile -> "检查并加载本地语音模型"
