@@ -4643,9 +4643,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     localEngine.unload { unloaded ->
                         if (!unloaded) {
-                        deleteLease.close()
-                        runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
-                        } else deleteOnWorker()
+                            deleteLease.close()
+                            runOnUiThread { engineStatus.text = "聊天模型仍在运行，无法删除。" }
+                        } else {
+                            deleteOnWorker()
+                        }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
                     deleteLease.close()
