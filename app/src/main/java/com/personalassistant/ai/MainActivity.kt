@@ -144,6 +144,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
     }
+    private val asrInstallUiRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (activityDestroyed || !asrActivityForeground) return
+            if (AppStorageCoordinator.asrModelInstallInProgress) {
+                if (::asrStatus.isInitialized) {
+                    AppStorageCoordinator.asrModelInstallStatus.takeIf { it.isNotBlank() }?.let {
+                        asrStatus.text = it
+                    }
+                }
+                mainHandler.postDelayed(this, 750L)
+                return
+            }
+            if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
+                if (asrModelManager.isInstalled()) {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "离线模型已安装"
+                    asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
+                } else {
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "重试下载离线模型"
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
+                        "离线模型尚未安装，可重新下载。"
+                    }
+                }
+            }
+        }
+    }
     private lateinit var localEngine: LocalModelEngine
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
@@ -2942,9 +2969,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrExecutor.execute {
             try {
                 asrModelManager.install { progress ->
-                    mainHandler.post {
-                        if (activityDestroyed) return@post
-                        asrStatus.text = if (progress.totalBytes > 0L) {
+                    val statusText = if (progress.totalBytes > 0L) {
                             val percent = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
                             val speed = if (progress.speedBytesPerSecond >= 1024L * 1024L) {
                                 " · " + String.format(java.util.Locale.ROOT, "%.1f MB/s", progress.speedBytesPerSecond / (1024.0 * 1024.0))
@@ -2955,10 +2980,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 val seconds = progress.estimatedRemainingSeconds
                                 " · 剩余 " + (seconds / 60L) + "分" + (seconds % 60L) + "秒"
                             } else ""
-                            progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）" + speed + eta
-                        } else progress.phase
+                        progress.phase + "：" + percent + "%（" + (progress.downloadedBytes / (1024 * 1024)) + " / " + (progress.totalBytes / (1024 * 1024)) + " MB）" + speed + eta
+                    } else progress.phase
+                    AppStorageCoordinator.asrModelInstallStatus = statusText
+                    mainHandler.post {
+                        if (activityDestroyed) return@post
+                        asrStatus.text = statusText
                     }
                 }
+                AppStorageCoordinator.asrModelInstallStatus = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
@@ -2966,11 +2996,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
             } catch (error: Exception) {
+                AppStorageCoordinator.asrModelInstallStatus = "离线模型安装失败：" + (error.message ?: "未知错误")
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "重试下载离线模型"
-                    asrStatus.text = "离线模型安装失败：" + (error.message ?: "未知错误")
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
                 }
             } finally {
                 AppStorageCoordinator.asrModelInstallInProgress = false
@@ -2979,6 +3010,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             AppStorageCoordinator.asrModelInstallInProgress = false
+            AppStorageCoordinator.asrModelInstallStatus = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
             installLease.close()
             asrDownloadButton.isEnabled = true
             asrDownloadButton.text = "重试下载离线模型"
@@ -4560,6 +4592,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
         try {
             asrExecutor.execute {
                 closeAsrEngineSynchronously()
@@ -4586,7 +4619,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AppStorageCoordinator.asrModelInstallInProgress -> {
                     asrDownloadButton.isEnabled = false
                     asrDownloadButton.text = "正在下载…"
-                    asrStatus.text = "离线语音模型仍在后台安装；页面重建不会取消下载。完成后重新进入此页即可刷新状态。"
+                    asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
+                        "离线语音模型仍在后台安装；页面重建不会取消下载。"
+                    }
+                    mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
+                    mainHandler.post(asrInstallUiRefreshRunnable)
                 }
             }
         }
@@ -4664,6 +4701,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         queuedChatMessage = null
         cancelChatOnGrant = false
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
         pendingAsrRequest?.cancel()
         pendingAsrRequest = null
         queuedAsrLease?.close()
