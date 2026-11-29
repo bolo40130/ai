@@ -162,11 +162,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 return
             }
+            val autoLoadPending = voicePrefs.getBoolean("tts_auto_load_pending", false)
+            if (!autoLoadPending && !nativeTtsLoadInProgress) {
+                if (::ttsModelButton.isInitialized) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新加载本地语音模型"
+                }
+                return
+            }
             if (nativeTtsLoadInProgress || (::ttsModelButton.isInitialized && !ttsModelButton.isEnabled)) {
                 mainHandler.postDelayed(this, 750L)
                 return
             }
-            if (voicePrefs.getBoolean("tts_auto_load_pending", false)) installTtsModels()
+            if (autoLoadPending) installTtsModels()
         }
     }
     private val asrInstallUiRefreshRunnable = object : Runnable {
@@ -1514,6 +1522,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         pendingTtsModelLoadRequest = null
                         if (!activityDestroyed) {
+                            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             ttsModelButton.isEnabled = true
                             ttsModelButton.text = "重新加载本地语音模型"
                             engineStatus.text = "等待设备资源超时或队列已满；模型文件仍已保存，可稍后重试。"
@@ -4774,7 +4783,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         refreshRestoredConversationIfNeeded()
         if (::ttsModelButton.isInitialized && (nativeTtsReady || nativeTtsLoadInProgress || voicePrefs.getBoolean("tts_auto_load_pending", false))) {
-            ttsModelButton.isEnabled = !nativeTtsLoadInProgress && !nativeTtsReady
+            ttsModelButton.isEnabled = !nativeTtsLoadInProgress
             ttsModelButton.text = when {
                 nativeTtsReady -> "本地语音模型已加载"
                 nativeTtsLoadInProgress -> "正在加载语音模型…"
