@@ -4457,6 +4457,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun deleteManagedModel(index: Int, file: File, name: String) {
         if (asrBusy || AppStorageCoordinator.asrModelInstallInProgress || nativeTtsBusy ||
+            nativeTtsLoadInProgress || speakerVerificationInProgress || modelVerificationInProgress ||
             localEngine.isGenerating || voiceImportInProgress || voicePrepareInProgress ||
             backupBusy || memorySendInProgress) {
             engineStatus.text = "当前有模型推理、音频或数据操作，暂时不能删除模型。"
@@ -4480,6 +4481,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!activityDestroyed) {
                             engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
                             else "$name 删除失败；原文件仍保留，请稍后重试。"
+                            if (deleted) {
+                                when (index) {
+                                    1 -> {
+                                        asrDownloadButton.isEnabled = true
+                                        asrDownloadButton.text = "下载离线识别模型"
+                                    }
+                                    2 -> {
+                                        speakerEncoderButton.isEnabled = true
+                                        speakerEncoderButton.text = "下载说话人特征模型（约 45 MB）"
+                                    }
+                                    3, 4 -> {
+                                        ttsModelButton.isEnabled = true
+                                        ttsModelButton.text = "下载语音合成模型（约 1.12 GB）"
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -4523,9 +4540,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     downloadManager.remove(activeSpeakerEncoderDownloadId)
                     activeSpeakerEncoderDownloadId = -1L
                 }
+                downloadPrefs.edit().remove("speaker_download_id").apply()
                 deleteOnWorker()
             }
             3, 4 -> {
+                pendingTtsModelLoadRequest?.cancel()
+                pendingTtsModelLoadRequest = null
+                voicePrefs.edit().remove("tts_download_backbone").remove("tts_download_decoder")
+                    .putBoolean("tts_auto_load_pending", false).apply()
                 verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
                 if (activeBackboneDownloadId >= 0L) {
                     downloadManager.remove(activeBackboneDownloadId)
