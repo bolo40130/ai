@@ -614,7 +614,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(speakerEncoderButton)
 
         ttsModelButton = Button(this).apply {
-            text = "下载语音合成模型（约 1.12 GB）"
+            val backboneExists = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone).isFile
+            val decoderExists = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder).isFile
+            text = if (backboneExists && decoderExists) "检查并加载本地语音模型" else "下载语音合成模型（约 1.12 GB）"
             setOnClickListener { installTtsModels() }
         }
         toolsContent.addView(ttsModelButton)
@@ -4857,6 +4859,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             mainHandler.removeCallbacks(ttsAutoLoadResumeRunnable)
             mainHandler.post(ttsAutoLoadResumeRunnable)
+        }
+        if (::ttsModelButton.isInitialized && !nativeTtsReady && !nativeTtsLoadInProgress &&
+            !voicePrefs.getBoolean("tts_auto_load_pending", false)
+        ) {
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = when {
+                activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L -> "语音模型下载中…"
+                TtsModelStore.file(this, TtsModelStore.backbone).isFile &&
+                    TtsModelStore.file(this, TtsModelStore.decoder).isFile -> "检查并加载本地语音模型"
+                else -> "下载语音合成模型（约 1.12 GB）"
+            }
         }
         if (::asrDownloadButton.isInitialized && ::asrStatus.isInitialized) {
             when {
