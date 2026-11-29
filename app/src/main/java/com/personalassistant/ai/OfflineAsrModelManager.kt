@@ -17,6 +17,42 @@ internal data class ParsedContentRange(
     val total: Long
 )
 
+/**
+ * Publishes a staged model directory while retaining the last verified copy
+ * until the new directory passes its final on-disk verification.
+ */
+internal object VerifiedDirectoryPublisher {
+    fun publish(
+        staging: File,
+        target: File,
+        previous: File,
+        verifyPublished: () -> Boolean
+    ) {
+        previous.deleteRecursively()
+        if (target.exists() && !target.renameTo(previous)) {
+            throw IllegalStateException("Cannot preserve the previous verified model")
+        }
+        try {
+            if (!staging.renameTo(target)) {
+                throw IllegalStateException("Cannot publish the verified model")
+            }
+            check(verifyPublished()) { "Published model failed its final integrity check" }
+            previous.deleteRecursively()
+        } catch (error: Exception) {
+            if (previous.exists()) {
+                if (target.exists()) target.deleteRecursively()
+                if (!previous.renameTo(target)) {
+                    throw IllegalStateException(
+                        "Model publication failed and the previous verified model could not be restored",
+                        error
+                    )
+                }
+            }
+            throw error
+        }
+    }
+}
+
 data class AsrInstallProgress(
     val phase: String,
     val downloadedBytes: Long = 0L,
@@ -246,21 +282,15 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
             checkNotCancelled()
             onProgress(AsrInstallProgress("Publishing verified Whisper model"))
-            previous.deleteRecursively()
-            if (modelDirectory.exists() && !modelDirectory.renameTo(previous)) {
-                throw IllegalStateException("Cannot preserve the previous ASR model")
-            }
-            if (!staging.renameTo(modelDirectory)) {
-                if (previous.exists()) previous.renameTo(modelDirectory)
-                throw IllegalStateException("Cannot publish the verified ASR model")
-            }
-            cachedInstalledModel = null
+            onProgress(AsrInstallProgress("Publishing verified Whisper model"))
             onProgress(AsrInstallProgress("Checking installed Whisper model"))
-            val installed = installedModel()
-                ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
-            // Keep the previous verified model until the newly published directory
-            // passes its final on-disk integrity check. Only then discard the backup.
-            previous.deleteRecursively()
+            var installed: WhisperModelFiles? = null
+            VerifiedDirectoryPublisher.publish(staging, modelDirectory, previous) {
+                cachedInstalledModel = null
+                installed = installedModel()
+                installed != null
+            }
+            installed = installed ?: throw IllegalStateException("Installed ASR model failed its final integrity check")
             archive.delete()
             onProgress(AsrInstallProgress("Offline Whisper model ready"))
             return installed
