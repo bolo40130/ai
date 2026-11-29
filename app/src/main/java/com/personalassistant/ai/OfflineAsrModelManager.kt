@@ -38,9 +38,14 @@ internal object VerifiedDirectoryPublisher {
             }
             check(verifyPublished()) { "Published model failed its final integrity check" }
             previous.deleteRecursively()
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             if (previous.exists()) {
-                if (target.exists()) target.deleteRecursively()
+                if (target.exists() && !target.deleteRecursively()) {
+                    throw IllegalStateException(
+                        "Model publication failed and the unverified directory could not be removed",
+                        error
+                    )
+                }
                 if (!previous.renameTo(target)) {
                     throw IllegalStateException(
                         "Model publication failed and the previous verified model could not be restored",
@@ -50,7 +55,12 @@ internal object VerifiedDirectoryPublisher {
             } else {
                 // A first install has no previous directory to restore; never leave
                 // a failed candidate looking like an installed model.
-                if (target.exists()) target.deleteRecursively()
+                if (target.exists() && !target.deleteRecursively()) {
+                    throw IllegalStateException(
+                        "Failed first-install candidate could not be removed",
+                        error
+                    )
+                }
             }
             throw error
         }
