@@ -1032,13 +1032,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun reconcile(id: Long, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
             if (id < 0L) return
             runCatching {
-                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
-                    if (!cursor.moveToFirst()) {
+                val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
+                    ?: run { onFailure("无法查询下载记录，请重新检查或下载。") ; return }
+                cursor.use {
+                    if (!it.moveToFirst()) {
                         onFailure("下载记录已不存在，请重新下载。")
-                    } else when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                    } else when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                         DownloadManager.STATUS_SUCCESSFUL -> onSuccess()
                         DownloadManager.STATUS_FAILED -> onFailure(
-                            "下载失败（错误码 ${cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），可重试。"
+                            "下载失败（错误码 ${it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))}），可重试。"
                         )
                         DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> mainHandler.post(progressCheck)
                     }
@@ -1254,9 +1256,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pending.forEach { (asset, id) ->
             if (id < 0L) return@forEach
             try {
-                downloadManager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use
-                    when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
+                if (cursor == null) {
+                    if (asset.id == "backbone") {
+                        activeBackboneDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_backbone").apply()
+                    } else {
+                        activeDecoderDownloadId = -1L
+                        voicePrefs.edit().remove("tts_download_decoder").apply()
+                    }
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新下载语音合成模型"
+                    engineStatus.text = "无法查询语音模型下载状态，请重新检查。"
+                    return@forEach
+                }
+                cursor.use {
+                    if (!it.moveToFirst()) {
+                        if (asset.id == "backbone") {
+                            activeBackboneDownloadId = -1L
+                            voicePrefs.edit().remove("tts_download_backbone").apply()
+                        } else {
+                            activeDecoderDownloadId = -1L
+                            voicePrefs.edit().remove("tts_download_decoder").apply()
+                        }
+                        ttsModelButton.isEnabled = true
+                        ttsModelButton.text = "重新下载语音合成模型"
+                        engineStatus.text = "下载记录已不存在，请重新下载语音模型。"
+                        return@use
+                    }
+                    when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                         DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadedTtsAsset(asset, id)
                         DownloadManager.STATUS_FAILED -> {
                             if (asset.id == "backbone") {
