@@ -1,9 +1,9 @@
 name: Android native voice and TTS build
 
 on:
-  # Deliberately manual: build the native voice APK only after the integrated
-  # release is merged and the final build window is approved.
-  workflow_dispatch:
+  # Build the native voice APK only for the designated final integration merge.
+  pull_request:
+    types: [closed]
 
 permissions:
   contents: read
@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   build-native-apk:
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
