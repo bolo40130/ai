@@ -33,9 +33,9 @@ grep -Fq "sdkVersion:'$min_sdk'" <<< "$badging"
 grep -Fq "targetSdkVersion:'$target_sdk'" <<< "$badging"
 
 entries="$(unzip -Z1 "$apk")"
-if grep -Eiq '\\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries"; then
+if grep -Eiq '\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries"; then
   echo "Unexpected model-weight file bundled in APK:" >&2
-  grep -Ei '\\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries" >&2
+  grep -Ei '\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries" >&2
   exit 1
 fi
 
