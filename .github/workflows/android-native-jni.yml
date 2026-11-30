@@ -70,12 +70,12 @@ jobs:
           gradle-version: "8.9"
           arguments: testDebugUnitTest assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon
 
-      - name: Verify native ARM64 library and record APK checksum
+      - name: Verify APK metadata, native ARM64 library and checksum
         shell: bash
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$apk"
+          bash .github/scripts/verify-apk-metadata.sh "$apk" native
           unzip -tq "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
