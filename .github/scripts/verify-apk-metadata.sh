@@ -32,6 +32,14 @@ grep -Fq "package: name='$application_id' versionCode='$version_code' versionNam
 grep -Fq "sdkVersion:'$min_sdk'" <<< "$badging"
 grep -Fq "targetSdkVersion:'$target_sdk'" <<< "$badging"
 
+permissions="$("$aapt" dump permissions "$apk")"
+grep -Fq "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$permissions"
+grep -Fq "uses-permission: name='android.permission.INTERNET'" <<< "$permissions"
+if grep -Eiq "android.permission.(READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_AUDIO)" <<< "$permissions"; then
+  echo "APK requests broad storage access; use the system document picker instead." >&2
+  exit 1
+fi
+
 entries="$(unzip -Z1 "$apk")"
 if grep -Eiq '\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries"; then
   echo "Unexpected model-weight file bundled in APK:" >&2
