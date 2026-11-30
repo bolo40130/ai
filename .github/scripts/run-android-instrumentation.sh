@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+diag="$PWD/.ci/android-test-diagnostics"
+mkdir -p "$diag"
+serial="emulator-5554"
+
+adb start-server
+online=""
+for attempt in $(seq 1 60); do
+  state="$(adb devices | awk -v serial="$serial" '$1 == serial {print $2; exit}')"
+  if [[ "$state" == "device" ]]; then
+    online="yes"
+    break
+  fi
+  sleep 5
+done
+if [[ "$online" != "yes" ]]; then
+  adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
+  echo "Emulator did not become online within five minutes." >&2
+  exit 1
+fi
+
+booted=""
+for attempt in $(seq 1 60); do
+  booted="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | awk 'NF {print $1; exit}')"
+  if [[ "$booted" == "1" ]]; then
+    break
+  fi
+  sleep 5
+done
+if [[ "$booted" != "1" ]]; then
+  adb -s "$serial" logcat -d -v threadtime > "$diag/boot-logcat.txt" 2>&1 || true
+  adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
+  echo "Emulator did not finish booting." >&2
+  exit 1
+fi
+
+adb -s "$serial" install -r artifacts/debug/app-debug.apk
+adb -s "$serial" install -r -t artifacts/androidTest/debug/app-debug-androidTest.apk
+
+set +e
+timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+test_status=$?
+set -e
+
+cat "$diag/instrumentation.txt"
+if ! grep -Eq "^OK \\([1-9][0-9]* tests?\\)$" "$diag/instrumentation.txt"; then
+  test_status=1
+fi
+
+adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
+timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
+exit "$test_status"
