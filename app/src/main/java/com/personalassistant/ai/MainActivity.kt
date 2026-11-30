@@ -4823,7 +4823,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val (name, file) = entries[which]
                 if (isManagedModelTransferActive(which)) {
                     AlertDialog.Builder(this)
-                        .setTitle("取消$name下载？")
+                        .setTitle("取消${name}下载？")
                         .setMessage("取消后，已完成校验的其他模型不会受影响。离线 Whisper 会保留可验证的部分下载数据，之后可以继续。")
                         .setNegativeButton("继续下载", null)
                         .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(which, name) }
