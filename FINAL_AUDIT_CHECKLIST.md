@@ -109,3 +109,10 @@ Both workflow files listen only for `pull_request: types: [closed]`; each build 
 The integrated source baseline for this candidate is `main` commit `49d7834d4f428de8f79e7f27108724aae50e9d45`. All current feature and hardening changes are already merged; this candidate adds no new application behavior. The final merge is intended to validate the integrated code and the APK verification scripts through the automatic release gate.
 
 This is a **Debug test candidate**, not a production release. The native-enabled APK is the required artifact for the ROG Phone 7 smoke test. Do not treat CI success as physical-device acceptance or as permission to store irreplaceable personal data before backup/restore and encryption checks are completed.
+
+## 2026-11-30 CI evidence — native build passed, standard packaging needs diagnosis
+
+- Native workflow run #276 completed successfully on source commit `ce9e710c2910e1e6eb8a077d31d1f279d53e19f6`. Rust text-normalizer cross-compilation, `testDebugUnitTest`, native-enabled `assembleDebug`, APK metadata/permission/model-payload checks, ARM64 ELF verification and SHA-256 generation all passed.
+- Native APK SHA-256: `3e49d092e56c45a17217a9e5a6b14ae4252e5dd3db6fb9538786279cad7fbb4a`. Artifact: `personal-ai-native-tts-debug-apk`, ID `15355959456`, size 35,145,425 bytes (artifact ZIP); contained APK size 79,094,307 bytes.
+- Standard workflow run #343 compiled Kotlin and reached `testDebugUnitTest`, but failed at `:app:packageDebug` with an incomplete Gradle exception message. The instrumentation job was skipped and no standard APK artifact was uploaded.
+- The standard workflow now adds `--stacktrace` to Gradle so any repeat packaging failure includes its underlying cause. The next labelled final merge will revalidate the standard build and instrumentation path; the native APK above is a valid test artifact but does not replace the missing emulator result.
