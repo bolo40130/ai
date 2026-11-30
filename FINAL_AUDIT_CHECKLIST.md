@@ -103,3 +103,9 @@ Both workflow files listen only for `pull_request: types: [closed]`; each build 
 **Current validation status:** the trigger configuration and this checklist update are committed, but neither workflow has yet run against the current final source head. No final-head APK, JVM test, emulator test, or native build is claimed. Physical ROG Phone 7 acceptance remains a separate required gate.
 
 **Important:** do not add `release-ready` or merge the final candidate until source review and integration are complete. A successful CI run is necessary but does not prove model inference, real microphone recognition, voice similarity, thermal stability, or 30-minute session reliability on the ROG Phone 7.
+
+## 2026-11-30 final integrated CI candidate
+
+The integrated source baseline for this candidate is `main` commit `49d7834d4f428de8f79e7f27108724aae50e9d45`. All current feature and hardening changes are already merged; this candidate adds no new application behavior. The final merge is intended to validate the integrated code and the APK verification scripts through the automatic release gate.
+
+This is a **Debug test candidate**, not a production release. The native-enabled APK is the required artifact for the ROG Phone 7 smoke test. Do not treat CI success as physical-device acceptance or as permission to store irreplaceable personal data before backup/restore and encryption checks are completed.
