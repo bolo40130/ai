@@ -38,12 +38,12 @@ jobs:
           gradle-version: "8.9"
           arguments: testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon
 
-      - name: Verify APK archive and calculate SHA-256
+      - name: Verify APK metadata, payload, archive and SHA-256
         shell: bash
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$apk"
+          bash .github/scripts/verify-apk-metadata.sh "$apk" standard
           unzip -tq "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           sha256sum "$apk" | tee "$apk.sha256"
