@@ -6,8 +6,9 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 
 - [x] PR #21 (memory v2) merged into `main`.
 - [x] PR #22 (resource scheduler diagnostics) merged into `main`.
-- [x] Keep standard Android validation and native ARM64 voice build available through manual dispatch.
-- [x] Disable PR/push triggers so intermediate merges do not consume build capacity; run both workflows only after the integrated release is merged to main.
+- [x] Configure both Android workflows to trigger automatically only when a PR is merged into `main` with the `release-ready` label.
+- [x] Remove `workflow_dispatch`; there is no manual rerun/dispatch entry point.
+- [x] Keep ordinary pushes and unlabelled/intermediate PR merges from consuming build capacity.
 - [x] Add model inventory policy tests for verification, retained Whisper data and verified-model precedence.
 - [x] Add 100-iteration AppWorkGate cancellation-versus-grant race test.
 - [x] Add voice temporary-file cleanup tests and model-asset manifest tests.
@@ -86,16 +87,19 @@ Do not uninstall an existing installation merely to work around a signing mismat
 - Production signing and physical-device acceptance remain separate release gates.
 
 
-## 2026-11-29 follow-up — final-release workflow policy
+## 2026-11-30 follow-up — automatic final-merge workflow policy
 
-PR #36 changes both Android workflows to `workflow_dispatch` only. Intermediate pull requests and main-branch merges must not automatically start Gradle, emulator or native ARM64 builds.
+The two Android workflows are now configured for a single release gate:
 
-After the complete integrated release has been merged to `main`, manually run:
-1. `Android debug APK` for JVM tests, standard APK integrity, and API 34 instrumentation.
-2. `Android native voice and TTS build` for the ARM64 JNI-enabled APK, ELF architecture verification and SHA-256 artifact.
+1. Finish integrating all source and documentation changes into one final release-candidate PR targeting `main`.
+2. Add the GitHub label `release-ready` to that PR **before merging**.
+3. When that labelled PR is merged into `main`, GitHub automatically starts both workflows:
+   - `Android debug APK`: JVM unit tests, standard Debug APK integrity checks, and Android API 34 instrumentation tests.
+   - `Android native voice and TTS build`: native ARM64 JNI compilation, APK/ELF architecture checks, and SHA-256 generation.
+4. The required device-test artifact is `personal-ai-native-tts-debug-apk`. The standard Debug APK does not contain the ZONOS3 JNI library and is not the full voice test build.
 
-The native-enabled artifact `personal-ai-native-tts-debug-apk` is the required phone-test APK. The standard APK is not a substitute.
+Both workflow files listen only for `pull_request: types: [closed]`; each build job additionally requires `pull_request.merged == true`, base branch `main`, and the `release-ready` label. There is no `workflow_dispatch` trigger and no manual rerun path. Ordinary pushes, intermediate PR merges, and closed-but-unmerged PRs do not start these builds.
 
-**Important:** workflow configuration is not test evidence. No successful final-head build, unit-test, emulator, native build or ROG Phone 7 acceptance result is claimed until the final manual runs and device checks have actually completed.
+**Current validation status:** the trigger configuration and this checklist update are committed, but neither workflow has yet run against the current final source head. No final-head APK, JVM test, emulator test, or native build is claimed. Physical ROG Phone 7 acceptance remains a separate required gate.
 
-The source review remains subject to the outstanding ROG Phone 7 acceptance gates below. GitHub-hosted CI cannot prove device-specific ASR/TTS output, thermal behavior, long-session stability or actual memory peaks.
+**Important:** do not add `release-ready` or merge the final candidate until source review and integration are complete. A successful CI run is necessary but does not prove model inference, real microphone recognition, voice similarity, thermal stability, or 30-minute session reliability on the ROG Phone 7.
