@@ -14,7 +14,7 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 - [x] Add voice temporary-file cleanup tests and model-asset manifest tests.
 - [ ] Build the standard Debug APK and pass JVM unit tests.
 - [ ] Build the native-enabled ARM64 Debug APK; this is the intended integrated test artifact.
-- [ ] Inspect APK package, ABI, manifest and packaged JNI libraries.
+- [ ] Review CI APK checks for package ID, min/target SDK, required permissions, forbidden broad storage access, absence of bundled model weights, and native ARM64 library/ELF; inspect final APK contents and signature.
 - [ ] Run Android API 34 instrumentation tests when runner capacity is available.
 - [ ] Publish APK SHA-256 and record the exact source commit used.
 - [ ] Review dependency licenses and third-party notices before a production release.
