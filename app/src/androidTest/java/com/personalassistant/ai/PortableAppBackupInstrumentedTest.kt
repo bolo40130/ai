@@ -108,7 +108,8 @@ class PortableAppBackupInstrumentedTest {
         val password = "correct backup password".toCharArray()
         backup.createEncryptedBackup(backupFile, password)
 
-        // These are destination-device assets and must survive the learning restore.
+        // These are destination-device assets and learning cards; they must survive/merge.
+        store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
         store.add("user", "DESTINATION_LOCAL_CHAT")
         store.remember("DESTINATION_LOCAL_PRIVATE_FACT")
         val voiceBytes = ByteArray(2048) { (it * 13).toByte() }
@@ -122,7 +123,9 @@ class PortableAppBackupInstrumentedTest {
 
         backup.restoreEncryptedBackup(backupFile, password)
 
-        assertEquals("Buongiorno", store.vocabulary().single().italian)
+        val restoredWords = store.vocabulary().map { it.italian }.toSet()
+        assertTrue(restoredWords.contains("Buongiorno"))
+        assertTrue(restoredWords.contains("Grazie"))
         assertTrue(store.history().any { it.content == "SOURCE_DEVICE_CHAT" })
         assertTrue(store.history().any { it.content == "DESTINATION_LOCAL_CHAT" })
         assertTrue(store.facts().contains("SOURCE_DEVICE_PRIVATE_FACT"))
