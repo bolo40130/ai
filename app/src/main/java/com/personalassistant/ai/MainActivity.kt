@@ -2384,7 +2384,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
-                memoryStore.contextForModel(message)
+                if (cloudCredentials != null && !cloudAiSettingsStore.shouldShareMemory()) {
+                    memoryStore.recentConversationContextForModel(message)
+                } else {
+                    memoryStore.contextForModel(message)
+                }
             },
             onSuccess = { memoryContext ->
                 val contextReadyAt = SystemClock.elapsedRealtime()
@@ -2590,7 +2594,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             cloudflareWorkersAiClient.sendStreaming(
                 credentials = cloudCredentials,
                 text = message,
-                memoryContext = if (cloudAiSettingsStore.shouldShareMemory()) memoryContext else "",
+                memoryContext = memoryContext,
                 learningModeEnabled = learningModeEnabled,
                 learningFocus = learningFocus,
                 onChunk = onChunk,
