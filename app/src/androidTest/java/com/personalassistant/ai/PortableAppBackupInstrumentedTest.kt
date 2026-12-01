@@ -123,6 +123,8 @@ class PortableAppBackupInstrumentedTest {
         backup.restoreEncryptedBackup(backupFile, password)
 
         assertEquals("Buongiorno", store.vocabulary().single().italian)
+        assertTrue(store.history().any { it.content == "SOURCE_DEVICE_CHAT" })
+        assertTrue(store.history().any { it.content == "DESTINATION_LOCAL_CHAT" })
         assertTrue(store.facts().contains("SOURCE_DEVICE_PRIVATE_FACT"))
         assertTrue(store.facts().contains("DESTINATION_LOCAL_PRIVATE_FACT"))
         assertTrue(localVoice.isFile && vault.isEncrypted(localVoice))
