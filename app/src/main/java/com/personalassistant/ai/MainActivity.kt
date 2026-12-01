@@ -3005,7 +3005,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putString("language", languageTag.replace('-', '_'))
             }
             val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, id) ?: TextToSpeech.ERROR
-            if (result == TextToSpeech.ERROR) pendingTtsUtterances.remove(id)?.countDown()
+            if (result == TextToSpeech.ERROR) {
+                pendingTtsUtterances.remove(id)?.countDown()
+                engineStatus.text = "系统语音引擎尚未就绪或不支持当前语言，请检查手机的文字转语音设置。"
+            }
         }
         try {
             // Speech worker only: never block the main thread. If an OEM TTS engine
@@ -4854,6 +4857,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .coerceIn(60_000L, 300_000L)
         mainHandler.postDelayed(timeoutRunnable, timeoutMs)
         try {
+            var failedUtterances = 0
             valid.forEachIndexed { index, (text, languageTag) ->
                 val id = completions[index].first
                 val parameters = Bundle().apply {
@@ -4862,10 +4866,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                 val result = tts?.speak(text, mode, parameters, id) ?: TextToSpeech.ERROR
                 if (result == TextToSpeech.ERROR) {
+                    failedUtterances++
                     pendingManualTtsCompletions.remove(id)?.invoke()
                 }
             }
-            engineStatus.text = status
+            engineStatus.text = if (failedUtterances > 0) {
+                "系统语音无法启动（$failedUtterances 个句段失败）。请在手机设置中检查或安装中文/意大利语语音数据。"
+            } else status
         } catch (error: Throwable) {
             mainHandler.removeCallbacks(timeoutRunnable)
             runCatching { tts?.stop() }
@@ -5792,6 +5799,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             })
+        } else {
+            if (::engineStatus.isInitialized) {
+                engineStatus.text = "Android 系统语音初始化失败。请检查系统文字转语音引擎及已安装的中文/意大利语语音数据。"
+            }
         }
     }
 
