@@ -1,0 +1,162 @@
+package com.personalassistant.ai
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Cloudflare Workers AI streaming client.
+ *
+ * Only stateless chat-completion inference is used. No Cloudflare storage, batches,
+ * fine-tuning, provider-side conversation state, or automatic paid-plan upgrade.
+ */
+class CloudflareWorkersAiClient {
+    data class Callbacks(
+        val onChunk: (String) -> Unit,
+        val onComplete: () -> Unit,
+        val onError: (String) -> Unit
+    )
+
+    class RequestHandle internal constructor(
+        private val cancelled: AtomicBoolean,
+        @Volatile private var connection: HttpURLConnection?
+    ) {
+        fun cancel() {
+            cancelled.set(true)
+            try { connection?.disconnect() } catch (_: Throwable) {}
+        }
+
+        internal fun attach(value: HttpURLConnection?) {
+            connection = value
+            if (cancelled.get()) try { value?.disconnect() } catch (_: Throwable) {}
+        }
+    }
+
+    private val executor = Executors.newSingleThreadExecutor()
+    @Volatile private var activeHandle: RequestHandle? = null
+
+    fun stream(
+        credentials: CloudAiCredentials,
+        systemInstruction: String,
+        userPrompt: String,
+        callbacks: Callbacks
+    ): RequestHandle {
+        activeHandle?.cancel()
+        val cancelled = AtomicBoolean(false)
+        val handle = RequestHandle(cancelled, null)
+        activeHandle = handle
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            var receivedText = false
+            try {
+                require(Regex("^[a-fA-F0-9]{32}$").matches(credentials.accountId)) {
+                    "Cloudflare Account ID 格式不正确。"
+                }
+                require(credentials.apiToken.isNotBlank()) { "尚未配置 Cloudflare API Token。" }
+                require(systemInstruction.isNotBlank() && userPrompt.isNotBlank()) {
+                    "对话内容为空，无法发送到联网 AI。"
+                }
+                if (cancelled.get()) return@execute
+
+                val endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
+                    credentials.accountId + "/ai/v1/chat/completions"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer ${credentials.apiToken}")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "text/event-stream")
+                }
+                handle.attach(connection)
+
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemInstruction))
+                    .put(JSONObject().put("role", "user").put("content", userPrompt))
+                val body = JSONObject()
+                    .put("model", credentials.modelId)
+                    .put("messages", messages)
+                    .put("stream", true)
+                    .put("temperature", 0.65)
+                    .put("max_tokens", MAX_OUTPUT_TOKENS)
+                    .toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+
+                if (cancelled.get()) return@execute
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val errorText = try {
+                        connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    } catch (_: Exception) { null }.orEmpty()
+                    throw IllegalStateException(localizeHttpError(code, errorText))
+                }
+
+                BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+                    while (!cancelled.get()) {
+                        val line = reader.readLine() ?: break
+                        if (!line.startsWith("data:")) continue
+                        val payload = line.substringAfter("data:").trim()
+                        if (payload.isEmpty() || payload == "[DONE]") continue
+                        val json = try { JSONObject(payload) } catch (_: Exception) { continue }
+                        val choices = json.optJSONArray("choices") ?: continue
+                        val delta = choices.optJSONObject(0)?.optJSONObject("delta") ?: continue
+                        val content = delta.optString("content").takeIf { it.isNotBlank() } ?: continue
+                        receivedText = true
+                        callbacks.onChunk(content)
+                    }
+                }
+                if (!cancelled.get()) {
+                    if (receivedText) callbacks.onComplete()
+                    else callbacks.onError("联网模型没有返回有效文字。请稍后重试或切换模型。")
+                }
+            } catch (error: Exception) {
+                if (!cancelled.get()) callbacks.onError(
+                    error.message?.take(500) ?: "联网 AI 请求失败，请检查网络和 API 配置。"
+                )
+            } finally {
+                try { connection?.disconnect() } catch (_: Throwable) {}
+                handle.attach(null)
+                if (activeHandle === handle) activeHandle = null
+            }
+        }
+        return handle
+    }
+
+    fun cancelActive() {
+        activeHandle?.cancel()
+    }
+
+    fun close() {
+        cancelActive()
+        executor.shutdownNow()
+    }
+
+    private fun localizeHttpError(code: Int, detail: String): String {
+        val normalized = detail.lowercase()
+        return when {
+            code == 401 || code == 403 ->
+                "Cloudflare API Token 无效或权限不足。请确认已授予 Workers AI Read 权限。"
+            code == 429 || normalized.contains("limit") || normalized.contains("quota") ||
+                normalized.contains("neuron") ->
+                "已达到 Cloudflare 免费额度或请求频率限制。不会自动切换付费服务；请等待额度重置，或改用本地模型。"
+            code == 404 ->
+                "Cloudflare 账户或模型地址不存在。请检查 Account ID 和模型名称。"
+            code >= 500 ->
+                "Cloudflare 服务暂时不可用（HTTP $code），请稍后重试。"
+            else -> "Cloudflare 请求失败（HTTP $code）。请检查账户、模型和网络设置。"
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MODEL = "@cf/qwen/qwen3.8-27b"
+        private const val CONNECT_TIMEOUT_MS = 20_000
+        private const val READ_TIMEOUT_MS = 120_000
+        private const val MAX_OUTPUT_TOKENS = 1_200
+    }
+}
