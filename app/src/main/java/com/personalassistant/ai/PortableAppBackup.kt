@@ -6,8 +6,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
@@ -113,121 +111,6 @@ class PortableAppBackup(
             memoryStore.restoreLearningSnapshotFromBackup(learningSnapshot)
         } finally {
             work.deleteRecursively()
-        }
-    }
-
-    private fun restoreTransaction(memorySnapshot: String, entries: Map<String, File>, profiles: Map<String, JSONObject>, work: File) {
-        val oldMemory = memoryStore.exportSnapshotForBackup()
-        val prefsKeys = profilePreferenceKeys()
-        val oldPrefs = prefsKeys.associateWith { voicePreferences.all[it] }
-        val rollback = File(voiceDirectory, RESTORE_ROLLBACK_DIRECTORY)
-        rollback.deleteRecursively()
-        check(rollback.mkdirs()) { "无法创建恢复回滚目录。" }
-        val finalFiles = linkedMapOf<File, File?>()
-        val newPrefs = mutableMapOf<String, Any?>()
-        val stageEncrypted = File(voiceDirectory, ".restore-stage").apply { deleteRecursively(); mkdirs() }
-        var journalWritten = false
-        var journalData: JSONObject? = null
-        try {
-            for (language in LANGUAGES) {
-                val profile = profiles.getValue(language)
-                val oldSourceName = voicePreferences.getString("imported_file_name_" + language, null)
-                val targets = listOf(
-                    File(voiceDirectory, "imported_reference_" + language + "_portable.venc"),
-                    File(voiceDirectory, "voice_reference_" + language + "_prepared.venc"),
-                    File(voiceDirectory, "voice_embedding_" + language + ".venc")
-                )
-                val oldSource = oldSourceName?.let(::safeVoiceFile)
-                if (oldSource != null && oldSource != targets[0] && oldSource.isFile) finalFiles.putIfAbsent(oldSource, null)
-                val stagedAssets = listOf(entries["voice/" + language + "/source.bin"],
-                    entries["voice/" + language + "/prepared.wav"], entries["voice/" + language + "/embedding.bin"])
-                val kinds = listOf("source", "prepared", "embedding")
-                for (index in targets.indices) {
-                    val plain = stagedAssets[index]
-                    if (plain != null) {
-                        val encrypted = File(stageEncrypted, language + "_" + kinds[index] + ".venc")
-                        voiceVault.encryptFile(plain, encrypted, language, kinds[index])
-                        val verify = File(work, "verify_" + language + "_" + kinds[index] + ".tmp")
-                        try { voiceVault.decryptFile(encrypted, verify, language, kinds[index]) }
-                        finally { verify.delete() }
-                        finalFiles[targets[index]] = encrypted
-                    } else finalFiles.putIfAbsent(targets[index], null)
-                }
-                if (stagedAssets[0] != null) {
-                    newPrefs["imported_file_name_" + language] = targets[0].name
-                    newPrefs["imported_display_name_" + language] = profile.optString("displayName", "")
-                    newPrefs["imported_mime_type_" + language] = profile.optString("mimeType", "audio/*")
-                    newPrefs["imported_duration_ms_" + language] = profile.optLong("durationMs", 0L)
-                } else {
-                    newPrefs["imported_file_name_" + language] = null
-                    newPrefs["imported_display_name_" + language] = null
-                    newPrefs["imported_mime_type_" + language] = null
-                    newPrefs["imported_duration_ms_" + language] = null
-                }
-                newPrefs["prepared_duration_ms_" + language] = profile.optLong("preparedDurationMs", 0L).takeIf { stagedAssets[1] != null }
-                newPrefs["prepared_start_seconds_" + language] = profile.optInt("preparedStartSeconds", 0).takeIf { stagedAssets[1] != null }
-                newPrefs["prepared_voiced_ratio_" + language] = profile.optDouble("preparedVoicedRatio", 0.0).toFloat().takeIf { stagedAssets[1] != null }
-            }
-
-            val fileJournal = JSONArray()
-            finalFiles.keys.forEachIndexed { index, target ->
-                val backupName = "old_" + index + ".bin"
-                val hadOld = target.isFile
-                if (hadOld) copyFileAndSync(target, File(rollback, backupName))
-                fileJournal.put(
-                    JSONObject()
-                        .put("target", target.name)
-                        .put("hadOld", hadOld)
-                        .put("backup", if (hadOld) backupName else "")
-                )
-            }
-            val snapshot = JSONObject()
-                .put("format", RESTORE_JOURNAL_VERSION)
-                .put("committed", false)
-                .put("memorySnapshot", oldMemory)
-                .put("preferences", encodePreferences(oldPrefs))
-                .put("files", fileJournal)
-            writeRestoreJournal(snapshot)
-            journalData = snapshot
-            journalWritten = true
-
-            finalFiles.entries.forEachIndexed { index, entry ->
-                val (target, stagedFile) = entry
-                if (stagedFile == null) {
-                    if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧声音档案。")
-                } else {
-                    Files.move(stagedFile.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                }
-                // A deterministic fault seam lets instrumentation prove that a
-                // failure after a partial multi-file commit restores the old state.
-                restoreFaultInjector?.invoke("after-file-${index + 1}")
-            }
-            val editor = voicePreferences.edit()
-            for ((key, value) in newPrefs) putPreference(editor, key, value)
-            check(editor.commit()) { "无法保存恢复后的声音档案设置。" }
-            memoryStore.restoreSnapshotFromBackup(memorySnapshot)
-
-            snapshot.put("committed", true)
-            writeRestoreJournal(snapshot)
-            cleanupRestoreJournal()
-        } catch (error: Exception) {
-            if (journalWritten && journalData != null) {
-                try {
-                    rollbackFromJournal(journalData, rollback)
-                    cleanupRestoreJournal()
-                } catch (rollbackError: Exception) {
-                    rollbackError.addSuppressed(error)
-                    throw RestoreRecoveryRequiredException(
-                        "恢复中断，自动回滚未能完成。请勿修改声音档案；下次启动会再次尝试恢复。",
-                        rollbackError
-                    )
-                }
-            } else {
-                rollback.deleteRecursively()
-            }
-            throw error
-        } finally {
-            stageEncrypted.deleteRecursively()
         }
     }
 
@@ -357,78 +240,6 @@ class PortableAppBackup(
         }
     }
 
-    private fun validateProfileEntries(entries: Map<String, File>, profiles: Map<String, JSONObject>) {
-        for (language in LANGUAGES) {
-            val profile = profiles.getValue(language)
-            val source = entries["voice/" + language + "/source.bin"]
-            val prepared = entries["voice/" + language + "/prepared.wav"]
-            val embedding = entries["voice/" + language + "/embedding.bin"]
-            require(profile.optBoolean("hasSource") == (source != null))
-            require(profile.optBoolean("hasPrepared") == (prepared != null))
-            require(profile.optBoolean("hasEmbedding") == (embedding != null))
-            require(source == null || source.length() in 1..MAX_SOURCE_BYTES)
-            require(prepared == null || prepared.length() in 45..MAX_PREPARED_BYTES)
-            require(embedding == null || embedding.length() == EMBEDDING_BYTES)
-            require(prepared == null || source != null)
-            require(embedding == null || prepared != null)
-            validateProfileMetadata(profile)
-            if (prepared != null) validatePreparedWav(prepared)
-            if (embedding != null) validateEmbedding(embedding)
-        }
-    }
-
-    private fun validateProfileMetadata(profile: JSONObject) {
-        require(profile.optString("displayName", "").length <= 256) { "声音档案名称过长。" }
-        require(profile.optString("mimeType", "audio/*").length <= 128) { "声音档案 MIME 类型过长。" }
-        require(profile.optLong("durationMs", 0L) in 0L..300_000L) { "原始声音时长元数据无效。" }
-        require(profile.optLong("preparedDurationMs", 0L) in 0L..60_000L) { "准备声音时长元数据无效。" }
-        require(profile.optInt("preparedStartSeconds", 0) in 0..300) { "声音片段起点元数据无效。" }
-        require(profile.optDouble("preparedVoicedRatio", 0.0) in 0.0..1.0) { "声音有效片段比例无效。" }
-    }
-
-    private fun validatePreparedWav(file: File) {
-        val header = ByteArray(44)
-        FileInputStream(file).use { input ->
-            var offset = 0
-            while (offset < header.size) {
-                val count = input.read(header, offset, header.size - offset)
-                if (count < 0) throw IllegalArgumentException("WAV 文件头不完整。")
-                offset += count
-            }
-        }
-        fun intAt(offset: Int): Int =
-            (header[offset].toInt() and 0xff) or
-                ((header[offset + 1].toInt() and 0xff) shl 8) or
-                ((header[offset + 2].toInt() and 0xff) shl 16) or
-                ((header[offset + 3].toInt() and 0xff) shl 24)
-        fun shortAt(offset: Int): Int =
-            (header[offset].toInt() and 0xff) or ((header[offset + 1].toInt() and 0xff) shl 8)
-        require(String(header, 0, 4) == "RIFF" && String(header, 8, 4) == "WAVE")
-        require(String(header, 12, 4) == "fmt " && intAt(16) == 16)
-        require(shortAt(20) == 1 && shortAt(22) == 1 && intAt(24) == 16000)
-        require(intAt(28) == 32000 && shortAt(32) == 2 && shortAt(34) == 16)
-        require(String(header, 36, 4) == "data")
-        val dataBytes = intAt(40).toLong() and 0xffffffffL
-        require(dataBytes in 2L..(16000L * 60L * 2L) && file.length() == 44L + dataBytes) {
-            "WAV 必须是完整的 16 kHz、单声道、16-bit PCM，且不超过 60 秒。"
-        }
-    }
-
-    private fun validateEmbedding(file: File) {
-        require(file.length() == EMBEDDING_BYTES)
-        FileInputStream(file).use { input ->
-            val bytes = ByteArray(EMBEDDING_BYTES.toInt())
-            var offset = 0
-            while (offset < bytes.size) {
-                val count = input.read(bytes, offset, bytes.size - offset)
-                if (count < 0) throw IllegalArgumentException("说话人特征文件不完整。")
-                offset += count
-            }
-            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            repeat(192) { require(buffer.float.isFinite()) { "说话人特征包含无效数值。" } }
-        }
-    }
-
     private fun extractAllowListed(archive: File, destination: File): Map<String, File> {
         val limits = mapOf(
             "learning.json" to MAX_LEARNING_SNAPSHOT_BYTES,
@@ -468,11 +279,6 @@ class PortableAppBackup(
         return found
     }
 
-    private fun importedFile(language: String): File? {
-        val name = voicePreferences.getString("imported_file_name_" + language, null) ?: return null
-        return safeVoiceFile(name).takeIf { it.isFile }
-    }
-
     private fun safeVoiceFile(name: String): File {
         require(name.isNotBlank() && name != "." && name != ".." &&
             !name.contains("/") && !name.contains(92.toChar())) { "声音档案文件名无效。" }
@@ -486,12 +292,6 @@ class PortableAppBackup(
         zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
     }
 
-    private fun putFile(zip: ZipOutputStream, name: String, file: File) {
-        zip.putNextEntry(ZipEntry(name))
-        FileInputStream(file).use { it.copyTo(zip, 64 * 1024) }
-        zip.closeEntry()
-    }
-
     companion object {
         private const val FORMAT_VERSION = 2
         private const val RESTORE_JOURNAL_VERSION = 1
@@ -501,10 +301,6 @@ class PortableAppBackup(
         private const val MAX_LEARNING_ARCHIVE_BYTES = 10L * 1024L * 1024L
         private const val MAX_LEARNING_SNAPSHOT_BYTES = 8L * 1024L * 1024L
         private const val MAX_MANIFEST_BYTES = 64L * 1024L
-        // Retained only for legacy interrupted-restore recovery helpers; never exported.
-        private const val MAX_SOURCE_BYTES = 100L * 1024L * 1024L
-        private const val MAX_PREPARED_BYTES = 4L * 1024L * 1024L
-        private const val EMBEDDING_BYTES = 768L
         private val LANGUAGES = listOf("zh", "it", "mix")
     }
 }
