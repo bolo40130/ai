@@ -47,8 +47,8 @@ class CloudAiSettingsStore(context: Context) {
     fun save(credentials: CloudAiCredentials) {
         require(ACCOUNT_ID.matches(credentials.accountId)) { "Cloudflare Account ID 格式不正确。" }
         require(credentials.apiToken.isNotBlank()) { "API Token 不能为空。" }
-        require(credentials.modelId.isNotBlank() && credentials.modelId.length <= 160) {
-            "模型名称无效。"
+        require(credentials.modelId in FREE_MODEL_ALLOWLIST) {
+            "v1.0 仅允许使用已核验的 Cloudflare 免费模型；不会保存或调用其他模型。"
         }
         val plain = listOf(credentials.accountId, credentials.apiToken, credentials.modelId)
             .joinToString("\n").toByteArray(Charsets.UTF_8)
@@ -229,5 +229,6 @@ class CloudAiSettingsStore(context: Context) {
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 16
         private val ACCOUNT_ID = Regex("^[a-fA-F0-9]{32}$")
+        private val FREE_MODEL_ALLOWLIST = setOf(CloudflareWorkersAiClient.DEFAULT_MODEL)
     }
 }
