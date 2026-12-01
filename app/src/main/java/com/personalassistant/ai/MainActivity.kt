@@ -802,6 +802,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
+        // Group the long tools page into readable cards instead of one flat button list.
+        val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
+        toolsContent.removeAllViews()
+        toolsContent.setPadding(dp(2), dp(10), dp(2), dp(24))
+        toolsContent.setBackgroundColor(0xFFF4F6FA.toInt())
+        var currentToolCard: LinearLayout? = null
+        fun startToolCard() {
+            currentToolCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(14))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(19).toFloat()
+                    setStroke(dp(1), 0xFFE7EBF1.toInt())
+                }
+                elevation = dp(1).toFloat()
+            }
+            toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(11) })
+        }
+        toolItems.forEach { child ->
+            val isSectionTitle = child is TextView &&
+                child.textSize / resources.displayMetrics.scaledDensity >= 17f
+            if (isSectionTitle) {
+                startToolCard()
+                (child as TextView).apply {
+                    setTextColor(0xFF1E293B.toInt())
+                    typeface = android.graphics.Typeface.create(
+                        "sans-serif-medium", android.graphics.Typeface.NORMAL
+                    )
+                    setPadding(0, 0, 0, dp(7))
+                }
+            } else if (currentToolCard == null) {
+                startToolCard()
+            }
+            val params = child.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            params.topMargin = maxOf(params.topMargin, dp(2))
+            params.bottomMargin = maxOf(params.bottomMargin, dp(3))
+            currentToolCard?.addView(child, params)
+        }
+
         chatScroll = ScrollView(this).apply {
             isFillViewport = false
             isSmoothScrollingEnabled = true
