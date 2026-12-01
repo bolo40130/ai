@@ -91,6 +91,7 @@ class CloudflareWorkersAiClient {
                     .put("stream", true)
                     .put("temperature", 0.65)
                     .put("max_tokens", MAX_OUTPUT_TOKENS)
+                    .put("options", JSONObject().put("rejectIfBusy", true))
                     .toString()
                 activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
 
@@ -194,8 +195,13 @@ class CloudflareWorkersAiClient {
     private fun localizeHttpError(code: Int, detail: String): String {
         val normalized = detail.lowercase()
         return when {
+            code == 403 && (normalized.contains("5035") || normalized.contains("paid plan") ||
+                normalized.contains("requires a paid")) ->
+                "当前模型可能不在 Cloudflare 免费方案的可用范围内。应用不会引导升级付费；请改选免费模型。"
             code == 401 || code == 403 ->
                 "Cloudflare API Token 无效或权限不足。请确认已授予 Workers AI Read 权限。"
+            code == 429 && (normalized.contains("3040") || normalized.contains("capacity")) ->
+                "Cloudflare 当前推理容量繁忙。没有自动排队或重试，以免重复消耗额度；请稍后再试。"
             code == 429 || normalized.contains("limit") || normalized.contains("quota") ||
                 normalized.contains("neuron") ->
                 "已达到 Cloudflare 免费额度或请求频率限制。不会自动切换付费服务；请等待额度重置，或改用本地模型。"
