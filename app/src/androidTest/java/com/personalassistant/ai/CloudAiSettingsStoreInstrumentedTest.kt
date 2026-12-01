@@ -53,6 +53,28 @@ class CloudAiSettingsStoreInstrumentedTest {
     }
 
     @Test
+    fun tracksLocalDailyUsageWithoutPretendingToKnowProviderBalanceAndDefaultsToLocalFallback() {
+        assertTrue(store.shouldFallbackToLocal())
+        store.setFallbackToLocal(false)
+        assertFalse(store.shouldFallbackToLocal())
+        store.setFallbackToLocal(true)
+
+        store.recordCloudRequestStarted(120)
+        store.recordCloudRequestFinished(outputCharacters = 40, succeeded = true, quotaLimited = false)
+        store.recordCloudRequestStarted(10)
+        store.recordCloudRequestFinished(outputCharacters = 0, succeeded = false, quotaLimited = true)
+
+        val usage = store.usageSnapshot()
+        assertEquals(2, usage.requests)
+        assertEquals(1, usage.successful)
+        assertEquals(1, usage.failed)
+        assertEquals(130L, usage.inputCharacters)
+        assertEquals(40L, usage.outputCharacters)
+        assertEquals(1, usage.quotaErrors)
+        assertTrue(usage.displayText().contains("不是 Cloudflare 余额"))
+    }
+
+    @Test
     fun rejectsMalformedAccountIdsAndEmptyTokens() {
         try {
             store.save(CloudAiCredentials("not-an-account-id", "token"))
