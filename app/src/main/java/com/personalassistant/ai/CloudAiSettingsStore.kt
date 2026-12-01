@@ -9,6 +9,7 @@ import java.security.KeyStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -180,8 +181,11 @@ class CloudAiSettingsStore(context: Context) {
         }
     }
 
+    // Cloudflare's documented daily allocation resets at 00:00 UTC.
     private fun currentDayKey(): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
 
     @Synchronized
     fun clear() {
