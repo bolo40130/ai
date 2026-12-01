@@ -19,7 +19,8 @@ class CloudflareWorkersAiClient {
     data class Callbacks(
         val onChunk: (String) -> Unit,
         val onComplete: () -> Unit,
-        val onError: (String) -> Unit
+        val onError: (String) -> Unit,
+        val onCancelled: () -> Unit = {}
     )
 
     class RequestHandle internal constructor(
@@ -39,6 +40,8 @@ class CloudflareWorkersAiClient {
 
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var activeHandle: RequestHandle? = null
+    @Volatile var isGenerating: Boolean = false
+        private set
 
     fun stream(
         credentials: CloudAiCredentials,
@@ -50,9 +53,11 @@ class CloudflareWorkersAiClient {
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
         activeHandle = handle
+        isGenerating = true
         executor.execute {
             var connection: HttpURLConnection? = null
             var receivedText = false
+            val terminalCallback = AtomicBoolean(false)
             try {
                 require(Regex("^[a-fA-F0-9]{32}$").matches(credentials.accountId)) {
                     "Cloudflare Account ID 格式不正确。"
@@ -113,17 +118,27 @@ class CloudflareWorkersAiClient {
                     }
                 }
                 if (!cancelled.get()) {
-                    if (receivedText) callbacks.onComplete()
-                    else callbacks.onError("联网模型没有返回有效文字。请稍后重试或切换模型。")
+                    if (terminalCallback.compareAndSet(false, true)) {
+                        if (receivedText) callbacks.onComplete()
+                        else callbacks.onError("联网模型没有返回有效文字。请稍后重试或切换模型。")
+                    }
                 }
             } catch (error: Exception) {
-                if (!cancelled.get()) callbacks.onError(
-                    error.message?.take(500) ?: "联网 AI 请求失败，请检查网络和 API 配置。"
-                )
+                if (!cancelled.get() && terminalCallback.compareAndSet(false, true)) {
+                    callbacks.onError(
+                        error.message?.take(500) ?: "联网 AI 请求失败，请检查网络和 API 配置。"
+                    )
+                }
             } finally {
                 try { connection?.disconnect() } catch (_: Throwable) {}
                 handle.attach(null)
-                if (activeHandle === handle) activeHandle = null
+                if (cancelled.get() && terminalCallback.compareAndSet(false, true)) {
+                    callbacks.onCancelled()
+                }
+                if (activeHandle === handle) {
+                    activeHandle = null
+                    isGenerating = false
+                }
             }
         }
         return handle
@@ -131,6 +146,44 @@ class CloudflareWorkersAiClient {
 
     fun cancelActive() {
         activeHandle?.cancel()
+    }
+
+    /** Adapter with the same streaming callback shape used by the local engine. */
+    fun sendStreaming(
+        credentials: CloudAiCredentials,
+        text: String,
+        memoryContext: String,
+        learningModeEnabled: Boolean,
+        learningFocus: String,
+        onChunk: (String) -> Unit,
+        onDone: () -> Unit,
+        onError: (Throwable) -> Unit,
+        onCancelled: () -> Unit = {},
+        onMetrics: (ModelPerformanceMetrics) -> Unit = {},
+        requestStartedAtElapsedMs: Long? = null,
+        contextReadyAtElapsedMs: Long? = null,
+        memoryPreparationStartedAtElapsedMs: Long? = null
+    ): RequestHandle {
+        // Cloud timing is measured separately in a later telemetry stage. The optional
+        // local-engine arguments are accepted to keep the chat pipeline interchangeable.
+        @Suppress("UNUSED_VARIABLE")
+        val unusedTimings = listOf(
+            requestStartedAtElapsedMs, contextReadyAtElapsedMs,
+            memoryPreparationStartedAtElapsedMs, onMetrics
+        )
+        return stream(
+            credentials = credentials,
+            systemInstruction = ItalianLearningPolicy.systemInstruction(
+                learningModeEnabled, learningFocus
+            ),
+            userPrompt = ItalianLearningPolicy.buildUserPrompt(text, memoryContext),
+            callbacks = Callbacks(
+                onChunk = onChunk,
+                onComplete = onDone,
+                onError = { onError(IllegalStateException(it)) },
+                onCancelled = onCancelled
+            )
+        )
     }
 
     fun close() {
