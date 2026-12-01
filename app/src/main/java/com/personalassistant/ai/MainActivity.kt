@@ -2547,8 +2547,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        lateinit var onError: (Throwable) -> Unit
-        lateinit var onCancelled: () -> Unit
+        var onError: (Throwable) -> Unit = {}
+        var onCancelled: () -> Unit = {}
         onError = onError@{ error ->
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             if (cloudCredentials != null && cloudPartial.isBlank() &&
