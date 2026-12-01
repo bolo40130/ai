@@ -89,6 +89,7 @@ class CloudflareWorkersAiClient {
                     .put("model", credentials.modelId)
                     .put("messages", messages)
                     .put("stream", true)
+                    .put("store", false)
                     .put("temperature", 0.65)
                     .put("max_completion_tokens", MAX_OUTPUT_TOKENS)
                     .put("options", JSONObject().put("rejectIfBusy", true))
