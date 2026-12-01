@@ -65,7 +65,7 @@ class CloudflareWorkersAiClient {
 
                 val endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
                     credentials.accountId + "/ai/v1/chat/completions"
-                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val activeConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = CONNECT_TIMEOUT_MS
                     readTimeout = READ_TIMEOUT_MS
@@ -74,7 +74,8 @@ class CloudflareWorkersAiClient {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "text/event-stream")
                 }
-                handle.attach(connection)
+                connection = activeConnection
+                handle.attach(activeConnection)
 
                 val messages = JSONArray()
                     .put(JSONObject().put("role", "system").put("content", systemInstruction))
@@ -86,18 +87,18 @@ class CloudflareWorkersAiClient {
                     .put("temperature", 0.65)
                     .put("max_tokens", MAX_OUTPUT_TOKENS)
                     .toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
 
                 if (cancelled.get()) return@execute
-                val code = connection.responseCode
+                val code = activeConnection.responseCode
                 if (code !in 200..299) {
                     val errorText = try {
-                        connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        activeConnection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     } catch (_: Exception) { null }.orEmpty()
                     throw IllegalStateException(localizeHttpError(code, errorText))
                 }
 
-                BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+                BufferedReader(InputStreamReader(activeConnection.inputStream, Charsets.UTF_8)).use { reader ->
                     while (!cancelled.get()) {
                         val line = reader.readLine() ?: break
                         if (!line.startsWith("data:")) continue
