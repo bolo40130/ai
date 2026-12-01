@@ -9,18 +9,20 @@ object AsrBenchmarkCsvExporter {
             check(parent.exists() || parent.mkdirs()) { "Cannot create benchmark export directory" }
         }
         val header = listOf(
-            "case_id", "corpus_type", "language", "audio_duration_ms", "model_load_ms",
-            "inference_ms", "rtf", "hypothesis", "wer", "cer", "mixed_sentence_cer",
-            "segment_metrics", "segment_metric_status", "pss_before_kb", "pss_after_kb",
-            "thermal_before", "thermal_after", "ambient_temperature_c", "charging",
-            "screen_brightness_percent", "phone_case_on", "device_label", "model_label", "notes"
+            "case_id", "corpus_type", "language", "inference_phase", "audio_duration_ms",
+            "model_load_ms", "inference_ms", "rtf", "hypothesis", "wer", "cer",
+            "mixed_sentence_cer", "segment_metrics", "segment_metric_status",
+            "pss_before_kb", "pss_after_kb", "thermal_before", "thermal_after",
+            "ambient_temperature_c", "charging", "screen_brightness_percent", "phone_case_on",
+            "device_label", "model_label", "notes", "report_pss_growth_percent",
+            "memory_sample_count", "memory_growth_within_target"
         )
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.appendLine(header.joinToString(","))
             report.rows.forEach { row ->
                 val env = report.environment
                 val values = listOf(
-                    row.caseId, row.corpusType.name, row.language.name,
+                    row.caseId, row.corpusType.name, row.language.name, row.inferencePhase,
                     row.audioDurationMs.toString(), row.modelLoadMs.toString(),
                     row.inferenceMs.toString(), row.rtf.toString(), row.hypothesis,
                     row.wordErrorRate?.toString().orEmpty(),
@@ -35,7 +37,9 @@ object AsrBenchmarkCsvExporter {
                     env.ambientTemperatureC?.toString().orEmpty(),
                     env.charging?.toString().orEmpty(),
                     env.screenBrightnessPercent?.toString().orEmpty(),
-                    env.phoneCaseOn?.toString().orEmpty(), env.deviceLabel, env.modelLabel, env.notes
+                    env.phoneCaseOn?.toString().orEmpty(), env.deviceLabel, env.modelLabel, env.notes,
+                    report.pssGrowthPercent.toString(), report.memorySampleCount.toString(),
+                    report.memoryGrowthWithinTarget?.toString().orEmpty()
                 )
                 writer.appendLine(values.joinToString(",") { csv(it) })
             }
