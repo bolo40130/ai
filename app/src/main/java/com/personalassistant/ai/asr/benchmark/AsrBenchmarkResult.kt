@@ -34,6 +34,7 @@ data class AsrBenchmarkRow(
     val caseId: String,
     val corpusType: AsrCorpusType,
     val language: AsrUtteranceLanguage,
+    val inferencePhase: String,
     val audioDurationMs: Long,
     val modelLoadMs: Long,
     val inferenceMs: Long,
@@ -56,6 +57,8 @@ data class AsrBenchmarkReport(
     val initialPssKb: Int,
     val finalPssKb: Int,
     val pssGrowthPercent: Double,
-    val memoryGrowthWithinTarget: Boolean,
+    /** Null until at least 20 consecutive utterances have been measured. */
+    val memoryGrowthWithinTarget: Boolean?,
+    val memorySampleCount: Int,
     val completedAtEpochMs: Long
 )
