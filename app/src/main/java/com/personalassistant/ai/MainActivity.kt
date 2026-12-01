@@ -2519,7 +2519,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun dp(value: Int): Int = (value * density).toInt()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or
+                if (fromUser) Gravity.END else Gravity.START
         }
         val avatar = TextView(this).apply {
             text = if (fromUser) "我" else "AI"
