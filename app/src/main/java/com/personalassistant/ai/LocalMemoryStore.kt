@@ -174,7 +174,32 @@ class LocalMemoryStore(context: Context) {
         validateLearningSnapshotForBackup(snapshot)
         val payload = JSONObject(snapshot)
         val root = readRoot()
-        root.put("vocabulary", payload.getJSONArray("vocabulary"))
+        val mergedCards = mutableListOf<JSONObject>()
+        val destinationCards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val importedCards = payload.getJSONArray("vocabulary")
+
+        fun upsertCard(card: JSONObject) {
+            val id = card.optString("id")
+            val italian = card.optString("italian").trim()
+            val chinese = card.optString("chinese").trim()
+            val existingIndex = mergedCards.indexOfFirst { existing ->
+                existing.optString("id") == id ||
+                    (existing.optString("italian").equals(italian, ignoreCase = true) &&
+                        existing.optString("chinese").equals(chinese, ignoreCase = true))
+            }
+            if (existingIndex >= 0) mergedCards[existingIndex] = JSONObject(card.toString())
+            else mergedCards.add(JSONObject(card.toString()))
+        }
+
+        for (index in 0 until destinationCards.length()) {
+            destinationCards.optJSONObject(index)?.let(::upsertCard)
+        }
+        for (index in 0 until importedCards.length()) {
+            importedCards.optJSONObject(index)?.let(::upsertCard)
+        }
+        val boundedCards = JSONArray()
+        mergedCards.takeLast(MAX_VOCABULARY_CARDS).forEach { boundedCards.put(it) }
+        root.put("vocabulary", boundedCards)
         payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
         writeRoot(validateRoot(root))
     }
