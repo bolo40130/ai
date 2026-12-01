@@ -26,7 +26,7 @@ data class CloudAiUsageSnapshot(
     val quotaErrors: Int
 ) {
     fun displayText(): String =
-        "UTC 日统计（不是 Cloudflare 余额）：请求 $requests 次，成功 $successful 次，失败 $failed 次；" +
+        "UTC 日统计（不是 Cloudflare 余额）：请求尝试 $requests 次，成功 $successful 次，失败 $failed 次；" +
             "输入上下文约 $inputCharacters 字符，输出约 $outputCharacters 字符，限额错误 $quotaErrors 次。"
 }
 
