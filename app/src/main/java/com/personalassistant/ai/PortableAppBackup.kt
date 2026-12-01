@@ -14,7 +14,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/** Portable encrypted backup for memory, vocabulary and all three voice profiles. */
+/** Password-protected portable backup for allow-listed learning progress only. */
 internal class RestoreRecoveryRequiredException(message: String, cause: Throwable) : IllegalStateException(message, cause)
 
 class PortableAppBackup(
@@ -501,6 +501,10 @@ class PortableAppBackup(
         private const val MAX_LEARNING_ARCHIVE_BYTES = 10L * 1024L * 1024L
         private const val MAX_LEARNING_SNAPSHOT_BYTES = 8L * 1024L * 1024L
         private const val MAX_MANIFEST_BYTES = 64L * 1024L
+        // Retained only for legacy interrupted-restore recovery helpers; never exported.
+        private const val MAX_SOURCE_BYTES = 100L * 1024L * 1024L
+        private const val MAX_PREPARED_BYTES = 4L * 1024L * 1024L
+        private const val EMBEDDING_BYTES = 768L
         private val LANGUAGES = listOf("zh", "it", "mix")
     }
 }
