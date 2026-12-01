@@ -7,6 +7,7 @@ import kotlin.math.max
 enum class AsrMetricKind { WER, CER }
 
 data class AsrLanguageSegment(
+    /** Use ISO language tags "it" or "zh" so scoring selects WER or CER consistently. */
     val language: String,
     val text: String
 )
@@ -43,7 +44,7 @@ object AsrBenchmarkMetrics {
 
     private fun tokens(value: String, kind: AsrMetricKind): List<String> {
         val normalized = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFKC)
-            .replace(Regex("[\\p{Punct}\\p{S}]+"), " ")
+            .replace(Regex("[\\p{P}\\p{S}]+"), " ")
             .trim()
         if (normalized.isEmpty()) return emptyList()
         return when (kind) {
