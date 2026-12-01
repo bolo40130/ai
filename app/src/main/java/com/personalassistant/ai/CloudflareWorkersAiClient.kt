@@ -90,7 +90,7 @@ class CloudflareWorkersAiClient {
                     .put("messages", messages)
                     .put("stream", true)
                     .put("temperature", 0.65)
-                    .put("max_tokens", MAX_OUTPUT_TOKENS)
+                    .put("max_completion_tokens", MAX_OUTPUT_TOKENS)
                     .put("options", JSONObject().put("rejectIfBusy", true))
                     .toString()
                 activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
