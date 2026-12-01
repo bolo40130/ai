@@ -82,6 +82,62 @@ class LocalMemoryStore(context: Context) {
         return snapshot
     }
 
+    /**
+     * Export only explicitly allow-listed learning progress for portable backup.
+     * Conversation messages, facts, rolling summaries, corrections, ASR text and voice
+     * material are deliberately excluded. Keep this schema narrow and versioned.
+     */
+    @Synchronized
+    fun exportLearningSnapshotForBackup(): String {
+        val root = readRoot()
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", root.optJSONArray("vocabulary") ?: JSONArray())
+        root.optJSONObject("italianStudyPlan")?.let { plan ->
+            snapshot.put("italianStudyPlan", JSONObject(plan.toString()))
+        }
+        val encoded = snapshot.toString()
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
+            "学习进度超过备份大小限制。"
+        }
+        return encoded
+    }
+
+    /** Validate the strict learning-only schema without mutating local data. */
+    @Synchronized
+    fun validateLearningSnapshotForBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的学习进度为空或超过大小限制。"
+        }
+        val payload = JSONObject(snapshot)
+        require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
+        val keys = payload.keys()
+        while (keys.hasNext()) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan")) {
+                "学习备份包含不允许的数据字段。"
+            }
+        }
+        require(payload.optJSONArray("vocabulary") != null) { "学习备份缺少词汇数据。" }
+        val merged = readRoot()
+        merged.put("vocabulary", payload.getJSONArray("vocabulary"))
+        payload.optJSONObject("italianStudyPlan")?.let { merged.put("italianStudyPlan", it) }
+        validateRoot(merged)
+    }
+
+    /**
+     * Merge only learning progress into the destination. Existing conversations,
+     * private facts, summaries, corrections and device-local voice profiles remain untouched.
+     */
+    @Synchronized
+    fun restoreLearningSnapshotFromBackup(snapshot: String) {
+        validateLearningSnapshotForBackup(snapshot)
+        val payload = JSONObject(snapshot)
+        val root = readRoot()
+        root.put("vocabulary", payload.getJSONArray("vocabulary"))
+        payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        writeRoot(validateRoot(root))
+    }
+
     /** Validate a portable or recovery snapshot without mutating the encrypted local store. */
     @Synchronized
     fun validateSnapshotForBackup(snapshot: String) {
