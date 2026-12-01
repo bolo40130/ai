@@ -29,7 +29,7 @@ Reasons:
 - Account ID and API token are entered by the user.
 - Encrypt the API token and account identifier using AES-256-GCM with an Android Keystore key.
 - Never put API credentials in source code, BuildConfig, logs, crash reports, or GitHub Actions.
-- Use only stateless inference. Do not use Cloudflare R2/KV/Durable Objects, AI Gateway logging, batch, or fine-tuning features for prompts.
+- Use only stateless inference and explicitly send `store: false` on Chat Completions requests. Do not use Cloudflare R2/KV/Durable Objects, AI Gateway logging, batch, or fine-tuning features for prompts.
 - Cloudflare documents no retention of stateless inference inputs/outputs after processing and no use of Customer Content for model training. Operational metadata may still be retained.
 - A client-side APK cannot make an API token impossible to extract from a rooted or instrumented device. Explain this limitation.
 
