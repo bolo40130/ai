@@ -116,3 +116,10 @@ This is a **Debug test candidate**, not a production release. The native-enabled
 - Native APK SHA-256: `3e49d092e56c45a17217a9e5a6b14ae4252e5dd3db6fb9538786279cad7fbb4a`. Artifact: `personal-ai-native-tts-debug-apk`, ID `15355959456`, size 35,145,425 bytes (artifact ZIP); contained APK size 79,094,307 bytes.
 - Standard workflow run #343 compiled Kotlin and reached `testDebugUnitTest`, but failed at `:app:packageDebug` with an incomplete Gradle exception message. The instrumentation job was skipped and no standard APK artifact was uploaded.
 - The standard workflow now adds `--stacktrace` to Gradle so any repeat packaging failure includes its underlying cause. The next labelled final merge will revalidate the standard build and instrumentation path; the native APK above is a valid test artifact but does not replace the missing emulator result.
+
+## 2026-11-30 CI evidence — emulator harness and Gradle heap fixes
+
+- Standard workflow run #344 successfully built the standard Debug APK and passed metadata, permission, payload and signature checks. It uploaded `personal-ai-debug-apk` (artifact ID `15355914574`), SHA-256 `8107726f96d2badb0561f55c9f1b6efa685a2bfb33d42794cb38830732f262c2`.
+- The API 34 emulator booted, but the test script failed before APK installation because the emulator action invoked each line in a separate shell. PR #75 moved the script into `.github/scripts/run-android-instrumentation.sh` and runs it as one process; this fix is merged, but not yet validated by a new emulator run.
+- Standard workflow run #345 then exposed an intermittent `:app:packageDebug` failure caused by `java.lang.OutOfMemoryError: Java heap space`. The app's standard APK contains multiple ABI native libraries and is substantially larger than the ARM64-only voice APK.
+- This change sets Gradle heap to 4 GiB, Kotlin daemon heap to 1 GiB, and caps Gradle workers at 2. A new release-ready merge is required to validate the memory and emulator fixes; no emulator pass is claimed yet.
