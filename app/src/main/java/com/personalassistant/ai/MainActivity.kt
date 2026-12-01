@@ -2143,18 +2143,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showCloudAiSetupDialog() {
         val accountInput = EditText(this).apply {
             hint = "Cloudflare Account ID（32 位）"
-            singleLine = true
+            setSingleLine(true)
             setText(runCatching { cloudAiSettingsStore.load()?.accountId.orEmpty() }.getOrDefault(""))
         }
         val tokenInput = EditText(this).apply {
             hint = "Cloudflare API Token"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val modelInput = EditText(this).apply {
             hint = "模型 ID"
-            singleLine = true
+            setSingleLine(true)
             setText(runCatching { cloudAiSettingsStore.load()?.modelId }.getOrNull()
                 ?: CloudflareWorkersAiClient.DEFAULT_MODEL)
         }
