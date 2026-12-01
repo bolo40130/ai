@@ -679,6 +679,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         toolsContent.addView(shareMemoryCheckbox)
+        val localFallbackCheckbox = CheckBox(this).apply {
+            text = "联网请求失败或免费额度受限时，自动回退到本地模型（默认开启）"
+            isChecked = cloudAiSettingsStore.shouldFallbackToLocal()
+            setOnCheckedChangeListener { _, checked ->
+                cloudAiSettingsStore.setFallbackToLocal(checked)
+                cloudAiStatus.text = cloudAiSettingsStore.usageSnapshot().displayText()
+            }
+        }
+        toolsContent.addView(localFallbackCheckbox)
+        cloudAiStatus.text = cloudAiStatus.text.toString() + "\n" +
+            cloudAiSettingsStore.usageSnapshot().displayText()
         toolsContent.addView(TextView(this).apply {
             text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后应用会停止云请求，不会自动购买或切换付费服务。"
             textSize = 12f
@@ -2140,6 +2151,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun refreshCloudAiUsageStatus(prefix: String? = null) {
+        if (!::cloudAiStatus.isInitialized || activityDestroyed) return
+        val usage = cloudAiSettingsStore.usageSnapshot().displayText()
+        runOnUiThread {
+            if (!activityDestroyed && ::cloudAiStatus.isInitialized) {
+                cloudAiStatus.text = listOfNotNull(prefix?.takeIf { it.isNotBlank() }, usage)
+                    .joinToString("\\n")
+            }
+        }
+    }
+
     private fun showCloudAiSetupDialog() {
         val accountInput = EditText(this).apply {
             hint = "Cloudflare Account ID（32 位）"
@@ -2484,7 +2506,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val cloudUsageRecorded = AtomicBoolean(false)
+        val localFallbackStarted = AtomicBoolean(false)
+
         val onDone: () -> Unit = {
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = synchronized(answer) { answer.length },
+                    succeeded = true,
+                    quotaLimited = false
+                )
+                refreshCloudAiUsageStatus()
+            }
             val complete = synchronized(answer) { answer.toString().trim() }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                 drainSpeechSegments(
@@ -2514,7 +2547,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        val onError: (Throwable) -> Unit = { error ->
+        lateinit var onError: (Throwable) -> Unit
+        onError = onError@{ error ->
+            val cloudPartial = synchronized(answer) { answer.toString().trim() }
+            if (cloudCredentials != null && cloudPartial.isBlank() &&
+                cloudAiSettingsStore.shouldFallbackToLocal() && localEngine.isReady &&
+                localFallbackStarted.compareAndSet(false, true)
+            ) {
+                if (cloudUsageRecorded.compareAndSet(false, true)) {
+                    val detail = error.message.orEmpty().lowercase()
+                    cloudAiSettingsStore.recordCloudRequestFinished(
+                        outputCharacters = 0,
+                        succeeded = false,
+                        quotaLimited = detail.contains("429") || detail.contains("quota") ||
+                            detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
+                    )
+                    refreshCloudAiUsageStatus("云端请求失败，正在回退本地模型。")
+                }
+                runOnUiThread {
+                    if (!activityDestroyed) engineStatus.text = "云端不可用，正在使用本地模型继续回复…"
+                }
+                localEngine.sendStreaming(
+                    message,
+                    memoryContext = memoryContext,
+                    requestStartedAtElapsedMs = requestStartedAt,
+                    contextReadyAtElapsedMs = contextReadyAt,
+                    memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
+                    onChunk = onChunk,
+                    onDone = onDone,
+                    onError = onError,
+                    onCancelled = onCancelled,
+                    onMetrics = {}
+                )
+                return@onError
+            }
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                val detail = error.message.orEmpty().lowercase()
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = cloudPartial.length,
+                    succeeded = false,
+                    quotaLimited = detail.contains("429") || detail.contains("quota") ||
+                        detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
+                )
+                refreshCloudAiUsageStatus()
+            }
             val partial = synchronized(answer) { answer.toString().trim() }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                 drainSpeechSegments(
@@ -2548,6 +2624,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val onCancelled: () -> Unit = {
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = synchronized(answer) { answer.length },
+                    succeeded = false,
+                    quotaLimited = false
+                )
+                refreshCloudAiUsageStatus()
+            }
             synchronized(speechBuffer) { speechBuffer.clear() }
             speechGenerationFinished.set(true)
             releaseChatLeaseWhenSpeechIdle()
@@ -2591,6 +2675,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (cloudCredentials != null) {
+            cloudAiSettingsStore.recordCloudRequestStarted(message.length + memoryContext.length)
+            refreshCloudAiUsageStatus()
             cloudflareWorkersAiClient.sendStreaming(
                 credentials = cloudCredentials,
                 text = message,
