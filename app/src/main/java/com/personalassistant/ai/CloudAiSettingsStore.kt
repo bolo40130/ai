@@ -92,8 +92,8 @@ class CloudAiSettingsStore(context: Context) {
             try {
                 val parts = String(plain, Charsets.UTF_8).split('\n')
                 require(parts.size == 3 && ACCOUNT_ID.matches(parts[0]) &&
-                    parts[1].isNotBlank() && parts[2].isNotBlank()
-                ) { "联网 AI 凭据内容无效；请重新配置。" }
+                    parts[1].isNotBlank() && parts[2] in FREE_MODEL_ALLOWLIST
+                ) { "联网 AI 凭据内容无效或模型不在 v1.0 免费白名单内；请重新配置。" }
                 return CloudAiCredentials(parts[0], parts[1], parts[2])
             } finally {
                 plain.fill(0)
