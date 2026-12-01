@@ -90,11 +90,25 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun exportLearningSnapshotForBackup(): String {
         val root = readRoot()
+        val sourceCards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val safeCards = JSONArray()
+        for (index in 0 until sourceCards.length()) {
+            val item = sourceCards.optJSONObject(index)
+                ?: throw IllegalStateException("词汇卡片第 $index 项格式无效")
+            // Re-serialize through the typed vocabulary model so unknown nested fields
+            // from older app versions can never leak into a portable backup.
+            safeCards.put(vocabularyJson(parseVocabularyCard(item)))
+        }
         val snapshot = JSONObject()
             .put("format", 1)
-            .put("vocabulary", root.optJSONArray("vocabulary") ?: JSONArray())
+            .put("vocabulary", safeCards)
         root.optJSONObject("italianStudyPlan")?.let { plan ->
-            snapshot.put("italianStudyPlan", JSONObject(plan.toString()))
+            val safePlan = JSONObject()
+            listOf(
+                "dailyMinutes", "dateKey", "completedTaskIds",
+                "streakDays", "totalCompletedDays", "lastCompletedDate"
+            ).forEach { key -> if (plan.has(key)) safePlan.put(key, plan.get(key)) }
+            snapshot.put("italianStudyPlan", safePlan)
         }
         val encoded = snapshot.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
@@ -117,7 +131,34 @@ class LocalMemoryStore(context: Context) {
                 "学习备份包含不允许的数据字段。"
             }
         }
-        require(payload.optJSONArray("vocabulary") != null) { "学习备份缺少词汇数据。" }
+        val vocabulary = payload.optJSONArray("vocabulary")
+            ?: throw IllegalArgumentException("学习备份缺少词汇数据。")
+        val allowedCardKeys = setOf(
+            "id", "italian", "chinese", "example", "createdAt", "dueAt",
+            "intervalDays", "repetitions", "lapses", "easeFactor"
+        )
+        for (index in 0 until vocabulary.length()) {
+            val card = vocabulary.optJSONObject(index)
+                ?: throw IllegalArgumentException("学习备份中的词汇卡片格式无效。")
+            val cardKeys = card.keys()
+            while (cardKeys.hasNext()) {
+                require(cardKeys.next() in allowedCardKeys) {
+                    "词汇卡片包含不允许的备份字段。"
+                }
+            }
+        }
+        payload.optJSONObject("italianStudyPlan")?.let { plan ->
+            val allowedPlanKeys = setOf(
+                "dailyMinutes", "dateKey", "completedTaskIds",
+                "streakDays", "totalCompletedDays", "lastCompletedDate"
+            )
+            val planKeys = plan.keys()
+            while (planKeys.hasNext()) {
+                require(planKeys.next() in allowedPlanKeys) {
+                    "学习计划包含不允许的备份字段。"
+                }
+            }
+        }
         val merged = readRoot()
         merged.put("vocabulary", payload.getJSONArray("vocabulary"))
         payload.optJSONObject("italianStudyPlan")?.let { merged.put("italianStudyPlan", it) }
