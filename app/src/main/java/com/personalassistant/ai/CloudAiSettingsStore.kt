@@ -97,6 +97,12 @@ class CloudAiSettingsStore(context: Context) {
 
     fun isCloudPreferred(): Boolean = prefs.getBoolean(KEY_CLOUD_PREFERRED, false)
 
+    fun setShareMemory(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHARE_MEMORY, enabled).apply()
+    }
+
+    fun shouldShareMemory(): Boolean = prefs.getBoolean(KEY_SHARE_MEMORY, false)
+
     @Synchronized
     fun clear() {
         credentialFile.delete()
@@ -127,6 +133,7 @@ class CloudAiSettingsStore(context: Context) {
 
     companion object {
         private const val KEY_CLOUD_PREFERRED = "cloud_preferred"
+        private const val KEY_SHARE_MEMORY = "share_relevant_memory"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 16
         private val ACCOUNT_ID = Regex("^[a-fA-F0-9]{32}$")
