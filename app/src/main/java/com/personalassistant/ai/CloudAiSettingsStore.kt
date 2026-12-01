@@ -26,8 +26,8 @@ data class CloudAiUsageSnapshot(
     val quotaErrors: Int
 ) {
     fun displayText(): String =
-        "今日本机统计（不是 Cloudflare 余额）：请求 $requests 次，成功 $successful 次，失败 $failed 次；" +
-            "输入约 $inputCharacters 字符，输出约 $outputCharacters 字符，限额错误 $quotaErrors 次。"
+        "UTC 日统计（不是 Cloudflare 余额）：请求 $requests 次，成功 $successful 次，失败 $failed 次；" +
+            "输入上下文约 $inputCharacters 字符，输出约 $outputCharacters 字符，限额错误 $quotaErrors 次。"
 }
 
 /** Cloud credentials are encrypted with an Android Keystore AES-256-GCM key. */
