@@ -2158,6 +2158,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(runCatching { cloudAiSettingsStore.load()?.modelId }.getOrNull()
                 ?: CloudflareWorkersAiClient.DEFAULT_MODEL)
         }
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
