@@ -205,6 +205,8 @@ class CloudflareWorkersAiClient {
             code == 429 || normalized.contains("limit") || normalized.contains("quota") ||
                 normalized.contains("neuron") ->
                 "已达到 Cloudflare 免费额度或请求频率限制。不会自动切换付费服务；请等待额度重置，或改用本地模型。"
+            code == 410 || normalized.contains("5028") ->
+                "Cloudflare 当前模型已停用或不再提供。请在模型目录中选择仍受支持的模型；应用不会自动改用可能收费的模型。"
             code == 404 ->
                 "Cloudflare 账户或模型地址不存在。请检查 Account ID 和模型名称。"
             code >= 500 ->
