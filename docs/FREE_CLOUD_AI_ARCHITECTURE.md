@@ -19,6 +19,7 @@ Reasons:
 - On HTTP 429/quota exhaustion, do not retry automatically and do not route to a paid provider.
 - Local-model fallback is enabled by default because it does not transmit data to another provider; the user can disable it. If the local model is not loaded, show a clear error and preserve the draft/reply state.
 - Show a local daily request count, successes/failures, approximate input/output character counts and quota-error count. These are app-side diagnostics only, not Cloudflare's Neuron balance or remaining free quota.
+- Cap generated output at 512 tokens using the documented Chat Completions `max_tokens` field; do not rely on provider-specific aliases that may be ignored.
 - Align the local counter's day boundary to 00:00 UTC, matching Cloudflare's published daily reset.
 - Keep local Whisper ASR, ZONOS3 TTS, encrypted memory, backup, vocabulary, and learning progress on-device.
 - Do not upload voice samples, voice embeddings, local backups, or the complete memory database.
