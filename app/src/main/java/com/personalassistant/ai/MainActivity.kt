@@ -2620,7 +2620,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 refreshCancelButtonState()
                 engineStatus.text = if (cloudCredentials == null) {
                     "本地推理出错：${error.message ?: "未知错误"}"
-                } else if (localFallbackStarted.get()) "本地回退失败：${error.message ?: "未知错误"}" else "联网 AI 请求失败：${error.message ?: "未知错误"}"
+                } else if (localFallbackStarted.get()) "本地回退失败：${error.message ?: "未知错误"}" else if (cloudAiSettingsStore.shouldFallbackToLocal() && !localEngine.isReady) "联网 AI 失败；本地模型未加载，无法自动回退。请先加载本地模型。" else "联网 AI 请求失败：${error.message ?: "未知错误"}"
             }
         }
 
