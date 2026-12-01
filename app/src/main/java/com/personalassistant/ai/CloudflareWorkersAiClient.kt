@@ -91,6 +91,7 @@ class CloudflareWorkersAiClient {
                     .put("stream", true)
                     .put("store", false)
                     .put("temperature", 0.65)
+                    .put("reasoning_effort", "low")
                     .put("max_completion_tokens", MAX_OUTPUT_TOKENS)
                     .put("options", JSONObject().put("rejectIfBusy", true))
                     .toString()
@@ -220,6 +221,6 @@ class CloudflareWorkersAiClient {
         const val DEFAULT_MODEL = "@cf/qwen/qwen3.8-27b"
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 120_000
-        private const val MAX_OUTPUT_TOKENS = 1_200
+        private const val MAX_OUTPUT_TOKENS = 512
     }
 }
