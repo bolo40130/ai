@@ -6,10 +6,28 @@ import android.security.keystore.KeyProperties
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** Local-only usage counters; these are not provider quota or remaining-balance data. */
+data class CloudAiUsageSnapshot(
+    val day: String,
+    val requests: Int,
+    val successful: Int,
+    val failed: Int,
+    val inputCharacters: Long,
+    val outputCharacters: Long,
+    val quotaErrors: Int
+) {
+    fun displayText(): String =
+        "今日本机统计（不是 Cloudflare 余额）：请求 $requests 次，成功 $successful 次，失败 $failed 次；" +
+            "输入约 $inputCharacters 字符，输出约 $outputCharacters 字符，限额错误 $quotaErrors 次。"
+}
 
 /** Cloud credentials are encrypted with an Android Keystore AES-256-GCM key. */
 data class CloudAiCredentials(
@@ -103,10 +121,72 @@ class CloudAiSettingsStore(context: Context) {
 
     fun shouldShareMemory(): Boolean = prefs.getBoolean(KEY_SHARE_MEMORY, false)
 
+    /** Local fallback is enabled by default: it never sends data to another provider. */
+    fun setFallbackToLocal(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FALLBACK_TO_LOCAL, enabled).apply()
+    }
+
+    fun shouldFallbackToLocal(): Boolean = prefs.getBoolean(KEY_FALLBACK_TO_LOCAL, true)
+
+    /** Count a request attempt locally. Character counts are estimates, not provider tokens. */
+    @Synchronized
+    fun recordCloudRequestStarted(inputCharacters: Int) {
+        resetUsageForTodayIfNeeded()
+        prefs.edit()
+            .putInt(KEY_REQUESTS, prefs.getInt(KEY_REQUESTS, 0) + 1)
+            .putLong(KEY_INPUT_CHARACTERS, prefs.getLong(KEY_INPUT_CHARACTERS, 0L) + inputCharacters.coerceAtLeast(0))
+            .apply()
+    }
+
+    @Synchronized
+    fun recordCloudRequestFinished(outputCharacters: Int, succeeded: Boolean, quotaLimited: Boolean) {
+        resetUsageForTodayIfNeeded()
+        val editor = prefs.edit()
+            .putLong(KEY_OUTPUT_CHARACTERS, prefs.getLong(KEY_OUTPUT_CHARACTERS, 0L) + outputCharacters.coerceAtLeast(0))
+            .putInt(
+                if (succeeded) KEY_SUCCESSFUL else KEY_FAILED,
+                prefs.getInt(if (succeeded) KEY_SUCCESSFUL else KEY_FAILED, 0) + 1
+            )
+        if (quotaLimited) editor.putInt(KEY_QUOTA_ERRORS, prefs.getInt(KEY_QUOTA_ERRORS, 0) + 1)
+        editor.apply()
+    }
+
+    @Synchronized
+    fun usageSnapshot(): CloudAiUsageSnapshot {
+        resetUsageForTodayIfNeeded()
+        return CloudAiUsageSnapshot(
+            day = prefs.getString(KEY_USAGE_DAY, currentDayKey()) ?: currentDayKey(),
+            requests = prefs.getInt(KEY_REQUESTS, 0),
+            successful = prefs.getInt(KEY_SUCCESSFUL, 0),
+            failed = prefs.getInt(KEY_FAILED, 0),
+            inputCharacters = prefs.getLong(KEY_INPUT_CHARACTERS, 0L),
+            outputCharacters = prefs.getLong(KEY_OUTPUT_CHARACTERS, 0L),
+            quotaErrors = prefs.getInt(KEY_QUOTA_ERRORS, 0)
+        )
+    }
+
+    private fun resetUsageForTodayIfNeeded() {
+        val today = currentDayKey()
+        if (prefs.getString(KEY_USAGE_DAY, null) != today) {
+            prefs.edit()
+                .putString(KEY_USAGE_DAY, today)
+                .putInt(KEY_REQUESTS, 0)
+                .putInt(KEY_SUCCESSFUL, 0)
+                .putInt(KEY_FAILED, 0)
+                .putLong(KEY_INPUT_CHARACTERS, 0L)
+                .putLong(KEY_OUTPUT_CHARACTERS, 0L)
+                .putInt(KEY_QUOTA_ERRORS, 0)
+                .apply()
+        }
+    }
+
+    private fun currentDayKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
     @Synchronized
     fun clear() {
         credentialFile.delete()
-        prefs.edit().remove(KEY_CLOUD_PREFERRED).remove(KEY_SHARE_MEMORY).apply()
+        prefs.edit().clear().apply()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
     }
@@ -134,6 +214,14 @@ class CloudAiSettingsStore(context: Context) {
     companion object {
         private const val KEY_CLOUD_PREFERRED = "cloud_preferred"
         private const val KEY_SHARE_MEMORY = "share_relevant_memory"
+        private const val KEY_FALLBACK_TO_LOCAL = "fallback_to_local"
+        private const val KEY_USAGE_DAY = "usage_day"
+        private const val KEY_REQUESTS = "usage_requests"
+        private const val KEY_SUCCESSFUL = "usage_successful"
+        private const val KEY_FAILED = "usage_failed"
+        private const val KEY_INPUT_CHARACTERS = "usage_input_characters"
+        private const val KEY_OUTPUT_CHARACTERS = "usage_output_characters"
+        private const val KEY_QUOTA_ERRORS = "usage_quota_errors"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 16
         private val ACCOUNT_ID = Regex("^[a-fA-F0-9]{32}$")
