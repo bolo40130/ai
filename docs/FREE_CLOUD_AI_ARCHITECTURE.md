@@ -8,7 +8,7 @@ Reasons:
 - Workers AI documents a Free Workers allocation of 10,000 Neurons per day. Requests beyond this allocation fail on the Free plan; a Paid Workers plan can bill overage, so setup instructions must explicitly keep the account on the Free plan and must not add billing.
 - Standard stateless inference has a zero-data-retention commitment and Cloudflare says Customer Content is not used to train AI models.
 - Cloudflare exposes an OpenAI-compatible Chat Completions endpoint, avoiding an extra SDK and allowing later provider adapters.
-- Initial model candidate: `@cf/qwen/qwen3.8-27b`, a multilingual Qwen model. Model availability and free-plan eligibility must be verified in the user's Cloudflare dashboard before treating it as available.
+- v1.0 model allowlist is restricted to `@cf/qwen/qwen3.8-27b`. The app rejects arbitrary model IDs rather than letting a user accidentally select a model that requires paid billing. A provider-side 403/paid-plan response stops cloud use and falls back locally; it never switches models automatically.
 
 ## User-facing behavior
 
@@ -39,7 +39,7 @@ Reasons:
 - Never implement automatic paid-plan upgrade, prepaid-credit purchase, or fallback to a paid provider.
 - Free allocation is shared by the Cloudflare account and is not unlimited. Current official pricing documentation states 10,000 Neurons per day on Workers Free, resetting at 00:00 UTC. Display quota/rate-limit errors and let the user wait for reset.
 - Do not claim exact remaining Neurons unless Cloudflare exposes an authoritative account-level usage API and the app actually integrates it. Character counts must never be presented as tokens or Neurons.
-- The app should include conservative local request/token budgets as a secondary guard, while clearly stating that provider-side usage is authoritative.
+- Local character/request counters are diagnostics only. They are not token/Neuron estimates and cannot protect against usage from other applications sharing the same Cloudflare account. The provider's own account dashboard remains authoritative; the app must not claim to know the remaining balance.
 
 ## Implementation stages
 
