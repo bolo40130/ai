@@ -52,6 +52,7 @@ zonos3_model g_backbone;
 zac_model g_decoder;
 bool g_backbone_loaded = false;
 bool g_decoder_loaded = false;
+std::string g_tts_load_error;
 zs::TextNormalizer g_text_normalizer;
 
 class ScopedUtfChars {
@@ -105,36 +106,53 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     try {
     const std::string backbone = java_string(env, backbone_path);
     const std::string decoder = java_string(env, decoder_path);
-    if (backbone.empty() || decoder.empty()) return JNI_FALSE;
+    if (backbone.empty() || decoder.empty()) {
+        g_tts_load_error = "TTS model path is empty";
+        return JNI_FALSE;
+    }
 
     std::lock_guard<std::mutex> lock(g_tts_mutex);
+    g_tts_load_error.clear();
     unload_locked();
 
     if (!zonos3_model_load(g_backbone, backbone.c_str(), false)) {
-        TTS_LOGE("Failed to load ZONOS3 backbone: %s", backbone.c_str());
+        g_tts_load_error = "Failed to load ZONOS3 backbone model (GGUF)";
+        TTS_LOGE("%s: %s", g_tts_load_error.c_str(), backbone.c_str());
         return JNI_FALSE;
     }
     g_backbone_loaded = true;
 
     if (!zac_load(g_decoder, decoder.c_str(), false)) {
-        TTS_LOGE("Failed to load ZONOS3 keep2 decoder: %s", decoder.c_str());
+        g_tts_load_error = "Failed to load ZONOS3 keep2 decoder";
+        TTS_LOGE("%s: %s", g_tts_load_error.c_str(), decoder.c_str());
         unload_locked();
         return JNI_FALSE;
     }
     g_decoder_loaded = true;
+    g_tts_load_error.clear();
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
-        TTS_LOGE("TTS runtime load ran out of native memory");
-        throw_java_oom(env, "Not enough native memory to load the ZONOS3 runtime");
+        g_tts_load_error = "Not enough native memory to load the ZONOS3 runtime";
+        TTS_LOGE("%s", g_tts_load_error.c_str());
+        throw_java_oom(env, g_tts_load_error.c_str());
         return JNI_FALSE;
     } catch (const std::exception &error) {
-        TTS_LOGE("TTS runtime load threw an exception: %s", error.what());
+        g_tts_load_error = std::string("TTS runtime exception: ") + error.what();
+        TTS_LOGE("%s", g_tts_load_error.c_str());
         return JNI_FALSE;
     } catch (...) {
-        TTS_LOGE("TTS runtime load failed with an unknown native exception");
+        g_tts_load_error = "TTS runtime failed with an unknown native exception";
+        TTS_LOGE("%s", g_tts_load_error.c_str());
         return JNI_FALSE;
     }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeGetTtsLoadError(
+    JNIEnv *env, jclass) {
+    std::lock_guard<std::mutex> lock(g_tts_mutex);
+    return env->NewStringUTF(g_tts_load_error.c_str());
 }
 
 extern "C" JNIEXPORT void JNICALL

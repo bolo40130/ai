@@ -493,8 +493,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
+        // GitHub Release asset digest for checksum.txt (asr-models, 2026-12-01).
         const val CHECKSUM_MANIFEST_SHA256 =
-            "450a577c91d7998bf4a7a75cc18f00f0d113fa81ca2f4ad8ebdd499044725264"
+            "6aba3c6ceb66dcabfbd10d05129fbbe21ccada4d331148444558e61c9ecf237e"
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"

@@ -412,16 +412,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 8, 14, 10)
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setPadding(dp(14), dp(8), dp(14), dp(10))
+            setBackgroundColor(0xFFF4F6FA.toInt())
         }
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(2, 4, 2, 4)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
+            elevation = dp(2).toFloat()
         }
         val chatTabButton = TextView(this).apply {
             text = "Personal AI"
@@ -454,10 +462,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
-            setTextColor(0xFF6B7280.toInt())
-            maxLines = 2
+            setTextColor(0xFF475569.toInt())
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, 4, 0, 6)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
         }
         root.addView(engineStatus)
         pendingMemoryError?.let { engineStatus.text = it }
@@ -465,7 +478,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setBackgroundColor(0xFFF4F6FA.toInt())
         }
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -789,11 +802,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        chatScroll = ScrollView(this)
+        chatScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isSmoothScrollingEnabled = true
+            clipToPadding = false
+        }
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4, 14, 4, 14)
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setPadding(dp(5), dp(16), dp(5), dp(18))
+            setBackgroundColor(0xFFF4F6FA.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
@@ -802,10 +819,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4, 10, 4, 4)
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setPadding(dp(10), dp(9), dp(10), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0xFFE4E8EF.toInt())
+            }
+            elevation = dp(5).toFloat()
+            clipToPadding = false
         }
-        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 4, 0, 0)
@@ -813,16 +839,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input = EditText(this).apply {
             hint = "发消息…  Italiano o 中文"
             minLines = 1
-            maxLines = 5
+            maxLines = 4
+            minHeight = dp(48)
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isVerticalScrollBarEnabled = true
             textSize = 16f
             setTextColor(0xFF202123.toInt())
             setHintTextColor(0xFF8A8A8A.toInt())
-            setPadding(18, 12, 18, 12)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = 28f
-                setStroke(1, 0xFFE5E7EB.toInt())
+                setColor(0xFFF8FAFC.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFFE2E8F0.toInt())
             }
+        }
+        input.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         inputRow.addView(Button(this).apply {
@@ -862,7 +897,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(inputRow)
         controls.addView(actionRow)
-        chatScreen.addView(controls)
+        val composerParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(4)
+        }
+        chatScreen.addView(controls, composerParams)
 
         fun styleButtonsRecursively(view: View) {
             if (view is Button && view !== toolsTabButton) {
@@ -1900,12 +1941,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
                     try {
                         verifyExecutor.execute {
+                            var nativeLoadFailure: String? = null
                             val result = try {
-                                val loaded = NativeVoiceEngine.ensureLibraryLoaded() &&
-                                    NativeVoiceEngine.nativeLoadTtsRuntime(backbone.absolutePath, decoder.absolutePath)
-                                if (!loaded) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                                loaded
-                            } catch (_: Throwable) {
+                                val libraryReady = NativeVoiceEngine.ensureLibraryLoaded()
+                                if (!libraryReady) {
+                                    nativeLoadFailure = NativeVoiceEngine.errorMessage()
+                                    false
+                                } else {
+                                    val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                        backbone.absolutePath, decoder.absolutePath
+                                    )
+                                    if (!loaded) {
+                                        nativeLoadFailure = runCatching {
+                                            NativeVoiceEngine.nativeGetTtsLoadError()
+                                        }.getOrNull()?.takeIf { it.isNotBlank() }
+                                            ?: "原生引擎未能初始化模型，请查看设备内存和模型文件"
+                                        runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                                    }
+                                    loaded
+                                }
+                            } catch (error: Throwable) {
+                                nativeLoadFailure = error.message ?: error.javaClass.simpleName
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 false
                             }
@@ -1927,7 +1983,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 engineStatus.text = if (result && nativeTtsReady) {
                                     "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。聊天模型已释放，需要聊天时可重新加载。"
                                 } else {
-                                    "原生模型加载失败。请检查设备内存，或稍后重试。模型文件仍保留且已通过校验；聊天模型需要时可重新加载。"
+                                    "原生模型加载失败：" + (nativeLoadFailure ?: "未返回具体原因") +
+                                        "。模型文件仍保留且已通过校验；可查看设备剩余内存后重试。"
                                 }
                             }
                         }
