@@ -2157,7 +2157,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runOnUiThread {
             if (!activityDestroyed && ::cloudAiStatus.isInitialized) {
                 cloudAiStatus.text = listOfNotNull(prefix?.takeIf { it.isNotBlank() }, usage)
-                    .joinToString("\\n")
+                    .joinToString(" · ")
             }
         }
     }
