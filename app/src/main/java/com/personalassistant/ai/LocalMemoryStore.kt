@@ -736,6 +736,45 @@ class LocalMemoryStore(context: Context) {
             item.optString("role") + ":" + item.optString("content").hashCode()
     }
 
+    /**
+     * Cloud-safe conversation context: recent and query-relevant turns only.
+     * Explicit facts, stage summaries, vocabulary, and other long-term memory are excluded.
+     */
+    @Synchronized
+    fun recentConversationContextForModel(query: String): String {
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val all = buildList {
+            for (index in 0 until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(Message(role, content, item.optLong("time", 0L), messageId(item)))
+                }
+            }
+        }
+        // The current user message is supplied separately in the API request.
+        val priorTurns = if (all.lastOrNull()?.let { it.role == "user" && it.content == query } == true) {
+            all.dropLast(1)
+        } else all
+        val recent = priorTurns.takeLast(RECENT_MESSAGES)
+        val older = priorTurns.dropLast(recent.size)
+        val relevant = if (query.isBlank()) emptyList() else MemorySearch.rank(
+            older.map { MemorySearch.Candidate(it.content, it.timestamp) },
+            query,
+            MAX_RELEVANT_MESSAGES
+        )
+        val selected = if (query.isBlank()) recent else priorTurns.filterIndexed { index, _ ->
+            index >= older.size || index in relevant
+        }
+        if (selected.isEmpty()) return ""
+        return ("相关历史对话（仅包含近期对话，不含长期记忆）：\n" +
+            selected.joinToString("\n") {
+                "${if (it.role == "user") "用户" else "助手"}：${it.content.take(800)}"
+            }).take(MAX_CONTEXT_CHARS)
+    }
+
     /** Recent turns plus bilingual keyword-relevant older turns and explicit long-term facts. */
     @Synchronized
     fun contextForModel(query: String = ""): String {
