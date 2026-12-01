@@ -691,7 +691,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudAiStatus.text = cloudAiStatus.text.toString() + "\n" +
             cloudAiSettingsStore.usageSnapshot().displayText()
         toolsContent.addView(TextView(this).apply {
-            text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后应用会停止云请求，不会自动购买或切换付费服务。"
+            text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后云请求会停止，并在本地模型已加载时自动回退。本应用不会购买积分、升级方案或切换付费服务。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
