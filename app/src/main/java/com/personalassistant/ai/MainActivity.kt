@@ -680,7 +680,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(shareMemoryCheckbox)
         val localFallbackCheckbox = CheckBox(this).apply {
-            text = "联网请求失败或免费额度受限时，自动回退到本地模型（默认开启）"
+            text = "联网失败或免费额度受限时，若本地模型已加载则自动回退（默认开启）"
             isChecked = cloudAiSettingsStore.shouldFallbackToLocal()
             setOnCheckedChangeListener { _, checked ->
                 cloudAiSettingsStore.setFallbackToLocal(checked)
