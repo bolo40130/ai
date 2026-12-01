@@ -59,6 +59,7 @@ class PortableAppBackupInstrumentedTest {
         store.add("assistant", "PRIVATE_CHAT_DO_NOT_EXPORT")
         store.remember("PRIVATE_FACT_DO_NOT_EXPORT")
         store.addVocabulary("Buongiorno", "早上好", "Buongiorno, vorrei un tavolo.")
+        store.completeItalianStudyTask("vocabulary")
 
         val sourceBytes = ByteArray(4096) { (it * 7).toByte() }
         val sourcePlain = File(directory, "source.wav").apply { writeBytes(sourceBytes) }
@@ -88,6 +89,8 @@ class PortableAppBackupInstrumentedTest {
         val learningJson = entries.getValue("learning.json").toString(Charsets.UTF_8)
         val manifestJson = entries.getValue("manifest.json").toString(Charsets.UTF_8)
         assertTrue(learningJson.contains("Buongiorno"))
+        assertTrue(learningJson.contains("italianStudyPlan"))
+        assertTrue(learningJson.contains("completedTaskIds"))
         assertFalse(learningJson.contains("ASR_PRIVATE_TRANSCRIPT_DO_NOT_EXPORT"))
         assertFalse(learningJson.contains("PRIVATE_CHAT_DO_NOT_EXPORT"))
         assertFalse(learningJson.contains("PRIVATE_FACT_DO_NOT_EXPORT"))
