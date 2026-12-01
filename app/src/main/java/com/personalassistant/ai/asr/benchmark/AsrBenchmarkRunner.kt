@@ -7,12 +7,11 @@ import android.os.PowerManager
 import com.personalassistant.ai.OfflineWhisperEngine
 import com.personalassistant.ai.SpeechRecognitionMode
 import com.personalassistant.ai.WhisperModelFiles
-import java.io.Closeable
 import kotlin.system.measureTimeMillis
 
 /**
- * Runs sequentially on one engine: row 1 is the first inference after model load;
- * subsequent rows measure warm inference. This deliberately avoids loading another model.
+ * Runs sequentially on one engine: the first row is the first inference after model load;
+ * later rows are warm inferences. No second model is loaded or kept resident.
  */
 class AsrBenchmarkRunner(
     private val context: Context,
@@ -26,15 +25,16 @@ class AsrBenchmarkRunner(
     ): AsrBenchmarkReport {
         require(cases.isNotEmpty()) { "At least one benchmark case is required" }
         val rows = mutableListOf<AsrBenchmarkRow>()
-        val initialPss = pssKb()
-        var finalPss = initialPss
-        val engine: OfflineWhisperEngine
+        lateinit var engine: OfflineWhisperEngine
         val loadMs = measureTimeMillis {
             engine = OfflineWhisperEngine(modelFiles, numThreads)
         }
+        // Exclude model loading from the 20-utterance memory-growth acceptance window.
+        val initialPss = pssKb()
+        var finalPss = initialPss
 
         try {
-            cases.forEach { testCase ->
+            cases.forEachIndexed { index, testCase ->
                 val beforePss = pssKb()
                 val thermalBefore = thermalStatus()
                 val mode = when (testCase.language) {
@@ -60,6 +60,7 @@ class AsrBenchmarkRunner(
                     caseId = testCase.id,
                     corpusType = testCase.corpusType,
                     language = testCase.language,
+                    inferencePhase = if (index == 0) "first_after_model_load" else "warm",
                     audioDurationMs = durationMs,
                     modelLoadMs = loadMs,
                     inferenceMs = transcript.elapsedMs,
@@ -96,13 +97,15 @@ class AsrBenchmarkRunner(
 
         val growth = if (initialPss <= 0) 0.0 else
             (finalPss - initialPss).toDouble() * 100.0 / initialPss
+        val hasTwentySamples = rows.size >= 20
         return AsrBenchmarkReport(
             environment = environment,
             rows = rows,
             initialPssKb = initialPss,
             finalPssKb = finalPss,
             pssGrowthPercent = growth,
-            memoryGrowthWithinTarget = growth <= 15.0,
+            memoryGrowthWithinTarget = if (hasTwentySamples) growth <= 15.0 else null,
+            memorySampleCount = rows.size,
             completedAtEpochMs = System.currentTimeMillis()
         )
     }
