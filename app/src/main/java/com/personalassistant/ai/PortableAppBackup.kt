@@ -25,66 +25,33 @@ class PortableAppBackup(
     private val voiceVault: VoiceSampleVault,
     private val restoreFaultInjector: ((String) -> Unit)? = null
 ) {
+    /**
+     * Portable backup intentionally contains learning progress only.
+     * No audio, prepared voice samples, speaker embeddings, conversations or ASR text.
+     */
     fun createEncryptedBackup(destination: File, password: CharArray) {
-        val work = File(cacheDirectory, "portable-backup-create").apply { deleteRecursively(); check(mkdirs()) }
+        val work = File(cacheDirectory, "portable-backup-create").apply {
+            deleteRecursively()
+            check(mkdirs())
+        }
         try {
-            val archive = File(work, "personal-ai-backup.zip")
+            val archive = File(work, "learning-backup.zip")
+            val learning = memoryStore.exportLearningSnapshotForBackup()
             ZipOutputStream(FileOutputStream(archive)).use { zip ->
-                putBytes(zip, "memory.json", memoryStore.exportSnapshotForBackup().toByteArray(Charsets.UTF_8))
-                val manifest = JSONObject().put("format", FORMAT_VERSION).put("profiles", JSONObject())
-                for (language in LANGUAGES) {
-                    val profile = JSONObject()
-                    val source = importedFile(language)
-                    if (source != null) {
-                        val plain = File(work, "source-" + language + ".tmp")
-                        try {
-                            if (voiceVault.isEncrypted(source)) voiceVault.decryptFile(source, plain, language, "source")
-                            else source.copyTo(plain, overwrite = true)
-                            require(plain.length() in 1..MAX_SOURCE_BYTES)
-                            putFile(zip, "voice/" + language + "/source.bin", plain)
-                            profile.put("hasSource", true)
-                        } finally { plain.delete() }
-                    } else profile.put("hasSource", false)
-
-                    val prepared = File(voiceDirectory, "voice_reference_" + language + "_prepared.venc")
-                    if (prepared.isFile) {
-                        val plain = File(work, "prepared-" + language + ".tmp")
-                        try {
-                            voiceVault.decryptFile(prepared, plain, language, "prepared")
-                            require(plain.length() in 45..MAX_PREPARED_BYTES)
-                            validatePreparedWav(plain)
-                            putFile(zip, "voice/" + language + "/prepared.wav", plain)
-                            profile.put("hasPrepared", true)
-                        } finally { plain.delete() }
-                    } else profile.put("hasPrepared", false)
-
-                    val embedding = File(voiceDirectory, "voice_embedding_" + language + ".venc")
-                    if (embedding.isFile) {
-                        val plain = File(work, "embedding-" + language + ".tmp")
-                        try {
-                            voiceVault.decryptFile(embedding, plain, language, "embedding")
-                            validateEmbedding(plain)
-                            putFile(zip, "voice/" + language + "/embedding.bin", plain)
-                            profile.put("hasEmbedding", true)
-                        } finally { plain.delete() }
-                    } else profile.put("hasEmbedding", false)
-
-                    profile.put("displayName", voicePreferences.getString("imported_display_name_" + language, "") ?: "")
-                    profile.put("mimeType", voicePreferences.getString("imported_mime_type_" + language, "audio/*") ?: "audio/*")
-                    profile.put("durationMs", voicePreferences.getLong("imported_duration_ms_" + language, 0L))
-                    profile.put("preparedDurationMs", voicePreferences.getLong("prepared_duration_ms_" + language, 0L))
-                    profile.put("preparedStartSeconds", voicePreferences.getInt("prepared_start_seconds_" + language, 0))
-                    profile.put("preparedVoicedRatio", voicePreferences.getFloat("prepared_voiced_ratio_" + language, 0f).toDouble())
-                    validateProfileMetadata(profile)
-                    manifest.getJSONObject("profiles").put(language, profile)
-                }
+                putBytes(zip, "learning.json", learning.toByteArray(Charsets.UTF_8))
+                val manifest = JSONObject()
+                    .put("format", FORMAT_VERSION)
+                    .put("content", "learning-only")
+                    .put("containsVoiceAssets", false)
+                    .put("containsConversationData", false)
                 putBytes(zip, "manifest.json", manifest.toString().toByteArray(Charsets.UTF_8))
             }
-            require(archive.length() in 1..MAX_ARCHIVE_BYTES)
+            require(archive.length() in 1..MAX_LEARNING_ARCHIVE_BYTES)
             PortableBackupCrypto.encryptFile(archive, destination, password)
-        } finally { work.deleteRecursively() }
+        } finally {
+            work.deleteRecursively()
+        }
     }
-
 
     /**
      * Recover a restore transaction interrupted by process death.
@@ -118,26 +85,35 @@ class PortableAppBackup(
         return true
     }
 
+    /**
+     * Restore only vocabulary and study-plan progress. Destination conversations,
+     * private facts and voice profiles are intentionally preserved.
+     */
     fun restoreEncryptedBackup(source: File, password: CharArray) {
-        val work = File(cacheDirectory, "portable-backup-restore").apply { deleteRecursively(); check(mkdirs()) }
+        val work = File(cacheDirectory, "portable-backup-restore").apply {
+            deleteRecursively()
+            check(mkdirs())
+        }
         try {
             val archive = File(work, "decrypted.zip")
             PortableBackupCrypto.decryptFile(source, archive, password)
             val staged = File(work, "staged").apply { mkdirs() }
             val entries = extractAllowListed(archive, staged)
-            val memoryFile = entries["memory.json"] ?: throw IllegalArgumentException("备份缺少记忆数据。")
-            val manifestFile = entries["manifest.json"] ?: throw IllegalArgumentException("备份缺少档案清单。")
+            val learningFile = entries["learning.json"]
+                ?: throw IllegalArgumentException("备份缺少学习进度数据。")
+            val manifestFile = entries["manifest.json"]
+                ?: throw IllegalArgumentException("备份缺少清单。")
             val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
             require(manifest.optInt("format", -1) == FORMAT_VERSION)
-            val profiles = manifest.optJSONObject("profiles") ?: throw IllegalArgumentException("备份声音档案清单无效。")
-            val profileData = LANGUAGES.associateWith { language ->
-                profiles.optJSONObject(language) ?: throw IllegalArgumentException("缺少声音档案清单：" + language)
-            }
-            val memorySnapshot = memoryFile.readText(Charsets.UTF_8)
-            memoryStore.validateSnapshotForBackup(memorySnapshot)
-            validateProfileEntries(entries, profileData)
-            restoreTransaction(memorySnapshot, entries, profileData, work)
-        } finally { work.deleteRecursively() }
+            require(manifest.optString("content") == "learning-only")
+            require(!manifest.optBoolean("containsVoiceAssets", true))
+            require(!manifest.optBoolean("containsConversationData", true))
+            val learningSnapshot = learningFile.readText(Charsets.UTF_8)
+            memoryStore.validateLearningSnapshotForBackup(learningSnapshot)
+            memoryStore.restoreLearningSnapshotFromBackup(learningSnapshot)
+        } finally {
+            work.deleteRecursively()
+        }
     }
 
     private fun restoreTransaction(memorySnapshot: String, entries: Map<String, File>, profiles: Map<String, JSONObject>, work: File) {
@@ -454,38 +430,29 @@ class PortableAppBackup(
     }
 
     private fun extractAllowListed(archive: File, destination: File): Map<String, File> {
-        val allowed = buildSet {
-            add("memory.json"); add("manifest.json")
-            for (language in LANGUAGES) {
-                add("voice/" + language + "/source.bin")
-                add("voice/" + language + "/prepared.wav")
-                add("voice/" + language + "/embedding.bin")
-            }
-        }
-        val limits = buildMap {
-            put("memory.json", MAX_MEMORY_BYTES); put("manifest.json", MAX_MANIFEST_BYTES)
-            for (language in LANGUAGES) {
-                put("voice/" + language + "/source.bin", MAX_SOURCE_BYTES)
-                put("voice/" + language + "/prepared.wav", MAX_PREPARED_BYTES)
-                put("voice/" + language + "/embedding.bin", EMBEDDING_BYTES)
-            }
-        }
+        val limits = mapOf(
+            "learning.json" to MAX_LEARNING_SNAPSHOT_BYTES,
+            "manifest.json" to MAX_MANIFEST_BYTES
+        )
         val found = linkedMapOf<String, File>()
         var total = 0L
         ZipInputStream(FileInputStream(archive)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                require(!entry.isDirectory && entry.name in allowed) { "备份包含不受支持的文件路径。" }
+                require(!entry.isDirectory && entry.name in limits) {
+                    "备份包含不受支持的文件；旧版含声音或聊天记录的备份不能导入。"
+                }
                 require(!found.containsKey(entry.name)) { "备份包含重复文件。" }
                 val output = File(destination, "entry_" + found.size + ".bin")
                 var countTotal = 0L
                 FileOutputStream(output).use { sink ->
-                    val buffer = ByteArray(64 * 1024)
+                    val buffer = ByteArray(16 * 1024)
                     while (true) {
                         val count = zip.read(buffer)
                         if (count < 0) break
-                        countTotal += count; total += count
-                        require(countTotal <= limits.getValue(entry.name) && total <= MAX_ARCHIVE_BYTES)
+                        countTotal += count
+                        total += count
+                        require(countTotal <= limits.getValue(entry.name) && total <= MAX_LEARNING_ARCHIVE_BYTES)
                         sink.write(buffer, 0, count)
                     }
                     sink.fd.sync()
@@ -495,7 +462,9 @@ class PortableAppBackup(
                 zip.closeEntry()
             }
         }
-        require(found.keys.containsAll(setOf("memory.json", "manifest.json")))
+        require(found.keys == setOf("learning.json", "manifest.json")) {
+            "学习备份文件不完整或包含额外内容。"
+        }
         return found
     }
 
@@ -524,17 +493,14 @@ class PortableAppBackup(
     }
 
     companion object {
-        private const val FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
         private const val RESTORE_JOURNAL_VERSION = 1
         private const val RESTORE_JOURNAL_NAME = ".portable-restore-journal.venc"
         private const val RESTORE_ROLLBACK_DIRECTORY = ".portable-restore-rollback"
         private const val MAX_RESTORE_JOURNAL_BYTES = 10L * 1024L * 1024L
-        private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
-        private const val MAX_SOURCE_BYTES = 100L * 1024L * 1024L
-        private const val MAX_PREPARED_BYTES = 4L * 1024L * 1024L
-        private const val MAX_MEMORY_BYTES = 8L * 1024L * 1024L
+        private const val MAX_LEARNING_ARCHIVE_BYTES = 10L * 1024L * 1024L
+        private const val MAX_LEARNING_SNAPSHOT_BYTES = 8L * 1024L * 1024L
         private const val MAX_MANIFEST_BYTES = 64L * 1024L
-        private const val EMBEDDING_BYTES = 768L
         private val LANGUAGES = listOf("zh", "it", "mix")
     }
 }
