@@ -2543,11 +2543,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
-                engineStatus.text = if (cloudCredentials == null) "本地 AI 已就绪" else "联网 AI 回复完成"
+                engineStatus.text = if (cloudCredentials == null || localFallbackStarted.get()) "本地 AI 已就绪" else "联网 AI 回复完成"
             }
         }
 
         lateinit var onError: (Throwable) -> Unit
+        lateinit var onCancelled: () -> Unit
         onError = onError@{ error ->
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             if (cloudCredentials != null && cloudPartial.isBlank() &&
@@ -2619,11 +2620,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 refreshCancelButtonState()
                 engineStatus.text = if (cloudCredentials == null) {
                     "本地推理出错：${error.message ?: "未知错误"}"
-                } else "联网 AI 请求失败：${error.message ?: "未知错误"}"
+                } else if (localFallbackStarted.get()) "本地回退失败：${error.message ?: "未知错误"}" else "联网 AI 请求失败：${error.message ?: "未知错误"}"
             }
         }
 
-        val onCancelled: () -> Unit = {
+        onCancelled = {
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
