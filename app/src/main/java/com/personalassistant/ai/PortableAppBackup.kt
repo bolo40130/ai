@@ -102,6 +102,15 @@ class PortableAppBackup(
             val manifestFile = entries["manifest.json"]
                 ?: throw IllegalArgumentException("备份缺少清单。")
             val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
+            val manifestKeys = manifest.keys()
+            val allowedManifestKeys = setOf(
+                "format", "content", "containsVoiceAssets", "containsConversationData"
+            )
+            while (manifestKeys.hasNext()) {
+                require(manifestKeys.next() in allowedManifestKeys) {
+                    "备份清单包含不允许的字段。"
+                }
+            }
             require(manifest.optInt("format", -1) == FORMAT_VERSION)
             require(manifest.optString("content") == "learning-only")
             require(!manifest.optBoolean("containsVoiceAssets", true))
