@@ -1,0 +1,53 @@
+# Free Cloud AI integration plan
+
+## Decision
+
+Use Cloudflare Workers AI as the first cloud provider, with the current LiteRT-LM Qwen3-0.6B runtime retained as the offline fallback.
+
+Reasons:
+- Workers AI documents a Free Workers allocation of 10,000 Neurons per day. Requests beyond this allocation fail on the Free plan; a Paid Workers plan can bill overage, so setup instructions must explicitly keep the account on the Free plan and must not add billing.
+- Standard stateless inference has a zero-data-retention commitment and Cloudflare says Customer Content is not used to train AI models.
+- Cloudflare exposes an OpenAI-compatible Chat Completions endpoint, avoiding an extra SDK and allowing later provider adapters.
+- Initial model candidate: `@cf/qwen/qwen3.8-27b`, a multilingual Qwen model. Model availability and free-plan eligibility must be verified in the user's Cloudflare dashboard before treating it as available.
+
+## User-facing behavior
+
+- Three states: Local only, Cloud AI preferred, and Cloud AI unavailable.
+- Cloud AI is opt-in. The UI must clearly say that chat text and the selected local-memory context are transmitted to Cloudflare.
+- Cloud AI must never be enabled merely because credentials exist.
+- On HTTP 429/quota exhaustion, do not retry automatically and do not route to a paid provider. Offer the local model.
+- If the user selected Cloud AI and the request fails, only fall back to local when the user has explicitly enabled that behavior; otherwise show a clear error.
+- Keep local Whisper ASR, ZONOS3 TTS, encrypted memory, backup, vocabulary, and learning progress on-device.
+- Do not upload voice samples, voice embeddings, local backups, or the complete memory database.
+
+## Credentials and privacy
+
+- Account ID and API token are entered by the user.
+- Encrypt the API token and account identifier using AES-256-GCM with an Android Keystore key.
+- Never put API credentials in source code, BuildConfig, logs, crash reports, or GitHub Actions.
+- Use only stateless inference. Do not use Cloudflare R2/KV/Durable Objects, AI Gateway logging, batch, or fine-tuning features for prompts.
+- Cloudflare documents no retention of stateless inference inputs/outputs after processing and no use of Customer Content for model training. Operational metadata may still be retained.
+- A client-side APK cannot make an API token impossible to extract from a rooted or instrumented device. Explain this limitation.
+
+## Cost guardrails
+
+- Setup guidance must instruct the user to remain on Workers Free and not attach a paid billing method.
+- Never implement automatic paid-plan upgrade, prepaid-credit purchase, or fallback to a paid provider.
+- Free allocation is shared by the Cloudflare account and is not unlimited. Display quota/rate-limit errors and let the user wait for reset.
+- The app should include conservative local request/token budgets as a secondary guard, while clearly stating that provider-side usage is authoritative.
+
+## Implementation stages
+
+1. Add encrypted credential storage and a streaming Cloudflare client.
+2. Add provider setup UI, model selector, and an explicit Cloud/Local mode switch.
+3. Connect the chat stream to the existing memory and speech pipeline without sending local voice assets.
+4. Add daily local guardrails, quota/error handling, cancellation, and tests.
+5. Build the ARM64 voice-enabled Debug APK and verify existing native voice libraries remain included.
+6. Run unit/instrumentation workflows; user device testing is still required for real API credentials and provider quota behavior.
+
+## Provider references
+
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Cloudflare data usage: https://developers.cloudflare.com/workers-ai/platform/data-usage/
+- OpenAI-compatible endpoint: https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+- Workers AI model catalog: https://developers.cloudflare.com/workers-ai/models/
