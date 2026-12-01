@@ -534,7 +534,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -2208,7 +2208,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
-        if (localEngine.isGenerating || memorySendInProgress) {
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -2632,10 +2632,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun cancelCurrentResponse() {
         val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null
         val modelCancelled = localEngine.cancelGeneration()
+        val cloudCancelled = cloudflareWorkersAiClient.isGenerating
         cloudflareWorkersAiClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled) {
-            engineStatus.text = "正在取消本地模型推理并恢复对话会话…"
+        if (modelCancelled || cloudCancelled) {
+            engineStatus.text = if (cloudCancelled) "正在停止联网 AI 请求…" else "正在取消本地模型推理并恢复对话会话…"
         } else if (!hadQueuedRequest) {
             refreshCancelButtonState()
             engineStatus.text = "已停止语音播放"
