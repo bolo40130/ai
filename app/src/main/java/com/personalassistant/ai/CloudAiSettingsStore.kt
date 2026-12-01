@@ -106,7 +106,7 @@ class CloudAiSettingsStore(context: Context) {
     @Synchronized
     fun clear() {
         credentialFile.delete()
-        prefs.edit().remove(KEY_CLOUD_PREFERRED).apply()
+        prefs.edit().remove(KEY_CLOUD_PREFERRED).remove(KEY_SHARE_MEMORY).apply()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
     }
