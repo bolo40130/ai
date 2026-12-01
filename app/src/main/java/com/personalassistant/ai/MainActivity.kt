@@ -649,7 +649,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("启用联网 AI？")
-                            .setMessage("启用后，当前聊天消息和教学指令会发送到 Cloudflare 进行生成。相关本机记忆默认不发送；只有打开下面的记忆共享选项才会发送筛选后的相关记忆。请勿发送密码、证件号或其他敏感内容。")
+                            .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare 生成回复。长期记忆和阶段总结默认不发送；只有打开下面的选项才会发送筛选后的相关长期记忆。近期对话上下文也会发送；长期记忆默认不发送。请勿发送密码、证件号或其他敏感内容。")
                             .setPositiveButton("启用联网 AI") { _, _ ->
                                 cloudAiSettingsStore.setCloudPreferred(true)
                                 text = "聊天模式：联网 AI 优先"
@@ -667,12 +667,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showCloudAiSetupDialog() }
         })
         val shareMemoryCheckbox = CheckBox(this).apply {
-            text = "允许发送筛选后的相关本机记忆（默认关闭）"
+            text = "允许发送筛选后的长期记忆 / 阶段总结（默认关闭）"
             isChecked = cloudAiSettingsStore.shouldShareMemory()
             setOnCheckedChangeListener { _, checked ->
                 cloudAiSettingsStore.setShareMemory(checked)
                 cloudAiStatus.text = if (checked) {
-                    "已允许发送当前问题相关的筛选记忆；不会上传完整记忆库或备份。"
+                    "已允许发送当前问题相关的筛选长期记忆；不会上传完整记忆库或备份。"
                 } else {
                     "相关本机记忆不会发送到云端。"
                 }
@@ -2191,7 +2191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.dismiss()
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("是否启用联网 AI？")
-                        .setMessage("启用后，当前聊天消息和教学指令会发送到 Cloudflare。相关本机记忆默认不发送；可在设置中单独允许发送筛选后的相关记忆。")
+                        .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare。长期记忆与阶段总结默认不发送；可在设置中单独允许发送筛选后的相关长期记忆。")
                         .setPositiveButton("启用联网 AI") { _, _ ->
                             cloudAiSettingsStore.setCloudPreferred(true)
                             cloudModeButton.text = "聊天模式：联网 AI 优先"
