@@ -5405,7 +5405,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         val count = input.read(buffer)
                                         if (count < 0) break
                                         total += count
-                                        require(total <= 512L * 1024L * 1024L) { "备份文件超过 12 MB。" }
+                                        require(total <= 12L * 1024L * 1024L) { "备份文件超过 12 MB。" }
                                         output.write(buffer, 0, count)
                                     }
                                     output.fd.sync()
