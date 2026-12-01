@@ -33,7 +33,7 @@ class PortableAppBackupInstrumentedTest {
 
     @Before
     fun setUp() {
-        context = InstrumentationRegistry.getInstrumentation().context
+        context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
         File(context.filesDir, "private_memory_v3.enc").delete()
         File(context.filesDir, "private_memory_v2.json").delete()
         directory = File(context.filesDir, "portable-backup-instrumented").apply {
