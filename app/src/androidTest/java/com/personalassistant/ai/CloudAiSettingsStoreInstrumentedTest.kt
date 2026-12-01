@@ -88,5 +88,18 @@ class CloudAiSettingsStoreInstrumentedTest {
         } catch (_: IllegalArgumentException) {
             // Expected.
         }
+
+        try {
+            store.save(
+                CloudAiCredentials(
+                    "0123456789abcdef0123456789abcdef",
+                    "token",
+                    "@cf/zai-org/glm-5.3"
+                )
+            )
+            throw AssertionError("Unvetted paid-tier models must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: v1.0 accepts only the vetted free-tier model.
+        }
     }
 }
