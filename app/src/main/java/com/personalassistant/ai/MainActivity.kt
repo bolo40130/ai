@@ -2739,6 +2739,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!fromUser) setStroke(dp(1), 0xFFE6EAF0.toInt())
             }
         }
+        fun copyMessage() {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                if (fromUser) "用户消息" else "AI 回复", bubble.text
+            ))
+            android.widget.Toast.makeText(this, "已复制", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        bubble.setOnLongClickListener {
+            copyMessage()
+            true
+        }
+        bubble.contentDescription = if (fromUser) "你的消息，长按复制" else "AI 回复，长按复制"
         if (fromUser) {
             row.addView(bubble)
             row.addView(avatar, avatarParams)
@@ -2751,12 +2763,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = dp(7)
-            bottomMargin = dp(7)
+            bottomMargin = if (fromUser) dp(7) else dp(1)
             leftMargin = dp(2)
             rightMargin = dp(2)
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(row, params)
+        if (!fromUser) {
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                setPadding(dp(38), 0, 0, dp(7))
+            }
+            fun action(label: String, description: String, callback: () -> Unit) =
+                TextView(this).apply {
+                    text = label
+                    contentDescription = description
+                    textSize = 12f
+                    setTextColor(0xFF64748B.toInt())
+                    setPadding(dp(8), dp(5), dp(12), dp(5))
+                    setOnClickListener { callback() }
+                }
+            actions.addView(action("复制", "复制 AI 回复") { copyMessage() })
+            actions.addView(action("朗读", "朗读 AI 回复") {
+                val reply = bubble.text?.toString().orEmpty()
+                if (reply.isNotBlank()) speakText(reply)
+            })
+            conversation.addView(actions, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         return bubble
     }
 
