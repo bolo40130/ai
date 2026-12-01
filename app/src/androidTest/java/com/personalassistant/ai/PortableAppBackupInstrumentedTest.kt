@@ -131,6 +131,25 @@ class PortableAppBackupInstrumentedTest {
     }
 
     @Test
+    fun rejectsUnknownNestedFieldsInsideLearningBackup() {
+        val unsafeStudyPlan = """{"format":1,"vocabulary":[],"italianStudyPlan":{"dailyMinutes":20,"dateKey":"2026-12-01","completedTaskIds":[],"privateTranscript":"must not be imported"}}"""
+        try {
+            store.validateLearningSnapshotForBackup(unsafeStudyPlan)
+            throw AssertionError("Unknown study-plan fields must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: nested data must follow the strict learning allowlist.
+        }
+
+        val unsafeVocabulary = """{"format":1,"vocabulary":[{"id":"1","italian":"Ciao","chinese":"你好","example":"","createdAt":1,"dueAt":1,"intervalDays":0,"repetitions":0,"lapses":0,"easeFactor":2.5,"privateNote":"must not be imported"}]}"""
+        try {
+            store.validateLearningSnapshotForBackup(unsafeVocabulary)
+            throw AssertionError("Unknown vocabulary fields must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
     fun wrongPasswordDoesNotChangeExistingLearningOrLocalData() {
         store.remember("当前设备上的数据")
         store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
