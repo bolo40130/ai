@@ -198,7 +198,7 @@ class CloudflareWorkersAiClient {
         return when {
             code == 403 && (normalized.contains("5035") || normalized.contains("paid plan") ||
                 normalized.contains("requires a paid")) ->
-                "当前模型可能不在 Cloudflare 免费方案的可用范围内。应用不会引导升级付费；请改选免费模型。"
+                "当前 Cloudflare 账户或模型可能需要付费方案。应用不会引导升级付费；请切换回本地模式或检查免费账户权限。"
             code == 401 || code == 403 ->
                 "Cloudflare API Token 无效或权限不足。请确认已授予 Workers AI Read 权限。"
             code == 429 && (normalized.contains("3040") || normalized.contains("capacity")) ->
@@ -207,7 +207,7 @@ class CloudflareWorkersAiClient {
                 normalized.contains("neuron") ->
                 "已达到 Cloudflare 免费额度或请求频率限制。不会自动切换付费服务；请等待额度重置，或改用本地模型。"
             code == 410 || normalized.contains("5028") ->
-                "Cloudflare 当前模型已停用或不再提供。请在模型目录中选择仍受支持的模型；应用不会自动改用可能收费的模型。"
+                "Cloudflare 当前模型已停用或不再提供。v1.0 不会自动更换模型；请暂时使用本地模式，等待应用更新。"
             code == 404 ->
                 "Cloudflare 账户或模型地址不存在。请检查 Account ID 和模型名称。"
             code >= 500 ->
