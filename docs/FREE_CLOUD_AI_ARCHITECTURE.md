@@ -13,12 +13,14 @@ Reasons:
 ## User-facing behavior
 
 - Three states: Local only, Cloud AI preferred, and Cloud AI unavailable.
-- Cloud AI is opt-in. The UI must clearly say that chat text and the selected local-memory context are transmitted to Cloudflare.
+- Cloud AI is opt-in. The UI must clearly say that the current message, teaching instruction, and bounded recent conversation context are transmitted to Cloudflare.
 - Cloud AI must never be enabled merely because credentials exist.
+- Recent conversation context is sent to preserve multi-turn continuity. Long-term facts, stage summaries, and vocabulary are excluded by default; a separate opt-in may include only query-relevant long-term facts/checkpoints.
 - On HTTP 429/quota exhaustion, do not retry automatically and do not route to a paid provider. Offer the local model.
 - If the user selected Cloud AI and the request fails, only fall back to local when the user has explicitly enabled that behavior; otherwise show a clear error.
 - Keep local Whisper ASR, ZONOS3 TTS, encrypted memory, backup, vocabulary, and learning progress on-device.
 - Do not upload voice samples, voice embeddings, local backups, or the complete memory database.
+- The default cloud context builder sends recent/relevant prior chat turns only; a separate opt-in is required before including long-term facts and stage summaries.
 
 ## Credentials and privacy
 
