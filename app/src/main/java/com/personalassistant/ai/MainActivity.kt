@@ -2175,10 +2175,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val modelInput = EditText(this).apply {
-            hint = "模型 ID"
+            hint = "v1.0 已核验免费模型（固定）"
             setSingleLine(true)
-            setText(runCatching { cloudAiSettingsStore.load()?.modelId }.getOrNull()
-                ?: CloudflareWorkersAiClient.DEFAULT_MODEL)
+            isEnabled = false
+            setText(CloudflareWorkersAiClient.DEFAULT_MODEL)
         }
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
