@@ -92,7 +92,9 @@ class CloudflareWorkersAiClient {
                     .put("store", false)
                     .put("temperature", 0.65)
                     .put("reasoning_effort", "low")
-                    .put("max_completion_tokens", MAX_OUTPUT_TOKENS)
+                    // Workers AI Chat Completions documents max_tokens; avoid the
+                    // newer OpenAI-only max_completion_tokens alias here.
+                    .put("max_tokens", MAX_OUTPUT_TOKENS)
                     .put("options", JSONObject().put("rejectIfBusy", true))
                     .toString()
                 activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
