@@ -16,8 +16,10 @@ Reasons:
 - Cloud AI is opt-in. The UI must clearly say that the current message, teaching instruction, and bounded recent conversation context are transmitted to Cloudflare.
 - Cloud AI must never be enabled merely because credentials exist.
 - Recent conversation context is sent to preserve multi-turn continuity. Long-term facts, stage summaries, and vocabulary are excluded by default; a separate opt-in may include only query-relevant long-term facts/checkpoints.
-- On HTTP 429/quota exhaustion, do not retry automatically and do not route to a paid provider. Offer the local model.
-- If the user selected Cloud AI and the request fails, only fall back to local when the user has explicitly enabled that behavior; otherwise show a clear error.
+- On HTTP 429/quota exhaustion, do not retry automatically and do not route to a paid provider.
+- Local-model fallback is enabled by default because it does not transmit data to another provider; the user can disable it. If the local model is not loaded, show a clear error and preserve the draft/reply state.
+- Show a local daily request count, successes/failures, approximate input/output character counts and quota-error count. These are app-side diagnostics only, not Cloudflare's Neuron balance or remaining free quota.
+- Align the local counter's day boundary to 00:00 UTC, matching Cloudflare's published daily reset.
 - Keep local Whisper ASR, ZONOS3 TTS, encrypted memory, backup, vocabulary, and learning progress on-device.
 - Do not upload voice samples, voice embeddings, local backups, or the complete memory database.
 - The default cloud context builder sends recent/relevant prior chat turns only; a separate opt-in is required before including long-term facts and stage summaries.
@@ -35,7 +37,8 @@ Reasons:
 
 - Setup guidance must instruct the user to remain on Workers Free and not attach a paid billing method.
 - Never implement automatic paid-plan upgrade, prepaid-credit purchase, or fallback to a paid provider.
-- Free allocation is shared by the Cloudflare account and is not unlimited. Display quota/rate-limit errors and let the user wait for reset.
+- Free allocation is shared by the Cloudflare account and is not unlimited. Current official pricing documentation states 10,000 Neurons per day on Workers Free, resetting at 00:00 UTC. Display quota/rate-limit errors and let the user wait for reset.
+- Do not claim exact remaining Neurons unless Cloudflare exposes an authoritative account-level usage API and the app actually integrates it. Character counts must never be presented as tokens or Neurons.
 - The app should include conservative local request/token budgets as a secondary guard, while clearly stating that provider-side usage is authoritative.
 
 ## Implementation stages
@@ -43,7 +46,7 @@ Reasons:
 1. Add encrypted credential storage and a streaming Cloudflare client.
 2. Add provider setup UI, model selector, and an explicit Cloud/Local mode switch.
 3. Connect the chat stream to the existing memory and speech pipeline without sending local voice assets.
-4. Add daily local guardrails, quota/error handling, cancellation, and tests.
+4. Add local daily usage diagnostics, safe local fallback, quota/error handling, cancellation, and tests.
 5. Build the ARM64 voice-enabled Debug APK and verify existing native voice libraries remain included.
 6. Run unit/instrumentation workflows; user device testing is still required for real API credentials and provider quota behavior.
 
