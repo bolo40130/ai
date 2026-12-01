@@ -28,6 +28,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -210,6 +211,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private lateinit var localEngine: LocalModelEngine
+    private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
+    private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
+    private lateinit var cloudAiStatus: TextView
+    private lateinit var cloudModeButton: Button
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
@@ -400,6 +405,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         cleanupInterruptedVoiceWorkFilesOnce()
         localEngine = LocalModelEngine(this)
+        cloudAiSettingsStore = CloudAiSettingsStore(this)
+        cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
@@ -615,6 +622,70 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(downloadButton)
 
         toolsContent.addView(TextView(this).apply {
+            text = "联网 AI（免费额度优先）"
+            textSize = 18f
+            setPadding(0, 12, 0, 4)
+        })
+        cloudAiStatus = TextView(this).apply {
+            textSize = 13f
+            text = if (runCatching { cloudAiSettingsStore.load() }.getOrNull() != null) {
+                "已保存 Cloudflare 凭据。免费额度有限；联网聊天会把当前消息发送到 Cloudflare。"
+            } else {
+                "尚未配置。联网 AI 使用 Cloudflare Workers AI 免费额度；需要你自己的 Account ID 和 API Token。"
+            }
+        }
+        toolsContent.addView(cloudAiStatus)
+        cloudModeButton = Button(this).apply {
+            text = if (cloudAiSettingsStore.isCloudPreferred()) "聊天模式：联网 AI 优先" else "聊天模式：仅本地 AI"
+            setOnClickListener {
+                if (cloudAiSettingsStore.isCloudPreferred()) {
+                    cloudAiSettingsStore.setCloudPreferred(false)
+                    text = "聊天模式：仅本地 AI"
+                    cloudAiStatus.text = "已切换为本地模式；聊天内容不会发送到云端。"
+                } else {
+                    val credentials = runCatching { cloudAiSettingsStore.load() }.getOrNull()
+                    if (credentials == null) {
+                        showCloudAiSetupDialog()
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("启用联网 AI？")
+                            .setMessage("启用后，当前聊天消息和教学指令会发送到 Cloudflare 进行生成。相关本机记忆默认不发送；只有打开下面的记忆共享选项才会发送筛选后的相关记忆。请勿发送密码、证件号或其他敏感内容。")
+                            .setPositiveButton("启用联网 AI") { _, _ ->
+                                cloudAiSettingsStore.setCloudPreferred(true)
+                                text = "聊天模式：联网 AI 优先"
+                                cloudAiStatus.text = "联网 AI 已启用。免费额度用尽时不会转为付费服务。"
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+            }
+        }
+        toolsContent.addView(cloudModeButton)
+        toolsContent.addView(Button(this).apply {
+            text = "配置 / 更换 Cloudflare API"
+            setOnClickListener { showCloudAiSetupDialog() }
+        })
+        val shareMemoryCheckbox = CheckBox(this).apply {
+            text = "允许发送筛选后的相关本机记忆（默认关闭）"
+            isChecked = cloudAiSettingsStore.shouldShareMemory()
+            setOnCheckedChangeListener { _, checked ->
+                cloudAiSettingsStore.setShareMemory(checked)
+                cloudAiStatus.text = if (checked) {
+                    "已允许发送当前问题相关的筛选记忆；不会上传完整记忆库或备份。"
+                } else {
+                    "相关本机记忆不会发送到云端。"
+                }
+            }
+        }
+        toolsContent.addView(shareMemoryCheckbox)
+        toolsContent.addView(TextView(this).apply {
+            text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后应用会停止云请求，不会自动购买或切换付费服务。"
+            textSize = 12f
+            setPadding(0, 2, 0, 6)
+        })
+
+        toolsContent.addView(TextView(this).apply {
             text = "离线语音识别（断网可用）"
             textSize = 18f
             setPadding(0, 12, 0, 2)
@@ -778,7 +849,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating || memorySendInProgress) {
+                        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress) {
                             engineStatus.text = "请等待当前记忆操作或回复完成后，再清除记忆。"
                             return@setPositiveButton
                         }
@@ -2069,6 +2140,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun showCloudAiSetupDialog() {
+        val accountInput = EditText(this).apply {
+            hint = "Cloudflare Account ID（32 位）"
+            singleLine = true
+            setText(runCatching { cloudAiSettingsStore.load()?.accountId.orEmpty() }.getOrDefault(""))
+        }
+        val tokenInput = EditText(this).apply {
+            hint = "Cloudflare API Token"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val modelInput = EditText(this).apply {
+            hint = "模型 ID"
+            singleLine = true
+            setText(runCatching { cloudAiSettingsStore.load()?.modelId }.getOrNull()
+                ?: CloudflareWorkersAiClient.DEFAULT_MODEL)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "请先在 Cloudflare Workers AI 的 Free 方案中创建 API Token，并只授予所需的 Workers AI Read 权限。不要升级付费方案或添加付款方式。Token 将使用 Android Keystore 加密保存在本机。"
+                textSize = 13f
+            })
+            addView(accountInput)
+            addView(tokenInput)
+            addView(modelInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("配置免费联网 AI")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("加密保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val accountId = accountInput.text.toString().trim()
+                val token = tokenInput.text.toString().trim()
+                val model = modelInput.text.toString().trim().ifBlank {
+                    CloudflareWorkersAiClient.DEFAULT_MODEL
+                }
+                try {
+                    require(token.isNotBlank()) { "请输入 API Token。" }
+                    cloudAiSettingsStore.save(CloudAiCredentials(accountId, token, model))
+                    cloudAiStatus.text = "Cloudflare 凭据已使用 Android Keystore 加密保存。联网模式仍需单独启用。"
+                    dialog.dismiss()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("是否启用联网 AI？")
+                        .setMessage("启用后，当前聊天消息和教学指令会发送到 Cloudflare。相关本机记忆默认不发送；可在设置中单独允许发送筛选后的相关记忆。")
+                        .setPositiveButton("启用联网 AI") { _, _ ->
+                            cloudAiSettingsStore.setCloudPreferred(true)
+                            cloudModeButton.text = "聊天模式：联网 AI 优先"
+                            cloudAiStatus.text = "联网 AI 已启用。请确认 Cloudflare 账户保持在 Free 方案。"
+                        }
+                        .setNegativeButton("暂不启用", null)
+                        .show()
+                } catch (error: Exception) {
+                    accountInput.error = error.message ?: "配置无效"
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun sendMessage() {
         if (localEngine.isGenerating || memorySendInProgress) {
             queuedChatLease?.close()
@@ -2135,7 +2271,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        if (!localEngine.isReady) {
+        val cloudPreferred = cloudAiSettingsStore.isCloudPreferred()
+        val cloudCredentials = if (cloudPreferred) {
+            try {
+                cloudAiSettingsStore.load()
+            } catch (error: Exception) {
+                closeChatLease(chatLease)
+                engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
+                refreshCancelButtonState()
+                return
+            }
+        } else null
+        if (cloudPreferred && cloudCredentials == null) {
+            closeChatLease(chatLease)
+            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中填写 Cloudflare Account ID 和 API Token。"
+            refreshCancelButtonState()
+            return
+        }
+        if (cloudCredentials == null && !localEngine.isReady) {
             val modelPending = modelLoadInProgress || pendingModelLoadRequest != null ||
                 modelVerificationInProgress || modelVerificationRetryScheduled
             closeChatLease(chatLease)
@@ -2236,7 +2389,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials
                 )
             },
             onFailure = {
@@ -2244,7 +2397,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials
                 )
             }
         )
@@ -2262,9 +2415,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         requestStartedAt: Long,
         memoryPreparationStartedAt: Long,
         contextReadyAt: Long,
-        chatLease: AppWorkGate.Lease
+        chatLease: AppWorkGate.Lease,
+        cloudCredentials: CloudAiCredentials? = null
     ) {
-        engineStatus.text = "本地模型正在生成…"
+        engineStatus.text = if (cloudCredentials == null) "本地模型正在生成…" else "联网 AI 正在生成…"
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
@@ -2278,9 +2432,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
-            // Release on the main thread only after the UI has left the previous
-            // turn's memory-send state. This prevents a queued next turn from being
-            // granted a lease and then rejected by stale Activity flags.
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
             ) {
@@ -2292,146 +2443,173 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         cancelButton.isEnabled = true
-        localEngine.sendStreaming(
-            message,
-            memoryContext = memoryContext,
-            requestStartedAtElapsedMs = requestStartedAt,
-            contextReadyAtElapsedMs = contextReadyAt,
-            memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
-            onChunk = { chunk ->
-                val now = SystemClock.elapsedRealtime()
-                var isFirstToken = false
-                var visibleText: String? = null
-                synchronized(answer) {
-                    isFirstToken = answer.isEmpty()
-                    answer.append(chunk)
-                    // Snapshot only when a UI refresh is due, not for every native token.
-                    if (isFirstToken || now - lastUiUpdateAt >= 50L) {
-                        lastUiUpdateAt = now
-                        visibleText = answer.toString()
-                    }
-                }
-                val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
-                // Coalesce rapid native token callbacks to at most ~20 UI refreshes/sec.
-                // Always flush final text in onDone/onError/onCancelled.
-                visibleText?.let { snapshot ->
-                    runOnUiThread {
-                        if (activityDestroyed) return@runOnUiThread
-                        replyBubble.text = snapshot
-                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                        engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
-                    }
-                }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    synchronized(speechBuffer) { speechBuffer.append(chunk) }
-                    drainSpeechSegments(
-                        speechBuffer, flush = false, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
-                }
-            },
-            onDone = {
-                val complete = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    drainSpeechSegments(
-                        speechBuffer, flush = true, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
-                }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                if (complete.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", complete); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = complete
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    replyBubble.text = complete
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    memorySendInProgress = false
-                    refreshCancelButtonState()
-                    engineStatus.text = "本地 AI 已就绪"
-                }
-            },
-            onError = { error ->
-                val partial = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    drainSpeechSegments(
-                        speechBuffer, flush = true, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
-                }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                if (partial.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", partial); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = partial
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    memorySendInProgress = false
-                    if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
-                    else replyBubble.text = partial
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    refreshCancelButtonState()
-                    engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
-                }
-            },
-            onCancelled = {
-                synchronized(speechBuffer) { speechBuffer.clear() }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                val partial = synchronized(answer) { answer.toString().trim() }
-                if (partial.isNotBlank()) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", partial); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = partial
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    memorySendInProgress = false
-                    if (partial.isNotBlank()) replyBubble.text = partial
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    refreshCancelButtonState()
-                    engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
-                }
-            },
-            onMetrics = { metrics ->
-                runOnUiThread {
-                    if (!activityDestroyed) {
-                        val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
-                        val pss = metrics.processPssKb?.let { " · PSS " + (it / 1024) + " MB" } ?: ""
-                        val delta = metrics.processPssDeltaKb?.let {
-                            val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
-                            "（变化 " + value + " MB）"
-                        } ?: ""
-                        val peakPss = metrics.peakProcessPssKb?.let { " · 峰值 PSS " + (it / 1024) + " MB" } ?: ""
-                        val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
-                        val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
-                        val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
-                        engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst + " · 推理总计 " + metrics.totalMs +
-                            " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
-                    }
+
+        val onChunk: (String) -> Unit = { chunk ->
+            val now = SystemClock.elapsedRealtime()
+            var isFirstToken = false
+            var visibleText: String? = null
+            synchronized(answer) {
+                isFirstToken = answer.isEmpty()
+                answer.append(chunk)
+                if (isFirstToken || now - lastUiUpdateAt >= 50L) {
+                    lastUiUpdateAt = now
+                    visibleText = answer.toString()
                 }
             }
-        )
+            val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
+            visibleText?.let { snapshot ->
+                runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
+                    replyBubble.text = snapshot
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    engineStatus.text = if (isFirstToken) {
+                        "首字耗时：${firstTokenMs} ms · 正在生成回复…"
+                    } else "正在生成回复…"
+                }
+            }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                synchronized(speechBuffer) { speechBuffer.append(chunk) }
+                drainSpeechSegments(
+                    speechBuffer, flush = false, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+        }
+
+        val onDone: () -> Unit = {
+            val complete = synchronized(answer) { answer.toString().trim() }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                drainSpeechSegments(
+                    speechBuffer, flush = true, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+            if (complete.isNotBlank() && responseEpoch == streamEpoch) {
+                runMemoryTask(
+                    operation = { memoryStore.add("assistant", complete); Unit },
+                    onSuccess = { scheduleAutomaticSummary() },
+                    onFailure = {}
+                )
+                lastAssistantReply = complete
+            }
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                replyBubble.text = complete
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                memorySendInProgress = false
+                refreshCancelButtonState()
+                engineStatus.text = if (cloudCredentials == null) "本地 AI 已就绪" else "联网 AI 回复完成"
+            }
+        }
+
+        val onError: (Throwable) -> Unit = { error ->
+            val partial = synchronized(answer) { answer.toString().trim() }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                drainSpeechSegments(
+                    speechBuffer, flush = true, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+            if (partial.isNotBlank() && responseEpoch == streamEpoch) {
+                runMemoryTask(
+                    operation = { memoryStore.add("assistant", partial); Unit },
+                    onSuccess = { scheduleAutomaticSummary() },
+                    onFailure = {}
+                )
+                lastAssistantReply = partial
+            }
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                memorySendInProgress = false
+                if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
+                else replyBubble.text = partial
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                refreshCancelButtonState()
+                engineStatus.text = if (cloudCredentials == null) {
+                    "本地推理出错：${error.message ?: "未知错误"}"
+                } else "联网 AI 请求失败：${error.message ?: "未知错误"}"
+            }
+        }
+
+        val onCancelled: () -> Unit = {
+            synchronized(speechBuffer) { speechBuffer.clear() }
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+            val partial = synchronized(answer) { answer.toString().trim() }
+            if (partial.isNotBlank()) {
+                runMemoryTask(
+                    operation = { memoryStore.add("assistant", partial); Unit },
+                    onSuccess = { scheduleAutomaticSummary() },
+                    onFailure = {}
+                )
+                lastAssistantReply = partial
+            }
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                memorySendInProgress = false
+                if (partial.isNotBlank()) replyBubble.text = partial
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                refreshCancelButtonState()
+                engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
+            }
+        }
+
+        val onMetrics: (ModelPerformanceMetrics) -> Unit = { metrics ->
+            runOnUiThread {
+                if (!activityDestroyed) {
+                    val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
+                    val pss = metrics.processPssKb?.let { " · PSS " + (it / 1024) + " MB" } ?: ""
+                    val delta = metrics.processPssDeltaKb?.let {
+                        val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
+                        "（变化 " + value + " MB）"
+                    } ?: ""
+                    val peakPss = metrics.peakProcessPssKb?.let { " · 峰值 PSS " + (it / 1024) + " MB" } ?: ""
+                    val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
+                    val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
+                    val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
+                    engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst +
+                        " · 推理总计 " + metrics.totalMs + " ms · " +
+                        metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
+                }
+            }
+        }
+
+        if (cloudCredentials != null) {
+            cloudflareWorkersAiClient.sendStreaming(
+                credentials = cloudCredentials,
+                text = message,
+                memoryContext = if (cloudAiSettingsStore.shouldShareMemory()) memoryContext else "",
+                learningModeEnabled = learningModeEnabled,
+                learningFocus = learningFocus,
+                onChunk = onChunk,
+                onDone = onDone,
+                onError = onError,
+                onCancelled = onCancelled
+            )
+        } else {
+            localEngine.sendStreaming(
+                message,
+                memoryContext = memoryContext,
+                requestStartedAtElapsedMs = requestStartedAt,
+                contextReadyAtElapsedMs = contextReadyAt,
+                memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
+                onChunk = onChunk,
+                onDone = onDone,
+                onError = onError,
+                onCancelled = onCancelled,
+                onMetrics = onMetrics
+            )
+        }
     }
 
     private fun refreshCancelButtonState() {
@@ -2440,7 +2618,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (activityDestroyed) return
-        val engineGenerating = ::localEngine.isInitialized && localEngine.isGenerating
+        val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
+            (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating)
         val chatActive = pendingChatRequest != null || engineGenerating ||
             (activeChatLease != null && !memorySendInProgress)
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
@@ -2451,6 +2630,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun cancelCurrentResponse() {
         val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null
         val modelCancelled = localEngine.cancelGeneration()
+        cloudflareWorkersAiClient.cancelActive()
         cancelSpeechPlayback()
         if (modelCancelled) {
             engineStatus.text = "正在取消本地模型推理并恢复对话会话…"
@@ -5492,6 +5672,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
+        if (cloudflareWorkersAiClient.isGenerating) cloudflareWorkersAiClient.cancelActive()
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
@@ -5708,6 +5889,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // A configuration recreation must not destroy a valid in-flight model transfer.
         // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
+        cloudflareWorkersAiClient.close()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
