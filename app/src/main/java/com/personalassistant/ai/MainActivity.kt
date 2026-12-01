@@ -2515,29 +2515,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = TextView(this).apply {
+            text = if (fromUser) "我" else "AI"
+            textSize = if (fromUser) 11f else 10f
+            typeface = android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL
+            )
+            gravity = Gravity.CENTER
+            setTextColor(if (fromUser) 0xFF1D4ED8.toInt() else 0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (fromUser) 0xFFDBEAFE.toInt() else 0xFF334155.toInt())
+            }
+        }
+        val avatarParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            if (fromUser) leftMargin = dp(8) else rightMargin = dp(8)
+        }
         val bubble = TextView(this).apply {
             text = message
             textSize = 16f
-            setTextColor(if (fromUser) 0xFF202123.toInt() else 0xFF202123.toInt())
-            setPadding(16, 12, 16, 12)
-            maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+            setTextColor(0xFF1F2937.toInt())
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt()
+            includeFontPadding = false
+            setLineSpacing(dp(2).toFloat(), 1.04f)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFFE9E9EB.toInt() else 0xFFFFFFFF.toInt())
-                cornerRadius = 22f
-                if (!fromUser) setStroke(1, 0xFFE5E7EB.toInt())
+                setColor(if (fromUser) 0xFFE8F0FF.toInt() else 0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                if (!fromUser) setStroke(dp(1), 0xFFE6EAF0.toInt())
             }
         }
+        if (fromUser) {
+            row.addView(bubble)
+            row.addView(avatar, avatarParams)
+        } else {
+            row.addView(avatar, avatarParams)
+            row.addView(bubble)
+        }
         val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = 6
-            bottomMargin = 6
-            leftMargin = if (fromUser) 36 else 2
-            rightMargin = if (fromUser) 2 else 36
+            topMargin = dp(7)
+            bottomMargin = dp(7)
+            leftMargin = dp(2)
+            rightMargin = dp(2)
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
-        conversation.addView(bubble, params)
+        conversation.addView(row, params)
         return bubble
     }
 
