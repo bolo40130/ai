@@ -36,6 +36,24 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
+        store.add("user", "最近聊天上下文标记")
+        store.add("assistant", "这是上一轮对话的回答")
+        store.remember("长期记忆私密标记")
+        store.saveStageSummary("阶段总结私密标题", "阶段总结私密正文")
+        store.add("user", "当前提问标记")
+
+        val context = store.recentConversationContextForModel("当前提问标记")
+
+        assertTrue(context.contains("最近聊天上下文标记"))
+        assertTrue(context.contains("上一轮对话的回答"))
+        assertFalse(context.contains("当前提问标记"))
+        assertFalse(context.contains("长期记忆私密标记"))
+        assertFalse(context.contains("阶段总结私密标题"))
+        assertFalse(context.contains("阶段总结私密正文"))
+    }
+
+    @Test
     fun forgettingOrDeletingConversationInvalidatesDerivedRollingSummary() {
         repeat(24) { index -> store.add("user", "ordinary-conversation-item-$index") }
         val batch = store.pendingConversationCompaction(keepRecent = 4, maxMessages = 10)
