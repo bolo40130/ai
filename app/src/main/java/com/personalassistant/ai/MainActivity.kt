@@ -3611,8 +3611,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
-        val categories = VocabularyCategory.values()
         val levelCards = cards.filter { it.level == level && it.isCatalogEntry }
+        val categories = VocabularyCategory.values().filter { category ->
+            levelCards.any { it.category == category.name }
+        }
         val labels = categories.map { category ->
             "${category.label} · ${levelCards.count { it.category == category.name }} 词"
         }.toMutableList()
