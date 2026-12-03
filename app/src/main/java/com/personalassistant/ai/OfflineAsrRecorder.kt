@@ -108,10 +108,27 @@ class OfflineAsrRecorder(
                     if (audioRecord === recorder) audioRecord = null
                 }
                 // Invoke exactly one terminal callback, after the microphone is released.
+                // If delivery itself fails, wipe the normalized PCM copy as well; the
+                // capture buffers above have already been cleared at this point.
                 try {
-                    captured?.let(onComplete) ?: onError(failureMessage ?: "录音失败")
+                    val completedSamples = captured
+                    try {
+                        if (completedSamples != null) {
+                            onComplete(completedSamples)
+                        } else {
+                            onError(failureMessage ?: "录音失败")
+                        }
+                    } catch (callbackError: Exception) {
+                        completedSamples?.fill(0.0f)
+                        if (completedSamples != null) {
+                            runCatching {
+                                onError("无法交付识别音频：" + (callbackError.message ?: "回调失败"))
+                            }
+                        }
+                    }
                 } finally {
                     captureActive.set(false)
+                    if (worker === Thread.currentThread()) worker = null
                 }
             }.apply {
                 name = "PersonalAI-OfflineASR-Capture"
