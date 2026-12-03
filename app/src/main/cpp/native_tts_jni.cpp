@@ -86,6 +86,19 @@ void throw_java_oom(JNIEnv *env, const char *message) {
     }
 }
 
+void set_tts_load_error(const char *prefix, const char *detail = nullptr) noexcept {
+    // The error string is read under g_tts_mutex by nativeGetTtsLoadError().
+    // Keep every writer under the same lock, including pre-lock validation and
+    // exception handlers that run after the loading lock has unwound.
+    try {
+        std::lock_guard<std::mutex> lock(g_tts_mutex);
+        if (detail) g_tts_load_error = std::string(prefix) + detail;
+        else g_tts_load_error = prefix;
+    } catch (...) {
+        // Never allow diagnostic allocation failure to escape across JNI.
+    }
+}
+
 void unload_locked() {
     if (g_decoder_loaded) {
         zac_free(g_decoder);
@@ -107,7 +120,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     const std::string backbone = java_string(env, backbone_path);
     const std::string decoder = java_string(env, decoder_path);
     if (backbone.empty() || decoder.empty()) {
-        g_tts_load_error = "TTS model path is empty";
+        set_tts_load_error("TTS model path is empty");
         return JNI_FALSE;
     }
 
@@ -133,17 +146,17 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
-        g_tts_load_error = "Not enough native memory to load the ZONOS3 runtime";
-        TTS_LOGE("%s", g_tts_load_error.c_str());
-        throw_java_oom(env, g_tts_load_error.c_str());
+        set_tts_load_error("Not enough native memory to load the ZONOS3 runtime");
+        TTS_LOGE("Not enough native memory to load the ZONOS3 runtime");
+        throw_java_oom(env, "Not enough native memory to load the ZONOS3 runtime");
         return JNI_FALSE;
     } catch (const std::exception &error) {
-        g_tts_load_error = std::string("TTS runtime exception: ") + error.what();
-        TTS_LOGE("%s", g_tts_load_error.c_str());
+        set_tts_load_error("TTS runtime exception: ", error.what());
+        TTS_LOGE("TTS runtime exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
-        g_tts_load_error = "TTS runtime failed with an unknown native exception";
-        TTS_LOGE("%s", g_tts_load_error.c_str());
+        set_tts_load_error("TTS runtime failed with an unknown native exception");
+        TTS_LOGE("TTS runtime failed with an unknown native exception");
         return JNI_FALSE;
     }
 }
