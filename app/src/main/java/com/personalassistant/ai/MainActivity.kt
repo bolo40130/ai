@@ -3598,13 +3598,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "${level.label} · $count 词 · 已练习 $practiced · 待复习 $levelDue · 错词 $levelMistakes"
                 }.toMutableList()
                 labels += "错词本 · $mistakes 个待巩固"
-                labels += "我的词汇本 · 今日待复习 $dueCount 个"
+                labels += "今日复习 · 待复习 $dueCount 个"
+                val personalCount = cards.count { !it.isCatalogEntry }
+                labels += "我的词汇本 · 自定义词条 $personalCount 个"
                 AlertDialog.Builder(this)
                     .setTitle("意大利语分级高频词库")
                     .setItems(labels.toTypedArray()) { _, which ->
                         when {
                             which < levels.size -> showVocabularyCategories(cards, levels[which].name)
                             which == levels.size -> showVocabularyMistakes()
+                            which == levels.size + 1 -> showDueVocabulary()
                             else -> showPersonalVocabulary(cards)
                         }
                     }
@@ -3663,6 +3666,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("开始本级练习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
             .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
             .show()
+    }
+
+    private fun showDueVocabulary() {
+        runMemoryTask(
+            operation = { memoryStore.dueVocabulary(limit = 100) },
+            onSuccess = { cards ->
+                if (cards.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("今日复习")
+                        .setMessage("目前没有到期词汇。继续保持，下一次复习到期时再来练习。")
+                        .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
+                        .show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("今日复习 · ${cards.size} 个词")
+                        .setItems(cards.map { "${it.italian} — ${it.chinese}" }.toTypedArray()) { _, which ->
+                            showVocabularyQuiz(cards, which, 0)
+                        }
+                        .setPositiveButton("全部开始") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+                        .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
+                        .show()
+                }
+            }
+        )
     }
 
     private fun showVocabularyMistakes() {
