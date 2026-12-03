@@ -3629,7 +3629,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNeutralButton("整级随机练习") { _, _ ->
                 showVocabularyQuiz(levelCards.shuffled(), 0, 0)
             }
+            .setPositiveButton("浏览本级词库") { _, _ ->
+                showVocabularyBrowse(levelCards.sortedBy { it.frequencyRank }, level)
+            }
             .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
+            .show()
+    }
+
+    private fun showVocabularyBrowse(cards: List<VocabularyCard>, level: String) {
+        if (cards.isEmpty()) return
+        val labels = cards.mapIndexed { index, card ->
+            "${index + 1}. ${card.italian}  —  ${card.chinese}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("${VocabularyLevel.valueOf(level).label} · 词汇浏览")
+            .setItems(labels) { _, which ->
+                val card = cards[which]
+                AlertDialog.Builder(this)
+                    .setTitle(card.italian)
+                    .setMessage("${card.chinese}\n\n词性：${card.partOfSpeech}\n\n例句：${card.example}")
+                    .setPositiveButton("开始练习") { _, _ ->
+                        showVocabularyQuiz(cards, which, 0)
+                    }
+                    .setNegativeButton("返回词表") { _, _ ->
+                        showVocabularyBrowse(cards, level)
+                    }
+                    .show()
+            }
+            .setPositiveButton("开始本级练习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+            .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(memoryStore.vocabulary(), level) }
             .show()
     }
 
