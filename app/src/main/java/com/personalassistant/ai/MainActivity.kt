@@ -3788,10 +3788,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
-    private fun normalizeVocabularyAnswer(value: String): String =
-        java.text.Normalizer.normalize(value.trim().lowercase(Locale.ITALIAN), java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("\\s+"), " ")
+    private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
 
     private fun showAddVocabularyDialog() {
         val layout = LinearLayout(this).apply {
