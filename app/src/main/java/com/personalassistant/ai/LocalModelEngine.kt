@@ -154,6 +154,9 @@ class LocalModelEngine(context: Context) {
                 releaseResources()
                 onStatus("模型加载失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onStatus("本地模型引擎已关闭，无法加载模型。")
         }
     }
 
