@@ -3409,7 +3409,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val report = "今日目标：${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedMinutes}/${plan.totalMinutes} 分钟\n" +
             "任务进度：${plan.completedTasks}/${plan.tasks.size}\n" +
             "连续完成：${plan.streakDays} 天 · 累计完成：${plan.totalCompletedDays} 天\n\n" +
-            "计划根据词汇到期情况、跟读薄弱点和已确认的语法纠错调整；错过一天不会累积欠账。"
+            "计划根据到期词汇和已确认的语法纠错调整；表达练习与情景对话均可直接文字完成，错过一天不会累积欠账。"
         val labels = plan.tasks.map { task ->
             (if (task.id in plan.completedTaskIds) "✓ " else "○ ") + "${task.minutes} 分钟 · ${task.title}"
         }.toTypedArray()
@@ -3455,18 +3455,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showItalianLearningDashboard() {
         runMemoryTask(
             operation = {
-                Triple(
-                    memoryStore.italianLearningSnapshot(),
-                    memoryStore.vocabulary(),
-                    memoryStore.italianGrammarCorrections(10)
-                )
+                memoryStore.vocabulary() to memoryStore.italianGrammarCorrections(10)
             },
-            onSuccess = { (progress, cards, corrections) ->
+            onSuccess = { (cards, corrections) ->
                 val due = cards.count { it.dueAt <= System.currentTimeMillis() }
                 val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val report = "跟读练习：${progress.sessions} 次\n" +
-                    "平均文本匹配度：${progress.averageAccuracyPercent}%\n" +
-                    "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
+                val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
                     "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
                     "已保存语法纠错：${corrections.size} 条最近记录"
                 AlertDialog.Builder(this)
