@@ -22,6 +22,8 @@ Reasons:
 - Cap generated output at 512 tokens using the documented Chat Completions `max_tokens` field; do not rely on provider-specific aliases that may be ignored.
 - Align the local counter's day boundary to 00:00 UTC, matching Cloudflare's published daily reset.
 - Keep local Whisper ASR, ZONOS3 TTS, encrypted memory, backup, vocabulary, and learning progress on-device.
+- Enforce mutually exclusive native runtime residency: loading chat releases ZONOS3 and Whisper; loading ZONOS3 releases chat and Whisper; starting Whisper releases chat and ZONOS3; speaker-encoder extraction releases all three. Downloaded model files may remain on disk, but inference runtimes are loaded on demand. Whisper may stay warm briefly after recognition only until another runtime is requested.
+- Keep the process-wide work gate as the single admission point for native inference and model loading. Do not start overlapping chat, ASR, TTS, or speaker-encoder work; cancellation and runtime-release failures must be surfaced rather than bypassing the gate.
 - Do not upload voice samples, voice embeddings, local backups, or the complete memory database.
 - The default cloud context builder sends recent/relevant prior chat turns only; a separate opt-in is required before including long-term facts and stage summaries.
 
@@ -49,7 +51,7 @@ Reasons:
 3. Connect the chat stream to the existing memory and speech pipeline without sending local voice assets.
 4. Add local daily usage diagnostics, safe local fallback, quota/error handling, cancellation, and tests.
 5. Build the ARM64 voice-enabled Debug APK and verify existing native voice libraries remain included.
-6. Run unit/instrumentation workflows; user device testing is still required for real API credentials and provider quota behavior.
+6. Do not run full unit/instrumentation workflows during intermediate branch work. Run the complete validation workflow once, after final branch integration and merge preparation; user device testing is still required for real API credentials, provider quota behavior, and sustained audio sessions.
 
 ## Provider references
 
