@@ -46,6 +46,31 @@ class VocabularyReviewTest {
         assertEquals(2.65, result.easeFactor, 0.0001)
     }
 
+
+    @Test
+    fun wrongAnswerAddsWordToMistakeBookUntilThreeConsecutiveCorrectReviews() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        assertEquals(true, wrong.mistakeActive)
+        assertEquals(1, wrong.lapses)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.GOOD, now + 2)
+        assertEquals(true, second.mistakeActive)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.GOOD, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+        assertEquals(1, third.lapses)
+    }
+
+    @Test
+    fun aNewWrongAnswerResetsMistakeRecoveryStreak() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val firstCorrect = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
+        val wrongAgain = VocabularyReview.schedule(firstCorrect, VocabularyGrade.AGAIN, now + 2)
+        assertEquals(true, wrongAgain.mistakeActive)
+        assertEquals(0, wrongAgain.correctStreak)
+        assertEquals(2, wrongAgain.lapses)
+    }
+
     @Test
     fun hardNeverSchedulesEarlierThanThePreviousInterval() {
         val mature = fresh.copy(intervalDays = 5, repetitions = 4)
