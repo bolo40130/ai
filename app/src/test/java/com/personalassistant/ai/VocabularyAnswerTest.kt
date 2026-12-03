@@ -23,7 +23,6 @@ class VocabularyAnswerTest {
     @Test
     fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
         assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
-        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = false).takeIf { it == null })
     }
 
     @Test
