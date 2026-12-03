@@ -3780,7 +3780,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     feedback.text = "先写出你的答案，或点击「显示答案」。"
                     return@setOnClickListener
                 }
-                val isCorrect = !revealed && typed == expected
+                val grade = VocabularyAnswer.grade(answer.text.toString(), card.italian, revealed)
+                val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
                 feedback.text = when {
                     revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
@@ -3790,13 +3791,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
                 reveal.isEnabled = false
-                if (!revealed) {
+                if (grade != null) {
                     runMemoryTask(
                         operation = {
-                            memoryStore.reviewVocabulary(
-                                card.id,
-                                if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
-                            )
+                            memoryStore.reviewVocabulary(card.id, grade)
                         },
                         onSuccess = {
                             if (isCorrect) feedback.append("\n已安排下次复习。")
