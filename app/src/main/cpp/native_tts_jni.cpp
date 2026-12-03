@@ -219,7 +219,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     zonos3_prompt prompt;
     std::string prompt_error;
     if (!zonos3_build_prompt(g_backbone, normalized_text, options, prompt, &prompt_error)) {
-        TTS_LOGE("Could not build TTS prompt: %s", prompt_error.c_str());
+        TTS_LOGE("Could not build the TTS prompt");
         return nullptr;
     }
 
@@ -285,7 +285,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         throw_java_oom(env, "Not enough native memory to generate speech");
         return nullptr;
     } catch (const std::exception &error) {
-        TTS_LOGE("TTS generation threw an exception: %s", error.what());
+        TTS_LOGE("TTS generation threw a native exception");
         return nullptr;
     } catch (...) {
         TTS_LOGE("TTS generation failed with an unknown native exception");
