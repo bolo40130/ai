@@ -3657,7 +3657,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setPositiveButton("开始本级练习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
-            .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(memoryStore.vocabulary(), level) }
+            .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
             .show()
     }
 
