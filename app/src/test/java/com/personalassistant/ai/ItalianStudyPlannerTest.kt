@@ -13,13 +13,18 @@ class ItalianStudyPlannerTest {
             assertEquals(setOf("vocabulary","shadowing","grammar","roleplay"),tasks.map { it.id }.toSet())
         }
     }
-    @Test fun adaptsTasksToDueVocabularyAndWeakLearningAreas() {
+    @Test fun dailyExpressionTaskIsTextOnlyAndIgnoresLegacyPronunciationScores() {
         val now=1_798_000_000_000L
-        val weak=ItalianStudyPlanner.tasks(20,7,62,3,4,now)
-        val healthy=ItalianStudyPlanner.tasks(20,0,92,0,0,now)
-        assertTrue(weak[0].title.contains("复习到期词汇")); assertTrue(weak[1].title.contains("薄弱"))
-        assertTrue(weak[2].title.contains("纠错")); assertTrue(healthy[0].title.contains("积累"))
-        assertTrue(healthy[1].title.contains("发音")); assertTrue(healthy[2].title.contains("句型"))
+        val formerlyWeak=ItalianStudyPlanner.tasks(20,7,12,9,4,now)
+        val healthy=ItalianStudyPlanner.tasks(20,0,100,0,0,now)
+        assertTrue(formerlyWeak[0].title.contains("复习到期词汇"))
+        assertTrue(formerlyWeak[1].title.contains("日常表达"))
+        assertTrue(formerlyWeak[1].description.contains("无需录音"))
+        assertTrue(formerlyWeak[1].starterPrompt.contains("写 2–3 个简单句子"))
+        assertTrue(formerlyWeak[2].title.contains("纠错"))
+        assertTrue(healthy[0].title.contains("积累"))
+        assertEquals(formerlyWeak[1].title,healthy[1].title)
+        assertEquals(formerlyWeak[1].starterPrompt,healthy[1].starterPrompt)
     }
     @Test fun streakRemainsActiveThroughTodayButResetsAfterAMissedDay() {
         val now=1_798_000_000_000L
