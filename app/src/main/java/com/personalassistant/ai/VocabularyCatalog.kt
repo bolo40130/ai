@@ -19,7 +19,7 @@ object VocabularyCatalog {
         }
         // A1 — essential words for everyday situations.
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"casa","家","Abito in una casa piccola.","名词",1)
-        word(VocabularyLevel.A1,VocabularyCategory.DAILY,"scuola","学校","La scuola è vicino a casa.","名词",2)
+        word(VocabularyLevel.A1,VocabularyCategory.DAILY,"scuola","学校","La scuola è vicina a casa.","名词",2)
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"lavoro","工作","Oggi vado al lavoro.","名词",3)
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"acqua","水","Vorrei un bicchiere d'acqua.","名词",4)
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"tempo","时间；天气","Non ho molto tempo.","名词",5)
