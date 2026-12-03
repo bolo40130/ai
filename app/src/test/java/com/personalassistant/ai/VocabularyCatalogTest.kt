@@ -1,0 +1,43 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VocabularyCatalogTest {
+    @Test
+    fun starterCatalogCoversAllCefrLevelsAndUsefulHighFrequencyCategories() {
+        val entries = VocabularyCatalog.entries
+        assertTrue(entries.isNotEmpty())
+        VocabularyLevel.values().forEach { level ->
+            assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
+        }
+        assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
+        assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
+        assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
+        assertTrue(entries.any { it.level == "B2" && it.category == "EXPRESSIONS" })
+    }
+
+    @Test
+    fun catalogIdsAreUniqueAndEveryEntryHasChineseMeaningAndExample() {
+        val entries = VocabularyCatalog.entries
+        assertEquals(entries.size, entries.map { it.id }.toSet().size)
+        entries.forEach {
+            assertTrue(it.italian.isNotBlank())
+            assertTrue(it.chinese.isNotBlank())
+            assertTrue(it.example.isNotBlank())
+            assertTrue(it.frequencyRank > 0)
+            assertTrue(it.isCatalogEntry)
+        }
+    }
+
+    @Test
+    fun levelsAndCategoriesAreRestrictedToKnownValues() {
+        VocabularyCatalog.entries.forEach {
+            assertTrue(VocabularyLevel.values().any { level -> level.name == it.level })
+            assertTrue(VocabularyCategory.values().any { category -> category.name == it.category })
+            assertFalse(it.partOfSpeech.isBlank())
+        }
+    }
+}
