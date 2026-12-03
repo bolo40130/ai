@@ -58,7 +58,7 @@ class OfflineAsrRecorder(
                 "麦克风初始化失败"
             }
             audioRecord = recorder
-            worker = Thread {
+            val captureThread = Thread {
                 val maxSamples = sampleRate * maxDurationSeconds
                 // Grow a compact PCM16 buffer only as needed. Most utterances are
                 // much shorter than 90 seconds, so avoid reserving the full FloatArray.
@@ -132,10 +132,14 @@ class OfflineAsrRecorder(
                 }
             }.apply {
                 name = "PersonalAI-OfflineASR-Capture"
-                start()
             }
+            // Publish the worker reference before start(); otherwise a very short
+            // capture could finish and clear worker before this assignment occurs.
+            worker = captureThread
+            captureThread.start()
         } catch (error: Exception) {
             recording.set(false)
+            worker = null
             audioRecord?.let { runCatching { it.release() } }
             audioRecord = null
             captureActive.set(false)
