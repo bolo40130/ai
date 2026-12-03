@@ -3590,8 +3590,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val mistakes = cards.count { it.mistakeActive }
                 val levels = VocabularyLevel.values()
                 val labels = levels.map { level ->
-                    val count = cards.count { it.level == level.name && it.isCatalogEntry }
-                    "${level.label} · 高频词 $count 个"
+                    val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
+                    val count = levelCards.size
+                    val practiced = levelCards.count { it.repetitions > 0 }
+                    val levelDue = levelCards.count { it.dueAt <= now }
+                    val levelMistakes = levelCards.count { it.mistakeActive }
+                    "${level.label} · $count 词 · 已练习 $practiced · 待复习 $levelDue · 错词 $levelMistakes"
                 }.toMutableList()
                 labels += "错词本 · $mistakes 个待巩固"
                 labels += "我的词汇本 · 今日待复习 $dueCount 个"
