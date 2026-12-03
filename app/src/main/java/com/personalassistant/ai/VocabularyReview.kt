@@ -35,6 +35,13 @@ data class VocabularyCard(
 
 enum class VocabularyGrade { AGAIN, HARD, GOOD, EASY }
 
+/** Normalize harmless casing/spacing differences without erasing meaningful Italian accents. */
+object VocabularyAnswer {
+    fun normalize(value: String): String =
+        java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ITALIAN), java.text.Normalizer.Form.NFC)
+            .replace(Regex("\\s+"), " ")
+}
+
 object VocabularyReview {
     const val AGAIN_DELAY_MS = 10 * 60 * 1000L
     const val CORRECT_STREAK_TO_CLEAR_MISTAKE = 3
