@@ -1117,8 +1117,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Evicts incompatible long-lived runtimes while the caller holds AppWorkGate.
-     * Chat and ZONOS3 are mutually exclusive; ASR retains its bounded idle policy.
+     * Evicts every other native inference runtime while the caller holds AppWorkGate.
+     * Chat, ZONOS3, and Whisper are loaded on demand and never intentionally coexist.
      */
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
@@ -4137,10 +4137,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         offlineAsrLease = lease
         asrCancelled = false
+        asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
         val selectedMode = asrMode
-        speechInputButton.text = "⏹ 停止录音"
-        asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
-        asrRecorder.start(
+        asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
+        prepareRuntimeFor(
+            target = RuntimeResidencyPolicy.Target.ASR,
+            onReady = {
+                if (activityDestroyed || asrCancelled || offlineAsrLease !== lease) {
+                    asrBusy = false
+                    asrCancelled = false
+                    releaseOfflineAsrLease()
+                    if (!activityDestroyed) {
+                        speechInputButton.text = "🎙 离线识别"
+                        asrStatus.text = "离线识别已取消。"
+                    }
+                    return@prepareRuntimeFor
+                }
+                asrBusy = false
+                speechInputButton.text = "⏹ 停止录音"
+                asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
+                asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
@@ -4243,14 +4259,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             },
-            onError = { message ->
-                releaseOfflineAsrLease()
-                runOnUiThread {
-                    if (!activityDestroyed) {
-                        finishPronunciationPractice()
-                        speechInputButton.text = "🎙 离线识别"
-                        asrStatus.text = "录音失败：" + message
+                    onError = { message ->
+                        releaseOfflineAsrLease()
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                finishPronunciationPractice()
+                                speechInputButton.text = "🎙 离线识别"
+                                asrStatus.text = "录音失败：" + message
+                            }
+                        }
                     }
+                )
+            },
+            onFailure = { reason ->
+                asrBusy = false
+                asrCancelled = false
+                if (offlineAsrLease === lease) {
+                    offlineAsrLease = null
+                    lease.close()
+                }
+                if (!activityDestroyed) {
+                    speechInputButton.text = "🎙 离线识别"
+                    asrStatus.text = "开始离线识别前无法释放其他模型：" + reason
                 }
             }
         )
