@@ -832,8 +832,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 4)
         })
         toolsContent.addView(Button(this).apply {
-            text = "意大利语词汇本 · 今日复习"
+            text = "分级高频单词库 · A1 — B2"
             setOnClickListener { showVocabularyNotebook() }
+        })
+        toolsContent.addView(Button(this).apply {
+            text = "错词本 · 集中复习"
+            setOnClickListener { showVocabularyMistakes() }
         })
         toolsContent.addView(Button(this).apply {
             text = "学习总览 · 词汇 / 语法"
@@ -3576,24 +3580,209 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularyNotebook() {
         runMemoryTask(
-            operation = { memoryStore.vocabulary() },
+            operation = {
+                memoryStore.ensureVocabularyCatalog(VocabularyCatalog.entries)
+                memoryStore.vocabulary()
+            },
             onSuccess = { cards ->
                 val now = System.currentTimeMillis()
                 val dueCount = cards.count { it.dueAt <= now }
-                val labels = cards.map { card ->
-                    val due = if (card.dueAt <= now) "今日复习 · " else "之后复习 · "
-                    "$due${card.italian} — ${card.chinese}"
-                }.toTypedArray()
-                val builder = AlertDialog.Builder(this)
-                    .setTitle("意大利语词汇本（今日待复习：$dueCount）")
-                    .setItems(labels) { _, which -> showVocabularyRecall(cards[which]) }
-                    .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
+                val mistakes = cards.count { it.mistakeActive }
+                val levels = VocabularyLevel.values()
+                val labels = levels.map { level ->
+                    val count = cards.count { it.level == level.name && it.isCatalogEntry }
+                    "${level.label} · 高频词 $count 个"
+                }.toMutableList()
+                labels += "错词本 · $mistakes 个待巩固"
+                labels += "我的词汇本 · 今日待复习 $dueCount 个"
+                AlertDialog.Builder(this)
+                    .setTitle("意大利语分级高频词库")
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        when {
+                            which < levels.size -> showVocabularyCategories(cards, levels[which].name)
+                            which == levels.size -> showVocabularyMistakes()
+                            else -> showPersonalVocabulary(cards)
+                        }
+                    }
                     .setNegativeButton("关闭", null)
-                if (cards.isEmpty()) builder.setMessage("还没有词汇卡片。可以把正在学习的意大利语单词加入词汇本。")
-                builder.show()
+                    .show()
             }
         )
     }
+
+    private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
+        val categories = VocabularyCategory.values()
+        val levelCards = cards.filter { it.level == level && it.isCatalogEntry }
+        val labels = categories.map { category ->
+            "${category.label} · ${levelCards.count { it.category == category.name }} 词"
+        }.toMutableList()
+        labels += "全部高频词 · ${levelCards.size} 词"
+        AlertDialog.Builder(this)
+            .setTitle("${VocabularyLevel.valueOf(level).label} · 选择分类")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val selected = if (which == categories.size) levelCards
+                    else levelCards.filter { it.category == categories[which].name }
+                showVocabularyQuiz(selected.sortedBy { it.frequencyRank }, 0, 0)
+            }
+            .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
+            .show()
+    }
+
+    private fun showVocabularyMistakes() {
+        runMemoryTask(
+            operation = { memoryStore.mistakeVocabulary() },
+            onSuccess = { cards ->
+                if (cards.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("错词本")
+                        .setMessage("目前没有待巩固的词。答错的单词会自动收录在这里。")
+                        .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
+                        .show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("错词本 · ${cards.size} 个待巩固")
+                        .setItems(cards.map { "${it.italian} — ${it.chinese} · 错 ${it.lapses} 次" }.toTypedArray()) { _, which ->
+                            showVocabularyQuiz(cards, which, 0)
+                        }
+                        .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
+                        .show()
+                }
+            }
+        )
+    }
+
+    private fun showPersonalVocabulary(cards: List<VocabularyCard>) {
+        val personal = cards.filter { !it.isCatalogEntry }
+        val labels = personal.map { card ->
+            val due = if (card.dueAt <= System.currentTimeMillis()) "待复习" else "之后复习"
+            "$due · ${card.italian} — ${card.chinese}"
+        }.toTypedArray()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("我的词汇本")
+            .setItems(labels) { _, which -> showVocabularyRecall(personal[which]) }
+            .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
+            .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
+        if (personal.isEmpty()) builder.setMessage("还没有自定义词条。可以添加课堂或日常遇到的新词。")
+        builder.show()
+    }
+
+    private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setMessage("这个分类暂时没有词条。")
+                .setPositiveButton("返回", null)
+                .show()
+            return
+        }
+        val index = startIndex.coerceIn(0, cards.lastIndex)
+        val card = cards[index]
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 20, 36, 8)
+        }
+        val progress = TextView(this).apply {
+            text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            textSize = 14f
+            setTextColor(0xFF168F84.toInt())
+            gravity = Gravity.CENTER
+        }
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = cards.size
+            progress = index + 1
+        }
+        val prompt = TextView(this).apply {
+            text = card.chinese
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setPadding(0, 34, 0, 28)
+        }
+        val answer = EditText(this).apply {
+            hint = "输入意大利语"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            setPadding(18, 12, 18, 12)
+        }
+        val feedback = TextView(this).apply {
+            text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
+            textSize = 13f
+            setPadding(4, 14, 4, 8)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(progress)
+        panel.addView(bar)
+        panel.addView(prompt)
+        panel.addView(answer)
+        panel.addView(feedback)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("看中文，写出意大利语")
+            .setView(panel)
+            .setNegativeButton("退出", null)
+            .setNeutralButton("显示答案", null)
+            .setPositiveButton("检查", null)
+            .create()
+        dialog.setOnShowListener {
+            val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            var submitted = false
+            reveal.setOnClickListener {
+                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                answer.setText(card.italian)
+                answer.setSelection(answer.text.length)
+            }
+            check.setOnClickListener {
+                if (submitted) {
+                    dialog.dismiss()
+                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, correctCount)
+                    else showVocabularyQuizResult(cards.size, correctCount)
+                    return@setOnClickListener
+                }
+                val typed = normalizeVocabularyAnswer(answer.text.toString())
+                val expected = normalizeVocabularyAnswer(card.italian)
+                if (typed.isBlank()) {
+                    feedback.text = "先写出你的答案，或点击「显示答案」。"
+                    return@setOnClickListener
+                }
+                val isCorrect = typed == expected
+                submitted = true
+                feedback.text = if (isCorrect) {
+                    "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                } else {
+                    "这次还不对，已加入错词本。\n正确答案：${card.italian}\n${card.example}"
+                }
+                answer.isEnabled = false
+                check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                reveal.isEnabled = false
+                runMemoryTask(
+                    operation = {
+                        memoryStore.reviewVocabulary(
+                            card.id,
+                            if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
+                        )
+                    },
+                    onSuccess = {
+                        if (isCorrect) feedback.append("\n已安排下次复习。")
+                    }
+                )
+                if (isCorrect) panel.tag = correctCount + 1
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showVocabularyQuizResult(total: Int, correct: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("本组练习完成")
+            .setMessage("本组共 $total 个词。答对 $correct 个。答错的词已保存到错词本，可以随时集中复习。")
+            .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
+            .show()
+    }
+
+    private fun normalizeVocabularyAnswer(value: String): String =
+        java.text.Normalizer.normalize(value.trim().lowercase(Locale.ITALIAN), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ")
 
     private fun showAddVocabularyDialog() {
         val layout = LinearLayout(this).apply {
