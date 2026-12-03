@@ -3725,6 +3725,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
             var submitted = false
+            var sessionCorrect = correctCount
             reveal.setOnClickListener {
                 feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
@@ -3733,8 +3734,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             check.setOnClickListener {
                 if (submitted) {
                     dialog.dismiss()
-                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, correctCount)
-                    else showVocabularyQuizResult(cards.size, correctCount)
+                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, sessionCorrect)
+                    else showVocabularyQuizResult(cards.size, sessionCorrect)
                     return@setOnClickListener
                 }
                 val typed = normalizeVocabularyAnswer(answer.text.toString())
@@ -3764,7 +3765,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (isCorrect) feedback.append("\n已安排下次复习。")
                     }
                 )
-                if (isCorrect) panel.tag = correctCount + 1
+                if (isCorrect) sessionCorrect++
             }
         }
         dialog.show()
