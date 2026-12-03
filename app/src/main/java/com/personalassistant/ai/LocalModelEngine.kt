@@ -142,6 +142,10 @@ class LocalModelEngine(context: Context) {
                 val gpuEngine = tryLoad(modelPath, useGpu = true)
                 val loaded = gpuEngine ?: tryLoad(modelPath, useGpu = false)
                     ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
+                if (closeRequested.get()) {
+                    runCatching { loaded.close() }
+                    return@execute
+                }
                 engine = loaded
                 usingGpu = gpuEngine != null
                 activeModelPath = modelPath
