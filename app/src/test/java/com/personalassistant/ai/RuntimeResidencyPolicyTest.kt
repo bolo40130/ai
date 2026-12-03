@@ -5,25 +5,37 @@ import org.junit.Test
 
 class RuntimeResidencyPolicyTest {
     @Test
-    fun loadingChatReleasesResidentTts() {
+    fun loadingChatReleasesTtsAndWhisper() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.TTS),
+            listOf(RuntimeResidencyPolicy.Runtime.TTS, RuntimeResidencyPolicy.Runtime.ASR),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.CHAT)
         )
     }
 
     @Test
-    fun loadingTtsReleasesResidentChat() {
+    fun loadingTtsReleasesChatAndWhisper() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.ASR),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.TTS)
         )
     }
 
     @Test
-    fun speakerEmbeddingExtractionReleasesBothLongLivedRuntimes() {
+    fun loadingAsrReleasesChatAndTts() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.TTS, RuntimeResidencyPolicy.Runtime.ASR),
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.TTS),
+            RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.ASR)
+        )
+    }
+
+    @Test
+    fun speakerEmbeddingExtractionReleasesAllInferenceRuntimes() {
+        assertEquals(
+            listOf(
+                RuntimeResidencyPolicy.Runtime.CHAT,
+                RuntimeResidencyPolicy.Runtime.TTS,
+                RuntimeResidencyPolicy.Runtime.ASR
+            ),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.SPEAKER_ENCODER)
         )
     }
