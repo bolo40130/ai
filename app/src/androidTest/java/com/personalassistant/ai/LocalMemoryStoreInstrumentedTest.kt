@@ -62,6 +62,19 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val now = System.currentTimeMillis()
+        val card = store.vocabulary().single { it.italian == "scuola" }
+        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == card.id })
+
+        store.reviewVocabulary(card.id, VocabularyGrade.GOOD, now)
+        val dueAfterReview = store.dueVocabulary(now = now + 1, limit = 100)
+        assertFalse(dueAfterReview.any { it.id == card.id })
+        assertTrue(dueAfterReview.isNotEmpty())
+    }
+
+    @Test
     fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
         store.add("user", "最近聊天上下文标记")
         store.add("assistant", "这是上一轮对话的回答")
