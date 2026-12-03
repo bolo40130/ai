@@ -3725,8 +3725,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
             var submitted = false
+            var revealed = false
             var sessionCorrect = correctCount
             reveal.setOnClickListener {
+                revealed = true
                 feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
@@ -3744,7 +3746,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     feedback.text = "先写出你的答案，或点击「显示答案」。"
                     return@setOnClickListener
                 }
-                val isCorrect = typed == expected
+                val isCorrect = !revealed && typed == expected
                 submitted = true
                 feedback.text = if (isCorrect) {
                     "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
