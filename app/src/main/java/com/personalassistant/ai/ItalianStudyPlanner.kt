@@ -29,7 +29,7 @@ object ItalianStudyPlanner {
         return if(lastCompletedDate==today || lastCompletedDate==previousDateKey(now)) storedStreak.coerceAtLeast(0) else 0
     }
     fun normalizeDailyMinutes(minutes:Int):Int=when { minutes<=10->10; minutes<=20->20; else->30 }
-    fun tasks(dailyMinutes:Int,dueVocabularyCount:Int,averageAccuracyPercent:Int,recentErrorCount:Int,grammarCorrectionCount:Int,now:Long=System.currentTimeMillis()):List<ItalianStudyTask> {
+    fun tasks(dailyMinutes:Int,dueVocabularyCount:Int,grammarCorrectionCount:Int,now:Long=System.currentTimeMillis()):List<ItalianStudyTask> {
         val target=normalizeDailyMinutes(dailyMinutes)
         val mins=when(target) { 10->listOf(2,3,2,3); 20->listOf(5,5,4,6); else->listOf(8,7,6,9) }
         val topics=listOf("餐厅与顾客交流 · Al ristorante","日常生活 · La vita quotidiana","购物与点餐 · Fare acquisti e ordinare","交通与出行 · Trasporti e spostamenti","公共服务 · Servizi pubblici")
