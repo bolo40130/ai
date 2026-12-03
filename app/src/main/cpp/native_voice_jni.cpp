@@ -228,7 +228,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
         LOGE("Speaker embedding extraction ran out of native memory");
         throw_java_oom(env, "Not enough native memory to extract the speaker embedding");
         return nullptr;
-    } catch (const std::exception &error) {
+    } catch (const std::exception &) {
         LOGE("Speaker embedding extraction threw a native exception");
         return nullptr;
     } catch (...) {
