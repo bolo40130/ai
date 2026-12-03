@@ -54,8 +54,10 @@ class LocalModelEngine(context: Context) {
     @Volatile private var activeCancellation: AtomicBoolean? = null
     @Volatile private var activeConversationForGeneration: Conversation? = null
     private val closeRequested = AtomicBoolean(false)
-    // Serializes the final "start native generation" decision with Activity teardown.
+    // Serializes generation startup and close callback registration with Activity teardown.
     private val generationLifecycleLock = Any()
+    private val closeCallbacks = mutableListOf<() -> Unit>()
+    private var teardownCompleted = false // guarded by generationLifecycleLock
 
     /** Change the conversation's teaching policy without changing model weights or saved memory. */
     fun configureLearningMode(
@@ -676,18 +678,30 @@ class LocalModelEngine(context: Context) {
     }
 
     fun close(onClosed: () -> Unit = {}) {
-        // Do not let teardown pass between the final cancellation check and
-        // sendMessageAsync(): either generation starts first and is cancellable,
-        // or close wins and the generation task exits without starting native work.
-        val active = synchronized(generationLifecycleLock) {
-            if (!closeRequested.compareAndSet(false, true)) {
-                runCatching(onClosed)
-                return
+        // Register every caller's completion callback. A repeated close request must
+        // not report completion while the first caller still owns native teardown.
+        var shouldStartTeardown = false
+        var invokeImmediately = false
+        var active: Conversation? = null
+        synchronized(generationLifecycleLock) {
+            if (teardownCompleted) {
+                invokeImmediately = true
+            } else {
+                closeCallbacks += onClosed
+                if (closeRequested.compareAndSet(false, true)) {
+                    shouldStartTeardown = true
+                    active = activeConversationForGeneration
+                }
             }
-            activeConversationForGeneration
         }
+        if (invokeImmediately) {
+            runCatching(onClosed)
+            return
+        }
+        if (!shouldStartTeardown) return
+
         if (isGenerating && active != null) {
-            runCatching { active.cancelProcess() }
+            runCatching { active?.cancelProcess() }
         }
         try {
             worker.execute {
@@ -699,15 +713,25 @@ class LocalModelEngine(context: Context) {
                     isGenerating = false
                 } finally {
                     worker.shutdown()
-                    runCatching(onClosed)
+                    val callbacks = synchronized(generationLifecycleLock) {
+                        teardownCompleted = true
+                        closeCallbacks.toList().also { closeCallbacks.clear() }
+                    }
+                    callbacks.forEach { callback -> runCatching(callback) }
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The private worker is shut down only by this teardown path. If submission
+            // is rejected, report completion consistently to every registered caller.
             isReady = false
             isGenerating = false
             activeConversationForGeneration = null
             activeCancellation = null
-            runCatching(onClosed)
+            val callbacks = synchronized(generationLifecycleLock) {
+                teardownCompleted = true
+                closeCallbacks.toList().also { closeCallbacks.clear() }
+            }
+            callbacks.forEach { callback -> runCatching(callback) }
         }
     }
 }
