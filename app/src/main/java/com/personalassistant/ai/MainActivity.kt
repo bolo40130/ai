@@ -3624,6 +3624,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else levelCards.filter { it.category == categories[which].name }
                 showVocabularyQuiz(selected.sortedBy { it.frequencyRank }, 0, 0)
             }
+            .setNeutralButton("整级随机练习") { _, _ ->
+                showVocabularyQuiz(levelCards.shuffled(), 0, 0)
+            }
             .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
             .show()
     }
