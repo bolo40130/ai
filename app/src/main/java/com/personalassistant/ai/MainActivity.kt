@@ -3649,6 +3649,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setItems(cards.map { "${it.italian} — ${it.chinese} · 错 ${it.lapses} 次" }.toTypedArray()) { _, which ->
                             showVocabularyQuiz(cards, which, 0)
                         }
+                        .setPositiveButton("全部复习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
                         .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
                         .show()
                 }
