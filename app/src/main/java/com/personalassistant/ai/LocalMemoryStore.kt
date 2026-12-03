@@ -476,9 +476,14 @@ class LocalMemoryStore(context: Context) {
         writeRoot(root)
     }
 
-    /** Save a learner-confirmed Italian word in the encrypted local vocabulary notebook. */
+    /** Save a learner-confirmed word with optional CEFR metadata. */
     @Synchronized
-    fun addVocabulary(italian: String, chinese: String, example: String = ""): Boolean {
+    fun addVocabulary(
+        italian: String, chinese: String, example: String = "",
+        level: String = VocabularyLevel.A1.name,
+        category: String = VocabularyCategory.DAILY.name,
+        partOfSpeech: String = ""
+    ): Boolean {
         val word = italian.trim().take(MAX_VOCAB_WORD_CHARS)
         val meaning = chinese.trim().take(MAX_VOCAB_MEANING_CHARS)
         val sentence = example.trim().take(MAX_VOCAB_EXAMPLE_CHARS)
@@ -487,28 +492,76 @@ class LocalMemoryStore(context: Context) {
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
         val duplicate = (0 until cards.length()).any { index ->
             val card = cards.optJSONObject(index) ?: return@any false
-            card.optString("italian").equals(word, ignoreCase = true) &&
-                card.optString("chinese").equals(meaning, ignoreCase = true)
+            card.optString("italian").equals(word, ignoreCase = true)
         }
         if (duplicate) return false
         val now = System.currentTimeMillis()
-        cards.put(
-            JSONObject()
-                .put("id", UUID.randomUUID().toString())
-                .put("italian", word)
-                .put("chinese", meaning)
-                .put("example", sentence)
-                .put("createdAt", now)
-                .put("dueAt", now)
-                .put("intervalDays", 0)
-                .put("repetitions", 0)
-                .put("lapses", 0)
-                .put("easeFactor", 2.5)
-        )
+        cards.put(vocabularyJson(VocabularyCard(
+            id = UUID.randomUUID().toString(), italian = word, chinese = meaning, example = sentence,
+            createdAt = now, dueAt = now, intervalDays = 0, repetitions = 0, lapses = 0,
+            easeFactor = 2.5, level = level.takeIf { it in VocabularyLevel.entries.map(VocabularyLevel::name) } ?: "A1",
+            category = category.takeIf { it in VocabularyCategory.entries.map(VocabularyCategory::name) } ?: "DAILY",
+            partOfSpeech = partOfSpeech.take(40)
+        )))
         while (cards.length() > MAX_VOCABULARY_CARDS) cards.remove(0)
         root.put("vocabulary", cards)
         writeRoot(root)
         return true
+    }
+
+    /** Merge built-in catalog entries without resetting a learner's existing progress. */
+    @Synchronized
+    fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val existing = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.optString("id") }.toMutableSet()
+        var changed = false
+        val now = System.currentTimeMillis()
+        entries.forEach { entry ->
+            if (!entry.isCatalogEntry || entry.id in existing || cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
+            cards.put(vocabularyJson(entry.copy(createdAt = now, dueAt = now)))
+            existing.add(entry.id)
+            changed = true
+        }
+        if (changed) {
+            root.put("vocabulary", cards)
+            writeRoot(root)
+        }
+    }
+
+    @Synchronized
+    fun vocabulary(): List<VocabularyCard> {
+        val cards = readRoot().optJSONArray("vocabulary") ?: return emptyList()
+        return (0 until cards.length()).mapNotNull { index ->
+            cards.optJSONObject(index)?.let(::parseVocabularyCard)
+        }.sortedWith(compareBy<VocabularyCard> { it.level }.thenBy { it.frequencyRank }.thenBy { it.dueAt })
+    }
+
+    @Synchronized
+    fun dueVocabulary(now: Long = System.currentTimeMillis(), limit: Int = 20): List<VocabularyCard> =
+        vocabulary().filter { it.dueAt <= now }.take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
+
+    @Synchronized
+    fun mistakeVocabulary(): List<VocabularyCard> = vocabulary().filter { it.mistakeActive }
+
+    @Synchronized
+    fun reviewVocabulary(
+        id: String,
+        grade: VocabularyGrade,
+        now: Long = System.currentTimeMillis()
+    ): VocabularyCard? {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: return null
+        for (index in 0 until cards.length()) {
+            val item = cards.optJSONObject(index) ?: continue
+            if (item.optString("id") != id) continue
+            val updated = VocabularyReview.schedule(parseVocabularyCard(item), grade, now)
+            cards.put(index, vocabularyJson(updated))
+            root.put("vocabulary", cards)
+            writeRoot(root)
+            return updated
+        }
+        return null
     }
 
     @Synchronized
@@ -566,7 +619,14 @@ class LocalMemoryStore(context: Context) {
         intervalDays = item.getInt("intervalDays"),
         repetitions = item.getInt("repetitions"),
         lapses = item.getInt("lapses"),
-        easeFactor = item.getDouble("easeFactor")
+        easeFactor = item.getDouble("easeFactor"),
+        level = item.optString("level", "A1"),
+        category = item.optString("category", "DAILY"),
+        partOfSpeech = item.optString("partOfSpeech", ""),
+        frequencyRank = item.optInt("frequencyRank", 0),
+        isCatalogEntry = item.optBoolean("isCatalogEntry", false),
+        mistakeActive = item.optBoolean("mistakeActive", item.optInt("lapses", 0) > 0),
+        correctStreak = item.optInt("correctStreak", 0)
     )
 
     private fun vocabularyJson(card: VocabularyCard): JSONObject = JSONObject()
@@ -580,6 +640,13 @@ class LocalMemoryStore(context: Context) {
         .put("repetitions", card.repetitions)
         .put("lapses", card.lapses)
         .put("easeFactor", card.easeFactor)
+        .put("level", card.level)
+        .put("category", card.category)
+        .put("partOfSpeech", card.partOfSpeech)
+        .put("frequencyRank", card.frequencyRank)
+        .put("isCatalogEntry", card.isCatalogEntry)
+        .put("mistakeActive", card.mistakeActive)
+        .put("correctStreak", card.correctStreak)
 
     /** Delete one persisted turn by its visible history index. */
     @Synchronized
