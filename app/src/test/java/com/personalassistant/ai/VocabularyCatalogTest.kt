@@ -14,6 +14,9 @@ class VocabularyCatalogTest {
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
         assertEquals(40, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(26, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(25, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(24, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
