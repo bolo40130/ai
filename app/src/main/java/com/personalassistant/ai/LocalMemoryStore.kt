@@ -534,7 +534,7 @@ class LocalMemoryStore(context: Context) {
         val cards = readRoot().optJSONArray("vocabulary") ?: return emptyList()
         return (0 until cards.length()).mapNotNull { index ->
             cards.optJSONObject(index)?.let(::parseVocabularyCard)
-        }.sortedWith(compareBy<VocabularyCard> { it.level }.thenBy { it.frequencyRank }.thenBy { it.dueAt })
+        }.sortedBy { it.dueAt }
     }
 
     @Synchronized
