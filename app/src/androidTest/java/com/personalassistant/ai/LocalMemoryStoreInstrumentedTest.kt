@@ -35,6 +35,32 @@ class LocalMemoryStoreInstrumentedTest {
         resetMemoryFilesAndKey()
     }
 
+
+    @Test
+    fun cefrCatalogPersistsLevelsAndMistakeBookWithoutResettingProgress() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val seeded = store.vocabulary()
+        assertTrue(seeded.any { it.level == "A1" && it.category == "NOUNS" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "A2" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "B1" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "B2" && it.isCatalogEntry })
+
+        val school = seeded.single { it.italian == "scuola" }
+        store.reviewVocabulary(school.id, VocabularyGrade.AGAIN)
+        assertTrue(store.mistakeVocabulary().any { it.id == school.id })
+
+        repeat(3) { store.reviewVocabulary(school.id, VocabularyGrade.GOOD) }
+        assertFalse(store.mistakeVocabulary().any { it.id == school.id })
+
+        // Re-seeding after progress must not reset review intervals or re-add mistakes.
+        val before = store.vocabulary().single { it.id == school.id }
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val after = store.vocabulary().single { it.id == school.id }
+        assertEquals(before.dueAt, after.dueAt)
+        assertEquals(before.repetitions, after.repetitions)
+        assertFalse(after.mistakeActive)
+    }
+
     @Test
     fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
         store.add("user", "最近聊天上下文标记")
