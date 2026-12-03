@@ -92,20 +92,40 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     @Volatile private var cachedInstalledModel: InstalledCache? = null
     @Volatile private var cancelled = false
-    @Volatile private var activeConnection: HttpURLConnection? = null
+    private val connectionLock = Any()
+    private var activeConnection: HttpURLConnection? = null
 
     fun cancel() {
-        cancelled = true
-        // Disconnect an in-flight HTTP read instead of waiting for the 90-second
-        // socket timeout. The cancellation flag also covers the pre-connect race.
-        runCatching { activeConnection?.disconnect() }
+        val connection = synchronized(connectionLock) {
+            cancelled = true
+            activeConnection
+        }
+        // Disconnect outside the lock. Registration checks the same cancellation
+        // flag under the lock, so a connection cannot slip into the gap between
+        // cancellation and publication and remain blocked for the socket timeout.
+        runCatching { connection?.disconnect() }
     }
 
     fun isCancelled(): Boolean = cancelled
 
     /** Clear a previous cancellation before a new worker task is enqueued. */
     fun resetCancellation() {
-        cancelled = false
+        synchronized(connectionLock) { cancelled = false }
+    }
+
+    private fun registerActiveConnection(connection: HttpURLConnection) {
+        synchronized(connectionLock) {
+            if (cancelled || Thread.currentThread().isInterrupted) {
+                throw InterruptedException("Offline ASR model installation cancelled")
+            }
+            activeConnection = connection
+        }
+    }
+
+    private fun clearActiveConnection(connection: HttpURLConnection) {
+        synchronized(connectionLock) {
+            clearActiveConnection(connection)
+        }
     }
 
     fun invalidateInstalledCache() {
@@ -339,7 +359,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
-        activeConnection = connection
+        registerActiveConnection(connection)
         try {
             checkNotCancelled()
             val bytes = connection.inputStream.use { input ->
@@ -362,7 +382,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             return bytes.toString(Charsets.UTF_8)
         } finally {
-            if (activeConnection === connection) activeConnection = null
+            clearActiveConnection(connection)
             connection.disconnect()
         }
     }
@@ -386,7 +406,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
         if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
-        activeConnection = connection
+        registerActiveConnection(connection)
         try {
             checkNotCancelled()
             connection.connect()
@@ -437,7 +457,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
         } finally {
-            if (activeConnection === connection) activeConnection = null
+            clearActiveConnection(connection)
             connection.disconnect()
         }
     }
