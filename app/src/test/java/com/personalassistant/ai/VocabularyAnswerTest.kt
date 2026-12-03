@@ -19,6 +19,20 @@ class VocabularyAnswerTest {
         )
     }
 
+
+    @Test
+    fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
+        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = false).takeIf { it == null })
+    }
+
+    @Test
+    fun typedAnswersMapToGoodOrAgain() {
+        assertEquals(VocabularyGrade.GOOD, VocabularyAnswer.grade(" SCUOLA ", "scuola"))
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("scuol", "scuola"))
+        assertEquals(null, VocabularyAnswer.grade("", "scuola"))
+    }
+
     @Test
     fun treatsCanonicallyEquivalentUnicodeAsTheSameAnswer() {
         assertEquals(
