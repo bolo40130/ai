@@ -499,8 +499,8 @@ class LocalMemoryStore(context: Context) {
         cards.put(vocabularyJson(VocabularyCard(
             id = UUID.randomUUID().toString(), italian = word, chinese = meaning, example = sentence,
             createdAt = now, dueAt = now, intervalDays = 0, repetitions = 0, lapses = 0,
-            easeFactor = 2.5, level = level.takeIf { it in VocabularyLevel.entries.map(VocabularyLevel::name) } ?: "A1",
-            category = category.takeIf { it in VocabularyCategory.entries.map(VocabularyCategory::name) } ?: "DAILY",
+            easeFactor = 2.5, level = level.takeIf { it in VocabularyLevel.values().map(VocabularyLevel::name) } ?: "A1",
+            category = category.takeIf { it in VocabularyCategory.values().map(VocabularyCategory::name) } ?: "DAILY",
             partOfSpeech = partOfSpeech.take(40)
         )))
         while (cards.length() > MAX_VOCABULARY_CARDS) cards.remove(0)
@@ -1219,6 +1219,11 @@ class LocalMemoryStore(context: Context) {
             require(item.optInt("intervalDays", -1) >= 0 && item.optInt("repetitions", -1) >= 0 && item.optInt("lapses", -1) >= 0) { "词汇复习进度无效" }
             val ease = item.optDouble("easeFactor", Double.NaN)
             require(ease.isFinite() && ease in 1.3..3.0) { "词汇难度系数无效" }
+            require(item.optString("level", "A1") in VocabularyLevel.values().map { it.name }) { "词汇 CEFR 等级无效" }
+            require(item.optString("category", "DAILY") in VocabularyCategory.values().map { it.name }) { "词汇分类无效" }
+            require(item.optString("partOfSpeech", "").length <= 40) { "词性字段过长" }
+            require(item.optInt("frequencyRank", 0) in 0..100_000) { "高频词排序无效" }
+            require(item.optInt("correctStreak", 0) in 0..VocabularyReview.CORRECT_STREAK_TO_CLEAR_MISTAKE) { "错词复习连续正确次数无效" }
         }
         return root
     }
