@@ -417,26 +417,14 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun buildItalianStudyPlanState(root:JSONObject,stored:JSONObject,completed:JSONArray,now:Long,dailyMinutes:Int):ItalianStudyPlanState {
-        val progress=root.optJSONObject("italianLearning") ?: JSONObject()
         val vocabulary=root.optJSONArray("vocabulary") ?: JSONArray()
         val due=(0 until vocabulary.length()).count { n -> vocabulary.optJSONObject(n)?.optLong("dueAt",Long.MAX_VALUE)?.let { it<=now }==true }
-        val errors=root.optJSONArray("italianErrors") ?: JSONArray()
         val corrections=root.optJSONArray("italianCorrections") ?: JSONArray()
-        val sessions=progress.optInt("sessions",0)
-        val average=if(sessions>0) (progress.optDouble("totalAccuracy",0.0)/sessions).toInt().coerceIn(0,100) else 0
         val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
         return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
             ItalianStudyPlanner.effectiveStreakDays(stored.optInt("streakDays",0),stored.optString("lastCompletedDate"),now),
             stored.optInt("totalCompletedDays",0).coerceAtLeast(0),
-            ItalianStudyPlanner.tasks(
-                dailyMinutes, due, average,
-                (0 until errors.length()).count { index ->
-                    errors.optJSONObject(index)?.optLong("time", 0L)?.let {
-                        it >= now - 7L * 24L * 60L * 60L * 1000L && it <= now
-                    } == true
-                },
-                corrections.length(), now
-            ))
+            ItalianStudyPlanner.tasks(dailyMinutes,due,corrections.length(),now))
     }
 
     fun recordItalianGrammarCorrection(
