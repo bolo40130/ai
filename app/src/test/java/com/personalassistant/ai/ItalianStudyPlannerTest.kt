@@ -8,15 +8,15 @@ class ItalianStudyPlannerTest {
     @Test fun createsFourTasksThatExactlyMatchTheSelectedDailyTarget() {
         val now=1_798_000_000_000L
         listOf(10,20,30).forEach { target ->
-            val tasks=ItalianStudyPlanner.tasks(target,3,60,2,1,now)
+            val tasks=ItalianStudyPlanner.tasks(target,3,1,now)
             assertEquals(4,tasks.size); assertEquals(target,tasks.sumOf { it.minutes })
             assertEquals(setOf("vocabulary","shadowing","grammar","roleplay"),tasks.map { it.id }.toSet())
         }
     }
     @Test fun dailyExpressionTaskIsTextOnlyAndIgnoresLegacyPronunciationScores() {
         val now=1_798_000_000_000L
-        val formerlyWeak=ItalianStudyPlanner.tasks(20,7,12,9,4,now)
-        val healthy=ItalianStudyPlanner.tasks(20,0,100,0,0,now)
+        val formerlyWeak=ItalianStudyPlanner.tasks(20,7,4,now)
+        val healthy=ItalianStudyPlanner.tasks(20,0,0,now)
         assertTrue(formerlyWeak[0].title.contains("复习到期词汇"))
         assertTrue(formerlyWeak[1].title.contains("日常表达"))
         assertTrue(formerlyWeak[1].description.contains("无需录音"))
