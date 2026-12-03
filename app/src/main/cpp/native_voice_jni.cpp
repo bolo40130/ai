@@ -198,7 +198,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     std::vector<float> audio;
     ScopedVectorWipe<float> wipe_audio(audio);
     if (!read_pcm16_mono_16k_wav(path, audio)) {
-        LOGE("Expected mono PCM16 16 kHz WAV: %s", path.c_str());
+        LOGE("Speaker reference audio is not a valid mono PCM16 16 kHz WAV");
         return nullptr;
     }
 
@@ -229,7 +229,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
         throw_java_oom(env, "Not enough native memory to extract the speaker embedding");
         return nullptr;
     } catch (const std::exception &error) {
-        LOGE("Speaker embedding extraction threw an exception: %s", error.what());
+        LOGE("Speaker embedding extraction threw a native exception");
         return nullptr;
     } catch (...) {
         LOGE("Speaker embedding extraction failed with an unknown native exception");
