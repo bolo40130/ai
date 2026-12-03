@@ -70,7 +70,10 @@ class LocalModelEngine(context: Context) {
         learningFocus = ItalianLearningPolicy.normalizeTopic(focus)
         try {
             worker.execute {
-            if (closeRequested.get()) return@execute
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，学习模式将在下次启动后生效。")
+                return@execute
+            }
             if (!isReady || engine == null) {
                 onStatus(if (enabled) "意大利语学习模式已开启；模型加载后生效。" else "已切换为普通聊天模式。")
                 return@execute
