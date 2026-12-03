@@ -66,7 +66,9 @@ class LocalModelEngine(context: Context) {
     ) {
         learningModeEnabled = enabled
         learningFocus = ItalianLearningPolicy.normalizeTopic(focus)
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) return@execute
             if (!isReady || engine == null) {
                 onStatus(if (enabled) "意大利语学习模式已开启；模型加载后生效。" else "已切换为普通聊天模式。")
                 return@execute
@@ -89,6 +91,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Exception) {
                 onStatus("切换学习模式失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The engine is already closing; no native state may be touched.
         }
     }
 
@@ -110,7 +115,12 @@ class LocalModelEngine(context: Context) {
     }
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，无法加载模型。")
+                return@execute
+            }
             if (isReady && activeModelPath == modelPath) {
                 onStatus("本地模型已经就绪")
                 return@execute
@@ -183,7 +193,12 @@ class LocalModelEngine(context: Context) {
         )
 
     fun resetConversation(memoryContext: String = "", onStatus: (String) -> Unit = {}) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，无法清除对话上下文。")
+                return@execute
+            }
             val activeEngine = engine
             if (!isReady || activeEngine == null) {
                 onStatus("本地模型尚未就绪")
@@ -200,6 +215,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Exception) {
                 onStatus("清除对话上下文失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onStatus("本地模型引擎已关闭，无法清除对话上下文。")
         }
     }
 
@@ -214,7 +232,12 @@ class LocalModelEngine(context: Context) {
         onCancelled: () -> Unit = {},
         shouldCancel: () -> Boolean = { false }
     ) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onCancelled()
+                return@execute
+            }
             if (shouldCancel()) {
                 onCancelled()
                 return@execute
@@ -424,6 +447,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Throwable) {
                 finish(error = error, wasCancelled = cancelled.get())
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            if (closeRequested.get()) onCancelled() else onError(error)
         }
     }
 
@@ -627,7 +653,12 @@ class LocalModelEngine(context: Context) {
 
     /** Release the loaded chat model while keeping the worker reusable for a later reload. */
     fun unload(onComplete: (Boolean) -> Unit = {}) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onComplete(false)
+                return@execute
+            }
             if (isGenerating) {
                 onComplete(false)
             } else {
@@ -635,6 +666,9 @@ class LocalModelEngine(context: Context) {
                 activeModelPath = null
                 onComplete(true)
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onComplete(false)
         }
     }
 
