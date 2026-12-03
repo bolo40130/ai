@@ -565,38 +565,6 @@ class LocalMemoryStore(context: Context) {
     }
 
     @Synchronized
-    fun vocabulary(): List<VocabularyCard> {
-        val cards = readRoot().optJSONArray("vocabulary") ?: return emptyList()
-        return (0 until cards.length()).mapNotNull { index ->
-            cards.optJSONObject(index)?.let(::parseVocabularyCard)
-        }.sortedBy { it.dueAt }
-    }
-
-    @Synchronized
-    fun dueVocabulary(now: Long = System.currentTimeMillis(), limit: Int = 20): List<VocabularyCard> =
-        vocabulary().filter { it.dueAt <= now }.take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
-
-    @Synchronized
-    fun reviewVocabulary(
-        id: String,
-        grade: VocabularyGrade,
-        now: Long = System.currentTimeMillis()
-    ): VocabularyCard? {
-        val root = readRoot()
-        val cards = root.optJSONArray("vocabulary") ?: return null
-        for (index in 0 until cards.length()) {
-            val item = cards.optJSONObject(index) ?: continue
-            if (item.optString("id") != id) continue
-            val updated = VocabularyReview.schedule(parseVocabularyCard(item), grade, now)
-            cards.put(index, vocabularyJson(updated))
-            root.put("vocabulary", cards)
-            writeRoot(root)
-            return updated
-        }
-        return null
-    }
-
-    @Synchronized
     fun removeVocabulary(id: String): Boolean {
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: return false
