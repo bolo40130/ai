@@ -284,7 +284,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         TTS_LOGE("TTS generation ran out of native memory");
         throw_java_oom(env, "Not enough native memory to generate speech");
         return nullptr;
-    } catch (const std::exception &error) {
+    } catch (const std::exception &) {
         TTS_LOGE("TTS generation threw a native exception");
         return nullptr;
     } catch (...) {
