@@ -3782,25 +3782,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val isCorrect = !revealed && typed == expected
                 submitted = true
-                feedback.text = if (isCorrect) {
-                    "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                } else {
-                    "这次还不对，已加入错词本。\n正确答案：${card.italian}\n${card.example}"
+                feedback.text = when {
+                    revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    isCorrect -> "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    else -> "这次还不对，已加入错词本。\n正确答案：${card.italian}\n${card.example}"
                 }
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
                 reveal.isEnabled = false
-                runMemoryTask(
-                    operation = {
-                        memoryStore.reviewVocabulary(
-                            card.id,
-                            if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
-                        )
-                    },
-                    onSuccess = {
-                        if (isCorrect) feedback.append("\n已安排下次复习。")
-                    }
-                )
+                if (!revealed) {
+                    runMemoryTask(
+                        operation = {
+                            memoryStore.reviewVocabulary(
+                                card.id,
+                                if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
+                            )
+                        },
+                        onSuccess = {
+                            if (isCorrect) feedback.append("\n已安排下次复习。")
+                        }
+                    )
+                }
                 if (isCorrect) sessionCorrect++
             }
         }
