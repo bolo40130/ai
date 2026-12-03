@@ -451,7 +451,6 @@ class LocalModelEngine(context: Context) {
                 onError(IllegalStateException("上一条回复仍在生成，请稍候。"))
                 return@execute
             }
-            isGenerating = true
             val startedAt = SystemClock.elapsedRealtime()
             val startPssKb = runCatching { Debug.getPss().toLong() }.getOrNull()
             val peakPssKb = AtomicLong(startPssKb ?: -1L)
@@ -466,9 +465,6 @@ class LocalModelEngine(context: Context) {
             val characterCount = AtomicInteger(0)
             val completed = AtomicBoolean(false)
             val cancelled = AtomicBoolean(false)
-            activeCancellation = cancelled
-            activeConversationForGeneration = activeConversation
-
             fun finishCancelled() {
                 if (!completed.compareAndSet(false, true)) return
                 // close() owns final native teardown. Do not allocate a replacement
@@ -595,9 +591,24 @@ class LocalModelEngine(context: Context) {
             }
             try {
                 val prompt = ItalianLearningPolicy.buildUserPrompt(text, memoryContext)
-                activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
+                // Serialize the final start decision with close(): either generation is
+                // published first and teardown can cancel it, or teardown wins and this
+                // queued request exits without entering the native runtime.
+                val started = synchronized(generationLifecycleLock) {
+                    if (closeRequested.get()) {
+                        false
+                    } else {
+                        isGenerating = true
+                        activeCancellation = cancelled
+                        activeConversationForGeneration = activeConversation
+                        activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
+                        true
+                    }
+                }
+                if (!started) finishCancelled()
             } catch (error: Throwable) {
-                if (cancelled.get()) finishCancelled() else finishNormally(error)
+                if (cancelled.get() || closeRequested.get()) finishCancelled()
+                else finishNormally(error)
             }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
