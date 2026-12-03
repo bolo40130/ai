@@ -601,14 +601,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         toolsContent.addView(learningControls)
-        toolsContent.addView(Button(this).apply {
-            text = "意大利语跟读练习"
-            setOnClickListener { showPronunciationPracticeDialog() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "跟读统计 / 错题本"
-            setOnClickListener { showItalianLearningProgress() }
-        })
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
