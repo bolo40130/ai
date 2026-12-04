@@ -45,7 +45,7 @@ test_status=$?
 set -e
 
 cat "$diag/instrumentation.txt"
-if ! grep -Eq '^OK \([1-9][0-9]* tests?\) "$diag/instrumentation.txt"; then
+if ! grep -Eq '^OK \([1-9][0-9]* tests?\)$' "$diag/instrumentation.txt"; then
   test_status=1
 fi
 
