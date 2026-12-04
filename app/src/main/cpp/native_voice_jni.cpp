@@ -34,11 +34,13 @@ public:
     ~ScopedVectorWipe() {
         static_assert(std::is_trivially_copyable<T>::value,
                       "ScopedVectorWipe is only for trivially copyable buffers");
-        // Wipe the entire allocation, not only size(): vectors may have been
-        // shortened with erase() while old audio samples remain in spare capacity.
+        // Re-establish live trivial elements across the full allocation before
+        // wiping. Writing through data() beyond size() would address storage that
+        // is reserved but no longer contains live vector elements after erase().
+        if (values_.size() < values_.capacity()) values_.resize(values_.capacity());
         volatile unsigned char *data =
             reinterpret_cast<volatile unsigned char *>(values_.data());
-        const size_t bytes = values_.capacity() * sizeof(T);
+        const size_t bytes = values_.size() * sizeof(T);
         for (size_t i = 0; i < bytes; ++i) data[i] = 0;
     }
     ScopedVectorWipe(const ScopedVectorWipe &) = delete;
