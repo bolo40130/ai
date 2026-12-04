@@ -27,12 +27,12 @@ object PortableBackupCrypto {
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
     private const val HEADER_BYTES = 4 + 1 + 4 + SALT_BYTES + IV_BYTES
-    private const val MAX_BACKUP_BYTES = 512L * 1024L * 1024L
+    private const val MAX_BACKUP_BYTES = 10L * 1024L * 1024L
     private const val BUFFER_BYTES = 64 * 1024
 
     fun encryptFile(source: File, target: File, password: CharArray) {
         require(source.isFile && source.length() in 1..MAX_BACKUP_BYTES) {
-            "备份文件不存在、为空或超过 512 MB。"
+            "备份文件不存在、为空或超过 10 MB。"
         }
         require(password.size >= 12) { "备份密码至少需要 12 个字符。" }
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
@@ -90,7 +90,7 @@ object PortableBackupCrypto {
                         if (plain != null) {
                             try {
                                 total += plain.size
-                                require(total <= MAX_BACKUP_BYTES) { "解密后的备份超过 512 MB。" }
+                                require(total <= MAX_BACKUP_BYTES) { "解密后的备份超过 10 MB。" }
                                 output.write(plain)
                             } finally {
                                 plain.fill(0)
@@ -100,7 +100,7 @@ object PortableBackupCrypto {
                     val final = cipher.doFinal() // Wrong password/corruption fails before rename.
                     try {
                         total += final.size
-                        require(total in 1..MAX_BACKUP_BYTES) { "解密后的备份为空或超过 512 MB。" }
+                        require(total in 1..MAX_BACKUP_BYTES) { "解密后的备份为空或超过 10 MB。" }
                         output.write(final)
                     } finally {
                         final.fill(0)
