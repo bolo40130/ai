@@ -55,12 +55,18 @@ class CloudAiSettingsStore(context: Context) {
         }
         val plain = listOf(credentials.accountId, credentials.apiToken, credentials.modelId)
             .joinToString("\n").toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(plain)
-        val output = cipher.iv + encrypted
         val temporary = File(credentialFile.parentFile, credentialFile.name + ".tmp")
+        var encrypted: ByteArray? = null
+        var iv: ByteArray? = null
+        var output: ByteArray? = null
         try {
+            // Keep every sensitive intermediate inside the cleanup scope, including
+            // failures during Keystore access, cipher initialization, or encryption.
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            encrypted = cipher.doFinal(plain)
+            iv = cipher.iv
+            output = iv + encrypted
             FileOutputStream(temporary).use { stream ->
                 stream.write(output)
                 stream.fd.sync()
@@ -71,8 +77,9 @@ class CloudAiSettingsStore(context: Context) {
         } finally {
             temporary.delete()
             plain.fill(0)
-            encrypted.fill(0)
-            output.fill(0)
+            encrypted?.fill(0)
+            iv?.fill(0)
+            output?.fill(0)
         }
     }
 
@@ -89,17 +96,21 @@ class CloudAiSettingsStore(context: Context) {
             }
             val iv = packed.copyOfRange(0, GCM_IV_BYTES)
             val encrypted = packed.copyOfRange(GCM_IV_BYTES, packed.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            val plain = cipher.doFinal(encrypted)
             try {
-                val parts = String(plain, Charsets.UTF_8).split('\n')
-                require(parts.size == 3 && ACCOUNT_ID.matches(parts[0]) &&
-                    parts[1].isNotBlank() && parts[2] in FREE_MODEL_ALLOWLIST
-                ) { "联网 AI 凭据内容无效或模型不在 v1.0 免费白名单内；请重新配置。" }
-                return CloudAiCredentials(parts[0], parts[1], parts[2])
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+                val plain = cipher.doFinal(encrypted)
+                try {
+                    val parts = String(plain, Charsets.UTF_8).split('\n')
+                    require(parts.size == 3 && ACCOUNT_ID.matches(parts[0]) &&
+                        parts[1].isNotBlank() && parts[2] in FREE_MODEL_ALLOWLIST
+                    ) { "联网 AI 凭据内容无效或模型不在 v1.0 免费白名单内；请重新配置。" }
+                    return CloudAiCredentials(parts[0], parts[1], parts[2])
+                } finally {
+                    plain.fill(0)
+                }
             } finally {
-                plain.fill(0)
+                // Authentication/decryption can throw; wipe the IV and ciphertext too.
                 encrypted.fill(0)
                 iv.fill(0)
             }
