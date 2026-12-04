@@ -63,6 +63,10 @@ class CloudflareWorkersAiClient {
                     "Cloudflare Account ID 格式不正确。"
                 }
                 require(credentials.apiToken.isNotBlank()) { "尚未配置 Cloudflare API Token。" }
+                // Defense in depth: enforce the free-model allowlist at the request boundary.
+                require(credentials.modelId == DEFAULT_MODEL) {
+                    "v1.0 仅允许使用已核验的 Cloudflare 免费模型；不会调用其他模型。"
+                }
                 require(systemInstruction.isNotBlank() && userPrompt.isNotBlank()) {
                     "对话内容为空，无法发送到联网 AI。"
                 }
