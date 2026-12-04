@@ -3,10 +3,12 @@ package com.personalassistant.ai
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -54,7 +56,8 @@ class CloudflareWorkersAiClient {
         val handle = RequestHandle(cancelled, null)
         activeHandle = handle
         isGenerating = true
-        executor.execute {
+        try {
+            executor.execute {
             var connection: HttpURLConnection? = null
             var receivedText = false
             val terminalCallback = AtomicBoolean(false)
@@ -107,14 +110,22 @@ class CloudflareWorkersAiClient {
                 val code = activeConnection.responseCode
                 if (code !in 200..299) {
                     val errorText = try {
-                        activeConnection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    } catch (_: Exception) { null }.orEmpty()
+                        val errorStream = activeConnection.errorStream
+                        if (errorStream == null) "" else {
+                            errorStream.bufferedReader(Charsets.UTF_8).use(::readBoundedErrorBody)
+                        }
+                    } catch (_: Exception) { "" }
                     throw IllegalStateException(localizeHttpError(code, errorText))
                 }
 
                 BufferedReader(InputStreamReader(activeConnection.inputStream, Charsets.UTF_8)).use { reader ->
+                    var totalResponseChars = 0L
                     while (!cancelled.get()) {
-                        val line = reader.readLine() ?: break
+                        val line = readBoundedLine(reader, MAX_SSE_LINE_CHARS) ?: break
+                        totalResponseChars += line.length + 1L
+                        if (totalResponseChars > MAX_STREAM_RESPONSE_CHARS) {
+                            throw IOException("Cloudflare response exceeded the v1.0 size limit")
+                        }
                         if (!line.startsWith("data:")) continue
                         val payload = line.substringAfter("data:").trim()
                         if (payload.isEmpty() || payload == "[DONE]") continue
@@ -149,8 +160,53 @@ class CloudflareWorkersAiClient {
                     isGenerating = false
                 }
             }
+        } catch (_: RejectedExecutionException) {
+            // close() may race with a new request. Never leave the UI in a
+            // permanently-generating state when the executor rejects submission.
+            if (activeHandle === handle) {
+                activeHandle = null
+                isGenerating = false
+            }
+            if (!cancelled.get()) {
+                try {
+                    callbacks.onError("联网 AI 客户端已关闭，请返回本地模式后重新打开联网功能。")
+                } catch (_: Exception) {
+                    // A UI callback must not escape the executor-submission path.
+                }
+            }
         }
         return handle
+    }
+
+    private fun readBoundedLine(reader: BufferedReader, maxChars: Int): String? {
+        val line = StringBuilder(minOf(maxChars, 256))
+        var consumedAny = false
+        while (true) {
+            val next = reader.read()
+            if (next < 0) return if (consumedAny) line.toString() else null
+            consumedAny = true
+            if (next == '\n'.code) return line.toString()
+            if (next != '\r'.code) {
+                if (line.length >= maxChars) {
+                    throw IOException("Cloudflare SSE line exceeded the v1.0 size limit")
+                }
+                line.append(next.toChar())
+            }
+        }
+    }
+
+    private fun readBoundedErrorBody(reader: BufferedReader): String {
+        val result = StringBuilder()
+        val buffer = CharArray(2048)
+        while (result.length < MAX_ERROR_BODY_CHARS) {
+            val count = reader.read(
+                buffer, 0, minOf(buffer.size, MAX_ERROR_BODY_CHARS - result.length)
+            )
+            if (count < 0) break
+            result.append(buffer, 0, count)
+        }
+        if (result.length == MAX_ERROR_BODY_CHARS) result.append("…")
+        return result.toString()
     }
 
     fun cancelActive() {
@@ -228,5 +284,8 @@ class CloudflareWorkersAiClient {
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 120_000
         private const val MAX_OUTPUT_TOKENS = 512
+        private const val MAX_SSE_LINE_CHARS = 64 * 1024
+        private const val MAX_STREAM_RESPONSE_CHARS = 2L * 1024L * 1024L
+        private const val MAX_ERROR_BODY_CHARS = 16 * 1024
     }
 }
