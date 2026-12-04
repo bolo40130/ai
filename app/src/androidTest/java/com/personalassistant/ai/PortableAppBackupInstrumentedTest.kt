@@ -1,6 +1,7 @@
 package com.personalassistant.ai
 
 import android.content.Context
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -159,22 +160,31 @@ class PortableAppBackupInstrumentedTest {
 
     @Test
     fun wrongPasswordDoesNotChangeExistingLearningOrLocalData() {
+        Log.i("BackupInstrumentedTest", "wrong-password: begin")
         store.remember("当前设备上的数据")
+        Log.i("BackupInstrumentedTest", "wrong-password: first remember complete")
         store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
+        Log.i("BackupInstrumentedTest", "wrong-password: vocabulary complete")
         val backupFile = File(cache, "snapshot.paib")
         val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        Log.i("BackupInstrumentedTest", "wrong-password: before create backup")
         backup.createEncryptedBackup(backupFile, "correct backup password".toCharArray())
+        Log.i("BackupInstrumentedTest", "wrong-password: create backup complete")
         store.remember("恢复前新增的数据")
+        Log.i("BackupInstrumentedTest", "wrong-password: second remember complete")
 
         try {
+            Log.i("BackupInstrumentedTest", "wrong-password: before restore")
             backup.restoreEncryptedBackup(backupFile, "incorrect backup password".toCharArray())
             throw AssertionError("Wrong password must fail")
         } catch (_: Exception) {
-            // Expected: decryption must fail before mutation.
+            Log.i("BackupInstrumentedTest", "wrong-password: restore rejected")
         }
 
+        Log.i("BackupInstrumentedTest", "wrong-password: before assertions")
         assertTrue(store.facts().contains("当前设备上的数据"))
         assertTrue(store.facts().contains("恢复前新增的数据"))
         assertEquals("Grazie", store.vocabulary().single().italian)
+        Log.i("BackupInstrumentedTest", "wrong-password: complete")
     }
 }
