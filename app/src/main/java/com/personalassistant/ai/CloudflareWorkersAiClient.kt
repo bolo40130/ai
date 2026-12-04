@@ -252,8 +252,12 @@ class CloudflareWorkersAiClient {
     }
 
     fun close() {
-        cancelActive()
+        activeHandle?.cancel()
         executor.shutdownNow()
+        // shutdownNow() may discard a queued request before its finally block runs.
+        // Clear state here so closing the client cannot leave a permanent spinner.
+        activeHandle = null
+        isGenerating = false
     }
 
     private fun localizeHttpError(code: Int, detail: String): String {
