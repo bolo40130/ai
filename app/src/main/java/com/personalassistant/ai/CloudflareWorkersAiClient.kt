@@ -65,7 +65,9 @@ class CloudflareWorkersAiClient {
                 require(Regex("^[a-fA-F0-9]{32}$").matches(credentials.accountId)) {
                     "Cloudflare Account ID 格式不正确。"
                 }
-                require(credentials.apiToken.isNotBlank()) { "尚未配置 Cloudflare API Token。" }
+                require(credentials.apiToken.isNotBlank() && credentials.apiToken.length <= MAX_API_TOKEN_CHARS) {
+                    "Cloudflare API Token 为空或超过安全长度上限。"
+                }
                 // Defense in depth: enforce the free-model allowlist at the request boundary.
                 require(credentials.modelId == DEFAULT_MODEL) {
                     "v1.0 仅允许使用已核验的 Cloudflare 免费模型；不会调用其他模型。"
@@ -73,6 +75,9 @@ class CloudflareWorkersAiClient {
                 require(systemInstruction.isNotBlank() && userPrompt.isNotBlank()) {
                     "对话内容为空，无法发送到联网 AI。"
                 }
+                require(systemInstruction.length <= MAX_SYSTEM_PROMPT_CHARS &&
+                    userPrompt.length <= MAX_USER_PROMPT_CHARS
+                ) { "联网 AI 请求内容超过 v1.0 安全长度上限。" }
                 if (cancelled.get()) return@execute
 
                 val endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
@@ -289,6 +294,9 @@ class CloudflareWorkersAiClient {
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 120_000
         private const val MAX_OUTPUT_TOKENS = 512
+        private const val MAX_API_TOKEN_CHARS = 8 * 1024
+        private const val MAX_SYSTEM_PROMPT_CHARS = 16 * 1024
+        private const val MAX_USER_PROMPT_CHARS = 64 * 1024
         private const val MAX_SSE_LINE_CHARS = 64 * 1024
         private const val MAX_STREAM_RESPONSE_CHARS = 2L * 1024L * 1024L
         private const val MAX_ERROR_BODY_CHARS = 16 * 1024
