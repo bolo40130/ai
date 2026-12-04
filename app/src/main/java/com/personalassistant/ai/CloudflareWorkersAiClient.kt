@@ -153,7 +153,8 @@ class CloudflareWorkersAiClient {
                 try { connection?.disconnect() } catch (_: Throwable) {}
                 handle.attach(null)
                 if (cancelled.get() && terminalCallback.compareAndSet(false, true)) {
-                    callbacks.onCancelled()
+                    // Cleanup must complete even if a UI cancellation callback throws.
+                    runCatching { callbacks.onCancelled() }
                 }
                 if (activeHandle === handle) {
                     activeHandle = null
