@@ -199,8 +199,13 @@ class LocalMemoryStore(context: Context) {
         for (index in 0 until importedCards.length()) {
             importedCards.optJSONObject(index)?.let(::upsertCard)
         }
+        // Never silently discard a learner's existing cards during restore.
+        // Reject the whole merge before writing so the destination remains unchanged.
+        require(mergedCards.size <= MAX_VOCABULARY_CARDS) {
+            "合并后的词库超过 $MAX_VOCABULARY_CARDS 张卡片上限；本次恢复已取消，原有词库未更改。"
+        }
         val boundedCards = JSONArray()
-        mergedCards.takeLast(MAX_VOCABULARY_CARDS).forEach { boundedCards.put(it) }
+        mergedCards.forEach { boundedCards.put(it) }
         root.put("vocabulary", boundedCards)
         payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
         writeRoot(validateRoot(root))
