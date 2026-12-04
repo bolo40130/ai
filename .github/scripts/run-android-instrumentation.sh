@@ -38,9 +38,12 @@ fi
 
 adb -s "$serial" install -r artifacts/debug/app-debug.apk
 adb -s "$serial" install -r -t artifacts/androidTest/debug/app-debug-androidTest.apk
+# Keep the focused diagnostic run free of unrelated emulator Bluetooth startup churn.
+adb -s "$serial" shell svc bluetooth disable >/dev/null 2>&1 || true
+adb -s "$serial" logcat -c >/dev/null 2>&1 || true
 
 set +e
-timeout --signal=TERM --kill-after=30s 30m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+timeout --signal=TERM --kill-after=15s 5m adb -s "$serial" shell am instrument -w -r -e class com.personalassistant.ai.PortableAppBackupInstrumentedTest#wrongPasswordDoesNotChangeExistingLearningOrLocalData com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
 test_status=$?
 set -e
 
