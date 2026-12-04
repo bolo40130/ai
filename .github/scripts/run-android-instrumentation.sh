@@ -54,12 +54,3 @@ timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt"
 timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
 timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
 exit "$test_status"
- "$diag/instrumentation.txt"; then
-  test_status=1
-fi
-
-adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
-timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
-exit "$test_status"
