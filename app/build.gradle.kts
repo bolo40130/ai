@@ -107,7 +107,7 @@ android {
     buildTypes {
         getByName("release") {
             // Keep shrinking disabled until explicit R8 keep rules and device
-            // acceptance are complete; release is still optimized by the toolchain.
+            // acceptance are complete; do not enable shrinking before validation.
             isMinifyEnabled = false
             isShrinkResources = false
             signingConfig = signingConfigs.getByName("release")
