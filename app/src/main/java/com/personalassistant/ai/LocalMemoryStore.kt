@@ -82,6 +82,128 @@ class LocalMemoryStore(context: Context) {
         return snapshot
     }
 
+    /**
+     * Export only explicitly allow-listed learning progress for portable backup.
+     * Conversation messages, facts, rolling summaries, corrections, ASR text and voice
+     * material are deliberately excluded. Keep this schema narrow and versioned.
+     */
+    @Synchronized
+    fun exportLearningSnapshotForBackup(): String {
+        val root = readRoot()
+        val sourceCards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val safeCards = JSONArray()
+        for (index in 0 until sourceCards.length()) {
+            val item = sourceCards.optJSONObject(index)
+                ?: throw IllegalStateException("词汇卡片第 $index 项格式无效")
+            // Re-serialize through the typed vocabulary model so unknown nested fields
+            // from older app versions can never leak into a portable backup.
+            safeCards.put(vocabularyJson(parseVocabularyCard(item)))
+        }
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", safeCards)
+        root.optJSONObject("italianStudyPlan")?.let { plan ->
+            val safePlan = JSONObject()
+            listOf(
+                "dailyMinutes", "dateKey", "completedTaskIds",
+                "streakDays", "totalCompletedDays", "lastCompletedDate"
+            ).forEach { key -> if (plan.has(key)) safePlan.put(key, plan.get(key)) }
+            snapshot.put("italianStudyPlan", safePlan)
+        }
+        val encoded = snapshot.toString()
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
+            "学习进度超过备份大小限制。"
+        }
+        return encoded
+    }
+
+    /** Validate the strict learning-only schema without mutating local data. */
+    @Synchronized
+    fun validateLearningSnapshotForBackup(snapshot: String) {
+        require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
+            "备份中的学习进度为空或超过大小限制。"
+        }
+        val payload = JSONObject(snapshot)
+        require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
+        val keys = payload.keys()
+        while (keys.hasNext()) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan")) {
+                "学习备份包含不允许的数据字段。"
+            }
+        }
+        val vocabulary = payload.optJSONArray("vocabulary")
+            ?: throw IllegalArgumentException("学习备份缺少词汇数据。")
+        val allowedCardKeys = setOf(
+            "id", "italian", "chinese", "example", "createdAt", "dueAt",
+            "intervalDays", "repetitions", "lapses", "easeFactor"
+        )
+        for (index in 0 until vocabulary.length()) {
+            val card = vocabulary.optJSONObject(index)
+                ?: throw IllegalArgumentException("学习备份中的词汇卡片格式无效。")
+            val cardKeys = card.keys()
+            while (cardKeys.hasNext()) {
+                require(cardKeys.next() in allowedCardKeys) {
+                    "词汇卡片包含不允许的备份字段。"
+                }
+            }
+        }
+        payload.optJSONObject("italianStudyPlan")?.let { plan ->
+            val allowedPlanKeys = setOf(
+                "dailyMinutes", "dateKey", "completedTaskIds",
+                "streakDays", "totalCompletedDays", "lastCompletedDate"
+            )
+            val planKeys = plan.keys()
+            while (planKeys.hasNext()) {
+                require(planKeys.next() in allowedPlanKeys) {
+                    "学习计划包含不允许的备份字段。"
+                }
+            }
+        }
+        val merged = readRoot()
+        merged.put("vocabulary", payload.getJSONArray("vocabulary"))
+        payload.optJSONObject("italianStudyPlan")?.let { merged.put("italianStudyPlan", it) }
+        validateRoot(merged)
+    }
+
+    /**
+     * Merge only learning progress into the destination. Existing conversations,
+     * private facts, summaries, corrections and device-local voice profiles remain untouched.
+     */
+    @Synchronized
+    fun restoreLearningSnapshotFromBackup(snapshot: String) {
+        validateLearningSnapshotForBackup(snapshot)
+        val payload = JSONObject(snapshot)
+        val root = readRoot()
+        val mergedCards = mutableListOf<JSONObject>()
+        val destinationCards = root.optJSONArray("vocabulary") ?: JSONArray()
+        val importedCards = payload.getJSONArray("vocabulary")
+
+        fun upsertCard(card: JSONObject) {
+            val id = card.optString("id")
+            val italian = card.optString("italian").trim()
+            val chinese = card.optString("chinese").trim()
+            val existingIndex = mergedCards.indexOfFirst { existing ->
+                existing.optString("id") == id ||
+                    (existing.optString("italian").equals(italian, ignoreCase = true) &&
+                        existing.optString("chinese").equals(chinese, ignoreCase = true))
+            }
+            if (existingIndex >= 0) mergedCards[existingIndex] = JSONObject(card.toString())
+            else mergedCards.add(JSONObject(card.toString()))
+        }
+
+        for (index in 0 until destinationCards.length()) {
+            destinationCards.optJSONObject(index)?.let(::upsertCard)
+        }
+        for (index in 0 until importedCards.length()) {
+            importedCards.optJSONObject(index)?.let(::upsertCard)
+        }
+        val boundedCards = JSONArray()
+        mergedCards.takeLast(MAX_VOCABULARY_CARDS).forEach { boundedCards.put(it) }
+        root.put("vocabulary", boundedCards)
+        payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        writeRoot(validateRoot(root))
+    }
+
     /** Validate a portable or recovery snapshot without mutating the encrypted local store. */
     @Synchronized
     fun validateSnapshotForBackup(snapshot: String) {

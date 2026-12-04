@@ -5887,8 +5887,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (restoring) "输入备份密码" else "设置备份密码")
             .setMessage(
-                if (restoring) "恢复会替换本机现有对话记忆、词汇本和三种声音档案。请先确认你选择的是正确的备份文件。密码不会上传或保存在应用中。"
-                else "备份包含对话记忆、词汇本和三种声音档案，不包含大型模型文件。密码不会上传或保存在应用中；忘记密码将无法恢复备份。"
+                if (restoring) "恢复只会合并词汇本和学习计划，不会覆盖本机对话记忆、个人事实或本地声音档案。旧版包含对话或声音文件的备份不再支持导入。密码不会上传或保存在应用中。"
+                else "备份仅包含词汇本和学习计划，不包含对话记录、个人事实、自动摘要、ASR 转写、声音样本、处理后音频或说话人特征。密码不会上传或保存在应用中；忘记密码将无法恢复备份。"
             )
             .setView(layout)
             .setNegativeButton("取消", null)
@@ -5977,7 +5977,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         val count = input.read(buffer)
                                         if (count < 0) break
                                         total += count
-                                        require(total <= 512L * 1024L * 1024L) { "备份文件超过 512 MB。" }
+                                        require(total <= 12L * 1024L * 1024L) { "备份文件超过 12 MB。" }
                                         output.write(buffer, 0, count)
                                     }
                                     output.fd.sync()
@@ -6003,7 +6003,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     result.fold(
                         onSuccess = { _ ->
                             if (restoring) {
-                                engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机。"
+                                engineStatus.text = "学习进度恢复成功。本机对话记忆和声音档案保持不变。"
                             } else {
                                 engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
                             }
