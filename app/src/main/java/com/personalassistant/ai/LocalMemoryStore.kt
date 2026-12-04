@@ -136,7 +136,8 @@ class LocalMemoryStore(context: Context) {
         val allowedCardKeys = setOf(
             "id", "italian", "chinese", "example", "createdAt", "dueAt",
             "intervalDays", "repetitions", "lapses", "easeFactor",
-            "level", "category", "partOfSpeech", "frequencyRank", "correctStreak"
+            "level", "category", "partOfSpeech", "frequencyRank",
+            "isCatalogEntry", "mistakeActive", "correctStreak"
         )
         for (index in 0 until vocabulary.length()) {
             val card = vocabulary.optJSONObject(index)
