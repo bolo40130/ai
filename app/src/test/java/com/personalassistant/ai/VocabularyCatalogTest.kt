@@ -27,6 +27,7 @@ class VocabularyCatalogTest {
     fun catalogIdsAreUniqueAndEveryEntryHasChineseMeaningAndExample() {
         val entries = VocabularyCatalog.entries
         assertEquals(entries.size, entries.map { it.id }.toSet().size)
+        assertEquals(entries.size, entries.map { VocabularyAnswer.normalize(it.italian) }.toSet().size)
         entries.forEach {
             assertTrue(it.italian.isNotBlank())
             assertTrue(it.chinese.isNotBlank())
@@ -44,4 +45,11 @@ class VocabularyCatalogTest {
             assertFalse(it.partOfSpeech.isBlank())
         }
     }
+    @Test
+    fun b2CatalogUsesDistinctUpperIntermediateConnector() {
+        val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
+        assertEquals("ciononostante", entry.italian)
+        assertEquals("连接副词", entry.partOfSpeech)
+    }
+
 }
