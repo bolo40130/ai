@@ -3,6 +3,7 @@ package com.personalassistant.ai
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.Os
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -62,12 +63,9 @@ class CloudAiSettingsStore(context: Context) {
                 stream.write(output)
                 stream.fd.sync()
             }
-            if (credentialFile.exists() && !credentialFile.delete()) {
-                throw IllegalStateException("无法替换旧的加密凭据文件。")
-            }
-            if (!temporary.renameTo(credentialFile)) {
-                throw IllegalStateException("无法安全保存加密凭据。")
-            }
+            // POSIX rename within the same app-private filesystem atomically replaces
+            // the destination. If it fails, the previous credential file remains intact.
+            Os.rename(temporary.absolutePath, credentialFile.absolutePath)
         } finally {
             temporary.delete()
             plain.fill(0)
