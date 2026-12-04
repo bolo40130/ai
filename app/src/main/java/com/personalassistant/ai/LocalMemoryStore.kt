@@ -135,7 +135,8 @@ class LocalMemoryStore(context: Context) {
             ?: throw IllegalArgumentException("学习备份缺少词汇数据。")
         val allowedCardKeys = setOf(
             "id", "italian", "chinese", "example", "createdAt", "dueAt",
-            "intervalDays", "repetitions", "lapses", "easeFactor"
+            "intervalDays", "repetitions", "lapses", "easeFactor",
+            "level", "category", "partOfSpeech", "frequencyRank", "correctStreak"
         )
         for (index in 0 until vocabulary.length()) {
             val card = vocabulary.optJSONObject(index)
