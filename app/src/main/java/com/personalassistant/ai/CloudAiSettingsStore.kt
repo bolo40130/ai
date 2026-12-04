@@ -47,7 +47,9 @@ class CloudAiSettingsStore(context: Context) {
     @Synchronized
     fun save(credentials: CloudAiCredentials) {
         require(ACCOUNT_ID.matches(credentials.accountId)) { "Cloudflare Account ID 格式不正确。" }
-        require(credentials.apiToken.isNotBlank()) { "API Token 不能为空。" }
+        require(credentials.apiToken.isNotBlank() && credentials.apiToken.length <= MAX_API_TOKEN_CHARS) {
+            "API Token 不能为空，且不能超过 8192 个字符。"
+        }
         require(credentials.modelId in FREE_MODEL_ALLOWLIST) {
             "v1.0 仅允许使用已核验的 Cloudflare 免费模型；不会保存或调用其他模型。"
         }
@@ -77,6 +79,9 @@ class CloudAiSettingsStore(context: Context) {
     @Synchronized
     fun load(): CloudAiCredentials? {
         if (!credentialFile.isFile) return null
+        require(credentialFile.length() in 1L..MAX_CREDENTIAL_FILE_BYTES) {
+            "联网 AI 凭据文件超过安全大小上限；原文件已保留。"
+        }
         val packed = credentialFile.readBytes()
         try {
             require(packed.size > GCM_IV_BYTES + GCM_TAG_BYTES) {
@@ -226,6 +231,8 @@ class CloudAiSettingsStore(context: Context) {
         private const val KEY_QUOTA_ERRORS = "usage_quota_errors"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 16
+        private const val MAX_API_TOKEN_CHARS = 8 * 1024
+        private const val MAX_CREDENTIAL_FILE_BYTES = 16L * 1024L
         private val ACCOUNT_ID = Regex("^[a-fA-F0-9]{32}$")
         private val FREE_MODEL_ALLOWLIST = setOf(CloudflareWorkersAiClient.DEFAULT_MODEL)
     }
