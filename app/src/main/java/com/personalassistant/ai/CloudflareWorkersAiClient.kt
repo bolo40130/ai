@@ -166,6 +166,7 @@ class CloudflareWorkersAiClient {
                     isGenerating = false
                 }
             }
+            }
         } catch (_: RejectedExecutionException) {
             // close() may race with a new request. Never leave the UI in a
             // permanently-generating state when the executor rejects submission.
