@@ -28,7 +28,7 @@ class ActiveHttpConnectionRegistryTest {
             }
 
             assertTrue("A connection must not be published after cancellation", rejected)
-            assertSame(null, registry.cancel())
+            assertNull(registry.cancel())
         } finally {
             candidate.disconnect()
         }
