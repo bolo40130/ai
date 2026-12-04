@@ -817,7 +817,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showConversationHistory() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "加密备份 / 恢复（记忆 + 中意声音档案）"
+            text = "学习进度加密备份 / 恢复（仅词汇本 + 学习计划）"
             setOnClickListener { showPortableBackupMenu() }
         })
         toolsContent.addView(Button(this).apply {
