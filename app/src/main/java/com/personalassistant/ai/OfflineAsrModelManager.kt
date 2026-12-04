@@ -17,6 +17,39 @@ internal data class ParsedContentRange(
     val total: Long
 )
 
+/** Serializes cancellation with publication of the active HTTP connection. */
+internal class ActiveHttpConnectionRegistry {
+    private val lock = Any()
+    @Volatile private var cancelled = false
+    private var activeConnection: HttpURLConnection? = null
+
+    fun cancel(): HttpURLConnection? = synchronized(lock) {
+        cancelled = true
+        activeConnection
+    }
+
+    fun resetCancellation() {
+        synchronized(lock) { cancelled = false }
+    }
+
+    fun isCancelled(): Boolean = cancelled
+
+    fun register(connection: HttpURLConnection) {
+        synchronized(lock) {
+            if (connectionRegistry.isCancelled() || Thread.currentThread().isInterrupted) {
+                throw InterruptedException("Offline ASR model installation cancelled")
+            }
+            activeConnection = connection
+        }
+    }
+
+    fun clear(connection: HttpURLConnection) {
+        synchronized(lock) {
+            if (activeConnection === connection) activeConnection = null
+        }
+    }
+}
+
 /**
  * Publishes a staged model directory while retaining the last verified copy
  * until the new directory passes its final on-disk verification.
@@ -91,42 +124,18 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     )
 
     @Volatile private var cachedInstalledModel: InstalledCache? = null
-    @Volatile private var cancelled = false
-    private val connectionLock = Any()
-    private var activeConnection: HttpURLConnection? = null
+    private val connectionRegistry = ActiveHttpConnectionRegistry()
 
     fun cancel() {
-        val connection = synchronized(connectionLock) {
-            cancelled = true
-            activeConnection
-        }
-        // Disconnect outside the lock. Registration checks the same cancellation
-        // flag under the lock, so a connection cannot slip into the gap between
-        // cancellation and publication and remain blocked for the socket timeout.
-        runCatching { connection?.disconnect() }
+        // Disconnect outside the registry lock. Registration and cancellation are
+        // serialized, so no connection can be published after cancellation wins.
+        runCatching { connectionRegistry.cancel()?.disconnect() }
     }
 
-    fun isCancelled(): Boolean = cancelled
+    fun isCancelled(): Boolean = connectionRegistry.isCancelled()
 
     /** Clear a previous cancellation before a new worker task is enqueued. */
-    fun resetCancellation() {
-        synchronized(connectionLock) { cancelled = false }
-    }
-
-    private fun registerActiveConnection(connection: HttpURLConnection) {
-        synchronized(connectionLock) {
-            if (cancelled || Thread.currentThread().isInterrupted) {
-                throw InterruptedException("Offline ASR model installation cancelled")
-            }
-            activeConnection = connection
-        }
-    }
-
-    private fun clearActiveConnection(connection: HttpURLConnection) {
-        synchronized(connectionLock) {
-            if (activeConnection === connection) activeConnection = null
-        }
-    }
+    fun resetCancellation() = connectionRegistry.resetCancellation()
 
     fun invalidateInstalledCache() {
         cachedInstalledModel = null
@@ -360,7 +369,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
         try {
-            registerActiveConnection(connection)
+            connectionRegistry.register(connection)
             checkNotCancelled()
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
@@ -382,7 +391,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             return bytes.toString(Charsets.UTF_8)
         } finally {
-            clearActiveConnection(connection)
+            connectionRegistry.clear(connection)
             connection.disconnect()
         }
     }
@@ -407,7 +416,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
         if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
         try {
-            registerActiveConnection(connection)
+            connectionRegistry.register(connection)
             checkNotCancelled()
             connection.connect()
             val response = connection.responseCode
@@ -457,7 +466,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
         } finally {
-            clearActiveConnection(connection)
+            connectionRegistry.clear(connection)
             connection.disconnect()
         }
     }
