@@ -3864,7 +3864,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = cards.size
-            progress = index + 1
+            this.progress = index + 1
         }
         val prompt = TextView(this).apply {
             text = card.chinese
