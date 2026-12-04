@@ -79,7 +79,7 @@ class LocalMemoryStoreInstrumentedTest {
         store.add("user", "最近聊天上下文标记")
         store.add("assistant", "这是上一轮对话的回答")
         store.remember("长期记忆私密标记")
-        store.saveStageSummary("阶段总结私密标题", "阶段总结私密正文")
+        store.saveStageSummary("阶段总结私密标题", "这是一段用于验证云端上下文隔离的私密阶段总结正文。")
         store.add("user", "当前提问标记")
 
         val context = store.recentConversationContextForModel("当前提问标记")
