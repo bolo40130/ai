@@ -1029,6 +1029,10 @@ class LocalMemoryStore(context: Context) {
     private fun readRoot(): JSONObject {
         if (cacheLoaded) return JSONObject(cachedRootJson ?: "{}")
         if (storeFile.isFile) {
+            // Bound corrupted or replaced ciphertext before allocating it in memory.
+            require(storeFile.length() in 1L..MAX_ENCRYPTED_MEMORY_FILE_BYTES) {
+                "本地加密记忆文件超过安全大小上限；原文件已保留。"
+            }
             // Never treat a decryption/authentication error as an empty store.
             val decrypted = decrypt(storeFile.readBytes())
             cleanupLegacySources()
@@ -1061,6 +1065,9 @@ class LocalMemoryStore(context: Context) {
 
     private fun readLegacyRoot(): JSONObject? {
         val legacyRoot = if (legacyJsonFile.isFile) {
+            require(legacyJsonFile.length() in 1L..MAX_LOCAL_MEMORY_JSON_BYTES) {
+                "旧版记忆文件超过安全大小上限；原文件已保留。"
+            }
             try {
                 JSONObject(legacyJsonFile.readText(Charsets.UTF_8))
             } catch (error: Exception) {
@@ -1119,6 +1126,9 @@ class LocalMemoryStore(context: Context) {
 
     private fun writeRoot(root: JSONObject, updateCache: Boolean = true) {
         val encrypted = encrypt(root)
+        require(encrypted.size.toLong() <= MAX_ENCRYPTED_MEMORY_FILE_BYTES) {
+            "本地记忆数据超过安全存储上限；原文件未更改。"
+        }
         val parent = storeFile.parentFile ?: throw IllegalStateException("记忆目录不可用")
         if (!parent.exists() && !parent.mkdirs()) {
             throw IllegalStateException("无法创建本地记忆目录")
@@ -1177,7 +1187,14 @@ class LocalMemoryStore(context: Context) {
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
             val aad = if (version == FORMAT_VERSION) ENVELOPE_V2_AAD else null
             val plaintext = MemoryCrypto.decrypt(iv, ciphertext, getExistingKey(), aad)
-            return validateRoot(JSONObject(plaintext.toString(Charsets.UTF_8)))
+            try {
+                require(plaintext.size.toLong() <= MAX_LOCAL_MEMORY_JSON_BYTES) {
+                    "本地记忆解密后超过安全大小上限"
+                }
+                return validateRoot(JSONObject(plaintext.toString(Charsets.UTF_8)))
+            } finally {
+                plaintext.fill(0)
+            }
         } catch (error: Exception) {
             throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
         }
@@ -1356,6 +1373,8 @@ class LocalMemoryStore(context: Context) {
         private const val FORMAT_VERSION = 2
         private val ENVELOPE_V2_AAD = "com.personalassistant.ai:local-memory:envelope:v2".toByteArray(Charsets.UTF_8)
         private const val MAX_BACKUP_SNAPSHOT_BYTES = 8 * 1024 * 1024
+        private const val MAX_LOCAL_MEMORY_JSON_BYTES = 8L * 1024L * 1024L
+        private const val MAX_ENCRYPTED_MEMORY_FILE_BYTES = 16L * 1024L * 1024L
         private const val MAX_MESSAGES = 500
         private const val MIN_COMPACTION_MESSAGES = 2
         private const val AUTO_COMPACTION_SUMMARY_TITLE = "自动滚动摘要"
