@@ -1,7 +1,10 @@
 name: Android native voice and TTS build
 
 on:
-  # Build the native voice APK only for the designated final integration merge.
+  # Validate the frozen integration branch's ARM64 native voice build.
+  push:
+    branches: [fix/cloud-ai-usage-fallback-v1]
+  # Keep the final release gate for the approved integration PR.
   pull_request:
     types: [closed]
 
@@ -14,7 +17,7 @@ concurrency:
 
 jobs:
   build-native-apk:
-    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready')
+    if: github.event_name == 'push' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
