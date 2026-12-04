@@ -124,7 +124,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     private fun clearActiveConnection(connection: HttpURLConnection) {
         synchronized(connectionLock) {
-            clearActiveConnection(connection)
+            if (activeConnection === connection) activeConnection = null
         }
     }
 
@@ -359,8 +359,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
-        registerActiveConnection(connection)
         try {
+            registerActiveConnection(connection)
             checkNotCancelled()
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
@@ -406,8 +406,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
         if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
-        registerActiveConnection(connection)
         try {
+            registerActiveConnection(connection)
             checkNotCancelled()
             connection.connect()
             val response = connection.responseCode
