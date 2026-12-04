@@ -122,7 +122,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.ADJECTIVES,"significativo","显著的；有意义的","È stato un cambiamento significativo.","形容词",8)
         word(VocabularyLevel.B2,VocabularyCategory.ADJECTIVES,"controverso","有争议的","È un argomento controverso.","形容词",9)
         word(VocabularyLevel.B2,VocabularyCategory.ADVERBS,"sostanzialmente","基本上；实质上","Sostanzialmente sono d'accordo.","副词",10)
-        word(VocabularyLevel.B2,VocabularyCategory.ADVERBS,"altrimenti","否则；另外","Dobbiamo partire, altrimenti faremo tardi.","副词",11)
+        word(VocabularyLevel.B2,VocabularyCategory.ADVERBS,"ciononostante","尽管如此；然而","Era molto stanco; ciononostante, ha continuato a lavorare.","连接副词",11)
         word(VocabularyLevel.B2,VocabularyCategory.CONNECTORS,"sebbene","虽然；尽管","Sebbene sia tardi, continuo a studiare.","连词",12)
         word(VocabularyLevel.B2,VocabularyCategory.CONNECTORS,"purché","只要","Puoi venire, purché tu avvisi prima.","连词",13)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a prescindere da","不论；不管","A prescindere dal risultato, continuerò.","固定表达",14)
