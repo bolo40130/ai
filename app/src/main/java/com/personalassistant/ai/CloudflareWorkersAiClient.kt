@@ -181,17 +181,17 @@ class CloudflareWorkersAiClient {
     private fun readBoundedLine(reader: BufferedReader, maxChars: Int): String? {
         val line = StringBuilder(minOf(maxChars, 256))
         var consumedAny = false
+        var rawChars = 0
         while (true) {
             val next = reader.read()
             if (next < 0) return if (consumedAny) line.toString() else null
             consumedAny = true
-            if (next == '\n'.code) return line.toString()
-            if (next != '\r'.code) {
-                if (line.length >= maxChars) {
-                    throw IOException("Cloudflare SSE line exceeded the v1.0 size limit")
-                }
-                line.append(next.toChar())
+            if (next == 10) return line.toString()
+            rawChars++
+            if (rawChars > maxChars) {
+                throw IOException("Cloudflare SSE line exceeded the v1.0 size limit")
             }
+            if (next != 13) line.append(next.toChar())
         }
     }
 
