@@ -36,7 +36,7 @@ internal class ActiveHttpConnectionRegistry {
 
     fun register(connection: HttpURLConnection) {
         synchronized(lock) {
-            if (connectionRegistry.isCancelled() || Thread.currentThread().isInterrupted) {
+            if (cancelled || Thread.currentThread().isInterrupted) {
                 throw InterruptedException("Offline ASR model installation cancelled")
             }
             activeConnection = connection
@@ -511,7 +511,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     private fun checkNotCancelled() {
-        if (cancelled || Thread.currentThread().isInterrupted) {
+        if (connectionRegistry.isCancelled() || Thread.currentThread().isInterrupted) {
             throw InterruptedException("Offline ASR model installation cancelled")
         }
     }
