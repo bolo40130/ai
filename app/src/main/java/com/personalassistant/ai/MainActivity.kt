@@ -3589,30 +3589,143 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val dueCount = cards.count { it.dueAt <= now }
                 val mistakes = cards.count { it.mistakeActive }
                 val levels = VocabularyLevel.values()
-                val labels = levels.map { level ->
+                fun dp(value: Int): Int =
+                    (value * resources.displayMetrics.density).toInt()
+                fun cardBackground(): android.graphics.drawable.GradientDrawable =
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0xFFE7EAF0.toInt())
+                    }
+                fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
+                    TextView(this).apply {
+                        text = value
+                        textSize = size
+                        setTextColor(color)
+                        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    }
+
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(12), dp(18), dp(18))
+                }
+                content.addView(makeText("意大利语词汇库", 23f, 0xFF172033.toInt(), true))
+                content.addView(makeText(
+                    "按 CEFR 等级学习高频词，用复习和错词记录巩固记忆。",
+                    13f, 0xFF667085.toInt()
+                ).apply { setPadding(0, dp(5), 0, dp(16)) })
+
+                val catalogCount = cards.count { it.isCatalogEntry }
+                val personalCount = cards.count { !it.isCatalogEntry }
+                val stats = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = 3f
+                }
+                listOf(
+                    Triple(catalogCount.toString(), "高频词", 0xFF2563EB.toInt()),
+                    Triple(dueCount.toString(), "待复习", 0xFFD97706.toInt()),
+                    Triple(mistakes.toString(), "错词", 0xFFDC5252.toInt())
+                ).forEach { (value, label, tint) ->
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        background = cardBackground()
+                        setPadding(dp(6), dp(12), dp(6), dp(12))
+                    }
+                    tile.addView(makeText(value, 21f, tint, true))
+                    tile.addView(makeText(label, 12f, 0xFF667085.toInt()).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                    stats.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(6)
+                    })
+                }
+                content.addView(stats)
+
+                content.addView(makeText("学习等级", 17f, 0xFF172033.toInt(), true).apply {
+                    setPadding(0, dp(20), 0, dp(9))
+                })
+                levels.forEach { level ->
                     val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
                     val count = levelCards.size
                     val practiced = levelCards.count { it.repetitions > 0 }
                     val levelDue = levelCards.count { it.dueAt <= now }
                     val levelMistakes = levelCards.count { it.mistakeActive }
-                    "${level.label} · $count 词 · 已练习 $practiced · 待复习 $levelDue · 错词 $levelMistakes"
-                }.toMutableList()
-                labels += "错词本 · $mistakes 个待巩固"
-                labels += "今日复习 · 待复习 $dueCount 个"
-                val personalCount = cards.count { !it.isCatalogEntry }
-                labels += "我的词汇本 · 自定义词条 $personalCount 个"
-                AlertDialog.Builder(this)
-                    .setTitle("意大利语分级高频词库")
-                    .setItems(labels.toTypedArray()) { _, which ->
-                        when {
-                            which < levels.size -> showVocabularyCategories(cards, levels[which].name)
-                            which == levels.size -> showVocabularyMistakes()
-                            which == levels.size + 1 -> showDueVocabulary()
-                            else -> showPersonalVocabulary(cards)
-                        }
+                    val levelCard = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = cardBackground()
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { showVocabularyCategories(cards, level.name) }
                     }
+                    val heading = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    heading.addView(makeText(level.name, 19f, 0xFF2563EB.toInt(), true))
+                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF344054.toInt(), true),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    heading.addView(makeText("$count 词  ›", 13f, 0xFF667085.toInt()))
+                    levelCard.addView(heading)
+                    levelCard.addView(makeText(
+                        "已练习 $practiced / $count    待复习 $levelDue    错词 $levelMistakes",
+                        12f, 0xFF667085.toInt()
+                    ).apply { setPadding(0, dp(7), 0, dp(7)) })
+                    levelCard.addView(android.widget.ProgressBar(
+                        this, null, android.R.attr.progressBarStyleHorizontal
+                    ).apply {
+                        max = count.coerceAtLeast(1)
+                        progress = practiced.coerceIn(0, max)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)))
+                    content.addView(levelCard, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(9) })
+                }
+
+                content.addView(makeText("复习与个人词汇", 17f, 0xFF172033.toInt(), true).apply {
+                    setPadding(0, dp(12), 0, dp(9))
+                })
+                fun addAction(title: String, detail: String, onClick: () -> Unit) {
+                    val action = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = cardBackground()
+                        setPadding(dp(14), dp(11), dp(14), dp(11))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { onClick() }
+                    }
+                    action.addView(makeText(title, 15f, 0xFF172033.toInt(), true))
+                    action.addView(makeText(detail, 12f, 0xFF667085.toInt()).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                    content.addView(action, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) })
+                }
+                addAction("今日复习  ·  $dueCount 个到期词", "按照记忆计划复习已经学习过的词汇") {
+                    showDueVocabulary()
+                }
+                addAction("错词本  ·  $mistakes 个待巩固", "答错的词会自动收录，连续答对后解除标记") {
+                    showVocabularyMistakes()
+                }
+                addAction("我的词汇本  ·  $personalCount 个自定义词条", "保存课堂、生活和工作中遇到的新词") {
+                    showPersonalVocabulary(cards)
+                }
+
+                val scroll = ScrollView(this).apply {
+                    isFillViewport = true
+                    addView(content)
+                }
+                val dialog = AlertDialog.Builder(this)
+                    .setView(scroll)
                     .setNegativeButton("关闭", null)
-                    .show()
+                    .create()
+                dialog.show()
+                dialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+                    (resources.displayMetrics.heightPixels * 0.78f).toInt()
+                )
             }
         )
     }
