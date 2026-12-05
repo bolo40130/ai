@@ -254,7 +254,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"miglioramento","改善；进步","Ho notato un miglioramento nel tuo italiano.","名词",55)
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"cambiamento","变化；改变","Il cambiamento richiede tempo.","名词",56)
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"crescita","成长；增长","La crescita personale è importante.","名词",57)
-        word(VocabularyLevel.B1,VocabularyCategory.ADJECTIVES,"disponibile","愿意帮忙的；有空的","È sempre disponibile ad aiutare.","形容词",58)
+        word(VocabularyLevel.B1,VocabularyCategory.ADJECTIVES,"efficace","有效的；高效的","Questo metodo è efficace.","形容词",58)
         word(VocabularyLevel.B1,VocabularyCategory.ADJECTIVES,"probabile","可能的","È probabile che arrivi in ritardo.","形容词",59)
         word(VocabularyLevel.B1,VocabularyCategory.ADJECTIVES,"comune","常见的；共同的","È un problema abbastanza comune.","形容词",60)
         word(VocabularyLevel.B1,VocabularyCategory.ADJECTIVES,"personale","个人的","Questa è una scelta personale.","形容词",61)
