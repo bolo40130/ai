@@ -423,9 +423,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(10))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setBackgroundColor(0xFFF5F7F3.toInt())
         }
+
+        val appHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(5), dp(4), dp(10))
+        }
+        val appTitleGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        appTitleGroup.addView(TextView(this).apply {
+            text = "Italiano"
+            textSize = 25f
+            setTextColor(0xFF183B32.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+        })
+        appTitleGroup.addView(TextView(this).apply {
+            text = "AI 意大利语学习伙伴"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(1), 0, 0)
+        })
+        appHeader.addView(appTitleGroup)
+        appHeader.addView(TextView(this).apply {
+            text = "A1 — B2"
+            textSize = 11f
+            setTextColor(0xFF28644F.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE4F0E8.toInt())
+                cornerRadius = dp(20).toFloat()
+            }
+        })
+        root.addView(appHeader)
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -467,14 +502,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
-            setTextColor(0xFF475569.toInt())
+            setTextColor(0xFF315C4C.toInt())
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xFFDCE9DF.toInt())
             }
         }
         root.addView(engineStatus)
@@ -536,13 +571,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             toolsTabButton.text = "工具"
             fun tabBackground(selected: Boolean) =
                 android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) 0xFFE8EEF8.toInt() else 0xFFFFFFFF.toInt())
+                    setColor(if (selected) 0xFFE2EFE6.toInt() else 0xFFFFFFFF.toInt())
                     cornerRadius = dp(18).toFloat()
                 }
             chatTabButton.background = tabBackground(!toolsSelected)
             toolsTabButton.background = tabBackground(toolsSelected)
-            chatTabButton.setTextColor(if (toolsSelected) 0xFF64748B.toInt() else 0xFF1D4ED8.toInt())
-            toolsTabButton.setTextColor(if (toolsSelected) 0xFF1D4ED8.toInt() else 0xFF64748B.toInt())
+            chatTabButton.setTextColor(if (toolsSelected) 0xFF718078.toInt() else 0xFF28644F.toInt())
+            toolsTabButton.setTextColor(if (toolsSelected) 0xFF28644F.toInt() else 0xFF718078.toInt())
         }
         updateNavigation(false)
 
@@ -1131,24 +1166,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         fun styleButtonsRecursively(view: View) {
             if (view is Button && view !== toolsTabButton) {
-                val isPrimary = view.text?.toString() == "发送"
-                val isStop = view.text?.toString() == "停止"
+                val label = view.text?.toString().orEmpty()
+                val isPrimary = label == "发送" || label.contains("开始学习") ||
+                    label.contains("开始复习") || label.contains("继续下载 / 安装")
+                val isDestructive = label.contains("删除") || label.contains("清除")
+                val isStop = label == "停止" || label.contains("取消")
                 view.isAllCaps = false
                 view.textSize = 13f
                 view.maxLines = 2
                 view.ellipsize = android.text.TextUtils.TruncateAt.END
-                view.minHeight = (42 * resources.displayMetrics.density).toInt()
-                view.setPadding(14, 7, 14, 7)
-                view.setTextColor(if (isPrimary) 0xFFFFFFFF.toInt() else 0xFF343541.toInt())
+                view.minHeight = dp(44)
+                view.setPadding(dp(14), dp(8), dp(14), dp(8))
+                view.setTextColor(when {
+                    isPrimary -> 0xFFFFFFFF.toInt()
+                    isDestructive -> 0xFF9B3D36.toInt()
+                    else -> 0xFF34463D.toInt()
+                })
                 view.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(when {
-                        isPrimary -> 0xFF202123.toInt()
-                        isStop -> 0xFFF0F0F0.toInt()
-                        else -> 0xFFFFFFFF.toInt()
+                        isPrimary -> 0xFF28644F.toInt()
+                        isDestructive -> 0xFFFFF0ED.toInt()
+                        isStop -> 0xFFF7F1E9.toInt()
+                        else -> 0xFFF7F9F6.toInt()
                     })
-                    cornerRadius = 18f * resources.displayMetrics.density
-                    if (!isPrimary) setStroke(1, 0xFFE5E7EB.toInt())
+                    cornerRadius = dp(15).toFloat()
+                    if (!isPrimary) setStroke(dp(1), when {
+                        isDestructive -> 0xFFF0D7D1.toInt()
+                        isStop -> 0xFFECE1D2.toInt()
+                        else -> 0xFFE1E9E0.toInt()
+                    })
                 }
+                view.elevation = if (isPrimary) dp(1).toFloat() else 0f
             }
             if (view is ViewGroup) {
                 for (index in 0 until view.childCount) styleButtonsRecursively(view.getChildAt(index))
