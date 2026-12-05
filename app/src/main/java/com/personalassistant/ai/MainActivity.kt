@@ -420,6 +420,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10))
@@ -463,8 +464,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        root.addView(navigation)
-
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
@@ -492,9 +491,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4, 4, 4, 22)
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setBackgroundColor(0xFFF4F6FA.toInt())
         }
+        toolsContent.addView(TextView(this).apply {
+            text = "学习与模型中心\\n管理离线模型、语音功能和意大利语学习进度"
+            textSize = 18f
+            setTextColor(0xFF202938.toInt())
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFE2E8F0.toInt())
+            }
+        })
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -505,6 +515,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(contentFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        // Persistent bottom navigation keeps the conversation unobstructed and
+        // gives Tools a predictable destination instead of a top-page toggle.
+        navigation.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+        chatTabButton.gravity = Gravity.CENTER
+        chatTabButton.textSize = 14f
+        chatTabButton.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFF1F5F9.toInt())
+            cornerRadius = dp(18).toFloat()
+        }
+        chatTabButton.setPadding(dp(12), dp(12), dp(12), dp(12))
+        chatTabButton.setOnClickListener { }
+        toolsTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        navigation.addView(chatTabButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        navigation.addView(toolsTabButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(navigation)
 
         chatTabButton.setOnClickListener {
             chatScreen.visibility = View.VISIBLE
