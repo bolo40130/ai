@@ -495,7 +495,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(0xFFF4F6FA.toInt())
         }
         toolsContent.addView(TextView(this).apply {
-            text = "学习与模型中心\\n管理离线模型、语音功能和意大利语学习进度"
+            text = "学习与模型中心\n管理离线模型、语音功能和意大利语学习进度"
             textSize = 18f
             setTextColor(0xFF202938.toInt())
             setPadding(dp(16), dp(18), dp(16), dp(18))
