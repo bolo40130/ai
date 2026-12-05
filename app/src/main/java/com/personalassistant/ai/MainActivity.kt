@@ -527,10 +527,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             cornerRadius = dp(18).toFloat()
         }
         chatTabButton.setPadding(dp(12), dp(12), dp(12), dp(12))
-        chatTabButton.setOnClickListener { }
+        chatTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
         toolsTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        navigation.addView(chatTabButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-        navigation.addView(toolsTabButton, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(navigation)
 
         chatTabButton.setOnClickListener {
