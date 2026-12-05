@@ -531,18 +531,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
         root.addView(navigation)
 
+        fun updateNavigation(toolsSelected: Boolean) {
+            chatTabButton.text = "对话"
+            toolsTabButton.text = "工具"
+            fun tabBackground(selected: Boolean) =
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (selected) 0xFFE8EEF8.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = dp(18).toFloat()
+                }
+            chatTabButton.background = tabBackground(!toolsSelected)
+            toolsTabButton.background = tabBackground(toolsSelected)
+            chatTabButton.setTextColor(if (toolsSelected) 0xFF64748B.toInt() else 0xFF1D4ED8.toInt())
+            toolsTabButton.setTextColor(if (toolsSelected) 0xFF1D4ED8.toInt() else 0xFF64748B.toInt())
+        }
+        updateNavigation(false)
+
         chatTabButton.setOnClickListener {
             chatScreen.visibility = View.VISIBLE
             toolsScroll.visibility = View.GONE
-            chatTabButton.text = "Personal AI"
-            toolsTabButton.text = "☰ 工具"
+            updateNavigation(false)
         }
         toolsTabButton.setOnClickListener {
             val showingTools = toolsScroll.visibility == View.VISIBLE
             chatScreen.visibility = if (showingTools) View.VISIBLE else View.GONE
             toolsScroll.visibility = if (showingTools) View.GONE else View.VISIBLE
-            chatTabButton.text = if (showingTools) "Personal AI" else "工具与设置"
-            toolsTabButton.text = if (showingTools) "☰ 工具" else "← 聊天"
+            updateNavigation(!showingTools)
         }
 
         modeButton = Button(this).apply {
