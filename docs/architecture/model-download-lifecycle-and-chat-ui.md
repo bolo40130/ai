@@ -110,3 +110,12 @@ Expand the starter 115-entry catalog into a curated target of approximately 1,60
 4. Redesign the chat home and Tools/model-management surfaces.
 5. Expand and validate the CEFR vocabulary catalog and mistake-book workflows.
 6. Rebuild, run unit/instrumentation checks, then repeat real-device acceptance. Do not promote the Debug APK as a completed 1.0 release until these gates pass.
+
+### Implementation progress after real-device report
+
+- Runtime policy commit 09555e4: CHAT and ASR can coexist; TTS remains exclusive. Focused policy tests updated in 091c215.
+- Typed composer commit 3d7f849: keyboard Send action is supported, and sending with a downloaded-but-unloaded chat model now preserves the draft, verifies/loads the model and resumes the send automatically. Follow-up callback fix 4ee100c also resumes when a load was already in progress.
+- ASR transfer diagnostics commit 466c98e: checksum-manifest requests now explicitly check HTTP 200; archive failures include HTTP status and a short sanitized server response; requests ask for identity encoding; initial transfer progress is published immediately rather than waiting for the first 512 KiB update.
+- Navigation/UI commits 092db7b, b91e467, 52b3264, 078e580: bottom navigation, keyboard resize handling, Tools introduction panel, consistent section cards, and nullable keyboard-event handling.
+- Vocabulary commit 6545aa8: curated catalog expanded from 115 to 276 entries (A1 80, A2 66, B1 65, B2 65). Capacity raised from 500 to 2,000 learner/catalog cards; VocabularyCatalogTest count assertions updated in 5617aa0.
+- These are source changes only. They have not yet been compiled or run on a physical device. The owner-requested final validation remains deferred until the consolidated implementation is ready.
