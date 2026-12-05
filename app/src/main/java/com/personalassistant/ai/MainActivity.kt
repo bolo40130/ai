@@ -3759,6 +3759,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     })
                 }
                 content.addView(stats)
+                val searchAction = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = cardBackground()
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularySearch(cards) }
+                }
+                searchAction.addView(makeText("⌕", 22f, 0xFF2563EB.toInt(), true))
+                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, 0xFF344054.toInt(), true).apply {
+                    setPadding(dp(10), 0, 0, 0)
+                })
+                content.addView(searchAction, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
 
                 content.addView(makeText("学习等级", 17f, 0xFF172033.toInt(), true).apply {
                     setPadding(0, dp(20), 0, dp(9))
@@ -3846,6 +3862,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
         )
+    }
+
+    private fun showVocabularySearch(cards: List<VocabularyCard>) {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        val query = EditText(this).apply {
+            hint = "输入意大利语单词或中文释义"
+            setSingleLine(true)
+            textSize = 16f
+        }
+        val results = android.widget.ListView(this).apply {
+            dividerHeight = 1
+        }
+        val matches = mutableListOf<VocabularyCard>()
+        val adapter = android.widget.ArrayAdapter<String>(
+            this, android.R.layout.simple_list_item_1, mutableListOf()
+        )
+        results.adapter = adapter
+        fun refreshResults(value: String) {
+            val needle = VocabularyAnswer.normalize(value)
+            matches.clear()
+            matches.addAll(
+                if (needle.isBlank()) emptyList()
+                else cards.filter { card ->
+                    VocabularyAnswer.normalize(card.italian).contains(needle) ||
+                        VocabularyAnswer.normalize(card.chinese).contains(needle)
+                }.sortedWith(compareBy<VocabularyCard> { !it.isCatalogEntry }.thenBy { it.frequencyRank })
+                    .take(100)
+            )
+            adapter.clear()
+            matches.forEach { adapter.add("${it.level} · ${it.italian} — ${it.chinese}") }
+            adapter.notifyDataSetChanged()
+        }
+        query.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshResults(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        results.setOnItemClickListener { _, _, position, _ ->
+            matches.getOrNull(position)?.let { showVocabularyRecall(it) }
+        }
+        layout.addView(query)
+        layout.addView(results, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(360)
+        ))
+        AlertDialog.Builder(this)
+            .setTitle("搜索词汇 · ${cards.size} 个词条")
+            .setView(layout)
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
