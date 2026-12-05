@@ -362,15 +362,45 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
     }
 
+    private fun httpFailure(connection: HttpURLConnection, operation: String): java.io.IOException {
+        val status = runCatching { connection.responseCode }.getOrDefault(-1)
+        val snippet = runCatching {
+            val stream = connection.errorStream ?: return@runCatching ""
+            stream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(256)
+                var remaining = 1024
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    remaining -= count
+                }
+                output.toString(Charsets.UTF_8.name())
+                    .replace(Regex("<[^>]*>"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .take(240)
+            }
+        }.getOrDefault("")
+        val detail = if (snippet.isBlank()) "" else ": $snippet"
+        return java.io.IOException("$operation（HTTP $status）$detail")
+    }
+
     private fun downloadChecksumManifest(): String {
         val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        connection.setRequestProperty("Accept-Encoding", "identity")
         try {
             connectionRegistry.register(connection)
             checkNotCancelled()
+            connection.connect()
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw httpFailure(connection, "无法下载 Whisper 校验清单")
+            }
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -414,6 +444,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        connection.setRequestProperty("Accept-Encoding", "identity")
         if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
         try {
             connectionRegistry.register(connection)
@@ -430,7 +461,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 // A mirror may ignore Range. Restart from byte zero rather than append.
                 offset = 0L
             } else {
-                throw IllegalStateException("Unexpected HTTP response while downloading Whisper model: $response")
+                throw httpFailure(connection, "下载 Whisper 模型文件失败")
             }
 
             val announcedLength = connection.contentLengthLong
@@ -438,6 +469,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             if (announcedLength > 0L) {
                 require(announcedLength == expectedRemaining) { "Unexpected Whisper archive response size" }
             }
+            onProgress(AsrInstallProgress(
+                "Downloading Whisper model", offset, ARCHIVE_BYTES
+            ))
             connection.inputStream.use { input ->
                 FileOutputStream(destination, offset > 0L).use { output ->
                     val buffer = ByteArray(64 * 1024)
