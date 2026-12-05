@@ -1381,7 +1381,7 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_MESSAGE_CHARS = 3000
         private const val MAX_FACTS = 100
         private const val MAX_FACT_CHARS = 500
-        private const val MAX_VOCABULARY_CARDS = 500
+        private const val MAX_VOCABULARY_CARDS = 2000
         private const val MAX_STAGE_SUMMARIES = 40
         private const val MAX_STAGE_SUMMARY_TITLE_CHARS = 100
         private const val MAX_STAGE_SUMMARY_CHARS = 2400
