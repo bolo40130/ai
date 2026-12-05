@@ -1059,7 +1059,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         input.setOnEditorActionListener { _, actionId, event ->
             val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
-            val enterSend = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+            val enterSend = event != null &&
+                event.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
                 event.action == android.view.KeyEvent.ACTION_UP && !event.isShiftPressed
             if (sendAction || enterSend) {
                 sendMessage()
