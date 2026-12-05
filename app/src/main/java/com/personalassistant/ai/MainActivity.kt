@@ -628,8 +628,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF243247.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         downloadButton = Button(this).apply {
             text = "下载本地模型（约 614 MB）"
@@ -639,8 +652,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsContent.addView(TextView(this).apply {
             text = "联网 AI（免费额度优先）"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF243247.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         cloudAiStatus = TextView(this).apply {
             textSize = 13f
@@ -823,8 +849,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsContent.addView(TextView(this).apply {
             text = "记忆与数据"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF243247.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         toolsContent.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
@@ -852,8 +891,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         toolsContent.addView(TextView(this).apply {
             text = "意大利语学习工具"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF243247.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE6EAF0.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         toolsContent.addView(Button(this).apply {
             text = "分级高频单词库 · A1 — B2"
