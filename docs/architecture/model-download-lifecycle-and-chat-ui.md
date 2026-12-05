@@ -121,3 +121,14 @@ Expand the starter 115-entry catalog into a curated target of approximately 1,60
 - These are source changes only. They have not yet been compiled or run on a physical device. The owner-requested final validation remains deferred until the consolidated implementation is ready.
 - Additional UI work: navigation now stays at the bottom with explicit selected states; opening the keyboard uses resize behavior; the Tools page has a clear learning/model-center introduction and styled section cards. The vocabulary notebook now includes live bilingual search across Italian headwords and Chinese meanings (commits dc0c91a, f6fc26f, bbbbd6ca, 100a24f).
 - The expanded catalog was statically checked for 276 entries, per-level counts (80/66/65/65), duplicate headwords, and generated ID collisions. Automated tests are updated but have not yet been executed.
+
+### Visual refresh implementation (2026-12-05)
+
+The first source-level visual refresh is now committed on the integration branch:
+- Added a real top app identity header (Italiano / AI Italian learning partner / A1–B2) rather than relying on the bottom tab label as the app identity.
+- Shifted the base surface to a soft botanical-neutral palette with muted green as the primary action color.
+- Made send and explicit learning-start actions visually primary; destructive actions use a restrained warning treatment; ordinary actions use quiet outlined surfaces.
+- Updated the runtime status surface and selected bottom-navigation state to match the new palette.
+- Kept the existing real click handlers and feature wiring intact; this is a visual-system pass, not a claim that the underlying incomplete features are now complete.
+
+This change is source-only and has not been compiled or viewed on the ROG Phone 7. Remaining UI work: redesign the chat empty state and message bubbles, turn each Tools group into a properly titled/illustrated model or learning card, add clear progress/empty/error states, and complete responsive/dark-theme/accessibility review. Do not mark the UI redesign complete until the full feature surfaces are implemented and visually checked on device.
