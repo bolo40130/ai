@@ -38,9 +38,13 @@ fi
 
 adb -s "$serial" install -r artifacts/debug/app-debug.apk
 adb -s "$serial" install -r -t artifacts/androidTest/debug/app-debug-androidTest.apk
+# Keep the emulator run free of unrelated Bluetooth startup churn.
+adb -s "$serial" shell svc bluetooth disable >/dev/null 2>&1 || true
+adb -s "$serial" logcat -c >/dev/null 2>&1 || true
 
 set +e
-timeout --signal=TERM --kill-after=30s 30m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+# Run every instrumentation test class, not only the previously isolated regression.
+timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
 test_status=$?
 set -e
 
