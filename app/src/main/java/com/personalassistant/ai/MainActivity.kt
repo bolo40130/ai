@@ -1275,6 +1275,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     if (!activityDestroyed) {
                                         lease.close()
                                         if (activeModelLoadLease === lease) activeModelLoadLease = null
+                                        resumePendingUserSendAfterModelLoad()
                                     }
                                 }
                             }
