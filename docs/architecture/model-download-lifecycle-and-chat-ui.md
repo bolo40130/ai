@@ -55,3 +55,58 @@ A 100% network transfer is not installed. Only publish READY after checksum vali
 5. Expand unit tests for HTTP 200/206, ignored Range, invalid Content-Range, truncated/oversized files, checksum mismatch, cancellation/resume, low storage, Activity recreation, duplicate completion broadcasts, and resource-gate contention.
 6. Per the project owner's requested release sequence, keep GitHub Actions/workflow validation deferred until after the final merge. Before merge, complete code review and prepare targeted tests without dispatching workflows. After merge, build the APK and run unit/instrumentation checks, then request ROG Phone 7 device verification. Do not claim device-level stability without a real-device run.
 
+
+
+## Real-device feedback: new 1.0 blockers (2026-12-05)
+
+The owner tested the ARM64 voice Debug APK on the target phone and reported:
+- typed messages cannot be sent;
+- offline ASR model download does not complete;
+- the chat model repeatedly becomes unavailable and needs to be loaded again;
+- the UI is too bare and multiple functions are incomplete;
+- the CEFR vocabulary catalog is too small.
+
+These are release blockers. A successful CI build or emulator instrumentation run must not be described as real-device acceptance.
+
+### Confirmed chat-model eviction cause
+
+The previous residency policy evicted CHAT when starting ASR, and evicted CHAT again when loading cloned TTS. This was an intentional conservative memory policy, but it causes a visible reload cycle after dictation. The policy has now been changed so CHAT and Whisper ASR may remain resident together on the target 16 GB device; AppWorkGate continues to serialize inference, so this does not authorize simultaneous decoding. Cloned TTS and speaker-encoder extraction remain exclusive and may still evict other runtimes.
+
+The updated policy and its unit tests are committed on the integration branch. This is a source-level change only; it has not yet been rebuilt or validated on the phone.
+
+### Typed-send acceptance and recovery
+
+- The composer must accept multiline input, remain visible when the keyboard opens, and send from both the send control and the keyboard action.
+- A tap must never silently discard the draft.
+- If the chat model is already downloaded and verified but unloaded, sending should queue the exact draft, load the model automatically, then send once. It must not require the user to navigate to Tools and manually reload.
+- If the model is missing or fails integrity verification, retain the draft and show a direct recovery action.
+- Add UI tests for empty input, rapid double taps, send while model loads, send while ASR is queued, Activity recreation, and failure recovery.
+
+### Offline ASR download acceptance
+
+The current installer uses a custom HTTP transfer, checksum-manifest verification, strict Range/Content-Range validation, staging extraction and rollback. The user-facing failure still needs device-level diagnosis. Capture and surface the exact phase and actionable cause (DNS/TLS/connect timeout/read timeout/HTTP status/Range mismatch/short response/checksum mismatch/low storage/extraction failure), while keeping tokens and private paths out of logs. Verify download and resume on the target network and in airplane mode after installation. A persistent foreground WorkManager transfer should be evaluated so process death or background restrictions do not leave the user with an opaque failed download.
+
+### UI redesign scope
+
+Replace the current flat collection of imperative controls with a coherent conversation-first screen:
+- compact app header with clear local/cloud/model status;
+- readable message bubbles and message actions;
+- fixed, multiline composer with send/stop and a compact voice action;
+- dedicated Tools destination with grouped cards for Chat model, Offline speech recognition, TTS, Italian learning, vocabulary, memory and settings;
+- reusable model cards with phase, progress, size, speed, ETA, retry/resume and error details;
+- accessible touch targets, responsive spacing, light/dark theme and keyboard-safe layout.
+
+Do not add more buttons to the chat home screen to compensate for missing navigation structure.
+
+### Vocabulary expansion target
+
+Expand the starter 115-entry catalog into a curated target of approximately 1,600 high-frequency Italian words and useful expressions across A1–B2. Organize by CEFR level, category and frequency, with Italian headword/expression, Chinese meaning, part of speech, natural example and Chinese example translation. Deduplicate inflections and near-duplicates; preserve the distinction between a lemma and useful fixed expressions. Keep user-added entries, learning progress and mistake-book history intact during catalog upgrades. Do not claim the catalog is an exhaustive official frequency list.
+
+### Revised order of work
+
+1. Fix typed send and draft retention; add automatic chat-model reload when its verified file is present.
+2. Diagnose and repair ASR download using exact on-device failure phase and network response; verify resumable transfer and install.
+3. Keep CHAT + ASR resident together and validate memory/thermal behavior on ROG Phone 7; keep cloned TTS exclusive unless measurements justify otherwise.
+4. Redesign the chat home and Tools/model-management surfaces.
+5. Expand and validate the CEFR vocabulary catalog and mistake-book workflows.
+6. Rebuild, run unit/instrumentation checks, then repeat real-device acceptance. Do not promote the Debug APK as a completed 1.0 release until these gates pass.
