@@ -5,9 +5,9 @@ import org.junit.Test
 
 class RuntimeResidencyPolicyTest {
     @Test
-    fun loadingChatReleasesTtsAndWhisper() {
+    fun loadingChatKeepsWhisperResidentAndReleasesTts() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.TTS, RuntimeResidencyPolicy.Runtime.ASR),
+            listOf(RuntimeResidencyPolicy.Runtime.TTS),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.CHAT)
         )
     }
@@ -21,9 +21,9 @@ class RuntimeResidencyPolicyTest {
     }
 
     @Test
-    fun loadingAsrReleasesChatAndTts() {
+    fun loadingAsrKeepsChatResidentAndReleasesTts() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.TTS),
+            listOf(RuntimeResidencyPolicy.Runtime.TTS),
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.ASR)
         )
     }
