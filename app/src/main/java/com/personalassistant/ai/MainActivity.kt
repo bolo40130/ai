@@ -3909,7 +3909,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         layout.addView(query)
         layout.addView(results, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(360)
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (360 * resources.displayMetrics.density).toInt()
         ))
         AlertDialog.Builder(this)
             .setTitle("搜索词汇 · ${cards.size} 个词条")
