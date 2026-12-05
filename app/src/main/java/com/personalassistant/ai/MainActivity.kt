@@ -245,6 +245,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
     @Volatile private var pendingUserSendAfterSummary = false
+    @Volatile private var pendingUserSendAfterModelLoad = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val automaticSummaryRunnable = Runnable {
@@ -966,6 +967,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isVerticalScrollBarEnabled = true
             textSize = 16f
             setTextColor(0xFF202123.toInt())
@@ -976,6 +979,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), 0xFFE2E8F0.toInt())
             }
+        }
+        input.setOnEditorActionListener { _, actionId, event ->
+            val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            val enterSend = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                event.action == android.view.KeyEvent.ACTION_UP && !event.isShiftPressed
+            if (sendAction || enterSend) {
+                sendMessage()
+                true
+            } else false
         }
         input.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -1442,6 +1454,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!valid) {
                         modelFile.delete()
                         modelIntegrityCache.invalidate()
+                        pendingUserSendAfterModelLoad = false
+                        queuedChatMessage = null
                         downloadButton.text = "重新下载本地模型"
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
@@ -1458,6 +1472,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (localEngine.isReady) {
                                             downloadButton.text = "本地模型已就绪"
                                             scheduleAutomaticSummary()
+                                            resumePendingUserSendAfterModelLoad()
                                         }
                                     }
                                 }
@@ -1471,6 +1486,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (localEngine.isReady) {
                                             downloadButton.text = "本地模型已就绪"
                                             scheduleAutomaticSummary()
+                                            resumePendingUserSendAfterModelLoad()
                                         }
                                     }
                                 }
@@ -1485,6 +1501,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             downloadButton.isEnabled = true
             downloadButton.text = "重新检查模型文件"
             engineStatus.text = "无法启动模型校验：" + (error.message ?: "任务队列已关闭")
+        }
+    }
+
+    private fun resumePendingUserSendAfterModelLoad() {
+        if (!pendingUserSendAfterModelLoad || !localEngine.isReady || activityDestroyed) return
+        pendingUserSendAfterModelLoad = false
+        mainHandler.post {
+            if (!activityDestroyed && localEngine.isReady) sendMessage()
         }
     }
 
@@ -2307,18 +2331,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (cloudCredentials == null && !localEngine.isReady) {
-            val modelPending = modelLoadInProgress || pendingModelLoadRequest != null ||
-                modelVerificationInProgress || modelVerificationRetryScheduled
             closeChatLease(chatLease)
-            val currentInput = input.text.toString().trim()
-            if (currentInput.isEmpty()) input.setText(message)
-            else if (currentInput != message) input.setText("$message\n$currentInput")
-            refreshCancelButtonState()
-            engineStatus.text = if (modelPending) {
-                "本地模型仍在加载或校验，请完成后重新发送。"
+            if (modelFile.isFile) {
+                queuedChatMessage = message
+                pendingUserSendAfterModelLoad = true
+                engineStatus.text = "正在校验并恢复本地聊天模型，完成后会自动发送…"
+                if (!modelVerificationInProgress && !modelLoadInProgress &&
+                    pendingModelLoadRequest == null
+                ) {
+                    verifyDownloadedModel()
+                }
             } else {
-                "请先下载并加载本地聊天模型，再发送消息。"
+                // Leave the draft visible while the missing model download starts.
+                engineStatus.text = "本地聊天模型尚未下载。消息已保留，正在打开模型下载流程…"
+                installModel()
             }
+            refreshCancelButtonState()
             return
         }
         activeChatLease = chatLease
