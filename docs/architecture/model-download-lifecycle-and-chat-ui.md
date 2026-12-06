@@ -258,3 +258,13 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Added a unit test ensuring the synthetic ASR probe remains bounded, finite, and accepted by the speech chunker. CI validation is pending for this latest source change.
 
 - The report wording distinguishes Whisper inference from TTS load-only validation and labels a user-cancelled ASR stage separately from an inference failure.
+
+
+## Cross-screen visual refresh (2026-12-06)
+
+- Applied a consistent botanical-green visual system across the app shell, selected bottom navigation state, conversation surface, message bubbles, composer, learning dashboard, vocabulary notebook, vocabulary quiz, device-health screen, and model inventory.
+- The conversation remains fully functional: send/stop, offline ASR, TTS, streaming voice preference, copy, and read-aloud callbacks are retained; only backgrounds, borders, typography, and color hierarchy were adjusted.
+- Replaced the model inventory's plain text selection list with scrollable status cards. Each card retains the existing verified file state, size, source revision/checksum metadata, and the same cancel/delete confirmation actions.
+- Restyled the vocabulary quiz with density-aware spacing, a real progress indicator, answer field, and feedback panel. Answer grading, review scheduling, and mistake-book persistence are unchanged.
+- These are native Android view changes, not static screenshots or mockups. They still require a fresh Android build, instrumentation test pass, and ROG Phone 7 visual inspection before being called complete.
+- The last validation build on commit 9622df9 completed Android compile/unit tests successfully, but its emulator instrumentation job and native ARM64 job were cancelled after subsequent source pushes. The visual refresh commits after that run have not yet been built or tested; no release APK is claimed.
