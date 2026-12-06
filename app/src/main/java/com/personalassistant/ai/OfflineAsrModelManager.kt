@@ -558,8 +558,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
         // GitHub Release asset digest for checksum.txt (asr-models, 2026-12-01).
+        // GitHub Release asset digest for checksum.txt (asr-models, refreshed 2026-12-05).
+        // A stale pin rejects the manifest before the 116 MB archive download begins.
         const val CHECKSUM_MANIFEST_SHA256 =
-            "6aba3c6ceb66dcabfbd10d05129fbbe21ccada4d331148444558e61c9ecf237e"
+            "2b6f5ae42c26155cddb4d588da61b70140d93f4047470e2be5eab54b0eee8a1f"
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
