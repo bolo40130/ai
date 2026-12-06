@@ -219,3 +219,14 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - While the first message waits for model download, verification, or loading, a second Send action previously re-entered the send path and could consume the queued first message again instead of clearly explaining the wait.
 - The composer now keeps the later draft untouched and reports that the first message is still queued. Once the model is ready, the queued message resumes first; the later draft remains in the input for the next turn.
 - Source change only; automated and device validation remain pending.
+
+
+## Simple device status and one-tap model co-residency probe (2026-12-06)
+
+- Replaced the raw PSS/native-heap diagnostic dialog with a plain-language device status panel: Android available-memory headroom, thermal state, and actual chat/Whisper/TTS residency flags.
+- Added a one-tap, guarded co-residency probe. It requires the chat model and verified Whisper model to be installed/loaded, obtains the process-wide model-load lease, then initializes Whisper beside the resident chat model if needed.
+- The optional three-runtime probe only runs when both TTS assets are present and verified, Android reports at least 6 GB available memory, and thermal status is NONE/LIGHT. It temporarily initializes the native TTS runtime beside chat + Whisper, samples memory/thermal headroom, and unloads the test TTS runtime even after a failed native initialization attempt.
+- The probe leaves a successfully initialized Whisper runtime resident for normal dictation. It does not silently change the app's runtime residency policy; results are recommendations only.
+- The report explicitly distinguishes a successful load/co-residency probe from the separate 30-minute stability and sustained-performance acceptance gate. Android available-memory and thermal signals are advisory and cannot guarantee the OS will not reclaim memory.
+- Added unit coverage for plain-language memory/thermal labels, TTS safety thresholds, and recommendation gating.
+- Not yet build/test/device-validated. The three-runtime native load probe can still fail due to native allocator/device-specific constraints; thresholds are intentionally conservative.
