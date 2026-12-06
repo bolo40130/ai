@@ -403,6 +403,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cleanupInterruptedVoiceWorkFilesOnce()
+        streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
@@ -1242,8 +1243,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
             setOnClickListener {
                 streamingVoiceEnabled = !streamingVoiceEnabled
+                voicePrefs.edit().putBoolean("streaming_voice_enabled", streamingVoiceEnabled).apply()
                 text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
+                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读；下次启动仍会保留此设置" else "已关闭自动朗读；文字仍会流式显示"
             }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(inputRow)
