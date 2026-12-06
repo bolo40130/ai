@@ -32,6 +32,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
@@ -113,6 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var initialMemoryLoadQueued = false
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
     private lateinit var asrStatus: TextView
+    private lateinit var asrProgressBar: ProgressBar
     private lateinit var asrDownloadButton: Button
     private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
@@ -199,10 +201,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
                     asrCancelButton.visibility = View.GONE
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 } else {
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "重试下载离线模型"
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
                         "离线模型尚未安装，可重新下载。"
                     }
@@ -904,6 +908,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         asrCard.addView(asrStatus)
+        asrProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = false
+            visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF527A65.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EEE9.toInt())
+            contentDescription = "离线语音模型下载进度"
+        }
+        asrCard.addView(asrProgressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(7)
+        ).apply { bottomMargin = dp(10) })
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         asrModeButton = Button(this).apply { text = asrModeLabel(asrMode); setOnClickListener { chooseAsrMode() } }
         asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
@@ -924,6 +940,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "继续下载"
                     asrStatus.text = "已取消等待设备资源。"
+                    asrProgressBar.visibility = View.GONE
                 } else if (AppStorageCoordinator.asrModelInstallInProgress) {
                     isEnabled = false
                     text = "正在取消…"
@@ -4579,6 +4596,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrCancelButton.visibility = View.VISIBLE
         asrCancelButton.isEnabled = true
         asrCancelButton.text = "取消下载"
+        asrProgressBar.visibility = View.VISIBLE
+        asrProgressBar.isIndeterminate = true
+        asrProgressBar.progress = 0
         asrStatus.text = if (asrModelManager.hasPendingArchive()) {
             "检测到上次保留的下载文件，正在从断点继续下载并完成安装…"
         } else {
@@ -4603,6 +4623,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         if (activityDestroyed) return@post
                         asrStatus.text = statusText
+                        asrProgressBar.visibility = View.VISIBLE
+                        if (progress.totalBytes > 0L) {
+                            asrProgressBar.isIndeterminate = false
+                            asrProgressBar.progress = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
+                        } else {
+                            asrProgressBar.isIndeterminate = true
+                        }
                     }
                 }
                 AppStorageCoordinator.asrModelInstallStatus = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
@@ -4610,6 +4637,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
             } catch (error: Exception) {
@@ -4628,6 +4656,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "重试下载离线模型"
                     }
                     asrCancelButton.visibility = View.GONE
+                    asrProgressBar.visibility = View.GONE
                     asrCancelButton.isEnabled = true
                     asrCancelButton.text = "取消下载"
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
@@ -4643,6 +4672,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             installLease.close()
             asrDownloadButton.isEnabled = true
             asrDownloadButton.text = "重试下载离线模型"
+            asrProgressBar.visibility = View.GONE
             asrStatus.text = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
         }
     }
