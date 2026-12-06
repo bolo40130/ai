@@ -30,6 +30,27 @@ class OfflineAsrReleaseDigestTest {
     }
 
     @Test
+    fun parsesOnlyTheExactArchiveFilenameFromManifest() {
+        val archiveSha = "a".repeat(64)
+        assertEquals(
+            archiveSha,
+            OfflineAsrModelManager.parseExpectedSha256(
+                "$archiveSha  sherpa-onnx-whisper-tiny.tar.bz2\n",
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        )
+    }
+
+    @Test
+    fun rejectsDuplicateArchiveEntriesInManifest() {
+        val manifest = "a".repeat(64) + "  " + OfflineAsrModelManager.ARCHIVE_NAME + "\n" +
+            "b".repeat(64) + "  " + OfflineAsrModelManager.ARCHIVE_NAME
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, OfflineAsrModelManager.ARCHIVE_NAME)
+        }
+    }
+
+    @Test
     fun rejectsAmbiguousChecksumAssets() {
         assertThrows(IllegalStateException::class.java) {
             OfflineAsrModelManager.parseManifestAssetDigest(
