@@ -114,6 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
     private lateinit var asrStatus: TextView
     private lateinit var asrDownloadButton: Button
+    private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
     private val asrRecorder = OfflineAsrRecorder()
@@ -197,6 +198,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (asrModelManager.isInstalled()) {
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
+                    asrCancelButton.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 } else {
                     asrDownloadButton.isEnabled = true
@@ -879,32 +881,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 2, 0, 6)
         })
 
-        toolsContent.addView(TextView(this).apply {
-            text = "离线语音识别（断网可用）"
+        val asrCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFE4E9E5.toInt())
+            }
+        }
+        asrCard.addView(TextView(this).apply {
+            text = "离线语音识别 · Whisper tiny"
             textSize = 18f
-            setPadding(0, 12, 0, 2)
+            setTextColor(0xFF172B24.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         asrStatus = TextView(this).apply {
             textSize = 13f
-            text = if (asrModelManager.isInstalled()) "Whisper tiny 多语言模型已安装。识别音频只在本机处理。" else "首次使用需下载约 116 MB 的中意多语言模型；下载后可断网识别。"
+            setTextColor(0xFF34433B.toInt())
+            text = if (asrModelManager.isInstalled()) "模型已安装并校验，录音只在本机处理。" else "首次使用需下载约 116 MB；安装后支持断网识别。"
+            setPadding(0, dp(6), 0, dp(8))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        toolsContent.addView(asrStatus)
+        asrCard.addView(asrStatus)
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        asrModeButton = Button(this).apply {
-            text = asrModeLabel(asrMode)
-            setOnClickListener { chooseAsrMode() }
-        }
-        asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        asrModeButton = Button(this).apply { text = asrModeLabel(asrMode); setOnClickListener { chooseAsrMode() } }
+        asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
         asrDownloadButton = Button(this).apply {
-            text = when {
-                asrModelManager.isInstalled() -> "离线模型已安装"
-                asrModelManager.hasPendingArchive() -> "继续下载 / 安装离线模型"
-                else -> "下载离线识别模型"
-            }
+            text = when { asrModelManager.isInstalled() -> "模型已安装"; asrModelManager.hasPendingArchive() -> "继续下载"; else -> "下载模型" }
             setOnClickListener { installOfflineAsrModel() }
         }
-        asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toolsContent.addView(asrControls)
+        asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+        asrCard.addView(asrControls)
+        asrCancelButton = Button(this).apply {
+            text = "取消下载"
+            visibility = View.GONE
+            setOnClickListener {
+                val pending = pendingAsrInstallRequest
+                if (pending != null && pending.isPending) {
+                    pending.cancel()
+                    pendingAsrInstallRequest = null
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "继续下载"
+                    asrStatus.text = "已取消等待设备资源。"
+                } else if (AppStorageCoordinator.asrModelInstallInProgress) {
+                    isEnabled = false
+                    text = "正在取消…"
+                    asrModelManager.cancel()
+                    asrStatus.text = "正在中断网络并保留已下载部分。"
+                }
+            }
+        }
+        asrCard.addView(asrCancelButton)
+        toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         toolsContent.addView(TextView(this).apply {
             text = "我的声音（仅保存在本机）"
@@ -4547,6 +4576,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
+        asrCancelButton.visibility = View.VISIBLE
+        asrCancelButton.isEnabled = true
+        asrCancelButton.text = "取消下载"
         asrStatus.text = if (asrModelManager.hasPendingArchive()) {
             "检测到上次保留的下载文件，正在从断点继续下载并完成安装…"
         } else {
