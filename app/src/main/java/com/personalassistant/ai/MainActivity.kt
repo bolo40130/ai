@@ -252,6 +252,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var pendingMemoryError: String? = null
     @Volatile private var activityDestroyed = false
     @Volatile private var modelPerformanceTestInProgress = false
+    @Volatile private var modelPerformanceTestCancelled = false
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
@@ -6445,13 +6446,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = !modelPerformanceTestInProgress
             isAllCaps = false
         }
+        val cancelButton = Button(this).apply {
+            text = "取消测试"
+            isAllCaps = false
+            visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
+        }
         val refreshButton = Button(this).apply {
             text = "刷新状态"
             isAllCaps = false
         }
-        buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        buttonRow.addView(refreshButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            leftMargin = dp(8)
+        buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+        buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            leftMargin = dp(6)
+        })
+        buttonRow.addView(refreshButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            leftMargin = dp(6)
         })
         addGap(root, 8)
         root.addView(buttonRow)
@@ -6503,6 +6512,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         testButton.setOnClickListener {
             if (modelPerformanceTestInProgress) return@setOnClickListener
             testButton.isEnabled = false
+            cancelButton.visibility = View.VISIBLE
+            cancelButton.isEnabled = true
             testButton.text = "正在测试…"
             report.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
             runOneTapModelPerformanceTest { message, finished ->
@@ -6511,7 +6522,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 renderSnapshot()
                 testButton.isEnabled = finished
                 testButton.text = if (finished) "重新测试" else "测试进行中…"
+                cancelButton.visibility = if (finished) View.GONE else View.VISIBLE
+                cancelButton.isEnabled = !finished
             }
+        }
+        cancelButton.setOnClickListener {
+            if (modelPerformanceTestInProgress) {
+                modelPerformanceTestCancelled = true
+                cancelButton.isEnabled = false
+                cancelButton.text = "正在停止…"
+                report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
+            }
+        }
+        dialog.setOnDismissListener {
+            if (modelPerformanceTestInProgress) modelPerformanceTestCancelled = true
         }
         dialog.show()
     }
@@ -6540,6 +6564,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val beforeTestSnapshot = captureModelDeviceSnapshot()
+        modelPerformanceTestCancelled = false
         modelPerformanceTestInProgress = true
         nativeTtsBusy = true
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -6590,7 +6615,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         val result = recognizer.transcribe(
                             samples,
-                            SpeechRecognitionMode.ITALIAN
+                            SpeechRecognitionMode.ITALIAN,
+                            isCancelled = { modelPerformanceTestCancelled || activityDestroyed }
                         )
                         asrInferenceMs = result.elapsedMs
                         // The recognized text is deliberately discarded: this is
@@ -6617,7 +6643,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         false
                     )
                 }
-                if (asrPassed && asrInferencePassed) {
+                if (modelPerformanceTestCancelled) {
+                    ttsNote = "测试已取消，未继续三模型测试。"
+                } else if (asrPassed && asrInferencePassed) {
                     val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
                     val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
                     ttsNote = when {
@@ -6652,6 +6680,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                     backbone.absolutePath, decoder.absolutePath
                                 )
+                                if (modelPerformanceTestCancelled || activityDestroyed) {
+                                    throw InterruptedException("用户已取消测试。")
+                                }
                                 if (!loaded) {
                                     throw IllegalStateException(
                                         runCatching { NativeVoiceEngine.nativeGetTtsLoadError() }
@@ -6688,6 +6719,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     }
+                }
+                if (modelPerformanceTestCancelled) {
+                    ttsPassed = false
+                    ttsNote = "测试已取消，未继续或未完成三模型检查。"
+                } else if (!asrPassed || !asrInferencePassed) {
+                    ttsNote = "Whisper 推理阶段未通过，已跳过三模型测试。"
                 }
                 afterAsr = captureModelDeviceSnapshot()
                 val recommendation = ModelPerformanceAdvisor.recommendation(
@@ -6728,6 +6765,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lease.close()
                     nativeTtsBusy = false
                     modelPerformanceTestInProgress = false
+                    modelPerformanceTestCancelled = false
                     mainHandler.post {
                         if (!activityDestroyed) {
                             onUpdate(lastModelPerformanceReport ?: "性能测试已结束，请查看测试建议。", true)
