@@ -6443,8 +6443,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ttsNote = "三模型测试未通过：" + (error.message ?: error.javaClass.simpleName)
                         } finally {
                             if (ttsLoadAttempted) {
-                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                                nativeTtsReady = false
+                                val released = runCatching {
+                                    NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                }.isSuccess
+                                nativeTtsReady = !released
+                                if (!released) {
+                                    ttsPassed = false
+                                    ttsNote += " 原生运行时未能确认释放，应用将保留已驻留状态并停止后续压力测试。"
+                                }
                                 ttsLoadAttempted = false
                             }
                         }
