@@ -52,6 +52,15 @@ object VocabularyReview {
     const val AGAIN_DELAY_MS = 10 * 60 * 1000L
     const val CORRECT_STREAK_TO_CLEAR_MISTAKE = 3
 
+    /**
+     * Fresh built-in catalog entries belong to level learning, not the due-review
+     * queue. Personal cards and previously attempted catalog cards enter spaced
+     * repetition as soon as they have a review history or an active mistake.
+     */
+    fun isDueForReview(card: VocabularyCard, now: Long): Boolean =
+        card.dueAt <= now &&
+            (!card.isCatalogEntry || card.repetitions > 0 || card.mistakeActive || card.lapses > 0)
+
     fun schedule(card: VocabularyCard, grade: VocabularyGrade, now: Long): VocabularyCard {
         var ease = card.easeFactor.coerceIn(1.3, 3.0)
         var repetitions = card.repetitions
