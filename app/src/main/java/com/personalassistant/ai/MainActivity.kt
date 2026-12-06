@@ -6411,9 +6411,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             memoryDetail.text = "系统可用内存：%.1f GB".format(Locale.ROOT, snapshot.availableMemoryMb / 1024.0)
             advancedDetail.text = "应用自身内存占用：约 %.0f MB（PSS）".format(Locale.ROOT, snapshot.processPssMb.toDouble())
             thermalValue.text = ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus)
-            thermalValue.setTextColor(when (snapshot.thermalStatus) {
-                in ModelPerformanceAdvisor.THERMAL_SEVERE..Int.MAX_VALUE -> 0xFFB42318.toInt()
-                ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
+            thermalValue.setTextColor(when {
+                snapshot.thermalStatus < 0 -> 0xFF64748B.toInt()
+                snapshot.thermalStatus >= ModelPerformanceAdvisor.THERMAL_SEVERE -> 0xFFB42318.toInt()
+                snapshot.thermalStatus == ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
                 else -> 0xFF18794E.toInt()
             })
             chatValue.text = if (snapshot.chatResident) "已驻留" else "未加载"
