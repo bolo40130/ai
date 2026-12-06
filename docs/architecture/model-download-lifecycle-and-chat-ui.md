@@ -206,3 +206,10 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Fixed the matching cancellation path: pressing Stop while a chat draft is waiting for the model now clears the queued draft and resume flag, so a user-cancelled message cannot unexpectedly send after a later model load.
 - Source commits: 922a6e7 (resume after first model download) and 7d9190f (cancel pending model-load send).
 - Validation remains pending: no Gradle build, unit-test execution, emulator interaction, or physical-device chat test has been run for these changes.
+
+## Chat recovery after native inference errors (2026-12-06)
+
+- A terminal LiteRT-LM inference error previously cleared the generating flags and surfaced the error while retaining the same Conversation instance. A native failure can leave that conversation unusable, causing subsequent turns to fail until the user reloads the model.
+- The error path now queues recovery on the serialized model worker. It closes the failed conversation and creates a fresh chat conversation from the current Engine before reporting the original inference error and permitting another turn.
+- Recovery is serialized with Activity teardown through the existing generation lifecycle lock. If teardown wins, recovery does not allocate another conversation. If recovery itself fails, the engine is marked not-ready so the UI must reload rather than reuse an uncertain session; an out-of-memory failure releases the runtime.
+- This is a source-level recovery improvement only. Build, unit/instrumentation tests, emulator checks, and ROG Phone 7 repeated-turn / fault-injection validation remain pending.
