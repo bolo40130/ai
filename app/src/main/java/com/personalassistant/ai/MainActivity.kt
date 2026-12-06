@@ -3022,7 +3022,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activityDestroyed) return
         val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
             (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating)
-        val chatActive = pendingChatRequest != null || engineGenerating ||
+        // A message waiting for model verification/download is cancellable too;
+        // otherwise the Stop control stays disabled during the longest wait.
+        val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad || engineGenerating ||
             (activeChatLease != null && !memorySendInProgress)
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
             pendingManualTtsCompletions.isNotEmpty()
