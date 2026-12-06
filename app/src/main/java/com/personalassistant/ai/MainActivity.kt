@@ -3717,7 +3717,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memoryStore.vocabulary() to memoryStore.italianGrammarCorrections(10)
             },
             onSuccess = { (cards, corrections) ->
-                val due = cards.count { it.dueAt <= System.currentTimeMillis() }
+                val due = cards.count { VocabularyReview.isDueForReview(it, System.currentTimeMillis()) }
                 val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
                 val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
                     "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
@@ -3729,7 +3729,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         when (which) {
                             0 -> showGrammarCorrectionHistory()
                             1 -> showGrammarCorrectionDialog()
-                            2 -> showVocabularyNotebook()
+                            2 -> showDueVocabulary()
                         }
                     }
                     .setNegativeButton("关闭", null)
