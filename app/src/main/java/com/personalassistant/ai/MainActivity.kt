@@ -6591,7 +6591,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     modelPerformanceTestInProgress = false
                     mainHandler.post {
                         if (!activityDestroyed) {
-                            onUpdate(modelStatusText(captureModelDeviceSnapshot()), true)
+                            onUpdate(lastModelPerformanceReport ?: "性能测试已结束，请查看测试建议。", true)
                         }
                     }
                 }
