@@ -1254,7 +1254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatScreen.addView(controls, composerParams)
 
         fun styleButtonsRecursively(view: View) {
-            if (view is Button && view !== toolsTabButton) {
+            if (view is Button && view !== toolsTabButton && view !== learningTabButton) {
                 val label = view.text?.toString().orEmpty()
                 val isPrimary = label == "发送" || label.contains("开始学习") ||
                     label.contains("开始复习") || label.contains("继续下载 / 安装")
