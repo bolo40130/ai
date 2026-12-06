@@ -2380,6 +2380,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } else {
                                     ttsLoadAttempted = true
                                 ttsLoadAttempted = true
+                                ttsLoadAttempted = true
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
