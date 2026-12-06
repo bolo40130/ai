@@ -5869,7 +5869,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
         val sourcePins = listOf(
             MODEL_SOURCE_REVISION.take(8) to EXPECTED_SHA256,
-            "asr-models" to "GitHub Release asset digest (dynamic)",
+            "asr-models" to "dynamic",
             SPEAKER_ENCODER_SOURCE_REVISION.take(8) to SPEAKER_ENCODER_SHA256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.backbone.sha256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.decoder.sha256
@@ -5918,7 +5918,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ).label
             val (revision, expectedSha) = sourcePins[index]
             val shaLabel = if (index == 1) "清单SHA" else "SHA"
-            "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel ${expectedSha.take(8)}"
+            val shaValue = if (index == 1) "自动获取" else expectedSha.take(8)
+            "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel $shaValue"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("本地模型管理（可用空间：${available} MB）")
