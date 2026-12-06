@@ -2379,6 +2379,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     false
                                 } else {
                                     ttsLoadAttempted = true
+                                ttsLoadAttempted = true
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
@@ -6375,7 +6376,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyExecutor.execute {
                 var asrPassed = false
                 var ttsPassed = false
-                var ttsLoadedByTest = false
                 var ttsLoadAttempted = false
                 var asrError: String? = null
                 var ttsNote = "未测试语音合成。"
@@ -6428,7 +6428,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             ?: "语音合成运行时加载失败。"
                                     )
                                 }
-                                ttsLoadedByTest = true
                                 nativeTtsReady = true
                                 val duringThree = captureModelDeviceSnapshot()
                                 ttsPassed = !duringThree.lowMemory &&
@@ -6446,7 +6445,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (ttsLoadAttempted) {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 nativeTtsReady = false
-                                ttsLoadedByTest = false
                                 ttsLoadAttempted = false
                             }
                         }
