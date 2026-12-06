@@ -251,6 +251,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var receiverRegistered = false
     @Volatile private var pendingMemoryError: String? = null
     @Volatile private var activityDestroyed = false
+    @Volatile private var modelPerformanceTestInProgress = false
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
@@ -1077,7 +1078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showPortableBackupMenu() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "设备性能诊断"
+            text = "设备性能与模型管理"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
         toolsContent.addView(TextView(this).apply {
@@ -6254,49 +6255,225 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showDevicePerformanceDiagnostics() {
-        val pssMb = android.os.Debug.getPss() / 1024.0
-        val nativeHeapMb = android.os.Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
-        val runtime = Runtime.getRuntime()
-        val heapUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024.0 * 1024.0)
-        val heapMaxMb = runtime.maxMemory() / (1024.0 * 1024.0)
+    private fun captureModelDeviceSnapshot(): ModelDeviceSnapshot {
         val memoryInfo = android.app.ActivityManager.MemoryInfo()
         (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
-        val systemAvailableMb = memoryInfo.availMem / (1024.0 * 1024.0)
-        val scheduler = AppWorkGate.diagnosticsSnapshot()
-        val activeTask = scheduler.activeTask?.name ?: "空闲"
-        val queuedTasks = scheduler.pendingCount
-        val leaseAgeSeconds = scheduler.activeLeaseAgeMs / 1000L
-        val oldestWaitSeconds = scheduler.oldestPendingWaitMs / 1000L
-        val schedulerWarning = if (scheduler.activeTask != null && scheduler.activeLeaseAgeMs >= 120_000L) {
-            "；警告：当前租约已持续超过 120 秒，请检查对应任务是否仍在运行"
-        } else ""
         val thermal = if (Build.VERSION.SDK_INT >= 29) {
-            val power = getSystemService(android.os.PowerManager::class.java)
-            when (power.currentThermalStatus) {
-                android.os.PowerManager.THERMAL_STATUS_NONE -> "正常"
-                android.os.PowerManager.THERMAL_STATUS_LIGHT -> "轻微"
-                android.os.PowerManager.THERMAL_STATUS_MODERATE -> "中等"
-                android.os.PowerManager.THERMAL_STATUS_SEVERE -> "严重"
-                android.os.PowerManager.THERMAL_STATUS_CRITICAL -> "临界"
-                android.os.PowerManager.THERMAL_STATUS_EMERGENCY -> "紧急"
-                android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "系统热关机"
-                else -> "未知"
-            }
-        } else "系统版本不提供热状态"
-        val report = "进程 PSS：%.1f MB\nNative Heap：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统可用内存：%.1f MB（低内存：%s）\n资源任务：%s（已持有 %d 秒；等待 %d 个，最久 %d 秒，首位 %s）%s\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
-            Locale.ROOT, pssMb, nativeHeapMb, heapUsedMb, heapMaxMb, systemAvailableMb,
-            if (memoryInfo.lowMemory) "是" else "否", activeTask, leaseAgeSeconds, queuedTasks,
-            oldestWaitSeconds, scheduler.oldestPendingTask?.name ?: "无", schedulerWarning, thermal,
-            if (localEngine.isReady) "已加载" else "未加载",
-            if (asrEngine != null) "已加载" else "未加载",
-            if (nativeTtsReady) "已加载" else "未加载"
+            runCatching {
+                getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: -1
+            }.getOrDefault(-1)
+        } else -1
+        return ModelDeviceSnapshot(
+            processPssMb = android.os.Debug.getPss() / 1024,
+            availableMemoryMb = (memoryInfo.availMem / (1024L * 1024L)).toInt(),
+            lowMemory = memoryInfo.lowMemory,
+            thermalStatus = thermal,
+            chatResident = ::localEngine.isInitialized && localEngine.isReady,
+            asrResident = asrEngine != null,
+            ttsResident = nativeTtsReady
         )
-        AlertDialog.Builder(this)
-            .setTitle("设备性能快照")
-            .setMessage(report + "\n\n这是瞬时快照，不是长时间 CPU/功耗测试。")
-            .setPositiveButton("关闭", null)
-            .show()
+    }
+
+    private fun modelStatusText(snapshot: ModelDeviceSnapshot): String {
+        val memoryGb = snapshot.availableMemoryMb / 1024.0
+        fun resident(value: Boolean) = if (value) "已驻留" else "未加载"
+        return buildString {
+            append("手机状态：")
+            append(when {
+                snapshot.lowMemory || snapshot.availableMemoryMb < 1_500 -> "内存紧张"
+                snapshot.availableMemoryMb < 3_000 -> "内存一般"
+                else -> "运行正常"
+            })
+            append("\n系统可用内存：%.1f GB".format(Locale.ROOT, memoryGb))
+            append("\n温度状态：").append(ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus))
+            append("\n\n模型驻留情况")
+            append("\n聊天模型：").append(resident(snapshot.chatResident))
+            append("\n离线语音识别：").append(resident(snapshot.asrResident))
+            append("\n语音合成：").append(resident(snapshot.ttsResident))
+            append("\n\n")
+            append(lastModelPerformanceReport ?: "尚未进行性能测试。点击“一键性能测试”，应用会检查聊天 + 语音识别，并在内存和温度允许时尝试三模型共存。")
+        }
+    }
+
+    @Volatile private var lastModelPerformanceReport: String? = null
+
+    private fun showDevicePerformanceDiagnostics() {
+        val status = TextView(this).apply {
+            textSize = 15f
+            setTextColor(0xFF243247.toInt())
+            text = modelStatusText(captureModelDeviceSnapshot())
+        }
+        val testButton = Button(this).apply {
+            text = if (modelPerformanceTestInProgress) "正在测试…" else "一键性能测试"
+            isEnabled = !modelPerformanceTestInProgress
+        }
+        val refreshButton = Button(this).apply {
+            text = "刷新状态"
+            setOnClickListener { status.text = modelStatusText(captureModelDeviceSnapshot()) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (18 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+            addView(status)
+            addView(testButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(refreshButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("设备性能与模型管理")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("关闭", null)
+            .create()
+        testButton.setOnClickListener {
+            if (modelPerformanceTestInProgress) return@setOnClickListener
+            testButton.isEnabled = false
+            testButton.text = "正在测试…"
+            status.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
+            runOneTapModelPerformanceTest { message, finished ->
+                if (activityDestroyed || !dialog.isShowing) return@runOneTapModelPerformanceTest
+                status.text = message
+                testButton.isEnabled = finished
+                testButton.text = if (finished) "重新测试" else "测试进行中…"
+            }
+        }
+        dialog.show()
+    }
+
+    private fun runOneTapModelPerformanceTest(onUpdate: (String, Boolean) -> Unit) {
+        if (modelPerformanceTestInProgress) return
+        if (!::localEngine.isInitialized || !localEngine.isReady) {
+            onUpdate("请先下载并加载本地聊天模型，再进行共存测试。", true)
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            onUpdate("请先下载并安装离线 Whisper 语音识别模型，再进行共存测试。", true)
+            return
+        }
+        if (localEngine.isGenerating || asrBusy || asrRecorder.isCaptureActive() ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            backupBusy || voiceImportInProgress || voicePrepareInProgress ||
+            AppStorageCoordinator.asrModelInstallInProgress
+        ) {
+            onUpdate("当前有模型或数据任务正在运行。请等任务结束后再测试。", true)
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
+        if (lease == null) {
+            onUpdate("设备正在处理其他任务，请稍后再测试。", true)
+            return
+        }
+        modelPerformanceTestInProgress = true
+        nativeTtsBusy = true
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        onUpdate("测试 1/2：检查聊天模型与离线语音识别共存…", false)
+        try {
+            verifyExecutor.execute {
+                var asrPassed = false
+                var ttsPassed = false
+                var ttsLoadedByTest = false
+                var asrError: String? = null
+                var ttsNote = "未测试语音合成。"
+                try {
+                    if (asrEngine == null) {
+                        val files = asrModelManager.installedModel()
+                            ?: throw IllegalStateException("离线识别模型校验失败，请重新安装。")
+                        val candidate = OfflineWhisperEngine(files, numThreads = 4)
+                        synchronized(asrEngineLock) {
+                            if (asrEngine == null) asrEngine = candidate else candidate.close()
+                        }
+                    }
+                    asrPassed = asrEngine != null && localEngine.isReady
+                } catch (error: Throwable) {
+                    asrError = error.message ?: error.javaClass.simpleName
+                }
+                var afterAsr = captureModelDeviceSnapshot()
+                if (asrPassed) {
+                    val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
+                    val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
+                    ttsNote = when {
+                        !backbone.isFile || !decoder.isFile ->
+                            "语音合成模型文件尚未完整安装，已跳过三模型测试。"
+                        !ModelPerformanceAdvisor.canProbeTts(afterAsr) ->
+                            "为避免内存不足或手机过热，已跳过高负载语音合成测试。"
+                        else -> "正在检查三模型共存…"
+                    }
+                    if (ttsNote == "正在检查三模型共存…") {
+                        try {
+                            if (!TtsModelStore.isValid(backbone, TtsModelStore.backbone) ||
+                                !TtsModelStore.isValid(decoder, TtsModelStore.decoder)
+                            ) throw IllegalStateException("语音合成模型文件未通过完整性校验。")
+                            if (nativeTtsReady) {
+                                ttsPassed = true
+                                ttsNote = "语音合成原本已驻留，检测到三模型共存。"
+                            } else {
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                                }
+                                val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                    backbone.absolutePath, decoder.absolutePath
+                                )
+                                if (!loaded) {
+                                    throw IllegalStateException(
+                                        runCatching { NativeVoiceEngine.nativeGetTtsLoadError() }
+                                            .getOrNull()?.takeIf { it.isNotBlank() }
+                                            ?: "语音合成运行时加载失败。"
+                                    )
+                                }
+                                ttsLoadedByTest = true
+                                nativeTtsReady = true
+                                val duringThree = captureModelDeviceSnapshot()
+                                ttsPassed = !duringThree.lowMemory &&
+                                    duringThree.availableMemoryMb >= 1_500 &&
+                                    duringThree.thermalStatus < ModelPerformanceAdvisor.THERMAL_MODERATE
+                                ttsNote = if (ttsPassed) {
+                                    "三模型加载成功，测试期间内存和温度仍在可接受范围。"
+                                } else {
+                                    "三模型虽然加载成功，但内存余量或温度不理想，不建议同时常驻。"
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            ttsNote = "三模型测试未通过：" + (error.message ?: error.javaClass.simpleName)
+                        } finally {
+                            if (ttsLoadedByTest) {
+                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
+                                nativeTtsReady = false
+                                ttsLoadedByTest = false
+                            }
+                        }
+                    }
+                }
+                afterAsr = captureModelDeviceSnapshot()
+                val recommendation = ModelPerformanceAdvisor.recommendation(
+                    afterAsr, asrPassed, ttsPassed
+                )
+                val report = buildString {
+                    append("测试结果\n")
+                    append("聊天 + 语音识别：").append(if (asrPassed) "加载共存成功" else "未通过").append('\n')
+                    if (asrError != null) append("识别模型原因：").append(asrError).append('\n')
+                    append("三模型测试：").append(ttsNote).append("\n\n")
+                    append("当前系统可用内存：%.1f GB".format(Locale.ROOT, afterAsr.availableMemoryMb / 1024.0))
+                    append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
+                    append("\n\n建议：").append(recommendation)
+                    append("\n\n测试只验证模型加载共存和即时资源余量，不代表 30 分钟稳定性或持续性能已通过。")
+                }
+                lastModelPerformanceReport = report
+                lease.close()
+                nativeTtsBusy = false
+                modelPerformanceTestInProgress = false
+                mainHandler.post {
+                    if (!activityDestroyed) onUpdate(modelStatusText(captureModelDeviceSnapshot()), true)
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            lease.close()
+            nativeTtsBusy = false
+            modelPerformanceTestInProgress = false
+            onUpdate("无法启动性能测试任务，请稍后重试。", true)
+        }
     }
 
     private fun showPortableBackupMenu() {
