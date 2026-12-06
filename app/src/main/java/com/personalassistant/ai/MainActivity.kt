@@ -672,7 +672,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val now = System.currentTimeMillis()
                         val due = cards.count { VocabularyReview.isDueForReview(it, now) }
                         val mistakes = cards.count { it.mistakeActive }
-                        val practiced = cards.count { it.repetitions > 0 }
+                        val practiced = cards.count { it.repetitions > 0 || it.lapses > 0 }
                         "${cards.size} 个词条 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
                     },
                     onSuccess = { learningOverview.text = it },
@@ -3922,7 +3922,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 levels.forEach { level ->
                     val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
                     val count = levelCards.size
-                    val practiced = levelCards.count { it.repetitions > 0 }
+                    val practiced = levelCards.count { it.repetitions > 0 || it.lapses > 0 }
                     val levelDue = levelCards.count { VocabularyReview.isDueForReview(it, now) }
                     val levelMistakes = levelCards.count { it.mistakeActive }
                     val levelCard = LinearLayout(this).apply {
