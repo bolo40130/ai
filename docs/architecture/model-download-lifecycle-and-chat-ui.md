@@ -173,3 +173,13 @@ The installer now obtains the SHA-256 digest for the exact `checksum.txt` asset 
 The release metadata was checked during this change: the current `checksum.txt` asset reports SHA-256 `2b6f5ae42c26155cddb4d588da61b70140d93f4047470e2be5eab54b0eee8a1f`, size 69,635 bytes, updated 2026-12-05. A unit test covers exact-asset selection, malformed/missing digest rejection, and duplicate asset rejection.
 
 This removes the permanent stale-hash failure mode. It does not yet constitute a successful device download: build/test execution and a real 116,204,861-byte archive download plus checksum verification remain required before declaring the download path validated.
+
+
+### Download resilience follow-up (2026-12-06)
+
+- Added a bounded two-attempt refresh for the checksum manifest: each attempt fetches fresh GitHub release metadata and then fetches the manifest; a digest mismatch triggers one complete metadata+manifest retry. The installer still fails closed after the second mismatch. Both requests ask intermediaries not to reuse cached responses.
+- Wired the existing overflow-safe `ModelDownloadStoragePolicy` into ASR install preflight. The required capacity is the remaining archive bytes plus the extraction safety margin, and the check runs before network transfer.
+- Existing partial downloads remain resumable only when the server returns a valid HTTP 206 response with the exact requested Content-Range; if the server ignores Range and returns HTTP 200, the installer restarts from byte zero rather than appending. The final archive length and SHA-256 remain mandatory.
+- Existing extraction writes only the three required regular files, rejects duplicate names, bounds each extracted file, checks copied lengths, and publishes only after verification. The existing tests cover content-range parsing, rollback, cancellation, and model file completeness.
+- Source-only follow-up commits: e0ea068abad43d89cdaf6b4695eceef692892200 (manifest race retry and storage policy integration), 29fcebefd5ee7789bc6efc20aa7703d708bb3b4b (verification comment).
+- Validation remains pending: no Gradle build, unit/instrumentation suite, live full-archive transfer, or physical-device install has been run in this pass.
