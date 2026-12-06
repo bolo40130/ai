@@ -6043,16 +6043,96 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val shaValue = if (index == 1) "自动获取" else expectedSha.take(8)
             "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel $shaValue"
         }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("本地模型管理（可用空间：${available} MB）")
-            .setItems(labels) { _, which ->
-                val (name, file) = entries[which]
-                if (isManagedModelTransferActive(which)) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(10))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        header.addView(TextView(this).apply {
+            text = "MODEL LIBRARY  ·  离线模型"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFD8EDE2.toInt())
+        })
+        header.addView(TextView(this).apply {
+            text = "模型管理"
+            textSize = 22f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        header.addView(TextView(this).apply {
+            text = "可用空间  ${available} MB  ·  点击模型查看下载或删除操作"
+            textSize = 12f
+            setTextColor(0xFFE4F1EA.toInt())
+        })
+        panel.addView(header)
+        entries.forEachIndexed { index, (name, file) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(17).toFloat()
+                    setStroke(dp(1), 0xFFDDE9E1.toInt())
+                }
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+            }
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(TextView(this).apply {
+                text = name
+                textSize = 14f
+                setTextColor(0xFF244B39.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val status = labels[index].substringAfter(" · ").substringBefore(" · ")
+            titleRow.addView(TextView(this).apply {
+                text = status
+                textSize = 10f
+                setTextColor(0xFF246A51.toInt())
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFE4F0E8.toInt())
+                    cornerRadius = dp(20).toFloat()
+                }
+            })
+            card.addView(titleRow)
+            card.addView(TextView(this).apply {
+                text = labels[index].substringAfter(" · ", labels[index])
+                textSize = 11f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(6), 0, dp(3))
+            })
+            card.addView(TextView(this).apply {
+                text = if (isManagedModelTransferActive(index)) "点按管理下载任务  ›"
+                    else if (file.exists()) "已安装文件 · 点按可管理  ›"
+                    else "尚未安装 · 点按查看  ›"
+                textSize = 11f
+                setTextColor(0xFF47705A.toInt())
+                setPadding(0, dp(5), 0, 0)
+            })
+            card.setOnClickListener {
+                if (isManagedModelTransferActive(index)) {
                     AlertDialog.Builder(this)
-                        .setTitle("取消${name}下载？")
+                        .setTitle("取消$name下载？")
                         .setMessage("取消后，已完成校验的其他模型不会受影响。离线 Whisper 会保留可验证的部分下载数据，之后可以继续。")
                         .setNegativeButton("继续下载", null)
-                        .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(which, name) }
+                        .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(index, name) }
                         .show()
                 } else if (!file.exists()) {
                     engineStatus.text = "$name 尚未安装，无需删除。"
@@ -6061,10 +6141,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setTitle("删除$name？")
                         .setMessage("删除后不会影响加密记忆和声音档案；需要时可以重新下载模型。")
                         .setNegativeButton("取消", null)
-                        .setPositiveButton("删除") { _, _ -> deleteManagedModel(which, file, name) }
+                        .setPositiveButton("删除") { _, _ -> deleteManagedModel(index, file, name) }
                         .show()
                 }
             }
+            panel.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(9) })
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel)
+        }
+        AlertDialog.Builder(this)
+            .setView(scroll)
             .setNegativeButton("关闭", null)
             .show()
     }
