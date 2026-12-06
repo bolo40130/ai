@@ -238,3 +238,12 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - The one-tap test remains an explicit user action. The screen does not automatically load or unload models when opened.
 - Fixed the malformed nested try/catch/finally in the performance test worker that had closed the Activity class scope early, and converted Debug.getPss() to the Int expected by the snapshot data class.
 - This is a source/UI implementation only until the new Android and native CI runs pass. No ROG Phone 7 device validation or 30-minute endurance test is claimed.
+
+## Model performance test persistence and progress (2026-12-06)
+
+- The device performance page now restores the latest completed model-coexistence report from a dedicated local SharedPreferences file after the Activity/process is recreated.
+- A completed or interrupted test records its report and completion timestamp locally. When available, the record also stores the ASR and TTS pass flags plus the memory, PSS, thermal, and low-memory snapshot used for the recommendation.
+- The page displays the last-test time and whether the report is persisted locally. A failed preference commit is surfaced instead of silently claiming the result was saved.
+- The one-tap test now reports the Whisper initialization/check phase, the chat+ASR residency result, and whether the TTS stage is being attempted or safely skipped. These are progress updates from the actual test path, not simulated percentages.
+- The test still measures model initialization/co-residency and an immediate resource snapshot only. It does not yet execute a speech-recognition decode or a TTS generation, and it does not establish 30-minute stability. No ROG Phone 7 device validation has been performed.
+- Validation remains pending: the Android Debug workflow failed while Maven Central returned HTTP 429 for the `jsr305` POM; the native ARM64 workflow completed successfully. The source changes have not yet passed a complete Android build/unit-test run.
