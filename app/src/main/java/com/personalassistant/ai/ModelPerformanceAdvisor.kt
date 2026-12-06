@@ -33,6 +33,11 @@ internal object ModelPerformanceAdvisor {
         else -> "未知"
     }
 
+    fun canProbeAsr(snapshot: ModelDeviceSnapshot): Boolean =
+        !snapshot.lowMemory &&
+            snapshot.availableMemoryMb >= 2_500 &&
+            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= THERMAL_MODERATE)
+
     fun canProbeTts(snapshot: ModelDeviceSnapshot): Boolean =
         !snapshot.lowMemory &&
             snapshot.availableMemoryMb >= 6_000 &&
