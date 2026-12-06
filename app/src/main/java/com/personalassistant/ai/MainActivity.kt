@@ -4627,6 +4627,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         "重试下载离线模型"
                     }
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
                 }
             } finally {
