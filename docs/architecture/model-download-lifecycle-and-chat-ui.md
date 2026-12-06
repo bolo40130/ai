@@ -186,3 +186,14 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 
 - Follow-up source audit caught and removed one stale UI diagnostics reference to the deleted `CHECKSUM_MANIFEST_SHA256` constant in `MainActivity.kt`; the model inventory now labels the checksum as dynamically retrieved rather than displaying a fake/truncated digest. This is a source-level compile blocker avoided before the next build (commit 1555289b0d0c9e2f1a443357342adfcd30a58a97).
 - The low-storage failure message now reports both currently available space and the required capacity, rounded up to MB, so the user can tell how much storage to free (commit 137d005929740f26481ccefa3608b9d068f644b5).
+
+
+
+### ASR transfer feedback and failure recovery follow-up (2026-12-06)
+
+- Added a real horizontal progress indicator to the offline Whisper task card. It switches between indeterminate preparation/verification/extraction states and a determinate download percentage, and is hidden after success, failure, or cancellation.
+- The progress indicator is restored when the Activity refresh loop observes an installation that is still running; the transfer callback continues to publish the live byte percentage, speed, and ETA.
+- Added user-facing failure classification for DNS resolution, TLS handshake, connect/read timeout, connection refusal, low storage, GitHub API rate limiting, and common HTTP status failures. The formatter avoids exposing raw hostnames and local filesystem paths, while preserving integrity-failure details such as SHA-256 mismatch.
+- Added focused formatter tests for DNS privacy, TLS/timeouts/connectivity, GitHub rate limiting/HTTP 5xx, and checksum failure detail.
+- Source commits: 45062f3 (progress bar), ae75032 (failure formatter), 53d2114 (formatter tests), 1d5c4b6 (wire actionable errors into ASR status), and 73bd938 (restore progress indicator during Activity refresh).
+- This remains source-level implementation only. No Gradle compilation, unit-test execution, emulator validation, full model download, or ROG Phone 7 verification has been performed yet.
