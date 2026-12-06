@@ -27,6 +27,14 @@ class ModelPerformanceAdvisorTest {
         assertEquals("充足", ModelPerformanceAdvisor.memoryLabel(snapshot(8_000)))
     }
 
+    @Test fun blocksAsrProbeWhenMemoryOrThermalHeadroomIsUnsafe() {
+        assertTrue(ModelPerformanceAdvisor.canProbeAsr(snapshot(3_000)))
+        assertFalse(ModelPerformanceAdvisor.canProbeAsr(snapshot(2_499)))
+        assertFalse(ModelPerformanceAdvisor.canProbeAsr(snapshot(8_000, lowMemory = true)))
+        assertFalse(ModelPerformanceAdvisor.canProbeAsr(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_SEVERE)))
+        assertTrue(ModelPerformanceAdvisor.canProbeAsr(snapshot(8_000, thermal = -1)))
+    }
+
     @Test fun onlyAllowsTtsStressProbeWithLargeCoolMemoryHeadroom() {
         assertTrue(ModelPerformanceAdvisor.canProbeTts(snapshot(7_000)))
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(5_999)))
