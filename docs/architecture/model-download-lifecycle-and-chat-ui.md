@@ -144,3 +144,12 @@ Implemented on the integration branch:
 - Added unit coverage for fresh catalog cards, practiced cards reaching their due time, and the short retry after a mistake.
 
 Commits in this pass include e51b084, 6b07850, 54a35f0, 4d6fb05, and follow-up navigation/runtime-comment fixes. These are source changes only. No Gradle test/build, APK rebuild, or ROG Phone 7 verification has been run in this pass. Do not mark the learning center or due-review behavior as device-verified until that validation is performed.
+
+
+### Interactive usability follow-up (2026-12-06)
+
+- Vocabulary search now has a working **清除** action, a live result count, explicit empty-query guidance, and a no-results explanation. Search results remain live-filtered against Italian headwords and Chinese meanings; selecting a result opens its real recall/detail workflow. This replaces a blank list state that gave no feedback.
+- The streaming-voice toggle now persists its value in the existing voice preferences store and restores it on app startup. Previously the toggle only changed an in-memory flag and silently reset after process restart.
+- These changes are committed as 781f651cbce851e005df668403928d7944de6264 and 3afe6c3ac7a6407a1b5a42ca5f98ff74fb720ae3.
+- Static source review confirms the streaming flag is consumed by the streaming speech pipeline; persistence makes the visible setting survive app restarts.
+- No build, automated tests, APK rebuild, or physical-device interaction test has been run for these two commits. They remain **implemented, not yet validated**.
