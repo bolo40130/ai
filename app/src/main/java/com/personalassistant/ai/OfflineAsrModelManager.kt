@@ -511,8 +511,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         destination: File,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
-        // Preserve partial data after network failure or cancellation; the pinned
-        // SHA-256 remains the final authority before any archive is extracted.
+        // Preserve partial data after network failure or cancellation; the archive
+        // SHA-256 from the freshly verified upstream manifest remains authoritative.
         if (destination.length() > ARCHIVE_BYTES) destination.delete()
         var offset = destination.length()
         if (offset == ARCHIVE_BYTES) {
