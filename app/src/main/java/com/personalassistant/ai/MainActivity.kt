@@ -4074,6 +4074,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularySearch(cards: List<VocabularyCard>) {
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
