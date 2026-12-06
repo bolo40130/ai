@@ -6516,23 +6516,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
-    private fun createSyntheticAsrProbeSamples(): FloatArray {
-        // A short, deterministic non-speech chirp exercises the real Whisper
-        // encoder/decoder without recording, playing, storing, or uploading audio.
-        val sampleRate = 16_000
-        val sampleCount = sampleRate * 2
-        return FloatArray(sampleCount) { index ->
-            val time = index.toDouble() / sampleRate
-            val frequency = 150.0 + 40.0 * kotlin.math.sin(2.0 * Math.PI * 2.0 * time)
-            val phase = 2.0 * Math.PI * frequency * time
-            (0.08 * (
-                kotlin.math.sin(phase) +
-                    0.4 * kotlin.math.sin(phase * 2.0) +
-                    0.2 * kotlin.math.sin(phase * 3.0)
-                )).toFloat().coerceIn(-1.0f, 1.0f)
-        }
-    }
-
     private fun runOneTapModelPerformanceTest(onUpdate: (String, Boolean) -> Unit) {
         if (modelPerformanceTestInProgress) return
         if (!::localEngine.isInitialized || !localEngine.isReady) {
@@ -6600,12 +6583,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         val recognizer = synchronized(asrEngineLock) { asrEngine }
                             ?: throw IllegalStateException("Whisper 引擎未能保持驻留。")
-                        probeSamples = createSyntheticAsrProbeSamples()
-                        check(OfflineSpeechChunker.splitRanges(probeSamples).isNotEmpty()) {
+                        val samples = ModelPerformanceProbeAudio.syntheticAsrProbeSamples()
+                        probeSamples = samples
+                        check(OfflineSpeechChunker.splitRanges(samples).isNotEmpty()) {
                             "合成测试信号未通过语音片段检测。"
                         }
                         val result = recognizer.transcribe(
-                            probeSamples,
+                            samples,
                             SpeechRecognitionMode.ITALIAN
                         )
                         asrInferenceMs = result.elapsedMs
