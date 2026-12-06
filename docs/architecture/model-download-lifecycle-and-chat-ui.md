@@ -230,3 +230,11 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - The report explicitly distinguishes a successful load/co-residency probe from the separate 30-minute stability and sustained-performance acceptance gate. Android available-memory and thermal signals are advisory and cannot guarantee the OS will not reclaim memory.
 - Added unit coverage for plain-language memory/thermal labels, TTS safety thresholds, and recommendation gating.
 - Not yet build/test/device-validated. The three-runtime native load probe can still fail due to native allocator/device-specific constraints; thresholds are intentionally conservative.
+## Device performance UI redesign and compile repair (2026-12-06)
+
+- Replaced the plain diagnostic text block with a compact card-based device status screen: memory pressure and available RAM, Android thermal status, chat/Whisper/TTS residency, and a separate performance recommendation panel.
+- Kept process PSS behind an optional advanced-information disclosure so ordinary use does not require interpreting low-level memory numbers.
+- Refresh reads a new live ActivityManager.MemoryInfo, thermal status, process PSS and runtime residency snapshot; values are not demo data.
+- The one-tap test remains an explicit user action. The screen does not automatically load or unload models when opened.
+- Fixed the malformed nested try/catch/finally in the performance test worker that had closed the Activity class scope early, and converted Debug.getPss() to the Int expected by the snapshot data class.
+- This is a source/UI implementation only until the new Android and native CI runs pass. No ROG Phone 7 device validation or 30-minute endurance test is claimed.
