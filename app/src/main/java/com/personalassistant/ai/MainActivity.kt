@@ -4352,38 +4352,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val index = startIndex.coerceIn(0, cards.lastIndex)
         val card = cards[index]
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 20, 36, 8)
+            setPadding(dp(20), dp(17), dp(20), dp(12))
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val progress = TextView(this).apply {
             text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
-            textSize = 14f
-            setTextColor(0xFF168F84.toInt())
+            textSize = 12f
+            setTextColor(0xFF47705A.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(9))
         }
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = cards.size
             this.progress = index + 1
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFDDE9E1.toInt())
         }
         val prompt = TextView(this).apply {
             text = card.chinese
             textSize = 28f
+            setTextColor(0xFF214C39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
-            setPadding(0, 34, 0, 28)
+            setPadding(dp(14), dp(30), dp(14), dp(30))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
         }
         val answer = EditText(this).apply {
             hint = "输入意大利语"
-            textSize = 20f
+            textSize = 18f
+            setTextColor(0xFF244B39.toInt())
             gravity = Gravity.CENTER
             setSingleLine(true)
-            setPadding(18, 12, 18, 12)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(15).toFloat()
+                setStroke(dp(1), 0xFFD7E5DC.toInt())
+            }
         }
         val feedback = TextView(this).apply {
             text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
-            textSize = 13f
-            setPadding(4, 14, 4, 8)
+            textSize = 12f
+            setTextColor(0xFF557064.toInt())
+            setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
         }
         panel.addView(progress)
         panel.addView(bar)
