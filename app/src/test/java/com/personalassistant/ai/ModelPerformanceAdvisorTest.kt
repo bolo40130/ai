@@ -32,6 +32,7 @@ class ModelPerformanceAdvisorTest {
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(5_999)))
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, lowMemory = true)))
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+        assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, thermal = -1)))
     }
 
     @Test fun recommendsOnlyWhatWasActuallyTested() {
