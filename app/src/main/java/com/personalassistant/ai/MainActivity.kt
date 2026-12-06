@@ -6301,16 +6301,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val editor = modelPerformancePrefs.edit()
             .putString("last_report", report)
             .putLong("completed_at", completedAt)
-        asrPassed?.let { editor.putBoolean("asr_passed", it) }
-        ttsPassed?.let { editor.putBoolean("tts_passed", it) }
-        snapshot?.let {
-            editor.putInt("available_memory_mb", it.availableMemoryMb)
-            editor.putInt("process_pss_mb", it.processPssMb)
-            editor.putInt("thermal_status", it.thermalStatus)
-            editor.putBoolean("low_memory", it.lowMemory)
+        if (asrPassed == null) editor.remove("asr_passed")
+        else editor.putBoolean("asr_passed", asrPassed)
+        if (ttsPassed == null) editor.remove("tts_passed")
+        else editor.putBoolean("tts_passed", ttsPassed)
+        if (snapshot == null) {
+            editor.remove("available_memory_mb")
+                .remove("process_pss_mb")
+                .remove("thermal_status")
+                .remove("low_memory")
+        } else {
+            editor.putInt("available_memory_mb", snapshot.availableMemoryMb)
+                .putInt("process_pss_mb", snapshot.processPssMb)
+                .putInt("thermal_status", snapshot.thermalStatus)
+                .putBoolean("low_memory", snapshot.lowMemory)
         }
-        asrLoadMs?.let { editor.putLong("asr_load_ms", it) }
-        ttsLoadMs?.let { editor.putLong("tts_load_ms", it) }
+        if (asrLoadMs == null) editor.remove("asr_load_ms")
+        else editor.putLong("asr_load_ms", asrLoadMs)
+        if (ttsLoadMs == null) editor.remove("tts_load_ms")
+        else editor.putLong("tts_load_ms", ttsLoadMs)
         if (!editor.commit()) {
             lastModelPerformanceReport = report + "\n\n本次结果暂未能保存到本机；请保持页面打开并重试。"
         }
@@ -6614,7 +6623,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 val duringThree = captureModelDeviceSnapshot()
                                 ttsPassed = !duringThree.lowMemory &&
                                     duringThree.availableMemoryMb >= 1_500 &&
-                                    duringThree.thermalStatus < ModelPerformanceAdvisor.THERMAL_MODERATE
+                                    duringThree.thermalStatus in
+                                    ModelPerformanceAdvisor.THERMAL_NONE..ModelPerformanceAdvisor.THERMAL_LIGHT
                                 ttsNote = if (ttsPassed) {
                                     "三模型加载成功，测试期间内存和温度仍在可接受范围。"
                                 } else {
