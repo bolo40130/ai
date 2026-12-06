@@ -6536,6 +6536,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var ttsNote = "未测试语音合成。"
                 try {
                     try {
+                    mainHandler.post {
+                        if (!activityDestroyed) onUpdate("测试 1/2：正在加载并确认 Whisper 识别引擎…", false)
+                    }
                     if (asrEngine == null) {
                         val files = asrModelManager.installedModel()
                             ?: throw IllegalStateException("离线识别模型校验失败，请重新安装。")
@@ -6549,6 +6552,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrError = error.message ?: error.javaClass.simpleName
                 }
                 var afterAsr = captureModelDeviceSnapshot()
+                mainHandler.post {
+                    if (!activityDestroyed) onUpdate(
+                        if (asrPassed) "测试 1/2 完成：聊天模型与 Whisper 已同时驻留。" else "测试 1/2 未通过：无法确认 Whisper 与聊天模型共存。",
+                        false
+                    )
+                }
                 if (asrPassed) {
                     val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
                     val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
@@ -6558,6 +6567,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         !ModelPerformanceAdvisor.canProbeTts(afterAsr) ->
                             "为避免内存不足或手机过热，已跳过高负载语音合成测试。"
                         else -> "正在检查三模型共存…"
+                    }
+                    if (ttsNote != "正在检查三模型共存…") {
+                        mainHandler.post {
+                            if (!activityDestroyed) onUpdate("测试 2/2：三模型测试已跳过。$ttsNote", false)
+                        }
                     }
                     if (ttsNote == "正在检查三模型共存…") {
                         try {
