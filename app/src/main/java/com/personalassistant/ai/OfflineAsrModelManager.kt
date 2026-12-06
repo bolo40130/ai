@@ -110,9 +110,10 @@ data class AsrInstallProgress(
 )
 
 /**
- * Downloads the upstream multilingual Whisper-tiny archive, verifies it against
- * the upstream checksum manifest (whose own SHA-256 is pinned), and atomically
- * publishes only the three model files required by this app.
+ * Downloads the upstream multilingual Whisper-tiny archive, resolves the current
+ * checksum-manifest digest from the exact GitHub Release asset metadata, verifies
+ * the manifest and archive independently, then atomically publishes only the
+ * three model files required by this app.
  */
 class OfflineAsrModelManager(private val modelDirectory: File) {
     private data class FileStamp(val length: Long, val modifiedAt: Long)
