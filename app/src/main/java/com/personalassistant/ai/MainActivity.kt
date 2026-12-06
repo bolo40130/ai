@@ -3923,8 +3923,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 fun cardBackground(): android.graphics.drawable.GradientDrawable =
                     android.graphics.drawable.GradientDrawable().apply {
                         setColor(0xFFFFFFFF.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), 0xFFE7EAF0.toInt())
+                        cornerRadius = dp(19).toFloat()
+                        setStroke(dp(1), 0xFFE2EAE5.toInt())
                     }
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
@@ -3936,13 +3936,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 val content = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(12), dp(18), dp(18))
+                    setPadding(dp(16), dp(16), dp(16), dp(20))
+                    setBackgroundColor(0xFFF1F6F3.toInt())
                 }
-                content.addView(makeText("意大利语词汇库", 23f, 0xFF172033.toInt(), true))
+                val hero = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(19), dp(19), dp(19), dp(19))
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                    ).apply { cornerRadius = dp(23).toFloat() }
+                    elevation = dp(3).toFloat()
+                }
+                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", 10f, 0xFFD8EDE2.toInt(), true))
+                hero.addView(makeText("意大利语词汇库", 24f, 0xFFFFFFFF.toInt(), true).apply {
+                    setPadding(0, dp(7), 0, dp(5))
+                })
+                hero.addView(makeText(
+                    "从 A1 到 B2，循序渐进积累真正常用的意大利语。",
+                    13f, 0xFFE4F1EA.toInt()
+                ))
+                content.addView(hero)
                 content.addView(makeText(
-                    "按 CEFR 等级学习高频词。新词先进入分级练习，学过后才会按记忆计划进入到期复习。",
-                    13f, 0xFF667085.toInt()
-                ).apply { setPadding(0, dp(5), 0, dp(16)) })
+                    "新词按等级练习；完成学习后，才会进入间隔复习。",
+                    12f, 0xFF607568.toInt()
+                ).apply { setPadding(dp(2), dp(12), dp(2), dp(13)) })
 
                 val catalogCount = cards.count { it.isCatalogEntry }
                 val personalCount = cards.count { !it.isCatalogEntry }
@@ -3951,9 +3969,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     weightSum = 3f
                 }
                 listOf(
-                    Triple(catalogCount.toString(), "高频词", 0xFF2563EB.toInt()),
-                    Triple(dueCount.toString(), "待复习", 0xFFD97706.toInt()),
-                    Triple(mistakes.toString(), "错词", 0xFFDC5252.toInt())
+                    Triple(catalogCount.toString(), "高频词", 0xFF246A51.toInt()),
+                    Triple(dueCount.toString(), "待复习", 0xFFB7791F.toInt()),
+                    Triple(mistakes.toString(), "错词", 0xFFB54747.toInt())
                 ).forEach { (value, label, tint) ->
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -4008,7 +4026,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
-                    heading.addView(makeText(level.name, 19f, 0xFF2563EB.toInt(), true))
+                    heading.addView(makeText(level.name, 19f, 0xFF246A51.toInt(), true))
                     heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF344054.toInt(), true),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     heading.addView(makeText("$count 词  ›", 13f, 0xFF667085.toInt()))
@@ -4022,7 +4040,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ).apply {
                         max = count.coerceAtLeast(1)
                         progress = practiced.coerceIn(0, max)
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)))
+                        progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
                     content.addView(levelCard, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(9) })
