@@ -2626,8 +2626,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyDownloadedModel()
                 }
             } else {
-                // Leave the draft visible while the missing model download starts.
-                engineStatus.text = "本地聊天模型尚未下载。消息已保留，正在打开模型下载流程…"
+                // Keep the draft visible and resume the pending send after the
+                // DownloadManager transfer, checksum verification, and model load.
+                queuedChatMessage = message
+                pendingUserSendAfterModelLoad = true
+                engineStatus.text = "本地聊天模型尚未下载。消息已保留，下载并加载完成后会自动发送…"
                 installModel()
             }
             refreshCancelButtonState()
