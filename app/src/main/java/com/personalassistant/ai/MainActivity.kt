@@ -6293,6 +6293,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ttsPassed: Boolean? = null,
         snapshot: ModelDeviceSnapshot? = null,
         asrLoadMs: Long? = null,
+        asrInferenceMs: Long? = null,
         ttsLoadMs: Long? = null
     ) {
         val completedAt = System.currentTimeMillis()
@@ -6318,6 +6319,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (asrLoadMs == null) editor.remove("asr_load_ms")
         else editor.putLong("asr_load_ms", asrLoadMs)
+        if (asrInferenceMs == null) editor.remove("asr_inference_ms")
+        else editor.putLong("asr_inference_ms", asrInferenceMs)
         if (ttsLoadMs == null) editor.remove("tts_load_ms")
         else editor.putLong("tts_load_ms", ttsLoadMs)
         if (!editor.commit()) {
@@ -6513,6 +6516,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun createSyntheticAsrProbeSamples(): FloatArray {
+        // A short, deterministic non-speech chirp exercises the real Whisper
+        // encoder/decoder without recording, playing, storing, or uploading audio.
+        val sampleRate = 16_000
+        val sampleCount = sampleRate * 2
+        return FloatArray(sampleCount) { index ->
+            val time = index.toDouble() / sampleRate
+            val frequency = 150.0 + 40.0 * kotlin.math.sin(2.0 * Math.PI * 2.0 * time)
+            val phase = 2.0 * Math.PI * frequency * time
+            (0.08 * (
+                kotlin.math.sin(phase) +
+                    0.4 * kotlin.math.sin(phase * 2.0) +
+                    0.2 * kotlin.math.sin(phase * 3.0)
+                )).toFloat().coerceIn(-1.0f, 1.0f)
+        }
+    }
+
     private fun runOneTapModelPerformanceTest(onUpdate: (String, Boolean) -> Unit) {
         if (modelPerformanceTestInProgress) return
         if (!::localEngine.isInitialized || !localEngine.isReady) {
@@ -6544,10 +6564,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
                 var asrPassed = false
+                var asrInferencePassed = false
                 var ttsPassed = false
                 var ttsLoadAttempted = false
                 var asrError: String? = null
                 var asrLoadMs: Long? = null
+                var asrInferenceMs: Long? = null
                 var ttsLoadMs: Long? = null
                 var ttsNote = "未测试语音合成。"
                 try {
@@ -6570,13 +6592,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrError = error.message ?: error.javaClass.simpleName
                 }
                 var afterAsr = captureModelDeviceSnapshot()
+                if (asrPassed) {
+                    var probeSamples: FloatArray? = null
+                    try {
+                        mainHandler.post {
+                            if (!activityDestroyed) onUpdate("测试 1/2：正在执行一次本地合成信号识别，检查真实 Whisper 推理…", false)
+                        }
+                        val recognizer = synchronized(asrEngineLock) { asrEngine }
+                            ?: throw IllegalStateException("Whisper 引擎未能保持驻留。")
+                        probeSamples = createSyntheticAsrProbeSamples()
+                        check(OfflineSpeechChunker.splitRanges(probeSamples).isNotEmpty()) {
+                            "合成测试信号未通过语音片段检测。"
+                        }
+                        val result = recognizer.transcribe(
+                            probeSamples,
+                            SpeechRecognitionMode.ITALIAN
+                        )
+                        asrInferenceMs = result.elapsedMs
+                        // The recognized text is deliberately discarded: this is
+                        // an inference/runtime probe, not an accuracy or language test.
+                        asrInferencePassed = true
+                    } catch (error: Throwable) {
+                        asrError = error.message ?: error.javaClass.simpleName
+                        if (error is OutOfMemoryError) {
+                            asrPassed = false
+                            closeAsrEngineSynchronously()
+                        }
+                    } finally {
+                        probeSamples?.fill(0.0f)
+                    }
+                }
+                afterAsr = captureModelDeviceSnapshot()
                 mainHandler.post {
                     if (!activityDestroyed) onUpdate(
-                        if (asrPassed) "测试 1/2 完成：聊天模型与 Whisper 已同时驻留。" else "测试 1/2 未通过：无法确认 Whisper 与聊天模型共存。",
+                        if (asrPassed && asrInferencePassed) {
+                            "测试 1/2 完成：聊天与 Whisper 同时驻留，且真实推理调用成功。"
+                        } else {
+                            "测试 1/2 未通过：模型驻留或 Whisper 推理未能完成。"
+                        },
                         false
                     )
                 }
-                if (asrPassed) {
+                if (asrPassed && asrInferencePassed) {
                     val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
                     val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
                     ttsNote = when {
@@ -6650,14 +6707,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 afterAsr = captureModelDeviceSnapshot()
                 val recommendation = ModelPerformanceAdvisor.recommendation(
-                    afterAsr, asrPassed, ttsPassed
+                    afterAsr, asrPassed && asrInferencePassed, ttsPassed
                 )
                 val report = buildString {
                     append("测试结果\n")
-                    append("聊天 + 语音识别：").append(if (asrPassed) "加载共存成功" else "未通过").append('\n')
+                    append("聊天 + Whisper 驻留：").append(if (asrPassed) "成功" else "未通过").append('\n')
+                    append("Whisper 合成信号推理：").append(if (asrInferencePassed) "调用成功" else "未通过或未执行").append('\n')
                     if (asrError != null) append("识别模型原因：").append(asrError).append('\n')
                     append("三模型测试：").append(ttsNote).append('\n')
                     append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
+                    append("Whisper 合成信号推理耗时：").append(asrInferenceMs?.let { "$it ms" } ?: "未完成").append('\n')
                     append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append("\n\n")
                     append("应用 PSS：").append(beforeTestSnapshot.processPssMb).append(" → ").append(afterAsr.processPssMb)
                         .append(" MB（变化 ").append(afterAsr.processPssMb - beforeTestSnapshot.processPssMb).append(" MB）\n")
@@ -6669,10 +6728,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 persistModelPerformanceReport(
                     report = report,
-                    asrPassed = asrPassed,
+                    asrPassed = asrPassed && asrInferencePassed,
                     ttsPassed = ttsPassed,
                     snapshot = afterAsr,
                     asrLoadMs = asrLoadMs,
+                    asrInferenceMs = asrInferenceMs,
                     ttsLoadMs = ttsLoadMs
                 )
                     } catch (error: Throwable) {
