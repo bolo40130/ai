@@ -183,3 +183,5 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Existing extraction writes only the three required regular files, rejects duplicate names, bounds each extracted file, checks copied lengths, and publishes only after verification. The existing tests cover content-range parsing, rollback, cancellation, and model file completeness.
 - Source-only follow-up commits: e0ea068abad43d89cdaf6b4695eceef692892200 (manifest race retry and storage policy integration), 29fcebefd5ee7789bc6efc20aa7703d708bb3b4b (verification comment).
 - Validation remains pending: no Gradle build, unit/instrumentation suite, live full-archive transfer, or physical-device install has been run in this pass.
+
+- Follow-up source audit caught and removed one stale UI diagnostics reference to the deleted `CHECKSUM_MANIFEST_SHA256` constant in `MainActivity.kt`; the model inventory now labels the checksum as dynamically retrieved rather than displaying a fake/truncated digest. This is a source-level compile blocker avoided before the next build (commit 1555289b0d0c9e2f1a443357342adfcd30a58a97).
