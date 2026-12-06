@@ -481,24 +481,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(4, 8, 4, 8)
         }
-        val toolsTabButton = Button(this).apply {
-            text = "☰ 工具"
+        val learningTabButton = Button(this).apply {
+            text = "学习"
             isAllCaps = false
             textSize = 13f
-            setPadding(12, 4, 12, 4)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = 18f
-                setStroke(1, 0xFFE5E7EB.toInt())
-            }
-            setTextColor(0xFF343541.toInt())
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        navigation.addView(chatTabButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        val toolsTabButton = Button(this).apply {
+            text = "工具"
+            isAllCaps = false
+            textSize = 13f
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        listOf(chatTabButton, learningTabButton, toolsTabButton).forEach { tab ->
+            navigation.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
@@ -524,6 +524,85 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFillViewport = true
             visibility = View.GONE
         }
+        val learningScroll = ScrollView(this).apply {
+            isFillViewport = true
+            visibility = View.GONE
+        }
+        val learningContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setBackgroundColor(0xFFF5F7F3.toInt())
+        }
+        val learningOverview = TextView(this).apply {
+            text = "正在读取学习进度…"
+            textSize = 14f
+            setTextColor(0xFF315C4C.toInt())
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFDCE9DF.toInt())
+            }
+        }
+        learningContent.addView(TextView(this).apply {
+            text = "学习中心"
+            textSize = 23f
+            setTextColor(0xFF183B32.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+            setPadding(dp(5), dp(4), dp(5), dp(5))
+        })
+        learningContent.addView(TextView(this).apply {
+            text = "从分级词汇到每日复习，所有入口都连接真实学习记录。"
+            textSize = 13f
+            setTextColor(0xFF718078.toInt())
+            setPadding(dp(5), 0, dp(5), dp(12))
+        })
+        learningContent.addView(learningOverview)
+        fun addLearningAction(title: String, description: String, action: () -> Unit) {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFEFC.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), 0xFFE2E9E1.toInt())
+                }
+                setOnClickListener { action() }
+            }
+            tile.addView(TextView(this).apply {
+                text = title
+                textSize = 16f
+                setTextColor(0xFF244638.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            })
+            tile.addView(TextView(this).apply {
+                text = description
+                textSize = 12f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(4), 0, 0)
+            })
+            learningContent.addView(tile, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(9) })
+        }
+        addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
+            showVocabularyNotebook()
+        }
+        addLearningAction("今日到期复习", "根据实际记忆计划列出已经学过且到期的词汇") {
+            showDueVocabulary()
+        }
+        addLearningAction("错词本", "复习答错词汇；连续答对后自动解除错词标记") {
+            showVocabularyMistakes()
+        }
+        addLearningAction("学习数据总览", "查看词汇练习与语法纠错记录") {
+            showItalianLearningDashboard()
+        }
+        addLearningAction("今日学习计划", "查看每日目标和任务完成情况") {
+            showItalianStudyPlan()
+        }
+        learningScroll.addView(learningContent)
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(12), dp(8), dp(28))
@@ -547,6 +626,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         contentFrame.addView(toolsScroll, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        contentFrame.addView(learningScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         root.addView(contentFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -556,42 +638,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) }
         chatTabButton.gravity = Gravity.CENTER
-        chatTabButton.textSize = 14f
-        chatTabButton.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFFF1F5F9.toInt())
-            cornerRadius = dp(18).toFloat()
-        }
-        chatTabButton.setPadding(dp(12), dp(12), dp(12), dp(12))
-        chatTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        toolsTabButton.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        chatTabButton.textSize = 13f
         root.addView(navigation)
 
-        fun updateNavigation(toolsSelected: Boolean) {
-            chatTabButton.text = "对话"
-            toolsTabButton.text = "工具"
-            fun tabBackground(selected: Boolean) =
-                android.graphics.drawable.GradientDrawable().apply {
+        fun updateNavigation(selectedTab: String) {
+            val tabs = listOf(
+                chatTabButton to "chat",
+                learningTabButton to "learning",
+                toolsTabButton to "tools"
+            )
+            tabs.forEach { (tab, key) ->
+                val selected = selectedTab == key
+                tab.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (selected) 0xFFE2EFE6.toInt() else 0xFFFFFFFF.toInt())
-                    cornerRadius = dp(18).toFloat()
+                    cornerRadius = dp(16).toFloat()
                 }
-            chatTabButton.background = tabBackground(!toolsSelected)
-            toolsTabButton.background = tabBackground(toolsSelected)
-            chatTabButton.setTextColor(if (toolsSelected) 0xFF718078.toInt() else 0xFF28644F.toInt())
-            toolsTabButton.setTextColor(if (toolsSelected) 0xFF28644F.toInt() else 0xFF718078.toInt())
+                tab.setTextColor(if (selected) 0xFF28644F.toInt() else 0xFF718078.toInt())
+            }
         }
-        updateNavigation(false)
-
-        chatTabButton.setOnClickListener {
-            chatScreen.visibility = View.VISIBLE
-            toolsScroll.visibility = View.GONE
-            updateNavigation(false)
+        fun showMainTab(tab: String) {
+            chatScreen.visibility = if (tab == "chat") View.VISIBLE else View.GONE
+            learningScroll.visibility = if (tab == "learning") View.VISIBLE else View.GONE
+            toolsScroll.visibility = if (tab == "tools") View.VISIBLE else View.GONE
+            updateNavigation(tab)
+            if (tab == "learning") {
+                runMemoryTask(
+                    operation = {
+                        memoryStore.ensureVocabularyCatalog(VocabularyCatalog.entries)
+                        val cards = memoryStore.vocabulary()
+                        val now = System.currentTimeMillis()
+                        val due = cards.count { VocabularyReview.isDueForReview(it, now) }
+                        val mistakes = cards.count { it.mistakeActive }
+                        val practiced = cards.count { it.repetitions > 0 }
+                        "${cards.size} 个词条 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
+                    },
+                    onSuccess = { learningOverview.text = it },
+                    onFailure = { learningOverview.text = "学习数据暂时无法读取，请稍后重试。" }
+                )
+            }
         }
-        toolsTabButton.setOnClickListener {
-            val showingTools = toolsScroll.visibility == View.VISIBLE
-            chatScreen.visibility = if (showingTools) View.VISIBLE else View.GONE
-            toolsScroll.visibility = if (showingTools) View.GONE else View.VISIBLE
-            updateNavigation(!showingTools)
-        }
+        updateNavigation("chat")
+        chatTabButton.setOnClickListener { showMainTab("chat") }
+        learningTabButton.setOnClickListener { showMainTab("learning") }
+        toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
             text = "Italiano · 中文"
