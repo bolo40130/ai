@@ -2378,9 +2378,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     nativeLoadFailure = NativeVoiceEngine.errorMessage()
                                     false
                                 } else {
-                                    ttsLoadAttempted = true
-                                ttsLoadAttempted = true
-                                ttsLoadAttempted = true
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
@@ -6420,6 +6417,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                     throw IllegalStateException(NativeVoiceEngine.errorMessage())
                                 }
+                                ttsLoadAttempted = true
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                     backbone.absolutePath, decoder.absolutePath
                                 )
