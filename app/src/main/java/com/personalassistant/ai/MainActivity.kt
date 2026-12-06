@@ -6564,6 +6564,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val beforeTestSnapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canProbeAsr(beforeTestSnapshot)) {
+            lease.close()
+            onUpdate(
+                "当前系统内存余量不足或手机热状态不适合额外执行 Whisper 推理。请先关闭其他大型应用、等待手机降温后再试。",
+                true
+            )
+            return
+        }
         modelPerformanceTestCancelled = false
         modelPerformanceTestInProgress = true
         nativeTtsBusy = true
