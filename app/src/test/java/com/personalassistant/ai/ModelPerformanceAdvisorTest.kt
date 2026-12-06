@@ -1,0 +1,48 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelPerformanceAdvisorTest {
+    private fun snapshot(
+        available: Int = 8_000,
+        lowMemory: Boolean = false,
+        thermal: Int = ModelPerformanceAdvisor.THERMAL_NONE
+    ) = ModelDeviceSnapshot(
+        processPssMb = 900,
+        availableMemoryMb = available,
+        lowMemory = lowMemory,
+        thermalStatus = thermal,
+        chatResident = true,
+        asrResident = true,
+        ttsResident = false
+    )
+
+    @Test fun classifiesMemoryPressureInPlainLanguage() {
+        assertEquals("紧张", ModelPerformanceAdvisor.memoryLabel(snapshot(1_200)))
+        assertEquals("紧张", ModelPerformanceAdvisor.memoryLabel(snapshot(8_000, lowMemory = true)))
+        assertEquals("一般", ModelPerformanceAdvisor.memoryLabel(snapshot(2_500)))
+        assertEquals("充足", ModelPerformanceAdvisor.memoryLabel(snapshot(8_000)))
+    }
+
+    @Test fun onlyAllowsTtsStressProbeWithLargeCoolMemoryHeadroom() {
+        assertTrue(ModelPerformanceAdvisor.canProbeTts(snapshot(7_000)))
+        assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(5_999)))
+        assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, lowMemory = true)))
+        assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+    }
+
+    @Test fun recommendsOnlyWhatWasActuallyTested() {
+        assertTrue(ModelPerformanceAdvisor.recommendation(snapshot(), true, false).contains("聊天模型和语音识别常驻"))
+        assertTrue(ModelPerformanceAdvisor.recommendation(snapshot(), true, true).contains("三模型共存测试通过"))
+        assertTrue(ModelPerformanceAdvisor.recommendation(snapshot(1_000), true, true).contains("轮流加载"))
+    }
+
+    @Test fun thermalLabelsAreReadable() {
+        assertEquals("正常", ModelPerformanceAdvisor.thermalLabel(0))
+        assertEquals("偏热", ModelPerformanceAdvisor.thermalLabel(2))
+        assertEquals("过热", ModelPerformanceAdvisor.thermalLabel(3))
+    }
+}
