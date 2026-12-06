@@ -3787,39 +3787,177 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
-        val report = "今日目标：${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedMinutes}/${plan.totalMinutes} 分钟\n" +
-            "任务进度：${plan.completedTasks}/${plan.tasks.size}\n" +
-            "连续完成：${plan.streakDays} 天 · 累计完成：${plan.totalCompletedDays} 天\n\n" +
-            "计划根据到期词汇和已确认的语法纠错调整；表达练习与情景对话均可直接文字完成，错过一天不会累积欠账。"
-        val labels = plan.tasks.map { task ->
-            (if (task.id in plan.completedTaskIds) "✓ " else "○ ") + "${task.minutes} 分钟 · ${task.title}"
-        }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("今日意大利语主动学习计划").setMessage(report)
-            .setItems(labels) { _, which ->
-                val task=plan.tasks[which]
-                val done=task.id in plan.completedTaskIds
-                AlertDialog.Builder(this).setTitle(task.title)
-                    .setMessage("${task.minutes} 分钟\n\n${task.description}")
-                    .setNegativeButton("返回计划",null)
-                    .setNeutralButton(if(done) "已完成" else "开始练习") { _,_ ->
-                        if(!done) {
-                            if(task.id=="vocabulary") showVocabularyNotebook()
-                            else {
-                                input.setText(task.starterPrompt)
-                                input.setSelection(input.text.length)
-                                engineStatus.text="已准备好今日练习内容，发送后即可开始。"
-                            }
-                        }
-                    }
-                    .setPositiveButton(if(done) "关闭" else "标记完成") { _,_ ->
-                        if(!done) runMemoryTask(
-                            operation={memoryStore.completeItalianStudyTask(task.id)},
-                            onSuccess={updated -> renderItalianStudyPlan(updated)}
-                        )
-                    }.show()
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-            .setPositiveButton("调整每日目标") { _,_ -> chooseItalianStudyTarget(plan.dailyMinutes) }
-            .setNegativeButton("关闭",null).show()
+        fun surface() = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), 0xFFE1EAE4.toInt())
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(20))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(19), dp(19), dp(19))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(23).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("今日学习计划", 23f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(6), 0, dp(5))
+        })
+        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+
+        val progressCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = surface()
+        }
+        val completedPercent = if (plan.totalMinutes > 0)
+            (plan.completedMinutes * 100 / plan.totalMinutes).coerceIn(0, 100) else 0
+        progressCard.addView(text("${plan.completedMinutes} / ${plan.totalMinutes} 分钟",
+            23f, 0xFF246A51.toInt(), true))
+        progressCard.addView(text("今日目标 ${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedTasks}/${plan.tasks.size} 项",
+            12f, 0xFF607568.toInt()).apply { setPadding(0, dp(4), 0, dp(10)) })
+        progressCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = completedPercent
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)))
+        progressCard.addView(text("连续完成 ${plan.streakDays} 天    ·    累计 ${plan.totalCompletedDays} 天",
+            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(10), 0, 0) })
+        content.addView(progressCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        content.addView(text("今日任务", 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(dp(2), dp(19), 0, dp(9))
+        })
+        plan.tasks.forEach { task ->
+            val done = task.id in plan.completedTaskIds
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = surface()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showItalianStudyTaskDetail(plan, task.id) }
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(text(if (done) "✓" else "○", 20f,
+                if (done) 0xFF3B8A68.toInt() else 0xFF8A9B91.toInt(), true))
+            row.addView(text(task.title, 15f, 0xFF244B39.toInt(), true).apply {
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(text("${task.minutes} 分钟  ›", 12f, 0xFF718078.toInt()))
+            item.addView(row)
+            item.addView(text(if (done) "已完成 · 点按查看任务" else task.description,
+                12f, 0xFF718078.toInt()).apply { setPadding(dp(30), dp(6), 0, 0) })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        val adjust = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = surface()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { chooseItalianStudyTarget(plan.dailyMinutes) }
+        }
+        adjust.addView(text("调整每日目标", 15f, 0xFF246A51.toInt(), true))
+        adjust.addView(text("当前 ${plan.dailyMinutes} 分钟 · 可选择 10、20 或 30 分钟",
+            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(4), 0, 0) })
+        content.addView(adjust)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("关闭", null).create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
+    }
+
+    private fun showItalianStudyTaskDetail(plan: ItalianStudyPlanState, taskId: String) {
+        val task = plan.tasks.firstOrNull { it.id == taskId } ?: return
+        val done = task.id in plan.completedTaskIds
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE1EAE4.toInt())
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = task.title
+            textSize = 21f
+            setTextColor(0xFF246A51.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = "${task.minutes} 分钟"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        card.addView(TextView(this).apply {
+            text = task.description
+            textSize = 14f
+            setTextColor(0xFF476454.toInt())
+        })
+        content.addView(card)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNeutralButton(if (done) "已完成" else "开始练习") { _, _ ->
+                if (!done) {
+                    if (task.id == "vocabulary") {
+                        showVocabularyNotebook()
+                    } else {
+                        input.setText(task.starterPrompt)
+                        input.setSelection(input.text.length)
+                        engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
+                    }
+                }
+            }
+            .setPositiveButton(if (done) "关闭" else "标记完成") { _, _ ->
+                if (!done) runMemoryTask(
+                    operation = { memoryStore.completeItalianStudyTask(task.id) },
+                    onSuccess = { updated -> renderItalianStudyPlan(updated) }
+                )
+            }
+            .setNegativeButton("返回计划") { _, _ -> renderItalianStudyPlan(plan) }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun chooseItalianStudyTarget(currentMinutes:Int) {
