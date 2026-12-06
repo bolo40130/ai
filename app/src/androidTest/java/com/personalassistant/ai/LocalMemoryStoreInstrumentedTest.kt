@@ -64,14 +64,22 @@ class LocalMemoryStoreInstrumentedTest {
     @Test
     fun dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled() {
         store.ensureVocabularyCatalog(VocabularyCatalog.entries)
-        val now = System.currentTimeMillis()
-        val card = store.vocabulary().single { it.italian == "scuola" }
-        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == card.id })
+        assertTrue(store.addVocabulary("biglietto", "车票"))
+        assertTrue(store.addVocabulary("stazione", "车站"))
+        val now = System.currentTimeMillis() + 1_000L
+        val cards = store.vocabulary()
+        val reviewedCard = cards.single { it.italian == "biglietto" }
+        val stillDueCard = cards.single { it.italian == "stazione" }
 
-        store.reviewVocabulary(card.id, VocabularyGrade.GOOD, now)
+        // Fresh built-in catalog entries are level-learning material, not review-queue items.
+        assertFalse(store.dueVocabulary(now = now, limit = 100).any { it.italian == "scuola" })
+        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == reviewedCard.id })
+        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == stillDueCard.id })
+
+        store.reviewVocabulary(reviewedCard.id, VocabularyGrade.GOOD, now)
         val dueAfterReview = store.dueVocabulary(now = now + 1, limit = 100)
-        assertFalse(dueAfterReview.any { it.id == card.id })
-        assertTrue(dueAfterReview.isNotEmpty())
+        assertFalse(dueAfterReview.any { it.id == reviewedCard.id })
+        assertTrue(dueAfterReview.any { it.id == stillDueCard.id })
     }
 
     @Test
