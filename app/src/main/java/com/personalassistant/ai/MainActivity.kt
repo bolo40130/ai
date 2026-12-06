@@ -6337,11 +6337,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFFE7EBF0.toInt())
+                setColor(0xFFFCFEFD.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFFE1EAE5.toInt())
             }
-            elevation = dp(1).toFloat()
+            elevation = dp(2).toFloat()
         }
         fun label(value: String, size: Float = 13f, color: Int = 0xFF64748B.toInt()) =
             TextView(this).apply {
@@ -6359,12 +6359,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(20))
-            setBackgroundColor(0xFFF4F6F8.toInt())
+            setPadding(dp(17), dp(16), dp(17), dp(24))
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(19), dp(19), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF246A51.toInt())
+            ).apply { cornerRadius = dp(23).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, 0xFFD4E9DE.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            letterSpacing = 0.08f
+        })
+        hero.addView(TextView(this).apply {
+            text = "设备性能与模型管理"
+            textSize = 23f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, 0xFFE0EEE7.toInt()))
+        root.addView(hero)
+        addGap(root, 16)
 
-        root.addView(label("设备实时状态", 14f, 0xFF475569.toInt()))
-        addGap(root, 7)
+        root.addView(label("实时状态", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
         val memoryCard = card()
         memoryCard.addView(label("内存压力", 13f))
         val memoryValue = valueText(25f)
@@ -6401,9 +6426,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         root.addView(metricsRow)
 
-        addGap(root, 12)
-        root.addView(label("模型驻留状态", 14f, 0xFF475569.toInt()))
-        addGap(root, 7)
+        addGap(root, 16)
+        root.addView(label("模型驻留", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
         val modelCard = card()
         fun modelRow(name: String): Pair<TextView, TextView> {
             val row = LinearLayout(this).apply {
@@ -6425,9 +6452,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ttsRow = modelRow("语音合成 · ZONOS3")
         root.addView(modelCard)
 
-        addGap(root, 12)
-        root.addView(label("性能测试建议", 14f, 0xFF475569.toInt()))
-        addGap(root, 7)
+        addGap(root, 16)
+        root.addView(label("测试结果与运行建议", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
         val reportCard = card()
         val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, 0xFF334155.toInt())
         val reportMeta = label("", 11f, 0xFF64748B.toInt()).apply {
@@ -6442,18 +6471,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER_VERTICAL
         }
         val testButton = Button(this).apply {
-            text = if (modelPerformanceTestInProgress) "正在测试…" else "一键性能测试"
+            text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
             isEnabled = !modelPerformanceTestInProgress
             isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
+            minHeight = dp(48)
         }
         val cancelButton = Button(this).apply {
-            text = "取消测试"
+            text = "取消"
             isAllCaps = false
             visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCE8E6.toInt())
+            setTextColor(0xFFB42318.toInt())
         }
         val refreshButton = Button(this).apply {
-            text = "刷新状态"
+            text = "刷新"
             isAllCaps = false
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
+            setTextColor(0xFF245B45.toInt())
         }
         buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
         buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
