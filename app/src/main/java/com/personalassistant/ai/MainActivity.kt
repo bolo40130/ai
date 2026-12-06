@@ -4014,6 +4014,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setSingleLine(true)
             textSize = 16f
         }
+        val clearQuery = Button(this).apply {
+            text = "清除"
+            contentDescription = "清除词汇搜索内容"
+            setOnClickListener {
+                query.text.clear()
+                query.requestFocus()
+            }
+        }
+        val queryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(clearQuery, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val resultStatus = TextView(this).apply {
+            text = "输入意大利语单词或中文释义开始搜索"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(8), 0, dp(6))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         val results = android.widget.ListView(this).apply {
             dividerHeight = 1
         }
@@ -4036,6 +4059,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             adapter.clear()
             matches.forEach { adapter.add("${it.level} · ${it.italian} — ${it.chinese}") }
             adapter.notifyDataSetChanged()
+            resultStatus.text = when {
+                needle.isBlank() -> "输入意大利语单词或中文释义开始搜索"
+                matches.isEmpty() -> "没有找到匹配词条。可以尝试更短的单词或中文关键词。"
+                else -> "找到 ${matches.size} 个词条，点击任意词条查看释义和例句"
+            }
         }
         query.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -4047,7 +4075,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         results.setOnItemClickListener { _, _, position, _ ->
             matches.getOrNull(position)?.let { showVocabularyRecall(it) }
         }
-        layout.addView(query)
+        layout.addView(queryRow)
+        layout.addView(resultStatus)
         layout.addView(results, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             (360 * resources.displayMetrics.density).toInt()
