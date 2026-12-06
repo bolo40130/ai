@@ -555,48 +555,94 @@ class LocalModelEngine(context: Context) {
 
             fun finishNormally(error: Throwable? = null) {
                 if (!completed.compareAndSet(false, true)) return
+                if (error != null) {
+                    // A native inference error can leave the LiteRT-LM Conversation
+                    // unusable even when the Engine itself is still healthy. Rebuild
+                    // the chat session on the serialized worker before allowing the
+                    // next turn; otherwise users can get stuck retrying a poisoned KV
+                    // cache until they manually reload the whole model.
+                    if (closeRequested.get()) {
+                        isGenerating = false
+                        activeCancellation = null
+                        activeConversationForGeneration = null
+                        onCancelled.invoke()
+                        return
+                    }
+                    try {
+                        worker.execute {
+                            var recoveryError: Throwable? = null
+                            try {
+                                synchronized(generationLifecycleLock) {
+                                    if (!closeRequested.get() && conversation === activeConversation) {
+                                        try { activeConversation.close() } catch (_: Throwable) {}
+                                        val activeEngine = engine
+                                            ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                        conversation = createConversation(activeEngine)
+                                    }
+                                }
+                            } catch (failure: Throwable) {
+                                recoveryError = failure
+                                if (!closeRequested.get()) {
+                                    isReady = false
+                                    activeModelPath = null
+                                    if (failure is OutOfMemoryError) releaseResources()
+                                }
+                            } finally {
+                                isGenerating = false
+                                activeCancellation = null
+                                activeConversationForGeneration = null
+                            }
+                            when {
+                                closeRequested.get() -> onCancelled.invoke()
+                                recoveryError != null -> onError.invoke(
+                                    IllegalStateException(
+                                        "本次回复失败，且本地对话会话恢复失败；请重新加载模型。",
+                                        recoveryError
+                                    )
+                                )
+                                else -> onError.invoke(error)
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        isGenerating = false
+                        activeCancellation = null
+                        activeConversationForGeneration = null
+                        if (closeRequested.get()) onCancelled.invoke() else onError.invoke(error)
+                    }
+                    return
+                }
+
                 isGenerating = false
                 activeCancellation = null
                 activeConversationForGeneration = null
-                if (error == null) {
-                    onDone.invoke()
-                    val firstAt = firstChunkAt.get()
-                    runCatching {
-                        val endPssKb = Debug.getPss().toLong()
-                        recordPeakPss(endPssKb)
-                        onMetrics(
-                            ModelPerformanceMetrics(
-                                timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
-                                    (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
-                                },
-                                totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
-                                chunkCount = chunkCount.get(),
-                                characterCount = characterCount.get(),
-                                processPssKb = endPssKb,
-                                processPssDeltaKb = startPssKb?.let { endPssKb - it },
-                                peakProcessPssKb = peakPssKb.get().takeIf { it >= 0L },
-                                queueAndContextMs = requestStartedAtElapsedMs?.let {
-                                    (startedAt - it).coerceAtLeast(0L)
-                                },
-                                inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
-                                memoryPreparationMs = if (memoryPreparationStartedAtElapsedMs != null && contextReadyAtElapsedMs != null) {
-                                    (contextReadyAtElapsedMs - memoryPreparationStartedAtElapsedMs).coerceAtLeast(0L)
-                                } else null,
-                                workerQueueWaitMs = contextReadyAtElapsedMs?.let {
-                                    (startedAt - it).coerceAtLeast(0L)
-                                }
-                            )
+                onDone.invoke()
+                val firstAt = firstChunkAt.get()
+                runCatching {
+                    val endPssKb = Debug.getPss().toLong()
+                    recordPeakPss(endPssKb)
+                    onMetrics(
+                        ModelPerformanceMetrics(
+                            timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
+                                (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
+                            },
+                            totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+                            chunkCount = chunkCount.get(),
+                            characterCount = characterCount.get(),
+                            processPssKb = endPssKb,
+                            processPssDeltaKb = startPssKb?.let { endPssKb - it },
+                            peakProcessPssKb = peakPssKb.get().takeIf { it >= 0L },
+                            queueAndContextMs = requestStartedAtElapsedMs?.let {
+                                (startedAt - it).coerceAtLeast(0L)
+                            },
+                            inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
+                            memoryPreparationMs = if (memoryPreparationStartedAtElapsedMs != null && contextReadyAtElapsedMs != null) {
+                                (contextReadyAtElapsedMs - memoryPreparationStartedAtElapsedMs).coerceAtLeast(0L)
+                            } else null,
+                            workerQueueWaitMs = contextReadyAtElapsedMs?.let {
+                                (startedAt - it).coerceAtLeast(0L)
+                            }
                         )
-                    }
-                } else {
-                    if (error is OutOfMemoryError && !closeRequested.get()) {
-                        // Serialize native teardown after the terminal callback. This
-                        // prevents another queued turn from reusing a poisoned session.
-                        isReady = false
-                        activeModelPath = null
-                        runCatching { worker.execute { releaseResources() } }
-                    }
-                    onError.invoke(error)
+                    )
                 }
             }
 
