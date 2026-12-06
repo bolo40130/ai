@@ -6585,15 +6585,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val status = labels[index].substringAfter(" · ").substringBefore(" · ")
+            val statusColor = when (status) {
+                "已校验" -> 0xFF246A51.toInt()
+                "下载 / 安装中", "校验中" -> 0xFF8A5A12.toInt()
+                "未安装" -> 0xFF718078.toInt()
+                else -> 0xFF9A4B3D.toInt()
+            }
+            val statusBackground = when (status) {
+                "已校验" -> 0xFFE4F0E8.toInt()
+                "下载 / 安装中", "校验中" -> 0xFFFFF1D6.toInt()
+                "未安装" -> 0xFFEDF1EE.toInt()
+                else -> 0xFFFCEBE8.toInt()
+            }
             titleRow.addView(TextView(this).apply {
                 text = status
                 textSize = 10f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(0xFF246A51.toInt())
+                setTextColor(statusColor)
                 setPadding(dp(9), dp(5), dp(9), dp(5))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFE4F0E8.toInt())
+                    setColor(statusBackground)
                     cornerRadius = dp(20).toFloat()
                 }
             })
