@@ -1254,7 +1254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // Identify actual section headings by their content, not text size:
             // accessibility/font scaling must not merge all tool sections into one card.
             val isSectionTitle = child is TextView &&
-                child.text?.toString() in toolSectionTitles
+                child.text?.toString()?.let(toolSectionTitles::contains) == true
             if (isSectionTitle) {
                 startToolCard()
                 (child as TextView).apply {
