@@ -473,21 +473,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             val release = JSONObject(bytes.toString(Charsets.UTF_8))
             val assets = release.optJSONArray("assets")
                 ?: throw IllegalStateException("GitHub release metadata has no asset list")
-            val matches = (0 until assets.length()).mapNotNull { index ->
+            val assetDigests = (0 until assets.length()).mapNotNull { index ->
                 val asset = assets.optJSONObject(index) ?: return@mapNotNull null
-                if (asset.optString("name") != CHECKSUM_ASSET_NAME) return@mapNotNull null
-                asset.optString("digest").takeIf { it.startsWith("sha256:") }
-                    ?.removePrefix("sha256:")
-                    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+                asset.optString("name") to asset.optString("digest")
             }
-            check(matches.size == 1) {
-                if (matches.isEmpty()) {
-                    "GitHub release does not publish a valid SHA-256 digest for checksum.txt"
-                } else {
-                    "GitHub release contains ambiguous checksum.txt assets"
-                }
-            }
-            return matches.single().lowercase()
+            return parseManifestAssetDigest(assetDigests)
         } finally {
             connectionRegistry.clear(connection)
             connection.disconnect()
@@ -646,6 +636,23 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             val total = match.groupValues[3].toLongOrNull() ?: return null
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
+        }
+
+        internal fun parseManifestAssetDigest(assets: List<Pair<String, String>>): String {
+            val matches = assets.filter { it.first == CHECKSUM_ASSET_NAME }.mapNotNull { (_, digest) ->
+                digest.takeIf { it.startsWith("sha256:") }
+                    ?.removePrefix("sha256:")
+                    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+                    ?.lowercase()
+            }
+            check(matches.size == 1) {
+                if (matches.isEmpty()) {
+                    "GitHub release does not publish a valid SHA-256 digest for checksum.txt"
+                } else {
+                    "GitHub release contains ambiguous checksum.txt assets"
+                }
+            }
+            return matches.single()
         }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
