@@ -6380,6 +6380,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var asrError: String? = null
                 var ttsNote = "未测试语音合成。"
                 try {
+                    try {
                     if (asrEngine == null) {
                         val files = asrModelManager.installedModel()
                             ?: throw IllegalStateException("离线识别模型校验失败，请重新安装。")
@@ -6465,11 +6466,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("\n\n测试只验证模型加载共存和即时资源余量，不代表 30 分钟稳定性或持续性能已通过。")
                 }
                 lastModelPerformanceReport = report
-                lease.close()
-                nativeTtsBusy = false
-                modelPerformanceTestInProgress = false
-                mainHandler.post {
-                    if (!activityDestroyed) onUpdate(modelStatusText(captureModelDeviceSnapshot()), true)
+                    } catch (error: Throwable) {
+                        lastModelPerformanceReport =
+                            "性能测试中断：" + (error.message ?: error.javaClass.simpleName) +
+                                "\\n建议先使用聊天模型 + 语音识别的平衡模式。"
+                    }
+                } finally {
+                    lease.close()
+                    nativeTtsBusy = false
+                    modelPerformanceTestInProgress = false
+                    mainHandler.post {
+                        if (!activityDestroyed) {
+                            onUpdate(modelStatusText(captureModelDeviceSnapshot()), true)
+                        }
+                    }
                 }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
