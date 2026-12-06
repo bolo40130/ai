@@ -642,6 +642,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(navigation)
 
         fun updateNavigation(selectedTab: String) {
+            chatTabButton.text = "对话"
+            learningTabButton.text = "学习"
+            toolsTabButton.text = "工具"
             val tabs: List<Pair<TextView, String>> = listOf(
                 chatTabButton to "chat",
                 learningTabButton to "learning",
