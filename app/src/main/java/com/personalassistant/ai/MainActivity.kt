@@ -1244,13 +1244,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(11) })
         }
+        val toolSectionTitles = setOf(
+            "本地模型",
+            "联网 AI（免费额度优先）",
+            "记忆与数据",
+            "意大利语学习工具"
+        )
         toolItems.forEach { child ->
+            // Identify actual section headings by their content, not text size:
+            // accessibility/font scaling must not merge all tool sections into one card.
             val isSectionTitle = child is TextView &&
-                child.textSize / resources.displayMetrics.scaledDensity >= 17f
+                child.text?.toString() in toolSectionTitles
             if (isSectionTitle) {
                 startToolCard()
                 (child as TextView).apply {
                     setTextColor(0xFF1E293B.toInt())
+                    textSize = 16f
                     typeface = android.graphics.Typeface.create(
                         "sans-serif-medium", android.graphics.Typeface.NORMAL
                     )
@@ -1258,6 +1267,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } else if (currentToolCard == null) {
                 startToolCard()
+            }
+            if (child is CheckBox) {
+                child.apply {
+                    textSize = 13f
+                    setTextColor(0xFF40564A.toInt())
+                    setPadding(dp(3), dp(8), dp(3), dp(8))
+                    buttonTintList = android.content.res.ColorStateList(
+                        arrayOf(
+                            intArrayOf(android.R.attr.state_checked),
+                            intArrayOf()
+                        ),
+                        intArrayOf(0xFF28644F.toInt(), 0xFF9AA99F.toInt())
+                    )
+                    minHeight = dp(48)
+                }
             }
             val params = child.layoutParams as? LinearLayout.LayoutParams
                 ?: LinearLayout.LayoutParams(
