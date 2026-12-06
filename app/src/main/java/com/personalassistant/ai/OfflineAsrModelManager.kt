@@ -297,7 +297,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         require(ModelDownloadStoragePolicy.hasEnoughSpace(
             availableBytes, remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
         )) {
-            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB for the remaining download and extraction."
+            "Not enough free storage for offline speech recognition. " +
+                "Available: ${availableBytes / (1024 * 1024)} MB; " +
+                "required: ${(requiredBytes + 1024 * 1024 - 1) / (1024 * 1024)} MB " +
+                "(remaining download plus extraction space)."
         }
 
         onProgress(AsrInstallProgress("正在连接并校验模型清单"))
