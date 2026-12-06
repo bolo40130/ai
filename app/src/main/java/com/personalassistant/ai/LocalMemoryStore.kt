@@ -547,7 +547,10 @@ class LocalMemoryStore(context: Context) {
 
     private fun buildItalianStudyPlanState(root:JSONObject,stored:JSONObject,completed:JSONArray,now:Long,dailyMinutes:Int):ItalianStudyPlanState {
         val vocabulary=root.optJSONArray("vocabulary") ?: JSONArray()
-        val due=(0 until vocabulary.length()).count { n -> vocabulary.optJSONObject(n)?.optLong("dueAt",Long.MAX_VALUE)?.let { it<=now }==true }
+        val due=(0 until vocabulary.length()).count { n ->
+            vocabulary.optJSONObject(n)?.let(::parseVocabularyCard)
+                ?.let { VocabularyReview.isDueForReview(it, now) } == true
+        }
         val corrections=root.optJSONArray("italianCorrections") ?: JSONArray()
         val ids=(0 until completed.length()).map { completed.optString(it) }.toSet()
         return ItalianStudyPlanState(dailyMinutes,ItalianStudyPlanner.dateKey(now),ids,
