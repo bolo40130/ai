@@ -163,3 +163,13 @@ Commits in this pass include e51b084, 6b07850, 54a35f0, 4d6fb05, and follow-up n
 - The cancel control is hidden again after successful installation, failure, or cancellation. The existing installation path still performs archive checksum verification, safe extraction, file hashing, and verified directory publication.
 - Source changes committed: 977100ae6d0dc8d2024c5a932252acc59851ff9b (manifest digest), 4f4c880d2b950db227c48718a47dfd4192bce0ac (ASR task card and cancel action), a198781b65008a953069df32d3aaeff62e8b659a (reset cancel UI state).
 - Validation status: upstream GitHub release metadata confirms the current manifest asset digest and archive asset size. No APK rebuild, unit/instrumentation test, actual manifest download-and-hash from the Android runtime, or ROG Phone 7 retry has yet been performed. Therefore the stale-pin cause is identified and corrected in source, but successful on-device model installation is not yet verified.
+
+## Dynamic upstream checksum-manifest verification (2026-12-06)
+
+The previous implementation pinned the SHA-256 of the mutable `asr-models` release asset `checksum.txt` inside the APK. Upstream refreshed that asset on 2026-12-05, so a newly downloaded manifest no longer matched the old embedded digest and installation stopped before downloading the model archive.
+
+The installer now obtains the SHA-256 digest for the exact `checksum.txt` asset from GitHub's HTTPS release metadata endpoint (`/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models`). It requires exactly one asset with a valid `sha256:` digest, then downloads `checksum.txt` and compares its actual bytes against that digest before parsing the model archive checksum. The archive is still independently checked against the manifest before extraction. If GitHub metadata is unavailable, ambiguous, malformed, or does not match the downloaded manifest, installation fails closed; it never skips integrity verification.
+
+The release metadata was checked during this change: the current `checksum.txt` asset reports SHA-256 `2b6f5ae42c26155cddb4d588da61b70140d93f4047470e2be5eab54b0eee8a1f`, size 69,635 bytes, updated 2026-12-05. A unit test covers exact-asset selection, malformed/missing digest rejection, and duplicate asset rejection.
+
+This removes the permanent stale-hash failure mode. It does not yet constitute a successful device download: build/test execution and a real 116,204,861-byte archive download plus checksum verification remain required before declaring the download path validated.
