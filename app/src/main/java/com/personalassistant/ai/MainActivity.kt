@@ -4645,7 +4645,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AppStorageCoordinator.asrModelInstallStatus = if (cancelled) {
                     "离线模型下载已取消；已下载的部分文件已保留，可继续下载。"
                 } else {
-                    "离线模型安装失败：" + (error.message ?: "未知错误")
+                    AsrDownloadFailureFormatter.userMessage(error)
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
