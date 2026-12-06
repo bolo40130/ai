@@ -640,7 +640,6 @@ class LocalMemoryStore(context: Context) {
 
     /** Merge built-in catalog entries without resetting a learner's existing progress. */
     @Synchronized
-    @Synchronized
     fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
