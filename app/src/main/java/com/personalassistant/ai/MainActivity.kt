@@ -6264,7 +6264,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }.getOrDefault(-1)
         } else -1
         return ModelDeviceSnapshot(
-            processPssMb = android.os.Debug.getPss() / 1024,
+            processPssMb = (android.os.Debug.getPss() / 1024).toInt(),
             availableMemoryMb = (memoryInfo.availMem / (1024L * 1024L)).toInt(),
             lowMemory = memoryInfo.lowMemory,
             thermalStatus = thermal,
@@ -6274,68 +6274,177 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
-    private fun modelStatusText(snapshot: ModelDeviceSnapshot): String {
-        val memoryGb = snapshot.availableMemoryMb / 1024.0
-        fun resident(value: Boolean) = if (value) "已驻留" else "未加载"
-        return buildString {
-            append("手机状态：")
-            append(when {
-                snapshot.lowMemory || snapshot.availableMemoryMb < 1_500 -> "内存紧张"
-                snapshot.availableMemoryMb < 3_000 -> "内存一般"
-                else -> "运行正常"
-            })
-            append("\n系统可用内存：%.1f GB".format(Locale.ROOT, memoryGb))
-            append("\n温度状态：").append(ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus))
-            append("\n\n模型驻留情况")
-            append("\n聊天模型：").append(resident(snapshot.chatResident))
-            append("\n离线语音识别：").append(resident(snapshot.asrResident))
-            append("\n语音合成：").append(resident(snapshot.ttsResident))
-            append("\n\n")
-            append(lastModelPerformanceReport ?: "尚未进行性能测试。点击“一键性能测试”，应用会检查聊天 + 语音识别，并在内存和温度允许时尝试三模型共存。")
-        }
-    }
-
     @Volatile private var lastModelPerformanceReport: String? = null
 
     private fun showDevicePerformanceDiagnostics() {
-        val status = TextView(this).apply {
-            textSize = 15f
-            setTextColor(0xFF243247.toInt())
-            text = modelStatusText(captureModelDeviceSnapshot())
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFE7EBF0.toInt())
+            }
+            elevation = dp(1).toFloat()
+        }
+        fun label(value: String, size: Float = 13f, color: Int = 0xFF64748B.toInt()) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+            }
+        fun valueText(size: Float = 22f) = TextView(this).apply {
+            textSize = size
+            setTextColor(0xFF1F2937.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        }
+        fun addGap(parent: LinearLayout, height: Int = 10) {
+            parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+            setBackgroundColor(0xFFF4F6F8.toInt())
+        }
+
+        root.addView(label("设备实时状态", 14f, 0xFF475569.toInt()))
+        addGap(root, 7)
+        val memoryCard = card()
+        memoryCard.addView(label("内存压力", 13f))
+        val memoryValue = valueText(25f)
+        memoryCard.addView(memoryValue)
+        val memoryDetail = label("")
+        memoryCard.addView(memoryDetail)
+        val advanced = label("高级信息：查看应用自身内存占用", 12f, 0xFF28644F.toInt()).apply {
+            setPadding(0, dp(9), 0, 0)
+        }
+        val advancedDetail = label("", 12f)
+        advanced.setOnClickListener {
+            advancedDetail.visibility =
+                if (advancedDetail.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        memoryCard.addView(advanced)
+        memoryCard.addView(advancedDetail)
+        root.addView(memoryCard)
+
+        val metricsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val thermalCard = card()
+        thermalCard.addView(label("手机热状态"))
+        val thermalValue = valueText(20f)
+        thermalCard.addView(thermalValue)
+        val thermalNote = label("来自 Android 系统热状态接口")
+        thermalCard.addView(thermalNote)
+        metricsRow.addView(thermalCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chatCard = card()
+        chatCard.addView(label("聊天模型"))
+        val chatValue = valueText(18f)
+        chatCard.addView(chatValue)
+        chatCard.addView(label("本地对话模型驻留情况"))
+        metricsRow.addView(chatCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(9)
+        })
+        root.addView(metricsRow)
+
+        addGap(root, 12)
+        root.addView(label("模型驻留状态", 14f, 0xFF475569.toInt()))
+        addGap(root, 7)
+        val modelCard = card()
+        fun modelRow(name: String): Pair<TextView, TextView> {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(7))
+            }
+            val title = label(name, 14f, 0xFF334155.toInt())
+            val state = label("读取中", 13f, 0xFF64748B.toInt()).apply {
+                gravity = Gravity.END
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }
+            row.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(state)
+            modelCard.addView(row)
+            return title to state
+        }
+        val asrRow = modelRow("离线语音识别 · Whisper")
+        val ttsRow = modelRow("语音合成 · ZONOS3")
+        root.addView(modelCard)
+
+        addGap(root, 12)
+        root.addView(label("性能测试建议", 14f, 0xFF475569.toInt()))
+        addGap(root, 7)
+        val reportCard = card()
+        val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, 0xFF334155.toInt())
+        reportCard.addView(report)
+        root.addView(reportCard)
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val testButton = Button(this).apply {
             text = if (modelPerformanceTestInProgress) "正在测试…" else "一键性能测试"
             isEnabled = !modelPerformanceTestInProgress
+            isAllCaps = false
         }
         val refreshButton = Button(this).apply {
             text = "刷新状态"
-            setOnClickListener { status.text = modelStatusText(captureModelDeviceSnapshot()) }
+            isAllCaps = false
         }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (18 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-            addView(status)
-            addView(testButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            addView(refreshButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+        buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        buttonRow.addView(refreshButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(8)
+        })
+        addGap(root, 8)
+        root.addView(buttonRow)
+
+        fun renderSnapshot() {
+            val snapshot = captureModelDeviceSnapshot()
+            val memoryLabel = ModelPerformanceAdvisor.memoryLabel(snapshot)
+            memoryValue.text = memoryLabel
+            memoryValue.setTextColor(when (memoryLabel) {
+                "紧张" -> 0xFFB45309.toInt()
+                "一般" -> 0xFF9A6700.toInt()
+                else -> 0xFF18794E.toInt()
+            })
+            memoryDetail.text = "系统可用内存：%.1f GB".format(Locale.ROOT, snapshot.availableMemoryMb / 1024.0)
+            advancedDetail.text = "应用自身内存占用：约 %.0f MB（PSS）".format(Locale.ROOT, snapshot.processPssMb.toDouble())
+            thermalValue.text = ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus)
+            thermalValue.setTextColor(when (snapshot.thermalStatus) {
+                in ModelPerformanceAdvisor.THERMAL_SEVERE..Int.MAX_VALUE -> 0xFFB42318.toInt()
+                ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
+                else -> 0xFF18794E.toInt()
+            })
+            chatValue.text = if (snapshot.chatResident) "已驻留" else "未加载"
+            chatValue.setTextColor(if (snapshot.chatResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            asrRow.second.text = if (snapshot.asrResident) "● 已驻留" else "○ 未加载"
+            asrRow.second.setTextColor(if (snapshot.asrResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
+            ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            report.text = lastModelPerformanceReport
+                ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
         }
+        renderSnapshot()
+        refreshButton.setOnClickListener { renderSnapshot() }
+
         val dialog = AlertDialog.Builder(this)
             .setTitle("设备性能与模型管理")
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(ScrollView(this).apply {
+                isFillViewport = true
+                addView(root)
+            })
             .setNegativeButton("关闭", null)
             .create()
         testButton.setOnClickListener {
             if (modelPerformanceTestInProgress) return@setOnClickListener
             testButton.isEnabled = false
             testButton.text = "正在测试…"
-            status.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
+            report.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
             runOneTapModelPerformanceTest { message, finished ->
                 if (activityDestroyed || !dialog.isShowing) return@runOneTapModelPerformanceTest
-                status.text = message
+                report.text = if (finished) (lastModelPerformanceReport ?: message) else message
+                renderSnapshot()
                 testButton.isEnabled = finished
                 testButton.text = if (finished) "重新测试" else "测试进行中…"
             }
@@ -6475,8 +6584,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         lastModelPerformanceReport =
                             "性能测试中断：" + (error.message ?: error.javaClass.simpleName) +
                                 "\\n建议先使用聊天模型 + 语音识别的平衡模式。"
-                    }
-                } finally {
+                    } finally {
                     lease.close()
                     nativeTtsBusy = false
                     modelPerformanceTestInProgress = false
