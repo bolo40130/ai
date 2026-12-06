@@ -640,6 +640,7 @@ class LocalMemoryStore(context: Context) {
 
     /** Merge built-in catalog entries without resetting a learner's existing progress. */
     @Synchronized
+    @Synchronized
     fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
@@ -668,7 +669,8 @@ class LocalMemoryStore(context: Context) {
 
     @Synchronized
     fun dueVocabulary(now: Long = System.currentTimeMillis(), limit: Int = 20): List<VocabularyCard> =
-        vocabulary().filter { it.dueAt <= now }.take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
+        vocabulary().filter { VocabularyReview.isDueForReview(it, now) }
+            .take(limit.coerceIn(1, MAX_VOCABULARY_CARDS))
 
     @Synchronized
     fun mistakeVocabulary(): List<VocabularyCard> = vocabulary().filter { it.mistakeActive }
