@@ -6733,7 +6733,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val report = buildString {
                     append("测试结果\n")
                     append("聊天 + Whisper 驻留：").append(if (asrPassed) "成功" else "未通过").append('\n')
-                    append("Whisper 合成信号推理：").append(if (asrInferencePassed) "调用成功" else "未通过或未执行").append('\n')
+                    append("Whisper 合成信号推理：").append(
+                        if (asrInferencePassed) "调用成功"
+                        else if (modelPerformanceTestCancelled) "用户取消"
+                        else "未通过或未执行"
+                    ).append('\n')
                     if (asrError != null) append("识别模型原因：").append(asrError).append('\n')
                     append("三模型测试：").append(ttsNote).append('\n')
                     append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
@@ -6745,7 +6749,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         beforeTestSnapshot.availableMemoryMb / 1024.0, afterAsr.availableMemoryMb / 1024.0))
                     append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
                     append("\n\n建议：").append(recommendation)
-                    append("\n\n测试只验证模型加载共存和即时资源余量，不代表 30 分钟稳定性或持续性能已通过。")
+                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；TTS 阶段只验证模型加载共存，不执行语音生成。结果不代表 30 分钟稳定性或持续性能已通过。")
                 }
                 persistModelPerformanceReport(
                     report = report,
