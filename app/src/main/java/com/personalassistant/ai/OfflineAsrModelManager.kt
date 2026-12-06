@@ -10,6 +10,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONObject
 
 internal data class ParsedContentRange(
     val start: Long,
@@ -387,7 +388,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         return java.io.IOException("$operation（HTTP $status）$detail")
     }
 
+    /**
+     * Resolve the checksum manifest's digest from GitHub's release-asset metadata.
+     * The manifest changes whenever upstream refreshes the model catalog, so its
+     * digest must not be pinned forever in this app release.
+     */
     private fun downloadChecksumManifest(): String {
+        val expectedManifestSha = downloadManifestAssetDigest()
         val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
@@ -416,10 +423,71 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 output.toByteArray()
             }
             val digest = sha256(bytes)
-            check(digest.equals(CHECKSUM_MANIFEST_SHA256, ignoreCase = true)) {
-                "Upstream checksum manifest verification failed"
+            check(digest.equals(expectedManifestSha, ignoreCase = true)) {
+                "Upstream checksum manifest verification failed: GitHub release metadata and downloaded checksum.txt do not match"
             }
             return bytes.toString(Charsets.UTF_8)
+        } finally {
+            connectionRegistry.clear(connection)
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Reads the SHA-256 digest GitHub publishes for the exact checksum.txt
+     * release asset. TLS-authenticated GitHub metadata is the trust anchor;
+     * if metadata is unavailable or ambiguous, installation fails closed.
+     */
+    private fun downloadManifestAssetDigest(): String {
+        val connection = URL(RELEASE_METADATA_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        try {
+            connectionRegistry.register(connection)
+            checkNotCancelled()
+            connection.connect()
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw httpFailure(connection, "无法获取 Whisper 发布版本的校验信息")
+            }
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    checkNotCancelled()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_RELEASE_METADATA_BYTES) {
+                        "GitHub release metadata is unexpectedly large"
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val release = JSONObject(bytes.toString(Charsets.UTF_8))
+            val assets = release.optJSONArray("assets")
+                ?: throw IllegalStateException("GitHub release metadata has no asset list")
+            val matches = (0 until assets.length()).mapNotNull { index ->
+                val asset = assets.optJSONObject(index) ?: return@mapNotNull null
+                if (asset.optString("name") != CHECKSUM_ASSET_NAME) return@mapNotNull null
+                asset.optString("digest").takeIf { it.startsWith("sha256:") }
+                    ?.removePrefix("sha256:")
+                    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+            }
+            check(matches.size == 1) {
+                if (matches.isEmpty()) {
+                    "GitHub release does not publish a valid SHA-256 digest for checksum.txt"
+                } else {
+                    "GitHub release contains ambiguous checksum.txt assets"
+                }
+            }
+            return matches.single().lowercase()
         } finally {
             connectionRegistry.clear(connection)
             connection.disconnect()
@@ -557,16 +625,15 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
-        // GitHub Release asset digest for checksum.txt (asr-models, 2026-12-01).
-        // GitHub Release asset digest for checksum.txt (asr-models, refreshed 2026-12-05).
-        // A stale pin rejects the manifest before the 116 MB archive download begins.
-        const val CHECKSUM_MANIFEST_SHA256 =
-            "2b6f5ae42c26155cddb4d588da61b70140d93f4047470e2be5eab54b0eee8a1f"
+        const val RELEASE_METADATA_URL =
+            "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
+        const val CHECKSUM_ASSET_NAME = "checksum.txt"
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
         private const val MAX_MODEL_FILE_BYTES = 100L * 1024L * 1024L
         private const val MAX_CHECKSUM_BYTES = 1024 * 1024
+        private const val MAX_RELEASE_METADATA_BYTES = 2 * 1024 * 1024
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
