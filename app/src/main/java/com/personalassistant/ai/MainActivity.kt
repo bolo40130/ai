@@ -437,7 +437,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
-            setBackgroundColor(0xFFF5F7F3.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
 
         val appHeader = LinearLayout(this).apply {
@@ -482,7 +482,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFDCE8E0.toInt())
             }
             elevation = dp(2).toFloat()
         }
@@ -531,7 +531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -646,7 +646,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(12), dp(8), dp(28))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val toolsHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -710,10 +710,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tabs.forEach { (tab, key) ->
                 val selected = selectedTab == key
                 tab.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) 0xFFE2EFE6.toInt() else 0xFFFFFFFF.toInt())
+                    setColor(if (selected) 0xFF246A51.toInt() else 0xFFFFFFFF.toInt())
                     cornerRadius = dp(16).toFloat()
+                    if (!selected) setStroke(dp(1), 0xFFE8EFEA.toInt())
                 }
-                tab.setTextColor(if (selected) 0xFF28644F.toInt() else 0xFF718078.toInt())
+                tab.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFF587064.toInt())
+                tab.typeface = android.graphics.Typeface.create(
+                    "sans-serif-medium", android.graphics.Typeface.NORMAL
+                )
             }
         }
         fun showMainTab(tab: String) {
