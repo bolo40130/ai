@@ -185,3 +185,4 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Validation remains pending: no Gradle build, unit/instrumentation suite, live full-archive transfer, or physical-device install has been run in this pass.
 
 - Follow-up source audit caught and removed one stale UI diagnostics reference to the deleted `CHECKSUM_MANIFEST_SHA256` constant in `MainActivity.kt`; the model inventory now labels the checksum as dynamically retrieved rather than displaying a fake/truncated digest. This is a source-level compile blocker avoided before the next build (commit 1555289b0d0c9e2f1a443357342adfcd30a58a97).
+- The low-storage failure message now reports both currently available space and the required capacity, rounded up to MB, so the user can tell how much storage to free (commit 137d005929740f26481ccefa3608b9d068f644b5).
