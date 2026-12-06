@@ -193,6 +193,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         asrStatus.text = it
                     }
                 }
+                if (::asrProgressBar.isInitialized) {
+                    asrProgressBar.visibility = View.VISIBLE
+                    if (asrProgressBar.progress == 0) asrProgressBar.isIndeterminate = true
+                }
                 mainHandler.postDelayed(this, 750L)
                 return
             }
