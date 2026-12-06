@@ -6291,7 +6291,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         report: String,
         asrPassed: Boolean? = null,
         ttsPassed: Boolean? = null,
-        snapshot: ModelDeviceSnapshot? = null
+        snapshot: ModelDeviceSnapshot? = null,
+        asrLoadMs: Long? = null,
+        ttsLoadMs: Long? = null
     ) {
         val completedAt = System.currentTimeMillis()
         lastModelPerformanceAt = completedAt
@@ -6307,6 +6309,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             editor.putInt("thermal_status", it.thermalStatus)
             editor.putBoolean("low_memory", it.lowMemory)
         }
+        asrLoadMs?.let { editor.putLong("asr_load_ms", it) }
+        ttsLoadMs?.let { editor.putLong("tts_load_ms", it) }
         if (!editor.commit()) {
             lastModelPerformanceReport = report + "\n\n本次结果暂未能保存到本机；请保持页面打开并重试。"
         }
@@ -6523,6 +6527,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onUpdate("设备正在处理其他任务，请稍后再测试。", true)
             return
         }
+        val beforeTestSnapshot = captureModelDeviceSnapshot()
         modelPerformanceTestInProgress = true
         nativeTtsBusy = true
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -6533,6 +6538,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var ttsPassed = false
                 var ttsLoadAttempted = false
                 var asrError: String? = null
+                var asrLoadMs: Long? = null
+                var ttsLoadMs: Long? = null
                 var ttsNote = "未测试语音合成。"
                 try {
                     try {
@@ -6542,7 +6549,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (asrEngine == null) {
                         val files = asrModelManager.installedModel()
                             ?: throw IllegalStateException("离线识别模型校验失败，请重新安装。")
+                        val asrLoadStartedAt = System.nanoTime()
                         val candidate = OfflineWhisperEngine(files, numThreads = 4)
+                        asrLoadMs = (System.nanoTime() - asrLoadStartedAt) / 1_000_000L
                         synchronized(asrEngineLock) {
                             if (asrEngine == null) asrEngine = candidate else candidate.close()
                         }
@@ -6589,6 +6598,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     throw IllegalStateException(NativeVoiceEngine.errorMessage())
                                 }
                                 ttsLoadAttempted = true
+                                val ttsLoadStartedAt = System.nanoTime()
                                 val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                     backbone.absolutePath, decoder.absolutePath
                                 )
@@ -6599,6 +6609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             ?: "语音合成运行时加载失败。"
                                     )
                                 }
+                                ttsLoadMs = (System.nanoTime() - ttsLoadStartedAt) / 1_000_000L
                                 nativeTtsReady = true
                                 val duringThree = captureModelDeviceSnapshot()
                                 ttsPassed = !duringThree.lowMemory &&
@@ -6635,8 +6646,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("测试结果\n")
                     append("聊天 + 语音识别：").append(if (asrPassed) "加载共存成功" else "未通过").append('\n')
                     if (asrError != null) append("识别模型原因：").append(asrError).append('\n')
-                    append("三模型测试：").append(ttsNote).append("\n\n")
-                    append("当前系统可用内存：%.1f GB".format(Locale.ROOT, afterAsr.availableMemoryMb / 1024.0))
+                    append("三模型测试：").append(ttsNote).append('\n')
+                    append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
+                    append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append("\n\n")
+                    append("应用 PSS：").append(beforeTestSnapshot.processPssMb).append(" → ").append(afterAsr.processPssMb)
+                        .append(" MB（变化 ").append(afterAsr.processPssMb - beforeTestSnapshot.processPssMb).append(" MB）\n")
+                    append("系统可用内存：%.1f GB → %.1f GB".format(Locale.ROOT,
+                        beforeTestSnapshot.availableMemoryMb / 1024.0, afterAsr.availableMemoryMb / 1024.0))
                     append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
                     append("\n\n建议：").append(recommendation)
                     append("\n\n测试只验证模型加载共存和即时资源余量，不代表 30 分钟稳定性或持续性能已通过。")
@@ -6645,7 +6661,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     report = report,
                     asrPassed = asrPassed,
                     ttsPassed = ttsPassed,
-                    snapshot = afterAsr
+                    snapshot = afterAsr,
+                    asrLoadMs = asrLoadMs,
+                    ttsLoadMs = ttsLoadMs
                 )
                     } catch (error: Throwable) {
                         persistModelPerformanceReport(
