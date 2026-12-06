@@ -2378,7 +2378,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     nativeLoadFailure = NativeVoiceEngine.errorMessage()
                                     false
                                 } else {
-                                    val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                    ttsLoadAttempted = true
+                                val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
                                     if (!loaded) {
@@ -6375,6 +6376,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var asrPassed = false
                 var ttsPassed = false
                 var ttsLoadedByTest = false
+                var ttsLoadAttempted = false
                 var asrError: String? = null
                 var ttsNote = "未测试语音合成。"
                 try {
@@ -6410,6 +6412,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ttsPassed = true
                                 ttsNote = "语音合成原本已驻留，检测到三模型共存。"
                             } else {
+                                mainHandler.post {
+                                    if (!activityDestroyed) onUpdate("测试 2/2：聊天、语音识别已驻留，正在安全检查语音合成…", false)
+                                }
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                     throw IllegalStateException(NativeVoiceEngine.errorMessage())
                                 }
@@ -6438,10 +6443,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } catch (error: Throwable) {
                             ttsNote = "三模型测试未通过：" + (error.message ?: error.javaClass.simpleName)
                         } finally {
-                            if (ttsLoadedByTest) {
+                            if (ttsLoadAttempted) {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 nativeTtsReady = false
                                 ttsLoadedByTest = false
+                                ttsLoadAttempted = false
                             }
                         }
                     }
