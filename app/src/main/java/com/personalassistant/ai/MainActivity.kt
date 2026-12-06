@@ -557,19 +557,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setStroke(dp(1), 0xFFDCE9DF.toInt())
             }
         }
-        learningContent.addView(TextView(this).apply {
+        val learningHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        learningHero.addView(TextView(this).apply {
+            text = "IL TUO PERCORSO  ·  你的学习路径"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFD8EDE2.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        learningHero.addView(TextView(this).apply {
             text = "学习中心"
-            textSize = 23f
-            setTextColor(0xFF183B32.toInt())
+            textSize = 24f
+            setTextColor(0xFFFFFFFF.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
-            setPadding(dp(5), dp(4), dp(5), dp(5))
+            setPadding(0, dp(7), 0, dp(5))
         })
-        learningContent.addView(TextView(this).apply {
-            text = "从分级词汇到每日复习，所有入口都连接真实学习记录。"
+        learningHero.addView(TextView(this).apply {
+            text = "从 A1 到 B2，稳步积累词汇、复习记忆并记录进步。"
             textSize = 13f
-            setTextColor(0xFF718078.toInt())
-            setPadding(dp(5), 0, dp(5), dp(12))
+            setTextColor(0xFFE4F1EA.toInt())
         })
+        learningContent.addView(learningHero)
+        learningOverview.apply {
+            textSize = 13f
+            setTextColor(0xFF28513F.toInt())
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(17).toFloat()
+                setStroke(dp(1), 0xFFD4E5DA.toInt())
+            }
+        }
         learningContent.addView(learningOverview)
         fun addLearningAction(title: String, description: String, action: () -> Unit) {
             val tile = LinearLayout(this).apply {
@@ -578,16 +604,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 isClickable = true
                 isFocusable = true
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFEFC.toInt())
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), 0xFFE2E9E1.toInt())
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(19).toFloat()
+                    setStroke(dp(1), 0xFFE0EAE3.toInt())
                 }
+                elevation = dp(1).toFloat()
                 setOnClickListener { action() }
             }
             tile.addView(TextView(this).apply {
                 text = title
                 textSize = 16f
-                setTextColor(0xFF244638.toInt())
+                setTextColor(0xFF20533D.toInt())
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             tile.addView(TextView(this).apply {
@@ -621,17 +648,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(8), dp(12), dp(8), dp(28))
             setBackgroundColor(0xFFF4F6FA.toInt())
         }
-        toolsContent.addView(TextView(this).apply {
-            text = "学习与模型中心\n管理离线模型、语音功能和意大利语学习进度"
-            textSize = 18f
-            setTextColor(0xFF202938.toInt())
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFFE2E8F0.toInt())
-            }
+        val toolsHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF203D4A.toInt(), 0xFF315B65.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(2).toFloat()
+        }
+        toolsHero.addView(TextView(this).apply {
+            text = "STRUMENTI  ·  TOOLS"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFDCEBED.toInt())
         })
+        toolsHero.addView(TextView(this).apply {
+            text = "模型与工具中心"
+            textSize = 22f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        toolsHero.addView(TextView(this).apply {
+            text = "管理离线模型、语音功能、隐私和设备运行状态。"
+            textSize = 13f
+            setTextColor(0xFFE4EFF0.toInt())
+        })
+        toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
