@@ -949,16 +949,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         asrCard.addView(TextView(this).apply {
-            text = "离线语音识别 · Whisper tiny"
-            textSize = 18f
-            setTextColor(0xFF172B24.toInt())
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            text = "VOICE INPUT  ·  LOCAL ONLY"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFF6D8A79.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        asrCard.addView(TextView(this).apply {
+            text = "离线语音识别"
+            textSize = 19f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(4), 0, dp(1))
+        })
+        asrCard.addView(TextView(this).apply {
+            text = "Whisper tiny · 意大利语 / 中文"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
         })
         asrStatus = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFF34433B.toInt())
+            setTextColor(0xFF476454.toInt())
             text = if (asrModelManager.isInstalled()) "模型已安装并校验，录音只在本机处理。" else "首次使用需下载约 116 MB；安装后支持断网识别。"
-            setPadding(0, dp(6), 0, dp(8))
+            setPadding(0, dp(9), 0, dp(9))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         asrCard.addView(asrStatus)
@@ -976,9 +989,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ).apply { bottomMargin = dp(10) })
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         asrModeButton = Button(this).apply { text = asrModeLabel(asrMode); setOnClickListener { chooseAsrMode() } }
+        asrModeButton = Button(this).apply {
+            text = asrModeLabel(asrMode)
+            isAllCaps = false
+            setTextColor(0xFF245B45.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
+            setOnClickListener { chooseAsrMode() }
+        }
         asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
         asrDownloadButton = Button(this).apply {
             text = when { asrModelManager.isInstalled() -> "模型已安装"; asrModelManager.hasPendingArchive() -> "继续下载"; else -> "下载模型" }
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
             setOnClickListener { installOfflineAsrModel() }
         }
         asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
@@ -1003,7 +1026,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        asrCard.addView(asrCancelButton)
+        asrCard.addView(asrCancelButton.apply {
+            isAllCaps = false
+            setTextColor(0xFF9B3F35.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCEBE8.toInt())
+        })
         toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         toolsContent.addView(TextView(this).apply {
