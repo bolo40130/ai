@@ -5869,7 +5869,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
         val sourcePins = listOf(
             MODEL_SOURCE_REVISION.take(8) to EXPECTED_SHA256,
-            "asr-models" to OfflineAsrModelManager.CHECKSUM_MANIFEST_SHA256,
+            "asr-models" to "GitHub Release asset digest (dynamic)",
             SPEAKER_ENCODER_SOURCE_REVISION.take(8) to SPEAKER_ENCODER_SHA256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.backbone.sha256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.decoder.sha256
