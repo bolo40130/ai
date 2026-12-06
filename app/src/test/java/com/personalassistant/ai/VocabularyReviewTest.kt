@@ -19,6 +19,30 @@ class VocabularyReviewTest {
     )
 
     @Test
+    fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
+        assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
+        assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))
+    }
+
+    @Test
+    fun learnedCatalogWordsEnterDueQueueOnlyWhenTheirScheduleExpires() {
+        val learned = fresh.copy(isCatalogEntry = true, repetitions = 1, dueAt = now + 1_000L)
+        assertEquals(false, VocabularyReview.isDueForReview(learned, now))
+        assertEquals(true, VocabularyReview.isDueForReview(learned, now + 1_000L))
+    }
+
+    @Test
+    fun newlyMistakenCatalogWordReturnsToQueueAfterShortRetry() {
+        val mistaken = VocabularyReview.schedule(
+            fresh.copy(isCatalogEntry = true), VocabularyGrade.AGAIN, now
+        )
+        assertEquals(false, VocabularyReview.isDueForReview(mistaken, now))
+        assertEquals(true, VocabularyReview.isDueForReview(
+            mistaken, now + VocabularyReview.AGAIN_DELAY_MS
+        ))
+    }
+
+    @Test
     fun againSchedulesShortRetryAndRecordsLapse() {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
