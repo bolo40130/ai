@@ -1351,8 +1351,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Evicts every other native inference runtime while the caller holds AppWorkGate.
-     * Chat, ZONOS3, and Whisper are loaded on demand and never intentionally coexist.
+     * Evicts incompatible native runtimes while the caller holds AppWorkGate.
+     * Chat and Whisper may remain resident together; cloned ZONOS3 TTS stays exclusive.
      */
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
