@@ -3030,7 +3030,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun cancelCurrentResponse() {
-        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null
+        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null || pendingUserSendAfterModelLoad
         val modelCancelled = localEngine.cancelGeneration()
         val cloudCancelled = cloudflareWorkersAiClient.isGenerating
         cloudflareWorkersAiClient.cancelActive()
@@ -3044,6 +3044,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun cancelSpeechPlayback() {
+        if (pendingUserSendAfterModelLoad) {
+            pendingUserSendAfterModelLoad = false
+            queuedChatMessage = null
+            engineStatus.text = "已取消等待模型加载的聊天消息。"
+        }
         if (pendingChatRequest != null && pendingChatRequest?.isPending == true) {
             pendingChatRequest?.cancel()
             pendingChatRequest = null
