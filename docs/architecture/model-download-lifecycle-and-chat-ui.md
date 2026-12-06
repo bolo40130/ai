@@ -153,3 +153,13 @@ Commits in this pass include e51b084, 6b07850, 54a35f0, 4d6fb05, and follow-up n
 - These changes are committed as 781f651cbce851e005df668403928d7944de6264 and 3afe6c3ac7a6407a1b5a42ca5f98ff74fb720ae3.
 - Static source review confirms the streaming flag is consumed by the streaming speech pipeline; persistence makes the visible setting survive app restarts.
 - No build, automated tests, APK rebuild, or physical-device interaction test has been run for these two commits. They remain **implemented, not yet validated**.
+
+### Offline ASR download root-cause repair and usable controls (2026-12-06)
+
+- Root cause found: `CHECKSUM_MANIFEST_SHA256` was pinned to the old checksum.txt digest `6aba3c6c...`, while the upstream `asr-models` GitHub Release refreshed `checksum.txt` on 2026-12-05. GitHub Release asset metadata now reports `sha256:2b6f5ae42c26155cddb4d588da61b70140d93f4047470e2be5eab54b0eee8a1f` for that manifest. Since `install()` verifies the manifest before downloading the archive, this stale pin makes every install fail before the 116,204,861-byte archive transfer begins.
+- Confirmed the upstream Whisper archive still exists and its published size is 116,204,861 bytes; sherpa-onnx documentation continues to point to this exact asset.
+- Updated the pinned checksum manifest digest in `OfflineAsrModelManager.kt` to the current upstream asset digest. Archive SHA-256 verification remains mandatory; no checksum bypass was introduced.
+- Reworked the offline-ASR area into a distinct rounded task card with live status text, language mode, install/resume action, and a cancel action. The cancel action invokes `OfflineAsrModelManager.cancel()` to disconnect the active HTTP connection; partial archive bytes remain available for a later verified resume.
+- The cancel control is hidden again after successful installation, failure, or cancellation. The existing installation path still performs archive checksum verification, safe extraction, file hashing, and verified directory publication.
+- Source changes committed: 977100ae6d0dc8d2024c5a932252acc59851ff9b (manifest digest), 4f4c880d2b950db227c48718a47dfd4192bce0ac (ASR task card and cancel action), a198781b65008a953069df32d3aaeff62e8b659a (reset cancel UI state).
+- Validation status: upstream GitHub release metadata confirms the current manifest asset digest and archive asset size. No APK rebuild, unit/instrumentation test, actual manifest download-and-hash from the Android runtime, or ROG Phone 7 retry has yet been performed. Therefore the stale-pin cause is identified and corrected in source, but successful on-device model installation is not yet verified.
