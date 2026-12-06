@@ -1197,7 +1197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
         toolsContent.removeAllViews()
         toolsContent.setPadding(dp(2), dp(10), dp(2), dp(24))
-        toolsContent.setBackgroundColor(0xFFF4F6FA.toInt())
+        toolsContent.setBackgroundColor(0xFFF1F6F3.toInt())
         var currentToolCard: LinearLayout? = null
         fun startToolCard() {
             currentToolCard = LinearLayout(this).apply {
@@ -1246,7 +1246,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(16), dp(5), dp(18))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
@@ -1259,7 +1259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFFE4E8EF.toInt())
+                setStroke(dp(1), 0xFFDCE8E0.toInt())
             }
             elevation = dp(5).toFloat()
             clipToPadding = false
@@ -1289,9 +1289,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(0xFF8A8A8A.toInt())
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF8FAFC.toInt())
+                setColor(0xFFF7FAF8.toInt())
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFE2E8F0.toInt())
+                setStroke(dp(1), 0xFFDCE8E0.toInt())
             }
         }
         input.setOnEditorActionListener { _, actionId, event ->
@@ -3172,10 +3172,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "sans-serif-medium", android.graphics.Typeface.NORMAL
             )
             gravity = Gravity.CENTER
-            setTextColor(if (fromUser) 0xFF1D4ED8.toInt() else 0xFFFFFFFF.toInt())
+            setTextColor(if (fromUser) 0xFF245B45.toInt() else 0xFFFFFFFF.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (fromUser) 0xFFDBEAFE.toInt() else 0xFF334155.toInt())
+                setColor(if (fromUser) 0xFFDDECE2.toInt() else 0xFF246A51.toInt())
             }
         }
         val avatarParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -3190,9 +3190,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             includeFontPadding = false
             setLineSpacing(dp(2).toFloat(), 1.04f)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFFE8F0FF.toInt() else 0xFFFFFFFF.toInt())
+                setColor(if (fromUser) 0xFFE3F0E7.toInt() else 0xFFFFFFFF.toInt())
                 cornerRadius = dp(19).toFloat()
-                if (!fromUser) setStroke(dp(1), 0xFFE6EAF0.toInt())
+                if (!fromUser) setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
         }
         fun copyMessage() {
@@ -3236,7 +3236,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     text = label
                     contentDescription = description
                     textSize = 12f
-                    setTextColor(0xFF64748B.toInt())
+                    setTextColor(0xFF47705A.toInt())
                     setPadding(dp(8), dp(5), dp(12), dp(5))
                     setOnClickListener { callback() }
                 }
