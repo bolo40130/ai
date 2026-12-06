@@ -213,3 +213,9 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - The error path now queues recovery on the serialized model worker. It closes the failed conversation and creates a fresh chat conversation from the current Engine before reporting the original inference error and permitting another turn.
 - Recovery is serialized with Activity teardown through the existing generation lifecycle lock. If teardown wins, recovery does not allocate another conversation. If recovery itself fails, the engine is marked not-ready so the UI must reload rather than reuse an uncertain session; an out-of-memory failure releases the runtime.
 - This is a source-level recovery improvement only. Build, unit/instrumentation tests, emulator checks, and ROG Phone 7 repeated-turn / fault-injection validation remain pending.
+
+## Chat composer preserves subsequent drafts (2026-12-06)
+
+- While the first message waits for model download, verification, or loading, a second Send action previously re-entered the send path and could consume the queued first message again instead of clearly explaining the wait.
+- The composer now keeps the later draft untouched and reports that the first message is still queued. Once the model is ready, the queued message resumes first; the later draft remains in the input for the next turn.
+- Source change only; automated and device validation remain pending.
