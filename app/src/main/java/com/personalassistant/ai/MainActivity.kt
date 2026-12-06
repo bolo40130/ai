@@ -6585,16 +6585,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val status = labels[index].substringAfter(" · ").substringBefore(" · ")
-            val statusColor = when (status) {
-                "已校验" -> 0xFF246A51.toInt()
-                "下载 / 安装中", "校验中" -> 0xFF8A5A12.toInt()
-                "未安装" -> 0xFF718078.toInt()
+            val statusColor = when {
+                status == "已校验" -> 0xFF246A51.toInt()
+                status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
+                    0xFF8A5A12.toInt()
+                status == "未安装" -> 0xFF718078.toInt()
                 else -> 0xFF9A4B3D.toInt()
             }
-            val statusBackground = when (status) {
-                "已校验" -> 0xFFE4F0E8.toInt()
-                "下载 / 安装中", "校验中" -> 0xFFFFF1D6.toInt()
-                "未安装" -> 0xFFEDF1EE.toInt()
+            val statusBackground = when {
+                status == "已校验" -> 0xFFE4F0E8.toInt()
+                status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
+                    0xFFFFF1D6.toInt()
+                status == "未安装" -> 0xFFEDF1EE.toInt()
                 else -> 0xFFFCEBE8.toInt()
             }
             titleRow.addView(TextView(this).apply {
