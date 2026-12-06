@@ -493,7 +493,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 13f
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        listOf(chatTabButton, learningTabButton, toolsTabButton).forEach { tab ->
+        listOf<TextView>(chatTabButton, learningTabButton, toolsTabButton).forEach { tab ->
             navigation.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginStart = dp(3)
                 marginEnd = dp(3)
@@ -642,7 +642,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(navigation)
 
         fun updateNavigation(selectedTab: String) {
-            val tabs = listOf(
+            val tabs: List<Pair<TextView, String>> = listOf(
                 chatTabButton to "chat",
                 learningTabButton to "learning",
                 toolsTabButton to "tools"
