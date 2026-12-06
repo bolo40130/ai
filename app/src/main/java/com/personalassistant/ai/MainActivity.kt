@@ -2548,6 +2548,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else "上一条回复或记忆操作仍在处理中，请稍候。"
             return
         }
+        // Do not consume or overwrite the first draft while its model download,
+        // verification, or load is still pending. A second draft remains in the
+        // composer and can be sent after the queued message resumes.
+        if (pendingUserSendAfterModelLoad) {
+            engineStatus.text = "当前消息已排队，正在等待本地模型就绪；输入框中的新消息已保留，请稍后再发送。"
+            return
+        }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         if (pendingChatRequest != null) {
             engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
