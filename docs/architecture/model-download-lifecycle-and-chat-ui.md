@@ -197,3 +197,12 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Added focused formatter tests for DNS privacy, TLS/timeouts/connectivity, GitHub rate limiting/HTTP 5xx, and checksum failure detail.
 - Source commits: 45062f3 (progress bar), ae75032 (failure formatter), 53d2114 (formatter tests), 1d5c4b6 (wire actionable errors into ASR status), and 73bd938 (restore progress indicator during Activity refresh).
 - This remains source-level implementation only. No Gradle compilation, unit-test execution, emulator validation, full model download, or ROG Phone 7 verification has been performed yet.
+
+
+
+### Chat draft resume and cancellation correction (2026-12-06)
+
+- Fixed the first-install path in the chat composer: when the user sends before the local chat model exists, the draft is now explicitly marked for automatic resume after DownloadManager completion, SHA-256 verification, and successful native model load. Previously the draft remained visible but the resume flag was only set when a model file already existed and needed verification.
+- Fixed the matching cancellation path: pressing Stop while a chat draft is waiting for the model now clears the queued draft and resume flag, so a user-cancelled message cannot unexpectedly send after a later model load.
+- Source commits: 922a6e7 (resume after first model download) and 7d9190f (cancel pending model-load send).
+- Validation remains pending: no Gradle build, unit-test execution, emulator interaction, or physical-device chat test has been run for these changes.
