@@ -132,3 +132,15 @@ The first source-level visual refresh is now committed on the integration branch
 - Kept the existing real click handlers and feature wiring intact; this is a visual-system pass, not a claim that the underlying incomplete features are now complete.
 
 This change is source-only and has not been compiled or viewed on the ROG Phone 7. Remaining UI work: redesign the chat empty state and message bubbles, turn each Tools group into a properly titled/illustrated model or learning card, add clear progress/empty/error states, and complete responsive/dark-theme/accessibility review. Do not mark the UI redesign complete until the full feature surfaces are implemented and visually checked on device.
+
+### Functional learning-center pass (2026-12-06)
+
+Implemented on the integration branch:
+- Added a dedicated third bottom-navigation destination, **学习**, separate from **对话** and **工具**. The learning tab is not a static showcase: each tile invokes an existing real workflow (CEFR vocabulary notebook, due-review queue, mistake review, learning dashboard, or daily study plan).
+- The learning tab reads the encrypted vocabulary store asynchronously and displays live totals: total cards, practiced cards, due reviews, and active mistakes. Re-entering the tab refreshes the counts.
+- Corrected spaced-review semantics: fresh built-in CEFR catalog words are unlearned material for level practice and must not inflate the due-review queue. Personal cards remain due immediately; attempted catalog words enter the queue according to their actual schedule, including a failed answer's 10-minute retry.
+- Applied the same due-review predicate to the notebook summary, level summaries, learning dashboard, and study-plan task generation so these screens no longer disagree about the number of due words.
+- The dashboard's “open today's vocabulary review” action now opens the due-review queue rather than the whole catalog.
+- Added unit coverage for fresh catalog cards, practiced cards reaching their due time, and the short retry after a mistake.
+
+Commits in this pass include e51b084, 6b07850, 54a35f0, 4d6fb05, and follow-up navigation/runtime-comment fixes. These are source changes only. No Gradle test/build, APK rebuild, or ROG Phone 7 verification has been run in this pass. Do not mark the learning center or due-review behavior as device-verified until that validation is performed.
