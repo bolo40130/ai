@@ -6613,10 +6613,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFillViewport = true
             addView(panel)
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setView(scroll)
             .setNegativeButton("关闭", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     private fun isManagedModelTransferActive(index: Int): Boolean = when (index) {
@@ -7192,6 +7197,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (modelPerformanceTestInProgress) modelPerformanceTestCancelled = true
         }
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(284)),
+            (resources.displayMetrics.heightPixels * 0.86f).toInt()
+        )
     }
 
     private fun runOneTapModelPerformanceTest(onUpdate: (String, Boolean) -> Unit) {
