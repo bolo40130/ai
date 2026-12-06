@@ -290,9 +290,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         val archive = File(parent, "$ARCHIVE_NAME.part")
         if (archive.length() > ARCHIVE_BYTES) archive.delete()
         val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
-        val requiredBytes = remainingArchiveBytes + MINIMUM_EXTRACTION_SPACE
+        val requiredBytes = ModelDownloadStoragePolicy.requiredBytes(
+            remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
+        )
         val availableBytes = StatFs(parent.absolutePath).availableBytes
-        require(availableBytes >= requiredBytes) {
+        require(ModelDownloadStoragePolicy.hasEnoughSpace(
+            availableBytes, remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
+        )) {
             "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB for the remaining download and extraction."
         }
 
@@ -389,18 +393,34 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     /**
-     * Resolve the checksum manifest's digest from GitHub's release-asset metadata.
-     * The manifest changes whenever upstream refreshes the model catalog, so its
-     * digest must not be pinned forever in this app release.
+     * Resolve and verify the checksum manifest. Release metadata and the asset can
+     * briefly disagree while upstream replaces an asset, so refresh metadata and
+     * retry the manifest fetch once on a digest mismatch. Never bypass verification.
      */
     private fun downloadChecksumManifest(): String {
-        val expectedManifestSha = downloadManifestAssetDigest()
+        var lastMismatch: ManifestDigestMismatchException? = null
+        repeat(MANIFEST_FETCH_ATTEMPTS) { attempt ->
+            val expectedManifestSha = downloadManifestAssetDigest()
+            try {
+                return downloadChecksumManifestOnce(expectedManifestSha)
+            } catch (error: ManifestDigestMismatchException) {
+                lastMismatch = error
+                if (attempt == MANIFEST_FETCH_ATTEMPTS - 1) throw error
+            }
+        }
+        throw lastMismatch ?: IllegalStateException("Unable to verify upstream checksum manifest")
+    }
+
+    private class ManifestDigestMismatchException(message: String) : IllegalStateException(message)
+
+    private fun downloadChecksumManifestOnce(expectedManifestSha: String): String {
         val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
         connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Cache-Control", "no-cache")
         try {
             connectionRegistry.register(connection)
             checkNotCancelled()
@@ -423,8 +443,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 output.toByteArray()
             }
             val digest = sha256(bytes)
-            check(digest.equals(expectedManifestSha, ignoreCase = true)) {
-                "Upstream checksum manifest verification failed: GitHub release metadata and downloaded checksum.txt do not match"
+            if (!digest.equals(expectedManifestSha, ignoreCase = true)) {
+                throw ManifestDigestMismatchException(
+                    "Upstream checksum manifest verification failed: GitHub release metadata and downloaded checksum.txt do not match"
+                )
             }
             return bytes.toString(Charsets.UTF_8)
         } finally {
@@ -447,6 +469,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Cache-Control", "no-cache")
         try {
             connectionRegistry.register(connection)
             checkNotCancelled()
@@ -624,6 +647,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val MAX_MODEL_FILE_BYTES = 100L * 1024L * 1024L
         private const val MAX_CHECKSUM_BYTES = 1024 * 1024
         private const val MAX_RELEASE_METADATA_BYTES = 2 * 1024 * 1024
+        private const val MANIFEST_FETCH_ATTEMPTS = 2
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
