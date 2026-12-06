@@ -988,7 +988,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(7)
         ).apply { bottomMargin = dp(10) })
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        asrModeButton = Button(this).apply { text = asrModeLabel(asrMode); setOnClickListener { chooseAsrMode() } }
         asrModeButton = Button(this).apply {
             text = asrModeLabel(asrMode)
             isAllCaps = false
