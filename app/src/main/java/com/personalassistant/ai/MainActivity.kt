@@ -4441,26 +4441,115 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun showVocabularyQueue(title: String, subtitle: String, cards: List<VocabularyCard>,
+                                    emptyMessage: String, actionLabel: String) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("ITALIANO  ·  LEARNING", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text(title, 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text(subtitle, 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        if (cards.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(17), dp(18), dp(17), dp(18))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(17).toFloat()
+                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                }
+            }
+            empty.addView(text("✓", 25f, 0xFF3B8A68.toInt(), true))
+            empty.addView(text(emptyMessage, 14f, 0xFF476454.toInt()).apply {
+                setPadding(0, dp(7), 0, 0)
+            })
+            content.addView(empty, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) })
+        } else {
+            content.addView(text("待处理词汇", 16f, 0xFF244B39.toInt(), true).apply {
+                setPadding(dp(2), dp(16), 0, dp(8))
+            })
+            cards.forEachIndexed { index, card ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularyQuiz(cards, index, 0) }
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(text("练习 ›", 11f, 0xFF718078.toInt(), true))
+                item.addView(row)
+                item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+                if (card.mistakeActive || card.lapses > 0) {
+                    item.addView(text("累计答错 ${card.lapses} 次", 11f, 0xFFB05A45.toInt()).apply {
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                }
+                content.addView(item, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+            }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val builder = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+        if (cards.isNotEmpty()) {
+            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+        }
+        val dialog = builder.create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.80f).toInt()
+        )
+    }
+
     private fun showDueVocabulary() {
         runMemoryTask(
             operation = { memoryStore.dueVocabulary(limit = 100) },
             onSuccess = { cards ->
-                if (cards.isEmpty()) {
-                    AlertDialog.Builder(this)
-                        .setTitle("今日复习")
-                        .setMessage("目前没有到期词汇。继续保持，下一次复习到期时再来练习。")
-                        .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
-                        .show()
-                } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("今日复习 · ${cards.size} 个词")
-                        .setItems(cards.map { "${it.italian} — ${it.chinese}" }.toTypedArray()) { _, which ->
-                            showVocabularyQuiz(cards, which, 0)
-                        }
-                        .setPositiveButton("全部开始") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
-                        .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
-                        .show()
-                }
+                showVocabularyQueue(
+                    title = "今日复习",
+                    subtitle = "${cards.size} 个到期词 · 按记忆计划巩固已学内容",
+                    cards = cards,
+                    emptyMessage = "目前没有到期词汇。继续保持，下一次复习到期时再来练习。",
+                    actionLabel = "全部开始"
+                )
             }
         )
     }
@@ -4469,39 +4558,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = { memoryStore.mistakeVocabulary() },
             onSuccess = { cards ->
-                if (cards.isEmpty()) {
-                    AlertDialog.Builder(this)
-                        .setTitle("错词本")
-                        .setMessage("目前没有待巩固的词。答错的单词会自动收录在这里。")
-                        .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
-                        .show()
-                } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("错词本 · ${cards.size} 个待巩固")
-                        .setItems(cards.map { "${it.italian} — ${it.chinese} · 错 ${it.lapses} 次" }.toTypedArray()) { _, which ->
-                            showVocabularyQuiz(cards, which, 0)
-                        }
-                        .setPositiveButton("全部复习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
-                        .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
-                        .show()
-                }
+                showVocabularyQueue(
+                    title = "错词本",
+                    subtitle = "${cards.size} 个待巩固词 · 答错的单词会自动收录",
+                    cards = cards,
+                    emptyMessage = "目前没有待巩固的词。答错的单词会自动收录在这里。",
+                    actionLabel = "全部复习"
+                )
             }
         )
     }
 
     private fun showPersonalVocabulary(cards: List<VocabularyCard>) {
         val personal = cards.filter { !it.isCatalogEntry }
-        val labels = personal.map { card ->
-            val due = if (card.dueAt <= System.currentTimeMillis()) "待复习" else "之后复习"
-            "$due · ${card.italian} — ${card.chinese}"
-        }.toTypedArray()
-        val builder = AlertDialog.Builder(this)
-            .setTitle("我的词汇本")
-            .setItems(labels) { _, which -> showVocabularyRecall(personal[which]) }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("MY VOCABULARY", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("我的词汇本", 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        if (personal.isEmpty()) {
+            content.addView(text("还没有自定义词条。点击下方按钮，添加课堂或日常遇到的新词。",
+                14f, 0xFF607568.toInt()).apply { setPadding(dp(3), dp(17), dp(3), dp(12)) })
+        } else {
+            personal.forEachIndexed { index, card ->
+                val due = if (card.dueAt <= System.currentTimeMillis()) "待复习" else "之后复习"
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularyRecall(personal[index]) }
+                }
+                item.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true))
+                item.addView(text("${card.chinese}  ·  $due", 12f, 0xFF607568.toInt()).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+                content.addView(item, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+            }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
             .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
-            .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
-        if (personal.isEmpty()) builder.setMessage("还没有自定义词条。可以添加课堂或日常遇到的新词。")
-        builder.show()
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
     }
 
     private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
