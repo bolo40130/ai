@@ -4233,50 +4233,212 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val categories = VocabularyCategory.values().filter { category ->
             levelCards.any { it.category == category.name }
         }
-        val labels = categories.map { category ->
-            "${category.label} · ${levelCards.count { it.category == category.name }} 词"
-        }.toMutableList()
-        labels += "全部高频词 · ${levelCards.size} 词"
-        AlertDialog.Builder(this)
-            .setTitle("${VocabularyLevel.valueOf(level).label} · 选择分类")
-            .setItems(labels.toTypedArray()) { _, which ->
-                val selected = if (which == categories.size) levelCards
-                    else levelCards.filter { it.category == categories[which].name }
-                showVocabularyQuiz(selected.sortedBy { it.frequencyRank }, 0, 0)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-            .setNeutralButton("整级随机练习") { _, _ ->
-                showVocabularyQuiz(levelCards.shuffled(), 0, 0)
+        fun surface() = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = dp(17).toFloat()
+            setStroke(dp(1), 0xFFE1EAE4.toInt())
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("VOCABULARY  ·  $level", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        content.addView(text("按主题练习", 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(dp(2), dp(17), 0, dp(9))
+        })
+        fun addAction(title: String, detail: String, onClick: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = surface()
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
             }
-            .setPositiveButton("浏览本级词库") { _, _ ->
-                showVocabularyBrowse(levelCards.sortedBy { it.frequencyRank }, level)
+            item.addView(text(title, 15f, 0xFF244B39.toInt(), true))
+            item.addView(text(detail, 12f, 0xFF718078.toInt()).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        categories.forEach { category ->
+            val selected = levelCards.filter { it.category == category.name }
+                .sortedBy { it.frequencyRank }
+            addAction(category.label, "${selected.size} 个词 · 按词频顺序练习") {
+                if (selected.isNotEmpty()) showVocabularyQuiz(selected, 0, 0)
             }
-            .setNegativeButton("返回") { _, _ -> showVocabularyNotebook() }
-            .show()
+        }
+        addAction("全部高频词", "${levelCards.size} 个词 · 按词频顺序练习") {
+            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.sortedBy { it.frequencyRank }, 0, 0)
+        }
+        addAction("整级随机练习", "随机打乱本级词汇，检查整体掌握情况") {
+            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.shuffled(), 0, 0)
+        }
+        addAction("浏览本级词库", "查看单词、中文释义、词性和意大利语例句") {
+            showVocabularyBrowse(levelCards.sortedBy { it.frequencyRank }, level)
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
     }
 
     private fun showVocabularyBrowse(cards: List<VocabularyCard>, level: String) {
-        if (cards.isEmpty()) return
-        val labels = cards.mapIndexed { index, card ->
-            "${index + 1}. ${card.italian}  —  ${card.chinese}"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("${VocabularyLevel.valueOf(level).label} · 词汇浏览")
-            .setItems(labels) { _, which ->
-                val card = cards[which]
-                AlertDialog.Builder(this)
-                    .setTitle(card.italian)
-                    .setMessage("${card.chinese}\n\n词性：${card.partOfSpeech}\n\n例句：${card.example}")
-                    .setPositiveButton("开始练习") { _, _ ->
-                        showVocabularyQuiz(cards, which, 0)
-                    }
-                    .setNegativeButton("返回词表") { _, _ ->
-                        showVocabularyBrowse(cards, level)
-                    }
-                    .show()
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("词汇浏览")
+                .setMessage("这个等级暂时没有可浏览的词条。")
+                .setPositiveButton("返回") { _, _ -> showVocabularyCategories(cards, level) }
+                .show()
+            return
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-            .setPositiveButton("开始本级练习") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(20).toFloat() }
+        }
+        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        cards.forEachIndexed { index, card ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showVocabularyBrowseDetail(cards, level, index) }
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(text("${index + 1}.", 12f, 0xFF8A9B91.toInt(), true))
+            top.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true).apply {
+                setPadding(dp(9), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(text("›", 20f, 0xFF8A9B91.toInt()))
+            item.addView(top)
+            item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+                setPadding(dp(27), dp(4), 0, 0)
+            })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) })
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton("练习本级") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
             .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.80f).toInt()
+        )
+    }
+
+    private fun showVocabularyBrowseDetail(cards: List<VocabularyCard>, level: String, index: Int) {
+        val card = cards.getOrNull(index) ?: return
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(18), dp(19), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val wordCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE1EAE4.toInt())
+            }
+        }
+        wordCard.addView(text(card.italian, 25f, 0xFF246A51.toInt(), true))
+        wordCard.addView(text(card.chinese, 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(0, dp(7), 0, dp(13))
+        })
+        wordCard.addView(text("词性", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, 0xFF476454.toInt()).apply {
+            setPadding(0, dp(3), 0, dp(12))
+        })
+        wordCard.addView(text("例句 · ESEMPIO", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, 0xFF244B39.toInt()).apply {
+            setPadding(0, dp(5), 0, 0)
+        })
+        content.addView(wordCard)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton("开始练习") { _, _ -> showVocabularyQuiz(cards, index, 0) }
+            .setNeutralButton("下一个") { _, _ ->
+                showVocabularyBrowseDetail(cards, level, (index + 1) % cards.size)
+            }
+            .setNegativeButton("返回词表") { _, _ -> showVocabularyBrowse(cards, level) }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showDueVocabulary() {
