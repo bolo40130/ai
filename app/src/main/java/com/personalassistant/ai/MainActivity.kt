@@ -6275,8 +6275,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     @Volatile private var lastModelPerformanceReport: String? = null
+    @Volatile private var lastModelPerformanceAt: Long = 0L
+    private val modelPerformancePrefs by lazy {
+        getSharedPreferences("model_performance", Context.MODE_PRIVATE)
+    }
+
+    private fun restoreLastModelPerformanceReport() {
+        if (lastModelPerformanceReport == null) {
+            lastModelPerformanceReport = modelPerformancePrefs.getString("last_report", null)
+            lastModelPerformanceAt = modelPerformancePrefs.getLong("completed_at", 0L)
+        }
+    }
+
+    private fun persistModelPerformanceReport(
+        report: String,
+        asrPassed: Boolean? = null,
+        ttsPassed: Boolean? = null,
+        snapshot: ModelDeviceSnapshot? = null
+    ) {
+        val completedAt = System.currentTimeMillis()
+        lastModelPerformanceAt = completedAt
+        lastModelPerformanceReport = report
+        val editor = modelPerformancePrefs.edit()
+            .putString("last_report", report)
+            .putLong("completed_at", completedAt)
+        asrPassed?.let { editor.putBoolean("asr_passed", it) }
+        ttsPassed?.let { editor.putBoolean("tts_passed", it) }
+        snapshot?.let {
+            editor.putInt("available_memory_mb", it.availableMemoryMb)
+            editor.putInt("process_pss_mb", it.processPssMb)
+            editor.putInt("thermal_status", it.thermalStatus)
+            editor.putBoolean("low_memory", it.lowMemory)
+        }
+        if (!editor.commit()) {
+            lastModelPerformanceReport = report + "\n\n本次结果暂未能保存到本机；请保持页面打开并重试。"
+        }
+    }
 
     private fun showDevicePerformanceDiagnostics() {
+        restoreLastModelPerformanceReport()
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         fun card(): LinearLayout = LinearLayout(this).apply {
@@ -6376,7 +6413,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addGap(root, 7)
         val reportCard = card()
         val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, 0xFF334155.toInt())
+        val reportMeta = label("", 11f, 0xFF64748B.toInt()).apply {
+            setPadding(0, dp(9), 0, 0)
+        }
         reportCard.addView(report)
+        reportCard.addView(reportMeta)
         root.addView(reportCard)
 
         val buttonRow = LinearLayout(this).apply {
@@ -6425,6 +6466,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
             report.text = lastModelPerformanceReport
                 ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
+            reportMeta.text = if (lastModelPerformanceAt > 0L) {
+                "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
+                    " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
+            } else {
+                "测试结果会保存在本机，不会上传。"
+            }
         }
         renderSnapshot()
         refreshButton.setOnClickListener { renderSnapshot() }
@@ -6580,11 +6627,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("\n\n建议：").append(recommendation)
                     append("\n\n测试只验证模型加载共存和即时资源余量，不代表 30 分钟稳定性或持续性能已通过。")
                 }
-                lastModelPerformanceReport = report
+                persistModelPerformanceReport(
+                    report = report,
+                    asrPassed = asrPassed,
+                    ttsPassed = ttsPassed,
+                    snapshot = afterAsr
+                )
                     } catch (error: Throwable) {
-                        lastModelPerformanceReport =
+                        persistModelPerformanceReport(
                             "性能测试中断：" + (error.message ?: error.javaClass.simpleName) +
-                                "\\n建议先使用聊天模型 + 语音识别的平衡模式。"
+                                "\n建议先使用聊天模型 + 语音识别的平衡模式。"
+                        )
                     } finally {
                     lease.close()
                     nativeTtsBusy = false
