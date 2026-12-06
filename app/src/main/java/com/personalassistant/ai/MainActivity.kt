@@ -3752,7 +3752,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onSuccess = { cards ->
                 val now = System.currentTimeMillis()
-                val dueCount = cards.count { it.dueAt <= now }
+                val dueCount = cards.count { VocabularyReview.isDueForReview(it, now) }
                 val mistakes = cards.count { it.mistakeActive }
                 val levels = VocabularyLevel.values()
                 fun dp(value: Int): Int =
@@ -3777,7 +3777,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 content.addView(makeText("意大利语词汇库", 23f, 0xFF172033.toInt(), true))
                 content.addView(makeText(
-                    "按 CEFR 等级学习高频词，用复习和错词记录巩固记忆。",
+                    "按 CEFR 等级学习高频词。新词先进入分级练习，学过后才会按记忆计划进入到期复习。",
                     13f, 0xFF667085.toInt()
                 ).apply { setPadding(0, dp(5), 0, dp(16)) })
 
@@ -3831,7 +3831,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
                     val count = levelCards.size
                     val practiced = levelCards.count { it.repetitions > 0 }
-                    val levelDue = levelCards.count { it.dueAt <= now }
+                    val levelDue = levelCards.count { VocabularyReview.isDueForReview(it, now) }
                     val levelMistakes = levelCards.count { it.mistakeActive }
                     val levelCard = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
