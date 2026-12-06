@@ -6104,6 +6104,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             titleRow.addView(TextView(this).apply {
                 text = status
                 textSize = 10f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(0xFF246A51.toInt())
                 setPadding(dp(9), dp(5), dp(9), dp(5))
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -6113,7 +6115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             card.addView(titleRow)
             card.addView(TextView(this).apply {
-                text = labels[index].substringAfter(" · ", labels[index])
+                text = labels[index].substringAfter(" · ").substringAfter(" · ")
                 textSize = 11f
                 setTextColor(0xFF718078.toInt())
                 setPadding(0, dp(6), 0, dp(3))
