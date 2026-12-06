@@ -4028,7 +4028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setPadding(dp(6), dp(12), dp(6), dp(12))
                     }
                     tile.addView(makeText(value, 21f, tint, true))
-                    tile.addView(makeText(label, 12f, 0xFF667085.toInt()).apply {
+                    tile.addView(makeText(label, 12f, 0xFF718078.toInt()).apply {
                         setPadding(0, dp(3), 0, 0)
                     })
                     stats.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -4045,15 +4045,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     isFocusable = true
                     setOnClickListener { showVocabularySearch(cards) }
                 }
-                searchAction.addView(makeText("⌕", 22f, 0xFF2563EB.toInt(), true))
-                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, 0xFF344054.toInt(), true).apply {
+                searchAction.addView(makeText("⌕", 22f, 0xFF246A51.toInt(), true))
+                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, 0xFF476454.toInt(), true).apply {
                     setPadding(dp(10), 0, 0, 0)
                 })
                 content.addView(searchAction, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(10) })
 
-                content.addView(makeText("学习等级", 17f, 0xFF172033.toInt(), true).apply {
+                content.addView(makeText("学习等级", 17f, 0xFF244B39.toInt(), true).apply {
                     setPadding(0, dp(20), 0, dp(9))
                 })
                 levels.forEach { level ->
@@ -4075,13 +4075,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         gravity = Gravity.CENTER_VERTICAL
                     }
                     heading.addView(makeText(level.name, 19f, 0xFF246A51.toInt(), true))
-                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF344054.toInt(), true),
+                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF476454.toInt(), true),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    heading.addView(makeText("$count 词  ›", 13f, 0xFF667085.toInt()))
+                    heading.addView(makeText("$count 词  ›", 13f, 0xFF718078.toInt()))
                     levelCard.addView(heading)
                     levelCard.addView(makeText(
                         "已练习 $practiced / $count    待复习 $levelDue    错词 $levelMistakes",
-                        12f, 0xFF667085.toInt()
+                        12f, 0xFF718078.toInt()
                     ).apply { setPadding(0, dp(7), 0, dp(7)) })
                     levelCard.addView(android.widget.ProgressBar(
                         this, null, android.R.attr.progressBarStyleHorizontal
@@ -4096,7 +4096,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ).apply { bottomMargin = dp(9) })
                 }
 
-                content.addView(makeText("复习与个人词汇", 17f, 0xFF172033.toInt(), true).apply {
+                content.addView(makeText("复习与个人词汇", 17f, 0xFF244B39.toInt(), true).apply {
                     setPadding(0, dp(12), 0, dp(9))
                 })
                 fun addAction(title: String, detail: String, onClick: () -> Unit) {
@@ -4108,8 +4108,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         isFocusable = true
                         setOnClickListener { onClick() }
                     }
-                    action.addView(makeText(title, 15f, 0xFF172033.toInt(), true))
-                    action.addView(makeText(detail, 12f, 0xFF667085.toInt()).apply {
+                    action.addView(makeText(title, 15f, 0xFF244B39.toInt(), true))
+                    action.addView(makeText(detail, 12f, 0xFF718078.toInt()).apply {
                         setPadding(0, dp(3), 0, 0)
                     })
                     content.addView(action, LinearLayout.LayoutParams(
