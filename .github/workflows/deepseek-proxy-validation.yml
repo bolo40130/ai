@@ -2,12 +2,12 @@ name: DeepSeek proxy validation
 
 on:
   push:
-    branches: [feature/v1.1-deepseek-vision-teaching]
+    branches: [feature/v1.1-deepseek-vision-teaching, 'feat/v1.1-*']
     paths:
       - "backend/deepseek-proxy/**"
       - ".github/workflows/deepseek-proxy-validation.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/v1.1-deepseek-vision-teaching]
     paths:
       - "backend/deepseek-proxy/**"
       - ".github/workflows/deepseek-proxy-validation.yml"
