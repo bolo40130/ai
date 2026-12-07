@@ -26,38 +26,45 @@ object TutorImagePreprocessor {
     fun prepare(source: Bitmap): PreparedTutorImage {
         require(!source.isRecycled) { "图片已失效，请重新选择。" }
         val target = TutorImageSizing.fit(source.width, source.height)
-        val scaled = if (target.width == source.width && target.height == source.height) {
+        var working = if (target.width == source.width && target.height == source.height) {
             source
         } else {
             Bitmap.createScaledBitmap(source, target.width, target.height, true)
         }
+        var ownsWorking = working !== source
+        var quality = START_QUALITY
         try {
-            var quality = START_QUALITY
-            var encoded: ByteArray
             while (true) {
                 val output = ByteArrayOutputStream()
-                check(scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                check(working.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
                     "图片压缩失败，请重新选择图片。"
                 }
-                encoded = output.toByteArray()
-                if (encoded.size <= MAX_UPLOAD_BYTES) break
+                val encoded = output.toByteArray()
+                if (encoded.size <= MAX_UPLOAD_BYTES) {
+                    return PreparedTutorImage("image/jpeg", encoded, working.width, working.height)
+                }
                 encoded.fill(0)
+
                 if (quality > MIN_QUALITY) {
                     quality = (quality - 8).coerceAtLeast(MIN_QUALITY)
                     continue
                 }
-                val nextWidth = (scaled.width * 0.82f).toInt().coerceAtLeast(320)
-                val nextHeight = (scaled.height * 0.82f).toInt().coerceAtLeast(320)
-                require(nextWidth < scaled.width || nextHeight < scaled.height) {
+
+                // Preserve aspect ratio while reducing dimensions. Do not upscale
+                // narrow images to an arbitrary minimum width.
+                val nextWidth = (working.width * 0.82f).toInt().coerceAtLeast(1)
+                val nextHeight = (working.height * 0.82f).toInt().coerceAtLeast(1)
+                require(nextWidth < working.width || nextHeight < working.height) {
                     "图片压缩后仍超过大小限制，请裁剪后重试。"
                 }
-                val smaller = Bitmap.createScaledBitmap(scaled, nextWidth, nextHeight, true)
-                if (scaled !== source) scaled.recycle()
-                return prepare(smaller).also { smaller.recycle() }
+                val smaller = Bitmap.createScaledBitmap(working, nextWidth, nextHeight, true)
+                if (ownsWorking && !working.isRecycled) working.recycle()
+                working = smaller
+                ownsWorking = true
+                quality = START_QUALITY
             }
-            return PreparedTutorImage("image/jpeg", encoded, scaled.width, scaled.height)
         } finally {
-            if (scaled !== source && !scaled.isRecycled) scaled.recycle()
+            if (ownsWorking && !working.isRecycled) working.recycle()
         }
     }
 }
