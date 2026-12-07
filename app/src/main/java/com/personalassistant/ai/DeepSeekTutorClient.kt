@@ -54,7 +54,10 @@ class DeepSeekTutorClient(
     @Volatile private var active: RequestHandle? = null
 
     fun stream(
-        prompt: TutorPrompt,\n        image: PreparedTutorImage? = null,\n        callbacks: Callbacks\n    ): RequestHandle {
+        prompt: TutorPrompt,
+        image: PreparedTutorImage? = null,
+        callbacks: Callbacks
+    ): RequestHandle {
         active?.cancel()
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
