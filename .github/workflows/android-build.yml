@@ -3,7 +3,7 @@ name: Android debug APK
 on:
   # Validate the frozen integration branch before any release merge.
   push:
-    branches: [fix/cloud-ai-usage-fallback-v1]
+    branches: [fix/cloud-ai-usage-fallback-v1, release/v1.0-pipeline]
   # Keep the final release gate for the approved integration PR.
   pull_request:
     types: [closed]

@@ -1,0 +1,123 @@
+name: Android signed ARM64 release APK
+
+on:
+  # Manual by design: release signing must never run on every development push.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
+      ANDROID_NDK_VERSION: 27.2.12479018
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK, platform, NDK and build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
+
+      - name: Install CMake
+        run: sdkmanager "cmake;3.22.1"
+
+      - name: Prepare and validate fixed release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing required GitHub Actions secret: ${name}" >&2
+              exit 2
+            fi
+          done
+          key="$RUNNER_TEMP/personal-ai-release.jks"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          test -s "$key"
+          keytool -list -keystore "$key" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$key" >> "$GITHUB_ENV"
+          echo "Validated release keystore and alias without printing secret material."
+
+      - name: Install Rust with Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Check out pinned ZONOS3 sources
+        shell: bash
+        run: |
+          git clone https://github.com/Zyphra/ZONOS3-Mini.git upstream
+          git -C upstream checkout "$UPSTREAM_COMMIT"
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_COMMIT"
+          git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
+          test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
+          test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
+          sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
+
+      - name: Cross-compile ZONOS3 text normalizer for Android arm64
+        shell: bash
+        run: |
+          set -euxo pipefail
+          NDK_BIN="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+          test -s "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+
+      - name: Run unit tests and build signed ARM64 Release APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          arguments: testDebugUnitTest assembleRelease -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon --stacktrace
+
+      - name: Verify release APK, ARM64 native payload, signature and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/release/app-release.apk"
+          bash .github/scripts/verify-apk-metadata.sh "$apk" native
+          unzip -tq "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          if grep -q "application-debuggable" <<< "$badging"; then
+            echo "Release APK is marked debuggable." >&2
+            exit 1
+          fi
+          native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
+          unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
+          "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          sha256sum "$apk" | tee "$apk.sha256"
+          rm -f "$ANDROID_KEYSTORE_PATH"
+
+      - name: Upload signed ARM64 Release APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-ai-v1.0-release-arm64-apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+            ${{ runner.temp }}/apk-signature.txt
+          if-no-files-found: error
+          retention-days: 90
