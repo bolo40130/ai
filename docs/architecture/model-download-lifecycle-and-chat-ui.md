@@ -268,3 +268,10 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Restyled the vocabulary quiz with density-aware spacing, a real progress indicator, answer field, and feedback panel. Answer grading, review scheduling, and mistake-book persistence are unchanged.
 - These are native Android view changes, not static screenshots or mockups. They still require a fresh Android build, instrumentation test pass, and ROG Phone 7 visual inspection before being called complete.
 - The last validation build on commit 9622df9 completed Android compile/unit tests successfully, but its emulator instrumentation job and native ARM64 job were cancelled after subsequent source pushes. The visual refresh commits after that run have not yet been built or tested; no release APK is claimed.
+
+
+### DeepSeek tutor settings hardening (2026-12-07)
+- DeepSeek proxy base URL and app access token are stored in an Android Keystore AES-256-GCM encrypted AtomicFile, not in plaintext preferences. Preferences contain only non-secret opt-in/depth selections.
+- Loading existing credentials now requires the existing Keystore key; it never creates a replacement key when ciphertext already exists and the original key is missing.
+- Added Android instrumentation coverage for encrypted-at-rest round trips, rejecting non-HTTPS/credential-bearing/full-endpoint URLs, tamper detection without overwriting ciphertext, missing-key fail-closed behavior, and clearing secrets/preferences.
+- The instrumentation tests are authored but have not yet been executed on emulator or ROG Phone 7.
