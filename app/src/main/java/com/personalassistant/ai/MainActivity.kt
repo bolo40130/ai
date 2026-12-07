@@ -2772,8 +2772,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "无法创建临时拍摄空间，请稍后重试。"
             return
         }
-        val outputFile = File.createTempFile("tutor-", ".jpg", captureDirectory)
+        var outputFile: File? = null
         try {
+            outputFile = File.createTempFile("tutor-", ".jpg", captureDirectory)
             val outputUri = FileProvider.getUriForFile(
                 this, "${packageName}.fileprovider", outputFile
             )
@@ -2784,7 +2785,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             pendingTutorCameraFile = outputFile
             startActivityForResult(captureIntent, TUTOR_CAMERA_CAPTURE_REQUEST)
         } catch (error: Exception) {
-            outputFile.delete()
+            outputFile?.delete()
             pendingTutorCameraFile = null
             engineStatus.text = error.message ?: "无法启动相机，请稍后重试。"
         }
