@@ -2775,7 +2775,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val outputFile = File.createTempFile("tutor-", ".jpg", captureDirectory)
         try {
             val outputUri = FileProvider.getUriForFile(
-                this, "\${packageName}.fileprovider", outputFile
+                this, "${packageName}.fileprovider", outputFile
             )
             captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
             captureIntent.clipData = ClipData.newRawUri("tutor-capture", outputUri)
@@ -8013,7 +8013,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val capturedFile = pendingTutorCameraFile
             pendingTutorCameraFile = null
             if (resultCode == RESULT_OK && capturedFile != null && capturedFile.isFile && capturedFile.length() > 0L) {
-                val capturedUri = FileProvider.getUriForFile(this, "\${packageName}.fileprovider", capturedFile)
+                val capturedUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", capturedFile)
                 prepareTutorImage(capturedUri, capturedFile)
             } else {
                 capturedFile?.delete()
