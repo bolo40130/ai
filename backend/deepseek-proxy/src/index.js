@@ -321,7 +321,8 @@ export class TutorBudgetGuard {
         reservations: {}
       };
       state.reservations ||= {};
-      const currentMonthKey = typeof payload.monthKey === "string"\n        ? payload.monthKey\n        : new Date().toISOString().slice(0, 7);
+      const currentMonthKey = typeof payload.monthKey === "string"
+        ? payload.monthKey\n        : new Date().toISOString().slice(0, 7);
       for (const [id, reservation] of Object.entries(state.reservations)) {
         // Keep unknown-cost reservations for the entire billing month; only a new month
         // makes an old reservation irrelevant to the active monthly ceiling.
