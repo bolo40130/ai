@@ -210,7 +210,7 @@ test("captures final streaming usage without forwarding provider accounting meta
   const upstream = new ReadableStream({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(
-        "data: " + JSON.stringify(event) + "\\n\\n" + "data: [DONE]\\n\\n"
+        "data: " + JSON.stringify(event) + String.fromCharCode(10, 10) + "data: [DONE]" + String.fromCharCode(10, 10)
       ));
       controller.close();
     }
