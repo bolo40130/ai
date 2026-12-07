@@ -275,5 +275,5 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Sentence patterns use stable `phrase_<level>_<slug>` catalog IDs and the `高频句型` card type marker. Existing single-word IDs and learner review records are unchanged.
 - The vocabulary notebook now shows separate word and sentence-pattern counts per CEFR level. Level detail exposes separate practice, random-practice and browse actions for each content type.
 - Search, spaced repetition, mistake tracking and local persistence continue to use the same `VocabularyCard` lifecycle, so sentence patterns are reviewable rather than display-only.
-- Catalog unit tests now assert 436 total entries (356 single-word entries plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 20 sentence patterns per CEFR level.
+- Catalog unit tests now assert 436 total entries (356 high-frequency vocabulary entries, including existing fixed expressions, plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 20 sentence patterns per CEFR level.
 - This change has not yet been run through Android compilation/unit tests or emulator/device verification. Do not treat source commits as validated runtime behavior.
