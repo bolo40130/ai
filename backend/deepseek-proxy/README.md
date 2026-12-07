@@ -12,7 +12,7 @@ A Cloudflare Worker proxy for the Android v1.1 tutor client.
 - Durable Object rate limiter: 12 requests per source IP per rolling minute.
 - A separate global Durable Object enforces hard daily and monthly USD spending ceilings before any provider request is sent. It reserves a conservative maximum for the request, then reconciles against provider-reported prompt/completion usage from the final streaming usage event.
 - Configure these non-secret Worker variables from the current DeepSeek pricing contract: `DAILY_BUDGET_USD`, `MONTHLY_BUDGET_USD`, `INPUT_USD_PER_MILLION_TOKENS`, and `OUTPUT_USD_PER_MILLION_TOKENS`. If any are missing or invalid, the Worker fails closed and does not send paid requests.
-- If the provider stream ends without a valid usage event, the reservation is retained (up to 48 hours) rather than assuming a zero-cost request. This is intentionally conservative to prevent unmetered spend.
+- If the provider stream ends without a valid usage event, the reservation is retained for the rest of that UTC billing month rather than assuming a zero-cost request. This is intentionally conservative to prevent unmetered spend.
 - Request bodies, image bytes, prompts, and authorization headers are not logged or persisted by this Worker.
 - Provider stream output is filtered: only assistant text and validated HTTP(S) URL citation metadata are emitted. reasoning_content, tool internals, and unrelated provider fields are discarded.
 
