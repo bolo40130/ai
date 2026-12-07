@@ -64,7 +64,7 @@ class DeepSeekTutorSettingsStore(context: Context) {
             val encrypted = packed.copyOfRange(IV_BYTES, packed.size)
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+                cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(128, iv))
                 val plain = cipher.doFinal(encrypted)
                 try {
                     val text = String(plain, Charsets.UTF_8)
@@ -123,6 +123,13 @@ class DeepSeekTutorSettingsStore(context: Context) {
         require(credentials.accessToken.length in 32..4096 &&
             credentials.accessToken.none { it.isWhitespace() }
         ) { "访问令牌长度必须为 32–4096 个非空白字符。" }
+    }
+
+    /** Loading must never silently provision a replacement key for existing ciphertext. */
+    private fun getExistingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return keyStore.getKey(keyAlias, null) as? SecretKey
+            ?: throw IllegalStateException("DeepSeek 配置加密密钥不存在。")
     }
 
     private fun getOrCreateKey(): SecretKey {
