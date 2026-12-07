@@ -201,7 +201,9 @@ export function contentOnlyStream(upstream, abortController, onUsage = null) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
-        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) && parsed.choices.length === 0) {\n          await onUsage(parsed.usage);\n        }
+        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) && parsed.choices.length === 0) {
+          await onUsage(parsed.usage);
+        }
         if (parsed?.error && typeof parsed.error === "object") {
           controller.enqueue(encoder.encode("data: " + JSON.stringify({
             error: { message: "模型生成未完整完成，请重试。" }
