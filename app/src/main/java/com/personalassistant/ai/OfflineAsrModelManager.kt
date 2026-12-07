@@ -708,14 +708,22 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestPattern = Regex("""^\s*([a-fA-F0-9]{64})\s+\*?(.+?)\s*$""")
-            val matches = manifest.lineSequence().mapNotNull { line ->
-                val match = digestPattern.matchEntire(line) ?: return@mapNotNull null
-                val listedName = match.groupValues[2].substringAfterLast('/').trim()
-                match.groupValues[1].lowercase().takeIf { listedName == fileName }
+            // Upstream manifests may use sha256sum, BSD, or filename-first records.
+            // Match the exact basename and require one SHA-256 token on one line.
+            // Never infer a digest from ordering or accept ambiguous entries.
+            val escapedName = Regex.escape(fileName)
+            val exactNamePattern = Regex(
+                """(?<![A-Za-z0-9._-])(?:.*/)?$escapedName(?![A-Za-z0-9._-)\\])"""
+            )
+            val sha256Pattern = Regex("""(?i)(?<![A-Fa-f0-9])[A-Fa-f0-9]{64}(?![A-Fa-f0-9])""")
+            val matches = manifest.lineSequence().mapNotNull { rawLine ->
+                val line = rawLine.removePrefix("\uFEFF").trim()
+                if (line.isEmpty() || !exactNamePattern.containsMatchIn(line)) return@mapNotNull null
+                val hashes = sha256Pattern.findAll(line).map { it.value.lowercase() }.toList()
+                hashes.singleOrNull()
             }.toList()
             check(matches.size == 1) {
-                if (matches.isEmpty()) "No exact checksum found for $fileName"
+                if (matches.isEmpty()) "No exact SHA-256 checksum entry found for $fileName"
                 else "Multiple checksum entries found for $fileName"
             }
             return matches.single()
