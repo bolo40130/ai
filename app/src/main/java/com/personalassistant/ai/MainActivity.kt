@@ -3004,6 +3004,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
+        if (selectedTutorImage != null && deepSeekCredentials == null) {
+            closeChatLease(chatLease)
+            engineStatus.text = "图片识别目前通过 DeepSeek 教师服务进行。请先启用 DeepSeek，图片仍会保留。"
+            refreshCancelButtonState()
+            return
+        }
         if (cloudCredentials == null && deepSeekCredentials == null && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
@@ -3029,7 +3035,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeChatLease = chatLease
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
-        addViewMessage(message, true)
+        addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) input.text.clear()
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
@@ -3116,7 +3122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
                 )
             },
             onFailure = {
@@ -3124,7 +3130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
                 )
             }
         )
@@ -3144,7 +3150,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         contextReadyAt: Long,
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
-        deepSeekCredentials: DeepSeekTutorCredentials? = null
+        deepSeekCredentials: DeepSeekTutorCredentials? = null,
+        deepSeekImage: PreparedTutorImage? = null
     ) {
         engineStatus.text = when {
             deepSeekCredentials != null -> "DeepSeek 意大利语教师正在生成…"
@@ -3212,9 +3219,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val cloudUsageRecorded = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || deepSeekCredentials != null
+        val imageAttached = deepSeekImage != null
+        val releaseTutorImage = {
+            deepSeekImage?.clear()
+            if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
+            mainHandler.post {
+                if (!activityDestroyed && ::tutorImageButton.isInitialized) {
+                    tutorImageButton.isEnabled = true
+                    tutorImageButton.text = "📷 识别图片"
+                }
+            }
+        }
         val localFallbackStarted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
+            if (imageAttached) releaseTutorImage()
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
@@ -3260,8 +3279,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var onError: (Throwable) -> Unit = {}
         var onCancelled: () -> Unit = {}
         onError = onError@{ error ->
+            if (imageAttached) releaseTutorImage()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            if (remoteProvider && cloudPartial.isBlank() &&
+            if (remoteProvider && !imageAttached && cloudPartial.isBlank() &&
                 cloudAiSettingsStore.shouldFallbackToLocal() && localEngine.isReady &&
                 localFallbackStarted.compareAndSet(false, true)
             ) {
@@ -3335,6 +3355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         onCancelled = {
+            if (imageAttached) releaseTutorImage()
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
@@ -3405,10 +3426,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 depth = deepSeekSettingsStore.depth(),
                 learnerLevel = "A1",
                 focus = learningFocus,
-                memoryContext = memoryContext
+                memoryContext = memoryContext,
+                imageTask = imageAttached
             )
             deepSeekTutorClient.stream(
                 prompt = tutorPrompt,
+                image = deepSeekImage,
                 callbacks = DeepSeekTutorClient.Callbacks(
                     onChunk = onChunk,
                     onComplete = onDone,
