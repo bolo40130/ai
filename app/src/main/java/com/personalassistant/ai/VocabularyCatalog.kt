@@ -305,5 +305,50 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"stabilire","确定；建立","È difficile stabilire una regola generale.","动词",63)
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"prevedere","预见；预计；规定","Il contratto prevede alcune condizioni.","动词",64)
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"verificare","核实；验证","Prima di partire, verifica i documenti.","动词",65)
+
+        
+        // High-frequency sentence patterns — A1 foundations for everyday conversation.
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"vorrei + nome","我想要……（礼貌点餐/请求）","Vorrei un caffè, per favore.","句型",81)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"mi piace + infinito","我喜欢做……","Mi piace imparare l'italiano.","句型",82)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"ho bisogno di + nome","我需要……","Ho bisogno di un'informazione.","句型",83)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"c'è / ci sono","有……；存在……","C'è una farmacia qui vicino?","句型",84)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"posso + infinito?","我可以……吗？","Posso pagare con la carta?","句型",85)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"devo + infinito","我必须/需要……","Devo andare al lavoro.","句型",86)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"dov'è + nome?","……在哪里？","Dov'è la fermata dell'autobus?","句型",87)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"quanto costa + nome?","……多少钱？","Quanto costa questo biglietto?","句型",88)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"non capisco","我不明白","Mi dispiace, non capisco questa parola.","句型",89)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"può ripetere?","您可以重复一遍吗？","Scusi, può ripetere più lentamente?","句型",90)
+
+        // A2 — practical requests, recent events and time relationships.
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"sto cercando + nome","我正在找……","Sto cercando un appartamento in affitto.","句型",67)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"mi può dire se...","您能告诉我是否……","Mi può dire se il negozio è aperto?","句型",68)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"è possibile + infinito?","可以……吗？是否有可能……？","È possibile cambiare la prenotazione?","句型",69)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"ho appena + participio","我刚刚……","Ho appena finito di lavorare.","句型",70)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"da quanto tempo...?","……有多长时间了？","Da quanto tempo vivi in Italia?","句型",71)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"prima di + infinito","在……之前","Prima di uscire, devo fare una telefonata.","句型",72)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"dopo aver + participio","做完……之后","Dopo aver mangiato, torno al lavoro.","句型",73)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"penso di + infinito","我打算/认为自己会……","Penso di restare a casa stasera.","句型",74)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"mi serve / mi servono","我需要……（单数/复数）","Mi servono due biglietti per Bologna.","句型",75)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"non vedo l'ora di + infinito","我迫不及待想……","Non vedo l'ora di visitare Roma.","句型",76)
+
+        // B1 — opinions, conditions, contrast and more natural connected speech.
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"secondo me...","在我看来……","Secondo me, dovremmo parlarne con calma.","句型",66)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"mi sembra che...","我觉得/似乎……（常接虚拟式）","Mi sembra che questa soluzione sia migliore.","句型",67)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"se fossi in te...","如果我是你……","Se fossi in te, chiederei maggiori informazioni.","句型",68)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"vale la pena di + infinito","值得做……","Vale la pena di provare almeno una volta.","句型",69)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"da una parte..., dall'altra...","一方面……另一方面……","Da una parte capisco il problema, dall'altra vedo una soluzione.","句型",70)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"più..., più...","越……越……","Più studio, più capisco la grammatica.","句型",71)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"quello che...","……的东西/事情","Quello che dici è molto importante.","句型",72)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"nonostante + congiuntivo","尽管……（后接虚拟式）","Nonostante sia stanco, continuo a studiare.","句型",73)
+
+        // B2 — nuanced argumentation and formal/conditional structures.
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"per quanto + congiuntivo","尽管……；无论多么……","Per quanto sia difficile, dobbiamo trovare una soluzione.","句型",66)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a meno che + congiuntivo","除非……","Partiremo domani, a meno che non ci siano imprevisti.","句型",67)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"qualora + congiuntivo","倘若……（正式条件表达）","Qualora fosse necessario, possiamo intervenire.","句型",68)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"non solo..., ma anche...","不仅……而且……","Il corso è non solo utile, ma anche interessante.","句型",69)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"nel caso in cui + congiuntivo","如果发生……；万一……","Nel caso in cui avessi bisogno, chiamami.","句型",70)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"è fondamentale che + congiuntivo","……至关重要（后接虚拟式）","È fondamentale che tutti rispettino le regole.","句型",71)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a condizione che + congiuntivo","条件是……；只要……","Puoi partecipare, a condizione che tu confermi in anticipo.","句型",72)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"non è tanto..., quanto...","与其说……不如说……","Non è tanto una questione di tempo, quanto di priorità.","句型",73)
     }
 }
