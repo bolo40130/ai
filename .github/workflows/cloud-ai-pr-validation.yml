@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-ai-pr-validation-${{ github.event.pull_request.number }}
+  group: cloud-ai-pr-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -55,13 +55,5 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
             app/build/test-results/testDebugUnitTest/*.xml
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Publish installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: personal-ai-v1.1-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
