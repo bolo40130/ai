@@ -4925,12 +4925,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (submitted) return@setOnClickListener
                 revealed = true
                 submitted = true
-                feedback.text = "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\\n${card.italian}  ·  ${card.partOfSpeech}\\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
                 reveal.isEnabled = false
+                val grade = VocabularyAnswer.grade(card.italian, card.italian, revealed = true)
+                    ?: VocabularyGrade.AGAIN
+                runMemoryTask(
+                    operation = { memoryStore.reviewVocabulary(card.id, grade) },
+                    onSuccess = { feedback.append("\\n已保存到错题本。") }
+                )
             }
             check.setOnClickListener {
                 if (submitted) {
