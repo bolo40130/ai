@@ -268,3 +268,12 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Restyled the vocabulary quiz with density-aware spacing, a real progress indicator, answer field, and feedback panel. Answer grading, review scheduling, and mistake-book persistence are unchanged.
 - These are native Android view changes, not static screenshots or mockups. They still require a fresh Android build, instrumentation test pass, and ROG Phone 7 visual inspection before being called complete.
 - The last validation build on commit 9622df9 completed Android compile/unit tests successfully, but its emulator instrumentation job and native ARM64 job were cancelled after subsequent source pushes. The visual refresh commits after that run have not yet been built or tested; no release APK is claimed.
+
+## Vocabulary expansion: separate high-frequency words and sentence patterns (2026-12-07)
+
+- Added 80 curated Italian sentence-pattern cards: 20 each for A1, A2, B1 and B2. Every card has a Chinese meaning, a complete Italian target sentence and a distinct contextual example.
+- Sentence patterns use stable `phrase_<level>_<slug>` catalog IDs and the `高频句型` card type marker. Existing single-word IDs and learner review records are unchanged.
+- The vocabulary notebook now shows separate word and sentence-pattern counts per CEFR level. Level detail exposes separate practice, random-practice and browse actions for each content type.
+- Search, spaced repetition, mistake tracking and local persistence continue to use the same `VocabularyCard` lifecycle, so sentence patterns are reviewable rather than display-only.
+- Catalog unit tests now assert 356 total entries (276 single-word entries plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 20 sentence patterns per CEFR level.
+- This change has not yet been run through Android compilation/unit tests or emulator/device verification. Do not treat source commits as validated runtime behavior.
