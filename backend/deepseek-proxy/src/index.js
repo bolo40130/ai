@@ -257,7 +257,7 @@ export function contentOnlyStream(upstream, abortController, onUsage = null) {
           if (buffer.length > 128 * 1024) throw new Error("upstream_sse_line_too_large");
         }
         buffer += decoder.decode();
-        if (buffer.trim()) ended = emitLine(buffer.replace(/\r$/, ""));
+        if (buffer.trim()) ended = await emitLine(buffer.replace(/\r$/, ""));
         if (!ended) controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
       } catch {
