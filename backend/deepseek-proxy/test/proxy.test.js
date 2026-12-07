@@ -123,5 +123,6 @@ test("forwards keepalive comments and turns provider generation errors into safe
   const output = await new Response(contentOnlyStream(upstream, new AbortController())).text();
   assert.match(output, /: keep-alive/);
   assert.match(output, /模型生成未完整完成/);
-  assert.doesNotMatch(output, /private provider failure detail|\\[DONE\\]/);
+  assert.doesNotMatch(output, /private provider failure detail/);
+  assert.ok(!output.includes("[DONE]"));
 });
