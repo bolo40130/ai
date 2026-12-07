@@ -734,7 +734,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val due = cards.count { VocabularyReview.isDueForReview(it, now) }
                         val mistakes = cards.count { it.mistakeActive }
                         val practiced = cards.count { it.repetitions > 0 || it.lapses > 0 }
-                        "${cards.size} 个词条 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
+                        "${cards.count { it.isCatalogEntry && it.partOfSpeech != \"高频句型\" }} 个高频单词 · ${cards.count { it.isCatalogEntry && it.partOfSpeech == \"高频句型\" }} 个句型 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
                     },
                     onSuccess = { learningOverview.text = it },
                     onFailure = { learningOverview.text = "学习数据暂时无法读取，请稍后重试。" }
@@ -4200,14 +4200,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     12f, 0xFF607568.toInt()
                 ).apply { setPadding(dp(2), dp(12), dp(2), dp(13)) })
 
-                val catalogCount = cards.count { it.isCatalogEntry }
+                val wordCatalogCount = cards.count { it.isCatalogEntry && it.partOfSpeech != "高频句型" }
+                val phraseCatalogCount = cards.count { it.isCatalogEntry && it.partOfSpeech == "高频句型" }
                 val personalCount = cards.count { !it.isCatalogEntry }
                 val stats = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    weightSum = 3f
+                    weightSum = 4f
                 }
                 listOf(
-                    Triple(catalogCount.toString(), "高频词", 0xFF246A51.toInt()),
+                    Triple(wordCatalogCount.toString(), "高频单词", 0xFF246A51.toInt()),
+                    Triple(phraseCatalogCount.toString(), "高频句型", 0xFF287356.toInt()),
                     Triple(dueCount.toString(), "待复习", 0xFFB7791F.toInt()),
                     Triple(mistakes.toString(), "错词", 0xFFB54747.toInt())
                 ).forEach { (value, label, tint) ->
@@ -4308,7 +4310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(8) })
                 }
-                addAction("今日复习  ·  $dueCount 个到期词", "按照记忆计划复习已经学习过的词汇") {
+                addAction("今日复习  ·  $dueCount 条到期内容", "按照记忆计划复习已经学习过的单词和句型") {
                     showDueVocabulary()
                 }
                 addAction("错词本  ·  $mistakes 个待巩固", "答错的词会自动收录，连续答对后解除标记") {
@@ -4696,7 +4698,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) })
         } else {
-            content.addView(text("待处理词汇", 16f, 0xFF244B39.toInt(), true).apply {
+            content.addView(text("待处理学习内容", 16f, 0xFF244B39.toInt(), true).apply {
                 setPadding(dp(2), dp(16), 0, dp(8))
             })
             cards.forEachIndexed { index, card ->
@@ -4755,7 +4757,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     title = "今日复习",
                     subtitle = "${cards.size} 个到期词 · 按记忆计划巩固已学内容",
                     cards = cards,
-                    emptyMessage = "目前没有到期词汇。继续保持，下一次复习到期时再来练习。",
+                    emptyMessage = "目前没有到期内容。继续保持，下一次复习到期时再来练习。",
                     actionLabel = "全部开始"
                 )
             }
@@ -4980,7 +4982,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showVocabularyQuizResult(total: Int, correct: Int) {
         AlertDialog.Builder(this)
             .setTitle("本组练习完成")
-            .setMessage("本组共 $total 个词。答对 $correct 个。答错的词已保存到错词本，可以随时集中复习。")
+            .setMessage("本组共 $total 条学习内容。答对 $correct 条。答错的单词或句型已保存到错词本，可以随时集中复习。")
             .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
             .show()
