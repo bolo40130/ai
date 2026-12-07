@@ -13,7 +13,7 @@ A Cloudflare Worker proxy for the Android v1.1 tutor client.
 
 ## Deploy
 
-1. Install Node.js 20+.
+1. Install Node.js 22.12+.
 2. Run npm install.
 3. Create a random token with at least 32 characters, for example: openssl rand -hex 32.
 4. Configure secrets (never commit their values):
