@@ -13,10 +13,10 @@ class VocabularyCatalogTest {
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(80, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(66, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(65, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(65, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(90, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(76, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(73, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(73, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -51,5 +51,22 @@ class VocabularyCatalogTest {
         assertEquals("ciononostante", entry.italian)
         assertEquals("连接副词", entry.partOfSpeech)
     }
+
+
+    @Test
+    fun eachCefrLevelIncludesDedicatedHighFrequencySentencePatterns() {
+        val entries = VocabularyCatalog.entries
+        val patterns = entries.filter {
+            it.category == VocabularyCategory.EXPRESSIONS.name && it.partOfSpeech == "句型"
+        }
+        assertEquals(10, patterns.count { it.level == "A1" })
+        assertEquals(10, patterns.count { it.level == "A2" })
+        assertEquals(8, patterns.count { it.level == "B1" })
+        assertEquals(8, patterns.count { it.level == "B2" })
+        assertTrue(patterns.any { it.italian == "vorrei + nome" && it.example.startsWith("Vorrei ") })
+        assertTrue(patterns.any { it.italian == "mi sembra che..." && it.chinese.contains("虚拟式") })
+        assertTrue(patterns.any { it.italian == "qualora + congiuntivo" })
+    }
+
 
 }
