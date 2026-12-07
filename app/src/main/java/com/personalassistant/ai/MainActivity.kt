@@ -734,7 +734,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val due = cards.count { VocabularyReview.isDueForReview(it, now) }
                         val mistakes = cards.count { it.mistakeActive }
                         val practiced = cards.count { it.repetitions > 0 || it.lapses > 0 }
-                        "${cards.count { it.isCatalogEntry && it.partOfSpeech != \"高频句型\" }} 个高频单词 · ${cards.count { it.isCatalogEntry && it.partOfSpeech == \"高频句型\" }} 个句型 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
+                        "${cards.count { it.isCatalogEntry && it.partOfSpeech != "高频句型" }} 个高频单词 · ${cards.count { it.isCatalogEntry && it.partOfSpeech == "高频句型" }} 个句型 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
                     },
                     onSuccess = { learningOverview.text = it },
                     onFailure = { learningOverview.text = "学习数据暂时无法读取，请稍后重试。" }
