@@ -57,6 +57,16 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun revealingAnAnswerIsGradedAsAgainAndSchedulesMistakeReview() {
+        val grade = VocabularyAnswer.grade(fresh.italian, fresh.italian, revealed = true)
+        assertEquals(VocabularyGrade.AGAIN, grade)
+        val reviewed = VocabularyReview.schedule(fresh, grade!!, now)
+        assertEquals(true, reviewed.mistakeActive)
+        assertEquals(1, reviewed.lapses)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, reviewed.dueAt)
+    }
+
+    @Test
     fun againSchedulesShortRetryAndRecordsLapse() {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
