@@ -108,3 +108,20 @@ test("preserves safe URL citations while filtering hidden reasoning and server m
   assert.ok(output.includes("https://example.com/guide"));
   assert.doesNotMatch(output, /private reasoning|do not forward this|javascript:/);
 });
+
+test("forwards keepalive comments and turns provider generation errors into safe client errors", async () => {
+  const events = [
+    ": keep-alive",
+    "data: " + JSON.stringify({ error: { message: "private provider failure detail" } })
+  ].join("\n\n") + "\n\n";
+  const upstream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(events));
+      controller.close();
+    }
+  });
+  const output = await new Response(contentOnlyStream(upstream, new AbortController())).text();
+  assert.match(output, /: keep-alive/);
+  assert.match(output, /模型生成未完整完成/);
+  assert.doesNotMatch(output, /private provider failure detail|\\[DONE\\]/);
+});
