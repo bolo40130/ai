@@ -13,10 +13,10 @@ class VocabularyCatalogTest {
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(80, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(66, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(65, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(65, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(100, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(86, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(85, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(85, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -46,8 +46,24 @@ class VocabularyCatalogTest {
         }
     }
     @Test
+
+    @Test
+    fun highFrequencySentencePatternsAreSeparatedAndDistributedAcrossAllLevels() {
+        val entries = VocabularyCatalog.entries
+        val phrases = entries.filter { it.partOfSpeech == "高频句型" }
+        assertEquals(80, phrases.size)
+        VocabularyLevel.values().forEach { level ->
+            val levelPhrases = phrases.filter { it.level == level.name }
+            assertEquals("Unexpected sentence-pattern count for ${level.name}", 20, levelPhrases.size)
+            assertEquals((1..20).toList(), levelPhrases.map { it.frequencyRank }.sorted())
+        }
+        assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
+        assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") })
+        assertTrue(phrases.all { it.chinese.isNotBlank() && it.example.isNotBlank() })
+    }
+
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
-        val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
+        val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 && it.partOfSpeech != "高频句型" }
         assertEquals("ciononostante", entry.italian)
         assertEquals("连接副词", entry.partOfSpeech)
     }
