@@ -3161,6 +3161,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> "本地模型正在生成…"
         }
         val answer = StringBuilder()
+        val tutorCitations = mutableListOf<DeepSeekTutorClient.TutorCitation>()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
         activeSpeechBuffer = speechBuffer
@@ -3246,6 +3247,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 refreshCloudAiUsageStatus()
             }
             val complete = synchronized(answer) { answer.toString().trim() }
+            val citationLines = tutorCitations.distinctBy { it.url }.take(8).mapIndexed { index, citation ->
+                "${index + 1}. ${citation.title.ifBlank { citation.url }} — ${citation.url}"
+            }
+            val displayComplete = if (citationLines.isEmpty()) complete else {
+                complete + "\n\n参考来源：\n" + citationLines.joinToString("\n")
+            }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                 drainSpeechSegments(
                     speechBuffer, flush = true, epoch = responseEpoch,
@@ -3266,7 +3273,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
-                replyBubble.text = complete
+                val richText = android.text.SpannableString(displayComplete)
+                android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
+                replyBubble.text = richText
+                replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
@@ -3440,6 +3450,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onComplete = onDone,
                     onError = { onError(IllegalStateException(it)) },
                     onCancelled = onCancelled,
+                    onCitation = { tutorCitations.add(it) },
                     onSettled = { mainHandler.post { refreshCancelButtonState() } }
                 )
             )
