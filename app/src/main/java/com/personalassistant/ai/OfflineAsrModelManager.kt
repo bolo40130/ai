@@ -536,18 +536,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             checkNotCancelled()
             connection.connect()
             val response = connection.responseCode
-            if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
-                val range = parseContentRange(connection.getHeaderField("Content-Range"))
-                    ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
-                require(range.start == offset && range.endInclusive == ARCHIVE_BYTES - 1L && range.total == ARCHIVE_BYTES) {
-                    "Server returned a mismatched or incomplete Whisper resume range"
-                }
-            } else if (response == HttpURLConnection.HTTP_OK) {
-                // A mirror may ignore Range. Restart from byte zero rather than append.
-                offset = 0L
-            } else {
-                throw httpFailure(connection, "下载 Whisper 模型文件失败")
-            }
+            // A mirror may ignore Range and return 200; restart from byte zero rather than append.
+            offset = resolveArchiveResumeOffset(
+                offset,
+                response,
+                connection.getHeaderField("Content-Range"),
+                ARCHIVE_BYTES
+            ) ?: throw httpFailure(connection, "下载 Whisper 模型文件失败")
 
             val announcedLength = connection.contentLengthLong
             val expectedRemaining = ARCHIVE_BYTES - offset
@@ -664,6 +659,32 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             val total = match.groupValues[3].toLongOrNull() ?: return null
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
+        }
+
+        /** Returns the safe file offset to use, or null for an HTTP status that must be reported. */
+        internal fun resolveArchiveResumeOffset(
+            offset: Long,
+            responseCode: Int,
+            contentRangeHeader: String?,
+            archiveBytes: Long
+        ): Long? {
+            require(archiveBytes > 0L && offset in 0 until archiveBytes) {
+                "Invalid partial Whisper archive offset"
+            }
+            return when {
+                offset > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL -> {
+                    val range = parseContentRange(contentRangeHeader)
+                        ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
+                    require(
+                        range.start == offset &&
+                            range.endInclusive == archiveBytes - 1L &&
+                            range.total == archiveBytes
+                    ) { "Server returned a mismatched or incomplete Whisper resume range" }
+                    offset
+                }
+                responseCode == HttpURLConnection.HTTP_OK -> 0L
+                else -> null
+            }
         }
 
         internal fun parseManifestAssetDigest(assets: List<Pair<String, String>>): String {
