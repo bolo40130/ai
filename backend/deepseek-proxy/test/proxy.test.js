@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { constantTimeTokenMatch, validateTutorRequest } from "../src/index.js";
+import { constantTimeTokenMatch, validateTutorRequest, contentOnlyStream } from "../src/index.js";
 
 const token = "0123456789abcdef0123456789abcdef";
 const valid = () => ({
@@ -54,4 +54,25 @@ test("rejects missing system message and too many messages", () => {
   const many = valid();
   many.messages = [many.messages[0], ...Array.from({ length: 30 }, () => ({ role: "user", content: "x" }))];
   assert.equal(validateTutorRequest(many), "invalid_messages");
+});
+
+test("filters provider reasoning and forwards only visible content deltas", async () => {
+  const providerEvents = [
+    { choices: [{ delta: { reasoning_content: "private reasoning", content: "Visible answer" } }] },
+    { choices: [{ delta: { reasoning_content: "more private reasoning" } }] }
+  ].map(event => "data: " + JSON.stringify(event) + "\n\n").join("") + "data: [DONE]\n\n";
+  const upstream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(providerEvents));
+      controller.close();
+    }
+  });
+  const abortController = new AbortController();
+  const response = new Response(contentOnlyStream(upstream, abortController), {
+    headers: { "Content-Type": "text/event-stream" }
+  });
+  const output = await response.text();
+  assert.match(output, /Visible answer/);
+  assert.doesNotMatch(output, /private reasoning/);
+  assert.match(output, /\[DONE\]/);
 });
