@@ -205,7 +205,7 @@ test("resets daily and monthly buckets only when their UTC period changes", asyn
 test("captures final streaming usage without forwarding provider accounting metadata", async () => {
   const event = {
     usage: { prompt_tokens: 100, completion_tokens: 25 },
-    choices: [{ delta: {} }]
+    choices: []
   };
   const upstream = new ReadableStream({
     start(controller) {
