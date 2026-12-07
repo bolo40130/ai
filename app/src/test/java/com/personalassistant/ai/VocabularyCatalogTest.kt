@@ -30,6 +30,11 @@ class VocabularyCatalogTest {
                 levelWords.size,
                 levelWords.map { it.frequencyRank }.toSet().size
             )
+            assertEquals(
+                "Word frequency ranks must be continuous for ${level.name}",
+                (1..levelWords.size).toList(),
+                levelWords.map { it.frequencyRank }.sorted()
+            )
         }
     }
 
@@ -66,6 +71,7 @@ class VocabularyCatalogTest {
             val levelPhrases = phrases.filter { it.level == level.name }
             assertEquals("Unexpected sentence-pattern count for ${level.name}", 35, levelPhrases.size)
             assertEquals((1..35).toList(), levelPhrases.map { it.frequencyRank }.sorted())
+            assertTrue(levelPhrases.all { it.id.startsWith("phrase_${level.name}_") })
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
         assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") })
