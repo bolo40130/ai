@@ -7,27 +7,16 @@ const MAX_SYSTEM_CHARS = 16_000;
 const MAX_TEXT_CHARS = 64_000;
 const MAX_UPSTREAM_ERROR_CHARS = 4_000;
 
-const MAX_IMAGE_TOKEN_RESERVE = 16_384;
+const MAX_MODEL_CONTEXT_TOKENS = 1_000_000;
 const USD_MICROS_PER_DOLLAR = 1_000_000;
 
-export function estimateInputTokenUpperBound(payload) {
-  let textBytes = 0;
-  let imageCount = 0;
-  for (const message of payload.messages || []) {
-    const content = message?.content;
-    if (typeof content === "string") {
-      textBytes += new TextEncoder().encode(content).byteLength;
-    } else if (Array.isArray(content)) {
-      for (const part of content) {
-        if (part?.type === "text" && typeof part.text === "string") {
-          textBytes += new TextEncoder().encode(part.text).byteLength;
-        } else if (part?.type === "image_url") {
-          imageCount++;
-        }
-      }
-    }
+export function maximumInputTokensForRequest(maxOutputTokens) {
+  if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 ||
+      maxOutputTokens >= MAX_MODEL_CONTEXT_TOKENS) {
+    throw new RangeError("invalid_max_output_tokens");
   }
-  return textBytes + imageCount * MAX_IMAGE_TOKEN_RESERVE;
+  // Reserve the entire remaining model context, including any server-side search/fetch output.
+  return MAX_MODEL_CONTEXT_TOKENS - maxOutputTokens;
 }
 
 export function estimateMaximumCostMicros(inputTokens, outputTokens, inputRate, outputRate) {
@@ -201,7 +190,7 @@ export function contentOnlyStream(upstream, abortController, onUsage = null) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
-        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) && parsed.choices.length === 0) {
+        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) &&\n            (parsed.choices.length === 0 || parsed.choices.some(choice => choice?.finish_reason != null))) {
           await onUsage(parsed.usage);
         }
         if (parsed?.error && typeof parsed.error === "object") {
@@ -419,7 +408,7 @@ export default {
     if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
 
     const maxOutputTokens = payload.mode === "deep" ? 8192 : 4096;
-    const inputTokenUpperBound = estimateInputTokenUpperBound(payload);
+    const inputTokenUpperBound = maximumInputTokensForRequest(maxOutputTokens);
     const reserveMicros = estimateMaximumCostMicros(
       inputTokenUpperBound, maxOutputTokens, budget.inputRate, budget.outputRate
     );
