@@ -38,6 +38,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -127,6 +128,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
     private lateinit var tutorImageButton: Button
+    private lateinit var tutorImagePreview: ImageView
+    private var tutorImagePreviewBitmap: Bitmap? = null
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
@@ -1466,6 +1469,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (pendingTutorImage != null) {
                     pendingTutorImage?.clear()
                     pendingTutorImage = null
+                    clearTutorImagePreview()
                     text = "📷 识别图片"
                     engineStatus.text = "已移除待识别图片。"
                 } else {
@@ -1503,6 +1507,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(inputRow)
         controls.addView(actionRow)
+        tutorImagePreview = ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            contentDescription = "待发送图片预览"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF7FAF8.toInt())
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), 0xFFDCE8E0.toInt())
+            }
+            clipToOutline = true
+        }
+        controls.addView(tutorImagePreview, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
+            topMargin = dp(7)
+        })
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -2791,9 +2809,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun clearTutorImagePreview() {
+        val previous = tutorImagePreviewBitmap
+        tutorImagePreviewBitmap = null
+        if (previous != null && !previous.isRecycled) previous.recycle()
+        if (::tutorImagePreview.isInitialized) {
+            tutorImagePreview.setImageDrawable(null)
+            tutorImagePreview.visibility = View.GONE
+        }
+    }
+
+    private fun showTutorImagePreview(image: PreparedTutorImage) {
+        val decoded = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) ?: return
+        val scale = minOf(320f / decoded.width, 240f / decoded.height, 1f)
+        val preview = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            ).also { if (it !== decoded) decoded.recycle() }
+        } else decoded
+        clearTutorImagePreview()
+        tutorImagePreviewBitmap = preview
+        tutorImagePreview.setImageBitmap(preview)
+        tutorImagePreview.visibility = View.VISIBLE
+    }
+
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
         pendingTutorImage?.clear()
         pendingTutorImage = null
+        clearTutorImagePreview()
         tutorImageButton.isEnabled = false
         tutorImageButton.text = "正在处理图片…"
         engineStatus.text = "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
@@ -2855,6 +2901,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         pendingTutorImage?.clear()
                         pendingTutorImage = prepared
+                        runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
                         engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB），发送前可移除。"
@@ -3275,6 +3322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
             mainHandler.post {
                 if (!activityDestroyed && ::tutorImageButton.isInitialized) {
+                    clearTutorImagePreview()
                     tutorImageButton.isEnabled = true
                     tutorImageButton.text = "📷 识别图片"
                 }
@@ -8384,6 +8432,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
+        clearTutorImagePreview()
         pendingTutorCameraFile?.delete()
         pendingTutorCameraFile = null
         tutorImageExecutor.shutdownNow()
