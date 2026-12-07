@@ -97,14 +97,14 @@ test("preserves safe URL citations while filtering hidden reasoning and server m
   };
   const upstream = new ReadableStream({
     start(controller) {
-      controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(event) + "\\n\\n"));
-      controller.enqueue(new TextEncoder().encode("data: [DONE]\\n\\n"));
+      controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"));
+      controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
       controller.close();
     }
   });
   const response = new Response(contentOnlyStream(upstream, new AbortController()));
   const output = await response.text();
   assert.match(output, /Official guide/);
-  assert.match(output, /https:\\/\\/example.com\\/guide/);
+  assert.ok(output.includes("https://example.com/guide"));
   assert.doesNotMatch(output, /private reasoning|do not forward this|javascript:/);
 });
