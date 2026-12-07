@@ -2,6 +2,7 @@ package com.personalassistant.ai
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +56,39 @@ class VocabularyCatalogTest {
             assertTrue(it.frequencyRank > 0)
             assertTrue(it.isCatalogEntry)
         }
+    }
+
+
+    @Test
+    fun similarChineseGlossesDisambiguateItalianFormsAndUsage() {
+        val entries = VocabularyCatalog.entries
+        fun meaning(italian: String) = entries.single { it.italian == italian }.chinese
+
+        val pairs = listOf(
+            "scegliere" to "scelta",
+            "prenotare" to "prenotazione",
+            "rapporto" to "relazione",
+            "valutare" to "valutazione",
+            "rinnovare" to "rinnovo",
+            "dimettersi" to "dimissioni"
+        )
+        pairs.forEach { (first, second) ->
+            assertNotEquals(
+                "Chinese glosses should distinguish $first and $second",
+                meaning(first),
+                meaning(second)
+            )
+        }
+        assertTrue(meaning("scegliere").contains("动词"))
+        assertTrue(meaning("scelta").contains("名词"))
+        assertTrue(meaning("prenotare").contains("动词"))
+        assertTrue(meaning("prenotazione").contains("名词"))
+        assertTrue(meaning("valutare").contains("动词"))
+        assertTrue(meaning("valutazione").contains("名词"))
+        assertTrue(meaning("rinnovare").contains("动词"))
+        assertTrue(meaning("rinnovo").contains("名词"))
+        assertTrue(meaning("dimettersi").contains("动词"))
+        assertTrue(meaning("dimissioni").contains("名词"))
     }
 
     @Test
