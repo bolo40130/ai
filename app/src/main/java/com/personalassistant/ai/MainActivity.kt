@@ -1157,41 +1157,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "设备性能与模型管理"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
-        toolsContent.addView(TextView(this).apply {
-            text = "意大利语学习工具"
-            textSize = 16f
-            setTextColor(0xFF243247.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(4)
-            }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "分级高频单词库 · A1 — B2"
-            setOnClickListener { showVocabularyNotebook() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "错词本 · 集中复习"
-            setOnClickListener { showVocabularyMistakes() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "学习总览 · 词汇 / 语法"
-            setOnClickListener { showItalianLearningDashboard() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "今日意大利语学习任务"
-            setOnClickListener { showItalianStudyPlan() }
-        })
-
         toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -1251,7 +1216,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "联网 AI（免费额度优先）",
             "我的声音（仅保存在本机）",
             "记忆与数据",
-            "意大利语学习工具"
         )
         toolItems.forEach { child ->
             // Identify actual section headings by their content, not text size:
@@ -1401,8 +1365,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读；下次启动仍会保留此设置" else "已关闭自动朗读；文字仍会流式显示"
             }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val voiceToolsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE7EBF1.toInt())
+            }
+            elevation = dp(1).toFloat()
+            addView(TextView(this@MainActivity).apply {
+                text = "语音快捷操作"
+                textSize = 16f
+                setTextColor(0xFF1E293B.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setPadding(0, 0, 0, dp(7))
+            })
+            addView(actionRow)
+        }
+        toolsContent.addView(voiceToolsCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
         controls.addView(inputRow)
-        controls.addView(actionRow)
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
