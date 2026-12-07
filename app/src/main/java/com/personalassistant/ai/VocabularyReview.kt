@@ -42,9 +42,10 @@ object VocabularyAnswer {
             .replace(Regex("\\s+"), " ")
             .replace(Regex("[.!?。！？]+$"), "")
 
-    /** A revealed answer is practice assistance, not a correct or incorrect attempt. */
+    /** Revealing the answer means the learner could not recall it and must retry soon. */
     fun grade(answer: String, expected: String, revealed: Boolean = false): VocabularyGrade? {
-        if (revealed || answer.isBlank()) return null
+        if (revealed) return VocabularyGrade.AGAIN
+        if (answer.isBlank()) return null
         return if (normalize(answer) == normalize(expected)) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
     }
 }
