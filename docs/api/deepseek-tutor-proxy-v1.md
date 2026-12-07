@@ -1,101 +1,59 @@
 # DeepSeek Tutor Proxy API — v1
 
-Status: Android text/image request contract drafted; backend implementation and end-to-end verification are not yet present in this repository.
+Status: Android text/image request client and Cloudflare Worker proxy source are present on the v1.1 feature branch. Automated proxy tests and Android build are queued through GitHub Actions; deployment, app-side token setup, and live provider verification remain outstanding.
 
 ## Security boundary
 
 - Android must never contain a DeepSeek provider API key.
-- The Android client calls an application-owned HTTPS proxy using a short-lived app session token.
-- The proxy validates the session, user entitlement, rate limit, request size, and allowed mode before calling DeepSeek.
-- Provider credentials are read from server-side secret storage only.
+- The Android client calls an application-owned HTTPS proxy using an owner-managed access token.
+- This first private-deployment slice uses one long-lived token that must be rotated manually. It is not a short-lived session or multi-user authentication system and must not be distributed publicly.
+- Provider credentials are read from Cloudflare Worker secrets only.
 - Do not log authorization headers, raw uploaded images, or full private lesson text.
-- Do not persist provider-side conversations; the proxy forwards stateless message arrays.
-- The client does not send microphone recordings. Local ASR must first transcribe audio and let the user review the text.
+- The Worker validates request roles, mode, body size, image type/size, and rate limits before calling DeepSeek.
+- Provider-side conversations are not persisted; message arrays are forwarded statelessly.
+- Microphone recordings are not sent. Local ASR must first transcribe audio and let the user review the text.
 
 ## Endpoint
 
-`POST /v1/tutor/chat/completions`
+POST /v1/tutor/chat/completions
 
 Headers:
-- `Authorization: Bearer <short-lived app session token>`
-- `Content-Type: application/json; charset=utf-8`
-- `Accept: text/event-stream`
-- `Cache-Control: no-store`
+- Authorization: Bearer <owner-managed app access token>
+- Content-Type: application/json; charset=utf-8
+- Accept: text/event-stream
+- Cache-Control: no-store
 
 Request:
-```json
-{
-  "mode": "fast",
-  "stream": true,
-  "messages": [
-    {"role": "system", "content": "Tutor instructions"},
-    {"role": "user", "content": "Explain this Italian sentence"}
-  ]
-}
-```
+- mode: fast or deep
+- stream: true
+- messages: one leading system message, followed by user/assistant turns; final message must be user
+- Image input: optional single JPEG data URL in a standard image_url content part
 
-Allowed `mode` values:
-- `fast`: low-latency answer model/configuration; no extended reasoning mode.
-- `deep`: reasoning-capable model/configuration. The proxy must return only the final answer content, never the provider's private reasoning trace.
+Fast mode maps to deepseek-flash with thinking disabled. Deep mode maps to deepseek-flash with thinking enabled.
 
 ## Streaming response
 
-Return HTTP 200 and `Content-Type: text/event-stream; charset=utf-8`. Emit OpenAI-compatible content deltas:
+The Worker emits OpenAI-compatible content deltas and [DONE]. It forwards only choices[0].delta.content. It discards reasoning_content and all other provider fields.
 
-```
-data: {"choices":[{"delta":{"content":"La parola "}}]}
+## Limits and protections
 
-data: {"choices":[{"delta":{"content":"fosse..."}}]}
+- 4,000,000-byte request body limit.
+- At most one JPEG image, maximum 1,800,000 decoded bytes.
+- Maximum 30 messages; one system message; only system/user/assistant roles.
+- Durable Object rate limit: 12 requests per source IP per rolling minute.
+- HTTPS is provided by the Cloudflare edge; the Android client rejects non-HTTPS proxy base URLs.
+- Provider error bodies are reduced to user-safe messages; prompts, images, and credentials are not logged.
 
-data: [DONE]
-```
+## Current acceptance state
 
-The proxy must not forward `reasoning_content`, hidden chain-of-thought, tool secrets, or internal prompts. It may emit a small documented `event: status` event for safe progress states such as `searching` or `composing`; status events must not contain private reasoning.
+- [x] Android client enforces HTTPS and supports bounded text/image streaming requests.
+- [x] Worker stores provider credentials as server-side secrets and requires a separate app access token.
+- [x] Worker validates request size, roles, mode, JPEG data URL, and rate limit.
+- [x] Fast/deep provider mapping and reasoning-content filtering implemented.
+- [ ] Replace the owner-managed bearer token with a short-lived pairing/session issuer before public distribution.
+- [ ] Add Android settings/pairing UI and secure token storage.
+- [ ] Run proxy tests, Wrangler dry-run, Android Gradle tests/build, APK secret scan, and emulator tests.
+- [ ] Deploy Worker and verify live text/image calls, cancellation, provider outage, and quota behavior.
+- [ ] Physical-device validation and user-facing tutor UI remain outstanding.
 
-## Error mapping
-
-Use ordinary HTTP status codes:
-- 400 malformed or unsupported request
-- 401 missing/expired session
-- 403 user not authorized
-- 413 request too large
-- 429 rate limit/quota
-- 502/503 provider unavailable
-
-Error response body should be a small JSON object with a stable machine code and a short user-safe message. Never return provider stack traces or credentials.
-
-## Image extension (planned, not implemented by current Android client)
-
-The next compatible request version may add an `images` array to the user message:
-```json
-{
-  "type": "image",
-  "media_type": "image/jpeg",
-  "data": "<base64 image bytes>"
-}
-```
-
-The app must send images only after an explicit camera/gallery confirmation, downscale and compress before upload, enforce strict byte and pixel limits, and discard temporary image bytes after completion unless the user explicitly saves the image. The proxy must validate MIME type and decoded size and pass supported image content to the vision-capable DeepSeek model. Do not silently persist image content.
-
-## Acceptance checklist
-
-- [ ] HTTPS only; reject cleartext endpoints.
-- [ ] Session token is short-lived and not a provider API key.
-- [ ] Provider key is server-side only; scan APK and source/build config for accidental secrets.
-- [ ] Fast/deep modes map to documented provider configurations.
-- [ ] Deep mode never streams hidden reasoning.
-- [ ] SSE supports chunking, cancellation, bounded response size, and terminal errors.
-- [ ] Rate limits and request limits are enforced server-side.
-- [ ] Images are opt-in and size/MIME validated before any provider call.
-- [ ] Integration tests cover expiry, 401/403, 413, 429, provider outage, cancellation, and malformed SSE.
-
-
-## Current provider mapping (verified against official DeepSeek API docs on 2026-12-07)
-
-- Provider endpoint: https://api.deepseek.com/chat/completions.
-- Model: deepseek-flash for text and image understanding.
-- Fast mode: thinking type disabled.
-- Deep mode: thinking type enabled; the proxy streams only choices[].delta.content and drops reasoning_content.
-- Vision input follows standard multimodal content parts: type text and type image_url, with a JPEG data URL produced by the Android preprocessor.
-- The Android client sends image content as an image_url data URL inside the user message content array. The secure proxy must validate MIME type and decoded size before forwarding it.
-- DeepSeek web search can be added as a server-side tool in a later slice. It must not be enabled until the proxy can safely handle tool cycles and citation metadata.
+DeepSeek web search is not enabled. It requires a separate safe tool-call loop and citation handling.
