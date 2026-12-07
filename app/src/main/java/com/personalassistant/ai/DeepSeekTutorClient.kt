@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Proxy contract:
  * POST /v1/tutor/chat/completions
- * Authorization: Bearer <short-lived app session token>
+ * Authorization: Bearer <owner-managed app access token>
  * JSON: { "mode":"fast|deep", "stream":true, "messages":[...] }
- * Response: server-sent events with OpenAI-compatible choices[].delta.content.
+ * Response: server-sent events with content deltas and optional safe URL citations.
  */
 class DeepSeekTutorClient(
     private val proxyBaseUrl: String,
@@ -153,6 +153,13 @@ class DeepSeekTutorClient(
                             val payload = line.substringAfter("data:").trim()
                             if (payload.isBlank() || payload == "[DONE]") continue
                             val json = try { JSONObject(payload) } catch (_: Exception) { continue }
+                            val providerError = json.optJSONObject("error")
+                            if (providerError != null) {
+                                throw IOException(
+                                    providerError.optString("message").take(400)
+                                        .ifBlank { "模型生成未完整完成，请重试。" }
+                                )
+                            }
                             val choices = json.optJSONArray("choices") ?: continue
                             val delta = choices.optJSONObject(0)?.optJSONObject("delta") ?: continue
                             val content = delta.optString("content").takeIf { it.isNotEmpty() }
