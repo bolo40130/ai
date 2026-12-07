@@ -276,6 +276,7 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Sentence patterns use stable `phrase_<level>_<slug>` catalog IDs and the `高频句型` card type marker. Existing single-word IDs and learner review records are unchanged.
 - The vocabulary notebook now shows separate word and sentence-pattern counts per CEFR level. Level detail exposes separate practice, random-practice and browse actions for each content type.
 - Search, spaced repetition, mistake tracking and local persistence continue to use the same `VocabularyCard` lifecycle, so sentence patterns are reviewable rather than display-only.
+- Search-result taps on sentence patterns now launch the Chinese-to-Italian full-sentence quiz directly; single-word search results retain the existing recall-and-grade flow.
 - Catalog unit tests now assert 676 total entries (536 single-word/fixed-expression cards plus 140 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 35 sentence patterns per CEFR level.
 
 - Sentence-pattern quiz answers use the existing typed-answer grading and spaced-repetition path. Final sentence punctuation is optional when grading (case/spacing and Italian accents remain meaningful); tests cover punctuation tolerance and phrase-card review scheduling.
