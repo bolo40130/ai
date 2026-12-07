@@ -4409,7 +4409,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
         results.setOnItemClickListener { _, _, position, _ ->
-            matches.getOrNull(position)?.let { showVocabularyRecall(it) }
+            matches.getOrNull(position)?.let { card ->
+                if (card.partOfSpeech == "高频句型") {
+                    // Sentence patterns are practiced from the Chinese prompt to a full Italian sentence.
+                    showVocabularyQuiz(listOf(card), 0, 0)
+                } else {
+                    showVocabularyRecall(card)
+                }
+            }
         }
         layout.addView(queryRow)
         layout.addView(resultStatus)
