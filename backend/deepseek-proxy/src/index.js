@@ -321,16 +321,11 @@ export class TutorBudgetGuard {
         reservations: {}
       };
       state.reservations ||= {};
-      const staleBefore = Date.now() - 48 * 60 * 60 * 1000;
+      const currentMonthKey = new Date().toISOString().slice(0, 7);
       for (const [id, reservation] of Object.entries(state.reservations)) {
-        if (reservation.createdAt >= staleBefore) continue;
-        if (state.daily.key === reservation.dayKey) {
-          state.daily.reserved = Math.max(0, state.daily.reserved - reservation.amountMicros);
-        }
-        if (state.monthly.key === reservation.monthKey) {
-          state.monthly.reserved = Math.max(0, state.monthly.reserved - reservation.amountMicros);
-        }
-        delete state.reservations[id];
+        // Keep unknown-cost reservations for the entire billing month; only a new month
+        // makes an old reservation irrelevant to the active monthly ceiling.
+        if (reservation.monthKey !== currentMonthKey) delete state.reservations[id];
       }
       if (action === "/reserve") {
         const { requestId, amountMicros, dailyCapMicros, monthlyCapMicros, dayKey, monthKey } = payload;
@@ -352,7 +347,7 @@ export class TutorBudgetGuard {
         }
         state.daily.reserved += amountMicros;
         state.monthly.reserved += amountMicros;
-        state.reservations[requestId] = { amountMicros, dayKey, monthKey, createdAt: Date.now() };
+        state.reservations[requestId] = { amountMicros, dayKey, monthKey };
         await this.ctx.storage.put("budget_state", state);
         return Response.json({ ok: true });
       }
