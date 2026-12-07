@@ -45,7 +45,11 @@ test("accepts one bounded JPEG data URL and rejects remote image URLs", () => {
 });
 
 test("rejects missing system message and too many messages", () => {
-  const missing = valid(); missing.messages.shift();
+  const missing = valid();
+  missing.messages = [
+    { role: "assistant", content: "Earlier assistant turn" },
+    { role: "user", content: "Current user turn" }
+  ];
   assert.equal(validateTutorRequest(missing), "invalid_message_order");
   const many = valid();
   many.messages = [many.messages[0], ...Array.from({ length: 30 }, () => ({ role: "user", content: "x" }))];
