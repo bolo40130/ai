@@ -46,8 +46,6 @@ class VocabularyCatalogTest {
         }
     }
     @Test
-
-    @Test
     fun highFrequencySentencePatternsAreSeparatedAndDistributedAcrossAllLevels() {
         val entries = VocabularyCatalog.entries
         val phrases = entries.filter { it.partOfSpeech == "高频句型" }
@@ -62,6 +60,7 @@ class VocabularyCatalogTest {
         assertTrue(phrases.all { it.chinese.isNotBlank() && it.example.isNotBlank() })
     }
 
+    @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 && it.partOfSpeech != "高频句型" }
         assertEquals("ciononostante", entry.italian)
