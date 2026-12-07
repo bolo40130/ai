@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,6 +18,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
@@ -125,6 +128,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speechInputButton: Button
     private lateinit var tutorImageButton: Button
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder = OfflineAsrRecorder()
     private val asrExecutor = Executors.newSingleThreadExecutor()
@@ -2735,6 +2739,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
             return
         }
+        AlertDialog.Builder(this)
+            .setTitle("添加学习图片")
+            .setItems(arrayOf("📷 现在拍摄", "🖼 从相册选择")) { _, choice ->
+                if (choice == 0) captureTutorImage() else chooseTutorGalleryImage()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun chooseTutorGalleryImage() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
@@ -2747,7 +2761,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun prepareTutorImage(uri: Uri) {
+    private fun captureTutorImage() {
+        val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (captureIntent.resolveActivity(packageManager) == null) {
+            engineStatus.text = "当前设备没有可用的相机应用。"
+            return
+        }
+        val captureDirectory = File(cacheDir, "tutor-captures")
+        if (!captureDirectory.exists() && !captureDirectory.mkdirs()) {
+            engineStatus.text = "无法创建临时拍摄空间，请稍后重试。"
+            return
+        }
+        val outputFile = File.createTempFile("tutor-", ".jpg", captureDirectory)
+        try {
+            val outputUri = FileProvider.getUriForFile(
+                this, "\${packageName}.fileprovider", outputFile
+            )
+            captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
+            captureIntent.clipData = ClipData.newRawUri("tutor-capture", outputUri)
+            captureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            pendingTutorCameraFile?.delete()
+            pendingTutorCameraFile = outputFile
+            startActivityForResult(captureIntent, TUTOR_CAMERA_CAPTURE_REQUEST)
+        } catch (error: Exception) {
+            outputFile.delete()
+            pendingTutorCameraFile = null
+            engineStatus.text = error.message ?: "无法启动相机，请稍后重试。"
+        }
+    }
+
+    private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
         pendingTutorImage?.clear()
         pendingTutorImage = null
         tutorImageButton.isEnabled = false
@@ -2826,9 +2869,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } finally {
                     if (oriented != null && oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
                     if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                    sourceFileToDelete?.delete()
                 }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
+            sourceFileToDelete?.delete()
             tutorImageButton.isEnabled = true
             tutorImageButton.text = "📷 识别图片"
             engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
@@ -7964,6 +8009,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TUTOR_CAMERA_CAPTURE_REQUEST) {
+            val capturedFile = pendingTutorCameraFile
+            pendingTutorCameraFile = null
+            if (resultCode == RESULT_OK && capturedFile != null && capturedFile.isFile && capturedFile.length() > 0L) {
+                val capturedUri = FileProvider.getUriForFile(this, "\${packageName}.fileprovider", capturedFile)
+                prepareTutorImage(capturedUri, capturedFile)
+            } else {
+                capturedFile?.delete()
+                tutorImageButton.isEnabled = true
+                if (pendingTutorImage == null) tutorImageButton.text = "📷 识别图片"
+                engineStatus.text = "已取消拍摄，未保存照片。"
+            }
+            return
+        }
         if (requestCode == TUTOR_IMAGE_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data?.data != null) {
                 prepareTutorImage(data.data!!)
@@ -8324,6 +8383,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
+        pendingTutorCameraFile?.delete()
+        pendingTutorCameraFile = null
         tutorImageExecutor.shutdownNow()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
@@ -8409,6 +8470,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107
         private const val TUTOR_IMAGE_PICK_REQUEST = 4108
+        private const val TUTOR_CAMERA_CAPTURE_REQUEST = 4109
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val ASR_IDLE_EVICTION_MS = 60_000L
