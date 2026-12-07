@@ -64,12 +64,12 @@ class LocalMemoryStoreInstrumentedTest {
     @Test
     fun dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled() {
         store.ensureVocabularyCatalog(VocabularyCatalog.entries)
-        assertTrue(store.addVocabulary("biglietto", "车票"))
-        assertTrue(store.addVocabulary("stazione", "车站"))
+        assertTrue(store.addVocabulary("parolaTestBiglietto", "车票"))
+        assertTrue(store.addVocabulary("parolaTestStazione", "车站"))
         val now = System.currentTimeMillis() + 1_000L
         val cards = store.vocabulary()
-        val reviewedCard = cards.single { it.italian == "biglietto" }
-        val stillDueCard = cards.single { it.italian == "stazione" }
+        val reviewedCard = cards.single { it.italian == "parolaTestBiglietto" }
+        val stillDueCard = cards.single { it.italian == "parolaTestStazione" }
 
         // Fresh built-in catalog entries are level-learning material, not review-queue items.
         assertFalse(store.dueVocabulary(now = now, limit = 100).any { it.italian == "scuola" })
@@ -435,7 +435,7 @@ class LocalMemoryStoreInstrumentedTest {
 
     @Test
     fun vocabularyAgainGradeCreatesShortRetryAndCanBeDeleted() {
-        store.addVocabulary("biglietto", "车票")
+        store.addVocabulary("parolaTestBiglietto", "车票")
         val card = store.vocabulary().single()
         val reviewed = store.reviewVocabulary(card.id, VocabularyGrade.AGAIN, 1_800_000_000_000L)!!
 
