@@ -3288,7 +3288,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cloudAiSettingsStore.shouldFallbackToLocal() && localEngine.isReady &&
                 localFallbackStarted.compareAndSet(false, true)
             ) {
-                if (cloudUsageRecorded.compareAndSet(false, true)) {
+                if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                     val detail = error.message.orEmpty().lowercase()
                     cloudAiSettingsStore.recordCloudRequestFinished(
                         outputCharacters = 0,
