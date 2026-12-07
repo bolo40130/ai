@@ -271,11 +271,12 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 
 ## Vocabulary expansion: separate high-frequency words and sentence patterns (2026-12-07)
 
-- Added 100 curated Italian sentence-pattern cards (25 each for A1, A2, B1 and B2) and 160 additional high-frequency single words (40 per level). Every new entry has a Chinese meaning and a natural Italian example; sentence-pattern cards have a complete target sentence rather than an unanswerable placeholder.
+- Added 120 curated Italian sentence-pattern cards (30 each for A1, A2, B1 and B2) and 220 additional high-frequency single words in total (55 per level across the two expansion batches). The current catalog contains 496 words and 120 sentence patterns (616 entries total). Every new entry has a Chinese meaning and a natural Italian example; sentence-pattern cards have a complete target sentence rather than an unanswerable placeholder.
+- The latest expansion adds practical city navigation, household maintenance, public services, banking, workplace coordination/payroll, and formal rental/contract terminology. The current CEFR totals are A1 165, A2 151, B1 150 and B2 150.
 - Sentence patterns use stable `phrase_<level>_<slug>` catalog IDs and the `高频句型` card type marker. Existing single-word IDs and learner review records are unchanged.
 - The vocabulary notebook now shows separate word and sentence-pattern counts per CEFR level. Level detail exposes separate practice, random-practice and browse actions for each content type.
 - Search, spaced repetition, mistake tracking and local persistence continue to use the same `VocabularyCard` lifecycle, so sentence patterns are reviewable rather than display-only.
-- Catalog unit tests now assert 436 total entries (356 high-frequency vocabulary entries, including existing fixed expressions, plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 25 sentence patterns per CEFR level.
+- Catalog unit tests now assert 616 total entries (496 single-word/fixed-expression cards plus 120 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 30 sentence patterns per CEFR level.
 
 - Sentence-pattern quiz answers use the existing typed-answer grading and spaced-repetition path. Final sentence punctuation is optional when grading (case/spacing and Italian accents remain meaningful); tests cover punctuation tolerance and phrase-card review scheduling.
 - This change has not yet been run through Android compilation/unit tests or emulator/device verification. Do not treat source commits as validated runtime behavior.
