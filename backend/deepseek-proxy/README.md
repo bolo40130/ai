@@ -11,7 +11,7 @@ A Cloudflare Worker proxy for the Android v1.1 tutor client.
 - The final app must not ask learners to create a Cloudflare account, create a DeepSeek key, deploy a Worker, paste an endpoint, or copy/paste tokens.
 - Durable Object rate limiter: 12 requests per source IP per rolling minute.
 - Request bodies, image bytes, prompts, and authorization headers are not logged or persisted by this Worker.
-- Provider stream output is filtered: only choices[0].delta.content is emitted. reasoning_content and all other provider fields are discarded.
+- Provider stream output is filtered: only assistant text and validated HTTP(S) URL citation metadata are emitted. reasoning_content, tool internals, and unrelated provider fields are discarded.
 
 ## Deploy
 
