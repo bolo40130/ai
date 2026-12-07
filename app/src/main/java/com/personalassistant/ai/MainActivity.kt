@@ -4925,7 +4925,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (submitted) return@setOnClickListener
                 revealed = true
                 submitted = true
-                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\\n${card.italian}  ·  ${card.partOfSpeech}\\n${card.example}"
+                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
                 answer.isEnabled = false
@@ -4935,7 +4935,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ?: VocabularyGrade.AGAIN
                 runMemoryTask(
                     operation = { memoryStore.reviewVocabulary(card.id, grade) },
-                    onSuccess = { feedback.append("\\n已保存到错题本。") }
+                    onSuccess = { feedback.append("\n已保存到错题本。") }
                 )
             }
             check.setOnClickListener {
