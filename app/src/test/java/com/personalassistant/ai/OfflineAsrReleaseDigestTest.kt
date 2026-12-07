@@ -1,6 +1,7 @@
 package com.personalassistant.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -18,6 +19,32 @@ class OfflineAsrReleaseDigestTest {
                 )
             )
         )
+    }
+
+
+    @Test
+    fun parsesExactValidContentRangeForResumedArchive() {
+        val range = OfflineAsrModelManager.parseContentRange("bytes 1048576-116204860/116204861")
+        assertEquals(1_048_576L, range?.start)
+        assertEquals(116_204_860L, range?.endInclusive)
+        assertEquals(116_204_861L, range?.total)
+    }
+
+    @Test
+    fun rejectsMissingMalformedAndImpossibleContentRanges() {
+        listOf(
+            null,
+            "",
+            "bytes */116204861",
+            "bytes 0-99/*",
+            "bytes 100-99/1000",
+            "bytes 0-1000/1000",
+            "bytes -1-99/1000",
+            "bytes 0-99/not-a-number",
+            "items 0-99/1000"
+        ).forEach { header ->
+            assertNull("Should reject Content-Range: $header", OfflineAsrModelManager.parseContentRange(header))
+        }
     }
 
     @Test
