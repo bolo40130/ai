@@ -144,9 +144,32 @@ export function contentOnlyStream(upstream, abortController) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
-        const content = parsed?.choices?.[0]?.delta?.content;
-        if (typeof content === "string" && content.length) {
-          const safeChunk = { choices: [{ delta: { content: content } }] };
+        const delta = parsed?.choices?.[0]?.delta;
+        const safeDelta = {};
+        if (typeof delta?.content === "string" && delta.content.length) {
+          safeDelta.content = delta.content;
+        }
+        if (Array.isArray(delta?.annotations)) {
+          const citations = delta.annotations.slice(0, 20).flatMap((annotation) => {
+            const item = annotation?.url_citation;
+            if (annotation?.type !== "url_citation" || typeof item?.url !== "string") return [];
+            let parsedUrl;
+            try { parsedUrl = new URL(item.url); } catch { return []; }
+            if (!["http:", "https:"].includes(parsedUrl.protocol)) return [];
+            return [{
+              type: "url_citation",
+              url_citation: {
+                url: parsedUrl.toString(),
+                title: typeof item.title === "string" ? item.title.slice(0, 300) : "",
+                start_index: Number.isInteger(item.start_index) ? item.start_index : 0,
+                end_index: Number.isInteger(item.end_index) ? item.end_index : 0
+              }
+            }];
+          });
+          if (citations.length) safeDelta.annotations = citations;
+        }
+        if (Object.keys(safeDelta).length) {
+          const safeChunk = { choices: [{ delta: safeDelta }] };
           controller.enqueue(encoder.encode("data: " + JSON.stringify(safeChunk) + "\n\n"));
         }
         return false;
@@ -268,6 +291,10 @@ export default {
           thinking: { type: payload.mode === "deep" ? "enabled" : "disabled" },
           stream: true,
           max_tokens: payload.mode === "deep" ? 8192 : 4096,
+          tools: [
+            { type: "deepseek_web_search" },
+            { type: "deepseek_read_url" }
+          ],
           messages: payload.messages
         }),
         signal: abortController.signal
