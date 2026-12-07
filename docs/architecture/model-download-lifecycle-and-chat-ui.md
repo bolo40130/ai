@@ -275,3 +275,8 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Loading existing credentials now requires the existing Keystore key; it never creates a replacement key when ciphertext already exists and the original key is missing.
 - Added Android instrumentation coverage for encrypted-at-rest round trips, rejecting non-HTTPS/credential-bearing/full-endpoint URLs, tamper detection without overwriting ciphertext, missing-key fail-closed behavior, and clearing secrets/preferences.
 - The instrumentation tests are authored but have not yet been executed on emulator or ROG Phone 7.
+
+### Image-routing privacy guard (2026-12-07)
+- A selected photo is accepted only when the DeepSeek tutor is currently enabled and its encrypted credentials load successfully.
+- If the user switches to local-only or Cloudflare after selecting a photo, sending is blocked with an explicit message. The photo is not silently dropped and is never forwarded to another provider.
+- The existing one-shot image lifecycle remains: decoded bitmaps are recycled after preprocessing; prepared JPEG bytes are cleared on success, error, cancellation or Activity teardown.
