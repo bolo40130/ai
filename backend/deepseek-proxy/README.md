@@ -10,6 +10,9 @@ A Cloudflare Worker proxy for the Android v1.1 tutor client.
 - Release architecture: a managed service endpoint is provisioned by the release pipeline; the Android app discovers that endpoint from its release configuration and obtains short-lived, per-installation sessions through a real attestation/authentication flow. Never embed a shared bearer token or provider key in the APK. Do not expose an unauthenticated public cost-bearing proxy.
 - The final app must not ask learners to create a Cloudflare account, create a DeepSeek key, deploy a Worker, paste an endpoint, or copy/paste tokens.
 - Durable Object rate limiter: 12 requests per source IP per rolling minute.
+- A separate global Durable Object enforces hard daily and monthly USD spending ceilings before any provider request is sent. It reserves the full remaining 1M-token DeepSeek Flash context (after the configured output cap), including possible server-side search/fetch context, then reconciles against provider-reported prompt/completion usage from the final streaming usage chunk.
+- Configure these non-secret Worker variables from the current DeepSeek pricing contract: `DAILY_BUDGET_USD`, `MONTHLY_BUDGET_USD`, `INPUT_USD_PER_MILLION_TOKENS`, and `OUTPUT_USD_PER_MILLION_TOKENS`. Set token rates to the highest applicable peak rates (including uncached input and output), not off-peak/cache-hit discounts. If any are missing or invalid, the Worker fails closed and does not send paid requests.
+- If the provider stream ends without a valid usage event, the reservation is retained for the rest of that UTC billing month rather than assuming a zero-cost request. This is intentionally conservative to prevent unmetered spend.
 - Request bodies, image bytes, prompts, and authorization headers are not logged or persisted by this Worker.
 - Provider stream output is filtered: only assistant text and validated HTTP(S) URL citation metadata are emitted. reasoning_content, tool internals, and unrelated provider fields are discarded.
 
@@ -21,8 +24,9 @@ A Cloudflare Worker proxy for the Android v1.1 tutor client.
 4. Configure secrets (never commit their values):
    - npx wrangler secret put DEEPSEEK_API_KEY
    - npx wrangler secret put APP_ACCESS_TOKEN
-5. Deploy with npm run deploy.
-6. The release pipeline must capture the deployed Worker origin and inject it into the release build configuration. This is developer/release infrastructure, never an end-user setup step. The current app still uses a prototype manual configuration dialog; replace it with managed endpoint discovery and short-lived per-installation sessions before public release.
+5. Set the four budget variables listed above in the Worker environment. Choose daily/monthly ceilings and per-million-token prices from the current provider pricing contract; do not copy stale example prices.
+6. Deploy with npm run deploy.
+7. The release pipeline must capture the deployed Worker origin and inject it into the release build configuration. This is developer/release infrastructure, never an end-user setup step. The current app still uses a prototype manual configuration dialog; replace it with managed endpoint discovery and short-lived per-installation sessions before public release.
 
 ## Local checks
 

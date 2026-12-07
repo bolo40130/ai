@@ -11,6 +11,20 @@ import java.util.concurrent.Executors
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
+    val normalized = detail.lowercase()
+    return when {
+        normalized.contains("budget_exhausted") ->
+            "云端学习额度已达到当前限额。你仍可继续使用本地词库和离线语音，额度恢复后可继续使用云端教学。"
+        status == 401 || status == 403 -> "联网教学授权已失效或权限不足，请重新连接服务。"
+        status == 413 -> "图片或文本请求过大，请缩小图片或分段发送。"
+        status == 429 -> "联网教学请求过于频繁，请稍后再试。"
+        status >= 500 -> "联网教学服务暂时不可用（HTTP $status），本地词库和语音仍可使用。"
+        normalized.contains("quota") -> "联网教学额度暂时不可用，请稍后重试。"
+        else -> "联网教学请求失败（HTTP $status），请检查服务配置。"
+    }
+}
+
 /**
  * Android client for the Personal AI tutor proxy.
  *
@@ -263,17 +277,8 @@ class DeepSeekTutorClient(
         }
     }
 
-    private fun localizeError(status: Int, detail: String): String {
-        val normalized = detail.lowercase()
-        return when {
-            status == 401 || status == 403 -> "联网教学授权已失效或权限不足，请重新连接服务。"
-            status == 413 -> "图片或文本请求过大，请缩小图片或分段发送。"
-            status == 429 -> "联网教学请求过于频繁，请稍后再试。"
-            status >= 500 -> "联网教学服务暂时不可用（HTTP $status），本地词库和语音仍可使用。"
-            normalized.contains("quota") -> "联网教学额度暂时不可用，请稍后重试。"
-            else -> "联网教学请求失败（HTTP $status），请检查服务配置。"
-        }
-    }
+    private fun localizeError(status: Int, detail: String): String =
+        localizeDeepSeekTutorError(status, detail)
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
