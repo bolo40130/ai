@@ -54,7 +54,7 @@ class VocabularyCatalogTest {
         assertEquals(100, phrases.size)
         VocabularyLevel.values().forEach { level ->
             val levelPhrases = phrases.filter { it.level == level.name }
-            assertEquals("Unexpected sentence-pattern count for ${level.name}", 20, levelPhrases.size)
+            assertEquals("Unexpected sentence-pattern count for ${level.name}", 25, levelPhrases.size)
             assertEquals((1..25).toList(), levelPhrases.map { it.frequencyRank }.sorted())
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
