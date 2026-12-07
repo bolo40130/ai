@@ -148,6 +148,7 @@ kotlin {
 
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    implementation("androidx.core:core:1.15.0")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(files(sherpaOnnxAar))
