@@ -126,7 +126,7 @@ function safeProviderError(status, text) {
   return jsonError(503, "provider_unavailable", "联网教学服务暂时不可用，请稍后重试。");
 }
 
-function contentOnlyStream(upstream, abortController) {
+export function contentOnlyStream(upstream, abortController) {
   const reader = upstream.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -156,7 +156,6 @@ function contentOnlyStream(upstream, abortController) {
           const item = await reader.read();
           if (item.done) break;
           buffer += decoder.decode(item.value, { stream: true });
-          if (buffer.length > 128 * 1024) throw new Error("upstream_sse_line_too_large");
           let newline;
           while ((newline = buffer.indexOf("\n")) >= 0) {
             const line = buffer.slice(0, newline).replace(/\r$/, "");
@@ -168,12 +167,14 @@ function contentOnlyStream(upstream, abortController) {
               return;
             }
           }
+          if (buffer.length > 128 * 1024) throw new Error("upstream_sse_line_too_large");
         }
         buffer += decoder.decode();
-        if (buffer.trim()) emitLine(buffer.replace(/\r$/, ""));
+        if (buffer.trim()) ended = emitLine(buffer.replace(/\r$/, ""));
         if (!ended) controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
       } catch {
+        abortController.abort();
         controller.error(new Error("upstream_stream_failed"));
       } finally {
         if (abortController.signal.aborted) {
@@ -241,12 +242,18 @@ export default {
     if (validationError) return jsonError(400, validationError, "教学请求格式不正确或超出允许范围。");
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip));
-    const limitResponse = await limiter.fetch("https://rate-limit/check");
+    let limitResponse;
+    try {
+      const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip));
+      limitResponse = await limiter.fetch("https://rate-limit/check");
+    } catch {
+      return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
+    }
     if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
 
     const abortController = new AbortController();
-    request.signal.addEventListener("abort", () => abortController.abort(), { once: true });
+    if (request.signal.aborted) abortController.abort();
+    else request.signal.addEventListener("abort", () => abortController.abort(), { once: true });
     let upstream;
     try {
       upstream = await fetch(PROVIDER_URL, {
