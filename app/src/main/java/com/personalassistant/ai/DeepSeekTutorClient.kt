@@ -28,11 +28,19 @@ class DeepSeekTutorClient(
     private val proxyBaseUrl: String,
     private val sessionTokenProvider: () -> String?
 ) {
+    data class TutorCitation(
+        val title: String,
+        val url: String,
+        val startIndex: Int,
+        val endIndex: Int
+    )
+
     data class Callbacks(
         val onChunk: (String) -> Unit,
         val onComplete: () -> Unit,
         val onError: (String) -> Unit,
         val onCancelled: () -> Unit = {},
+        val onCitation: (TutorCitation) -> Unit = {},
         val onSettled: () -> Unit = {}
     )
 
@@ -147,9 +155,27 @@ class DeepSeekTutorClient(
                             val json = try { JSONObject(payload) } catch (_: Exception) { continue }
                             val choices = json.optJSONArray("choices") ?: continue
                             val delta = choices.optJSONObject(0)?.optJSONObject("delta") ?: continue
-                            val content = delta.optString("content").takeIf { it.isNotEmpty() } ?: continue
-                            receivedContent = true
-                            callbacks.onChunk(content)
+                            val content = delta.optString("content").takeIf { it.isNotEmpty() }
+                            if (content != null) {
+                                receivedContent = true
+                                callbacks.onChunk(content)
+                            }
+                            val annotations = delta.optJSONArray("annotations")
+                            if (annotations != null) {
+                                for (index in 0 until annotations.length()) {
+                                    val citation = annotations.optJSONObject(index)?.optJSONObject("url_citation") ?: continue
+                                    val url = citation.optString("url")
+                                    if (!url.startsWith("https://", true) && !url.startsWith("http://", true)) continue
+                                    callbacks.onCitation(
+                                        TutorCitation(
+                                            title = citation.optString("title").take(300),
+                                            url = url.take(2048),
+                                            startIndex = citation.optInt("start_index", 0).coerceAtLeast(0),
+                                            endIndex = citation.optInt("end_index", 0).coerceAtLeast(0)
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                     if (!cancelled.get() && terminal.compareAndSet(false, true)) {
