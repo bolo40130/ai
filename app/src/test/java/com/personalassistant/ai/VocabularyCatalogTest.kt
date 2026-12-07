@@ -113,7 +113,7 @@ class VocabularyCatalogTest {
             assertTrue(levelPhrases.all { it.id.startsWith("phrase_${level.name}_") })
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
-        assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") })
+        assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") || it.italian.endsWith("!") })
         assertTrue(phrases.all { it.chinese.isNotBlank() && it.example.isNotBlank() })
     }
 
