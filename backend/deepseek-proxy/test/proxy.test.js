@@ -196,8 +196,12 @@ test("resets daily and monthly buckets only when their UTC period changes", asyn
     ...budgetArgs("second", 100), dayKey: "2026-12-08"
   });
   assert.equal(nextDay.status, 200);
+  const sameMonth = await budgetRequest(guard, "/reserve", {
+    ...budgetArgs("third-same-month", 1), dayKey: "2026-12-09"
+  });
+  assert.equal(sameMonth.status, 429);
   const nextMonth = await budgetRequest(guard, "/reserve", {
-    ...budgetArgs("third", 100), dayKey: "2027-01-01", monthKey: "2027-01"
+    ...budgetArgs("fourth", 100), dayKey: "2027-01-01", monthKey: "2027-01"
   });
   assert.equal(nextMonth.status, 200);
 });
