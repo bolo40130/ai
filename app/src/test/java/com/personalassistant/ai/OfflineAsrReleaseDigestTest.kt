@@ -155,21 +155,21 @@ class OfflineAsrReleaseDigestTest {
         assertEquals(
             archiveSha,
             OfflineAsrModelManager.parseExpectedSha256(
-                "$archive $archiveSha\\n",
+                "$archive $archiveSha\n",
                 archive
             )
         )
         assertEquals(
             archiveSha,
             OfflineAsrModelManager.parseExpectedSha256(
-                "SHA256 ($archive) = $archiveSha\\n",
+                "SHA256 ($archive) = $archiveSha\n",
                 archive
             )
         )
         assertEquals(
             archiveSha,
             OfflineAsrModelManager.parseExpectedSha256(
-                "$archiveSha  ./models/$archive\\n",
+                "$archiveSha  ./models/$archive\n",
                 archive
             )
         )
@@ -178,7 +178,7 @@ class OfflineAsrReleaseDigestTest {
     @Test
     fun doesNotMatchLongerFilenameWithTheSamePrefix() {
         val archive = OfflineAsrModelManager.ARCHIVE_NAME
-        val manifest = "d".repeat(64) + "  $archive.sha256\\n"
+        val manifest = "d".repeat(64) + "  $archive.sha256\n"
         assertThrows(IllegalStateException::class.java) {
             OfflineAsrModelManager.parseExpectedSha256(manifest, archive)
         }
