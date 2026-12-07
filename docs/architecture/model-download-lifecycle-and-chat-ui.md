@@ -271,9 +271,9 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 
 ## Vocabulary expansion: separate high-frequency words and sentence patterns (2026-12-07)
 
-- Added 80 curated Italian sentence-pattern cards: 20 each for A1, A2, B1 and B2. Every card has a Chinese meaning, a complete Italian target sentence and a distinct contextual example.
+- Added 80 curated Italian sentence-pattern cards (20 each for A1, A2, B1 and B2) and 80 additional high-frequency single words (20 per level). Every new entry has a Chinese meaning and a natural Italian example; sentence-pattern cards have a complete target sentence rather than an unanswerable placeholder.
 - Sentence patterns use stable `phrase_<level>_<slug>` catalog IDs and the `高频句型` card type marker. Existing single-word IDs and learner review records are unchanged.
 - The vocabulary notebook now shows separate word and sentence-pattern counts per CEFR level. Level detail exposes separate practice, random-practice and browse actions for each content type.
 - Search, spaced repetition, mistake tracking and local persistence continue to use the same `VocabularyCard` lifecycle, so sentence patterns are reviewable rather than display-only.
-- Catalog unit tests now assert 356 total entries (276 single-word entries plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 20 sentence patterns per CEFR level.
+- Catalog unit tests now assert 436 total entries (356 single-word entries plus 80 sentence patterns), unique IDs and normalized Italian headwords, complete meanings/examples, and 20 sentence patterns per CEFR level.
 - This change has not yet been run through Android compilation/unit tests or emulator/device verification. Do not treat source commits as validated runtime behavior.
