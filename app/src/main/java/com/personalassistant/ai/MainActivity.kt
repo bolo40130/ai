@@ -2988,6 +2988,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
+        if (selectedTutorImage != null && deepSeekCredentials == null) {
+            closeChatLease(chatLease)
+            engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
+            refreshCancelButtonState()
+            return
+        }
         val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
         val cloudCredentials = if (cloudPreferred) {
             try {
