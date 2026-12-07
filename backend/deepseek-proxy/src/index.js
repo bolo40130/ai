@@ -396,6 +396,16 @@ export default {
     const validationError = validateTutorRequest(payload);
     if (validationError) return jsonError(400, validationError, "教学请求格式不正确或超出允许范围。");
 
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    let limitResponse;
+    try {
+      const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip));
+      limitResponse = await limiter.fetch("https://rate-limit/check");
+    } catch {
+      return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
+    }
+    if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
+
     const maxOutputTokens = payload.mode === "deep" ? 8192 : 4096;
     const inputTokenUpperBound = estimateInputTokenUpperBound(payload);
     const reserveMicros = estimateMaximumCostMicros(
@@ -422,16 +432,6 @@ export default {
       return jsonError(429, "budget_exhausted", "云端学习额度已达到当前限额。你仍可继续使用本地词库和离线学习。");
     }
     if (!budgetResponse.ok) return jsonError(503, "budget_guard_unavailable", "云端额度保护暂不可用，已安全暂停联网请求。");
-
-    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    let limitResponse;
-    try {
-      const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip));
-      limitResponse = await limiter.fetch("https://rate-limit/check");
-    } catch {
-      return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
-    }
-    if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
 
     const abortController = new AbortController();
     if (request.signal.aborted) abortController.abort();
