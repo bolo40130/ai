@@ -52,6 +52,8 @@ class DeepSeekTutorClient(
 
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var active: RequestHandle? = null
+    @Volatile var isGenerating: Boolean = false
+        private set
 
     fun stream(
         prompt: TutorPrompt,
@@ -62,6 +64,7 @@ class DeepSeekTutorClient(
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
         active = handle
+        isGenerating = true
         try {
             executor.execute {
                 var connection: HttpURLConnection? = null
@@ -163,10 +166,12 @@ class DeepSeekTutorClient(
                         runCatching { callbacks.onCancelled() }
                     }
                     if (active === handle) active = null
+                    isGenerating = false
                 }
             }
         } catch (error: Exception) {
             if (active === handle) active = null
+            isGenerating = false
             callbacks.onError(error.message ?: "无法启动联网教学请求。")
         }
         return handle
