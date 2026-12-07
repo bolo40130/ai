@@ -2730,6 +2730,110 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun chooseTutorImage() {
+        if (!deepSeekSettingsStore.isPreferred()) {
+            engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp", "image/gif"))
+        }
+        try {
+            startActivityForResult(intent, TUTOR_IMAGE_PICK_REQUEST)
+        } catch (_: Exception) {
+            engineStatus.text = "无法打开系统图片选择器。"
+        }
+    }
+
+    private fun prepareTutorImage(uri: Uri) {
+        pendingTutorImage?.clear()
+        pendingTutorImage = null
+        tutorImageButton.isEnabled = false
+        tutorImageButton.text = "正在处理图片…"
+        engineStatus.text = "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
+        try {
+            tutorImageExecutor.execute {
+                var decoded: Bitmap? = null
+                var oriented: Bitmap? = null
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    } ?: throw IllegalStateException("无法读取所选图片。")
+                    val width = bounds.outWidth
+                    val height = bounds.outHeight
+                    require(width > 0 && height > 0) { "所选文件不是可识别的图片。" }
+                    require(width.toLong() * height.toLong() <= TutorImageSizing.MAX_SOURCE_PIXELS) {
+                        "图片分辨率过高，请先裁剪或选择较小的图片。"
+                    }
+                    var sampleSize = 1
+                    val longest = maxOf(width, height)
+                    while (longest / (sampleSize * 2) >= TutorImageSizing.MAX_EDGE_PIXELS) {
+                        sampleSize *= 2
+                    }
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    decoded = contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, decodeOptions)
+                    } ?: throw IllegalStateException("图片解码失败，请换一张图片。")
+
+                    val orientation = contentResolver.openInputStream(uri)?.use { stream ->
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                    val matrix = Matrix()
+                    when (orientation) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                    }
+                    oriented = if (matrix.isIdentity) decoded else {
+                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    }
+                    val prepared = TutorImagePreprocessor.prepare(oriented!!)
+                    if (oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
+                    oriented = null
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                    decoded = null
+                    runOnUiThread {
+                        if (activityDestroyed) {
+                            prepared.clear()
+                            return@runOnUiThread
+                        }
+                        pendingTutorImage?.clear()
+                        pendingTutorImage = prepared
+                        tutorImageButton.isEnabled = true
+                        tutorImageButton.text = "图片已选 · 点击移除"
+                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB），发送前可移除。"
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            tutorImageButton.isEnabled = true
+                            tutorImageButton.text = "📷 识别图片"
+                            engineStatus.text = error.message ?: "图片处理失败，请重新选择。"
+                        }
+                    }
+                } finally {
+                    if (oriented != null && oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            tutorImageButton.isEnabled = true
+            tutorImageButton.text = "📷 识别图片"
+            engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
+        }
+    }
+
     private fun showDeepSeekSetupDialog() {
         val saved = runCatching { deepSeekSettingsStore.load() }.getOrNull()
         val proxyInput = EditText(this).apply {
@@ -8250,6 +8354,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107
+        private const val TUTOR_IMAGE_PICK_REQUEST = 4108
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val ASR_IDLE_EVICTION_MS = 60_000L
