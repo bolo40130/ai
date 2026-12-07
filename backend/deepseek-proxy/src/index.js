@@ -190,7 +190,7 @@ export function contentOnlyStream(upstream, abortController, onUsage = null) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
-        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) &&\n            (parsed.choices.length === 0 || parsed.choices.some(choice => choice?.finish_reason != null))) {
+        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) && (parsed.choices.length === 0 || parsed.choices.some(choice => choice?.finish_reason != null))) {
           await onUsage(parsed.usage);
         }
         if (parsed?.error && typeof parsed.error === "object") {
