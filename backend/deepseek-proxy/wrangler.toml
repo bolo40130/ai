@@ -10,6 +10,14 @@ head_sampling_rate = 0.1
 name = "RATE_LIMITER"
 class_name = "TutorRateLimiter"
 
+[[durable_objects.bindings]]
+name = "BUDGET_GUARD"
+class_name = "TutorBudgetGuard"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TutorRateLimiter"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TutorBudgetGuard"]
