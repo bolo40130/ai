@@ -1,6 +1,6 @@
 # DeepSeek Tutor Proxy API — v1
 
-Status: Android client contract drafted; backend implementation and end-to-end verification are not yet present in this repository.
+Status: Android text/image request contract drafted; backend implementation and end-to-end verification are not yet present in this repository.
 
 ## Security boundary
 
@@ -88,3 +88,14 @@ The app must send images only after an explicit camera/gallery confirmation, dow
 - [ ] Rate limits and request limits are enforced server-side.
 - [ ] Images are opt-in and size/MIME validated before any provider call.
 - [ ] Integration tests cover expiry, 401/403, 413, 429, provider outage, cancellation, and malformed SSE.
+
+
+## Current provider mapping (verified against official DeepSeek API docs on 2026-12-07)
+
+- Provider endpoint: https://api.deepseek.com/chat/completions.
+- Model: deepseek-flash for text and image understanding.
+- Fast mode: thinking type disabled.
+- Deep mode: thinking type enabled; the proxy streams only choices[].delta.content and drops reasoning_content.
+- Vision input follows standard multimodal content parts: type text and type image_url, with a JPEG data URL produced by the Android preprocessor.
+- The Android client sends image content as an image_url data URL inside the user message content array. The secure proxy must validate MIME type and decoded size before forwarding it.
+- DeepSeek web search can be added as a server-side tool in a later slice. It must not be enabled until the proxy can safely handle tool cycles and citation metadata.
