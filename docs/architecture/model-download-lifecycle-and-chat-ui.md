@@ -275,3 +275,8 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - The caller continues to hold `generationLifecycleLock` while checking teardown/current-session state and performing replacement. The helper rejects teardown and stale-session paths, closes the old conversation before creating/publishing a replacement, and propagates creation failures without publishing a partial session.
 - Added four JVM unit tests for replacement ordering, teardown rejection, stale-session rejection, and failed replacement not being published.
 - These tests have not been executed. They validate the lifecycle gate, not native LiteRT-LM behavior or real-device recovery; ROG Phone 7 testing is still required.
+
+### Whisper archive resume regression coverage (2026-12-07)
+- The production archive downloader now calls `resolveArchiveResumeOffset`: accept only an exact HTTP 206 continuation range, restart at offset zero when a server ignores Range and returns HTTP 200, and reject malformed/mismatched ranges or invalid offsets.
+- Added 12 digest/resume tests and 6 cancellation/publication lifecycle tests, including cancellation-before-registration, stale-connection clearing, verified-directory rollback, first-install cleanup and successful replacement.
+- Static source review confirms the downloader uses the tested helper. Tests have not yet been executed on the refreshed branch or on ROG Phone 7.
