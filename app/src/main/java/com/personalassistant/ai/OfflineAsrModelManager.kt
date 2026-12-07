@@ -713,7 +713,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             // Never infer a digest from ordering or accept ambiguous entries.
             val escapedName = Regex.escape(fileName)
             val exactNamePattern = Regex(
-                """(?<![A-Za-z0-9._-])(?:.*/)?$escapedName(?![A-Za-z0-9._-)\\])"""
+                """(?<![A-Za-z0-9._-])(?:.*/)?$escapedName(?![A-Za-z0-9._-])"""
             )
             val sha256Pattern = Regex("""(?i)(?<![A-Fa-f0-9])[A-Fa-f0-9]{64}(?![A-Fa-f0-9])""")
             val matches = manifest.lineSequence().mapNotNull { rawLine ->
