@@ -2781,6 +2781,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         BitmapFactory.decodeStream(it, null, decodeOptions)
                     } ?: throw IllegalStateException("图片解码失败，请换一张图片。")
 
+                    val sourceBitmap = decoded ?: throw IllegalStateException("图片解码失败，请重新选择。")
                     val orientation = contentResolver.openInputStream(uri)?.use { stream ->
                         ExifInterface(stream).getAttributeInt(
                             ExifInterface.TAG_ORIENTATION,
@@ -2795,8 +2796,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
                         ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
                     }
-                    oriented = if (matrix.isIdentity) decoded else {
-                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    oriented = if (matrix.isIdentity) sourceBitmap else {
+                        Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, matrix, true)
                     }
                     val prepared = TutorImagePreprocessor.prepare(oriented!!)
                     if (oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
