@@ -4923,7 +4923,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             reveal.setOnClickListener {
                 if (submitted) return@setOnClickListener
                 submitted = true
-                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                feedback.text = "因为需要查看答案，本题按未掌握处理，正在保存到错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
                 answer.isEnabled = false
@@ -4961,7 +4961,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 submitted = true
                 feedback.text = when {
                     isCorrect -> "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    else -> "这次还不对，已加入错题本。\n正确答案：${card.italian}\n${card.example}"
+                    else -> "这次还不对，正在加入错题本。\n正确答案：${card.italian}\n${card.example}"
                 }
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
