@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { constantTimeTokenMatch, validateTutorRequest } from "./src/index.js";
+
+const token = "0123456789abcdef0123456789abcdef";
+const valid = () => ({
+  mode: "fast",
+  stream: true,
+  messages: [
+    { role: "system", content: "Tutor system" },
+    { role: "user", content: "Explain ciao" }
+  ]
+});
+
+test("accepts a configured-length bearer token only", () => {
+  assert.equal(constantTimeTokenMatch(token, token), true);
+  assert.equal(constantTimeTokenMatch("short", token), false);
+  assert.equal(constantTimeTokenMatch(token, "different012345678901234567890123"), false);
+});
+
+test("accepts valid fast and deep tutor payloads", () => {
+  assert.equal(validateTutorRequest(valid()), null);
+  const deep = valid(); deep.mode = "deep";
+  assert.equal(validateTutorRequest(deep), null);
+});
+
+test("rejects unknown mode, non-streaming and role injection", () => {
+  const badMode = valid(); badMode.mode = "premium";
+  assert.equal(validateTutorRequest(badMode), "invalid_mode");
+  const noStream = valid(); noStream.stream = false;
+  assert.equal(validateTutorRequest(noStream), "stream_required");
+  const injected = valid(); injected.messages[1].role = "system";
+  assert.notEqual(validateTutorRequest(injected), null);
+});
+
+test("accepts one bounded JPEG data URL and rejects remote image URLs", () => {
+  const image = valid();
+  image.messages[1].content = [
+    { type: "text", text: "Read this sign" },
+    { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/2Q==", detail: "high" } }
+  ];
+  assert.equal(validateTutorRequest(image), null);
+  image.messages[1].content[1].image_url.url = "https://example.com/image.jpg";
+  assert.equal(validateTutorRequest(image), "invalid_user_content");
+});
+
+test("rejects missing system message and too many messages", () => {
+  const missing = valid(); missing.messages.shift();
+  assert.equal(validateTutorRequest(missing), "invalid_message_order");
+  const many = valid();
+  many.messages = [many.messages[0], ...Array.from({ length: 30 }, () => ({ role: "user", content: "x" }))];
+  assert.equal(validateTutorRequest(many), "invalid_messages");
+});
