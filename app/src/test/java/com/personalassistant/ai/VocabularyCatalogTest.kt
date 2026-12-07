@@ -13,10 +13,10 @@ class VocabularyCatalogTest {
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(100, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(86, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(85, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(85, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(120, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(106, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(105, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(105, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -49,6 +49,8 @@ class VocabularyCatalogTest {
     fun highFrequencySentencePatternsAreSeparatedAndDistributedAcrossAllLevels() {
         val entries = VocabularyCatalog.entries
         val phrases = entries.filter { it.partOfSpeech == "高频句型" }
+        val words = entries.filter { it.partOfSpeech != "高频句型" }
+        assertEquals(356, words.size)
         assertEquals(80, phrases.size)
         VocabularyLevel.values().forEach { level ->
             val levelPhrases = phrases.filter { it.level == level.name }
