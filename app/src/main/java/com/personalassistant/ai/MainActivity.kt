@@ -3220,6 +3220,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val cloudUsageRecorded = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || deepSeekCredentials != null
         val imageAttached = deepSeekImage != null
+        if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
             deepSeekImage?.clear()
             if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
@@ -8307,6 +8308,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         cloudflareWorkersAiClient.close()
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
+        pendingTutorImage?.clear()
+        pendingTutorImage = null
+        tutorImageExecutor.shutdownNow()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
