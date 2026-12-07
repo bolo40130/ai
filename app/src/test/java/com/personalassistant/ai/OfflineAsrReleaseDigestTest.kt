@@ -1,6 +1,7 @@
 package com.personalassistant.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -18,6 +19,112 @@ class OfflineAsrReleaseDigestTest {
                 )
             )
         )
+    }
+
+
+    @Test
+    fun parsesExactValidContentRangeForResumedArchive() {
+        val range = OfflineAsrModelManager.parseContentRange("bytes 1048576-116204860/116204861")
+        assertEquals(1_048_576L, range?.start)
+        assertEquals(116_204_860L, range?.endInclusive)
+        assertEquals(116_204_861L, range?.total)
+    }
+
+    @Test
+    fun rejectsMissingMalformedAndImpossibleContentRanges() {
+        listOf(
+            null,
+            "",
+            "bytes */116204861",
+            "bytes 0-99/*",
+            "bytes 100-99/1000",
+            "bytes 0-1000/1000",
+            "bytes -1-99/1000",
+            "bytes 0-99/not-a-number",
+            "items 0-99/1000"
+        ).forEach { header ->
+            assertNull("Should reject Content-Range: $header", OfflineAsrModelManager.parseContentRange(header))
+        }
+    }
+
+    @Test
+    fun acceptsOnlyTheExactPartialRangeForTheCurrentResumeOffset() {
+        val total = 116_204_861L
+        val offset = 1_048_576L
+        assertEquals(
+            offset,
+            OfflineAsrModelManager.resolveArchiveResumeOffset(
+                offset,
+                java.net.HttpURLConnection.HTTP_PARTIAL,
+                "bytes $offset-${total - 1}/$total",
+                total
+            )
+        )
+    }
+
+    @Test
+    fun restartsFromZeroWhenServerIgnoresRangeAndReturnsOk() {
+        assertEquals(
+            0L,
+            OfflineAsrModelManager.resolveArchiveResumeOffset(
+                1_048_576L,
+                java.net.HttpURLConnection.HTTP_OK,
+                null,
+                116_204_861L
+            )
+        )
+    }
+
+    @Test
+    fun rejectsPartialResponsesWithWrongStartEndOrTotal() {
+        val total = 116_204_861L
+        val offset = 1_048_576L
+        listOf(
+            "bytes 0-${total - 1}/$total",
+            "bytes $offset-${total - 2}/$total",
+            "bytes $offset-${total - 1}/${total + 1}"
+        ).forEach { header ->
+            assertThrows(IllegalArgumentException::class.java) {
+                OfflineAsrModelManager.resolveArchiveResumeOffset(
+                    offset,
+                    java.net.HttpURLConnection.HTTP_PARTIAL,
+                    header,
+                    total
+                )
+            }
+        }
+    }
+
+    @Test
+    fun rejectsPartialResponseWhenStartingFromZeroAndReturnsNullForOtherHttpStatuses() {
+        assertNull(
+            OfflineAsrModelManager.resolveArchiveResumeOffset(
+                0L,
+                java.net.HttpURLConnection.HTTP_PARTIAL,
+                "bytes 0-99/116204861",
+                116_204_861L
+            )
+        )
+        assertNull(
+            OfflineAsrModelManager.resolveArchiveResumeOffset(
+                1_048_576L,
+                java.net.HttpURLConnection.HTTP_NOT_FOUND,
+                null,
+                116_204_861L
+            )
+        )
+    }
+
+    @Test
+    fun rejectsInvalidArchiveOffsets() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.resolveArchiveResumeOffset(
+                116_204_861L,
+                java.net.HttpURLConnection.HTTP_OK,
+                null,
+                116_204_861L
+            )
+        }
     }
 
     @Test
