@@ -13,10 +13,10 @@ class VocabularyCatalogTest {
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(145, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(131, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(130, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(130, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(165, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(151, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(150, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(150, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -50,12 +50,12 @@ class VocabularyCatalogTest {
         val entries = VocabularyCatalog.entries
         val phrases = entries.filter { it.partOfSpeech == "高频句型" }
         val words = entries.filter { it.partOfSpeech != "高频句型" }
-        assertEquals(436, words.size)
-        assertEquals(100, phrases.size)
+        assertEquals(496, words.size)
+        assertEquals(120, phrases.size)
         VocabularyLevel.values().forEach { level ->
             val levelPhrases = phrases.filter { it.level == level.name }
-            assertEquals("Unexpected sentence-pattern count for ${level.name}", 25, levelPhrases.size)
-            assertEquals((1..25).toList(), levelPhrases.map { it.frequencyRank }.sorted())
+            assertEquals("Unexpected sentence-pattern count for ${level.name}", 30, levelPhrases.size)
+            assertEquals((1..30).toList(), levelPhrases.map { it.frequencyRank }.sorted())
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
         assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") })
