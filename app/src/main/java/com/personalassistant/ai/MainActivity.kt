@@ -4519,8 +4519,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularyBrowse(cards: List<VocabularyCard>, level: String) {
+        val isPhraseList = cards.isNotEmpty() && cards.all { it.partOfSpeech == "高频句型" }
+        val listTitle = if (isPhraseList) "高频句型" else "高频单词"
         if (cards.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("词汇浏览")
+            AlertDialog.Builder(this).setTitle("学习内容浏览")
                 .setMessage("这个等级暂时没有可浏览的词条。")
                 .setPositiveButton("返回") { _, _ -> showVocabularyCategories(cards, level) }
                 .show()
@@ -4547,11 +4549,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
             ).apply { cornerRadius = dp(20).toFloat() }
         }
-        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text(if (isPhraseList) "SENTENCE PATTERNS  ·  BROWSE" else "VOCABULARY  ·  BROWSE", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label} $listTitle", 21f, 0xFFFFFFFF.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(3))
         })
-        hero.addView(text("${cards.size} 条学习内容 · 点按查看释义和例句", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${cards.size} 条学习内容 · 点按查看中文释义和情境例句", 12f, 0xFFE4F1EA.toInt()))
         content.addView(hero)
         cards.forEachIndexed { index, card ->
             val item = LinearLayout(this).apply {
