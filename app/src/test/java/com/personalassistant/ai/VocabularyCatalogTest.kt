@@ -21,6 +21,16 @@ class VocabularyCatalogTest {
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
         assertTrue(entries.any { it.level == "B2" && it.category == "EXPRESSIONS" })
+        VocabularyLevel.values().forEach { level ->
+            val levelWords = entries.filter {
+                it.level == level.name && it.partOfSpeech != "高频句型"
+            }
+            assertEquals(
+                "Duplicate word frequency rank for ${level.name}",
+                levelWords.size,
+                levelWords.map { it.frequencyRank }.toSet().size
+            )
+        }
     }
 
     @Test
