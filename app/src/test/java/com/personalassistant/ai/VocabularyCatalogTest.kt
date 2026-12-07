@@ -13,10 +13,10 @@ class VocabularyCatalogTest {
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(180, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(166, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(165, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(165, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(195, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(181, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(180, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(180, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -65,12 +65,12 @@ class VocabularyCatalogTest {
         val entries = VocabularyCatalog.entries
         val phrases = entries.filter { it.partOfSpeech == "高频句型" }
         val words = entries.filter { it.partOfSpeech != "高频句型" }
-        assertEquals(536, words.size)
-        assertEquals(140, phrases.size)
+        assertEquals(576, words.size)
+        assertEquals(160, phrases.size)
         VocabularyLevel.values().forEach { level ->
             val levelPhrases = phrases.filter { it.level == level.name }
-            assertEquals("Unexpected sentence-pattern count for ${level.name}", 35, levelPhrases.size)
-            assertEquals((1..35).toList(), levelPhrases.map { it.frequencyRank }.sorted())
+            assertEquals("Unexpected sentence-pattern count for ${level.name}", 40, levelPhrases.size)
+            assertEquals((1..40).toList(), levelPhrases.map { it.frequencyRank }.sorted())
             assertTrue(levelPhrases.all { it.id.startsWith("phrase_${level.name}_") })
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
