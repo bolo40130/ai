@@ -32,7 +32,8 @@ class DeepSeekTutorClient(
         val onChunk: (String) -> Unit,
         val onComplete: () -> Unit,
         val onError: (String) -> Unit,
-        val onCancelled: () -> Unit = {}
+        val onCancelled: () -> Unit = {},
+        val onSettled: () -> Unit = {}
     )
 
     class RequestHandle internal constructor(
@@ -166,13 +167,15 @@ class DeepSeekTutorClient(
                         runCatching { callbacks.onCancelled() }
                     }
                     if (active === handle) active = null
-                    isGenerating = false
+                    isGenerating = active != null
+                    runCatching { callbacks.onSettled() }
                 }
             }
         } catch (error: Exception) {
             if (active === handle) active = null
-            isGenerating = false
+            isGenerating = active != null
             callbacks.onError(error.message ?: "无法启动联网教学请求。")
+            runCatching { callbacks.onSettled() }
         }
         return handle
     }
