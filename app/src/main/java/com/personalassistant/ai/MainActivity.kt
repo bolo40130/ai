@@ -4922,10 +4922,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var revealed = false
             var sessionCorrect = correctCount
             reveal.setOnClickListener {
+                if (submitted) return@setOnClickListener
                 revealed = true
-                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                submitted = true
+                feedback.text = "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
+                answer.isEnabled = false
+                check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                reveal.isEnabled = false
             }
             check.setOnClickListener {
                 if (submitted) {
