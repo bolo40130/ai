@@ -51,6 +51,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private var activeVocabularyPageDialog: AlertDialog? = null
     private lateinit var conversation: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
@@ -4328,7 +4329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setView(scroll)
                     .setNegativeButton("关闭", null)
                     .create()
-                dialog.show()
+                showVocabularyPage(dialog)
                 dialog.window?.setLayout(
                     (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
                     (resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -4422,7 +4423,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("搜索词汇 · ${cards.size} 个词条")
             .setView(layout)
             .setNegativeButton("关闭", null)
-            .show()
+            .showVocabularyPage()
     }
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
@@ -4516,7 +4517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this).setView(scroll)
             .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .create()
-        dialog.show()
+        showVocabularyPage(dialog)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -4530,7 +4531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AlertDialog.Builder(this).setTitle("学习内容浏览")
                 .setMessage("这个等级暂时没有可浏览的词条。")
                 .setPositiveButton("返回") { _, _ -> showVocabularyCategories(cards, level) }
-                .show()
+                .showVocabularyPage()
             return
         }
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -4595,7 +4596,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("练习本级") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
             .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
             .create()
-        dialog.show()
+        showVocabularyPage(dialog)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.80f).toInt()
@@ -4647,7 +4648,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("返回词表") { _, _ -> showVocabularyBrowse(cards, level) }
             .create()
-        dialog.show()
+        showVocabularyPage(dialog)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -4745,7 +4746,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(cards, 0, 0) }
         }
         val dialog = builder.create()
-        dialog.show()
+        showVocabularyPage(dialog)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.80f).toInt()
@@ -4843,7 +4844,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
             .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .create()
-        dialog.show()
+        showVocabularyPage(dialog)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -4855,7 +4856,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AlertDialog.Builder(this)
                 .setMessage("这个分类暂时没有词条。")
                 .setPositiveButton("返回", null)
-                .show()
+                .showVocabularyPage()
             return
         }
         val index = startIndex.coerceIn(0, cards.lastIndex)
@@ -4979,7 +4980,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (isCorrect) sessionCorrect++
             }
         }
-        dialog.show()
+        showVocabularyPage(dialog)
     }
 
     private fun showVocabularyQuizResult(total: Int, correct: Int) {
@@ -4988,7 +4989,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("本组共 $total 条学习内容。答对 $correct 条。答错的单词或句型已保存到错词本，可以随时集中复习。")
             .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
-            .show()
+            .showVocabularyPage()
     }
 
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
@@ -5056,7 +5057,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             .setNegativeButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
             .setPositiveButton("显示中文释义") { _, _ -> showVocabularyAnswer(card) }
-            .show()
+            .showVocabularyPage()
     }
 
     private fun showVocabularyAnswer(card: VocabularyCard) {
@@ -5099,6 +5100,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("稍后", null)
             .show()
     }
+
+    /**
+     * Vocabulary screens are full-page dialogs. Replace the previous screen instead
+     * of stacking dialogs, while leaving confirmation dialogs modal on top.
+     */
+    private fun showVocabularyPage(dialog: AlertDialog) {
+        val previous = activeVocabularyPageDialog
+        if (previous !== dialog && previous?.isShowing == true) previous.dismiss()
+        activeVocabularyPageDialog = dialog
+        dialog.setOnDismissListener {
+            if (activeVocabularyPageDialog === dialog) activeVocabularyPageDialog = null
+        }
+        dialog.show()
+    }
+
+    private fun AlertDialog.Builder.showVocabularyPage(): AlertDialog =
+        create().also { showVocabularyPage(it) }
 
     /** Keep encrypted-memory failures visible without crashing the chat UI or overwriting data. */
     private fun reportMemoryFailure(error: Exception) {

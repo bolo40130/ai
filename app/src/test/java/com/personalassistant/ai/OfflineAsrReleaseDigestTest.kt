@@ -149,6 +149,42 @@ class OfflineAsrReleaseDigestTest {
     }
 
     @Test
+    fun acceptsFilenameFirstAndBsdChecksumManifestFormats() {
+        val archive = OfflineAsrModelManager.ARCHIVE_NAME
+        val archiveSha = "c".repeat(64)
+        assertEquals(
+            archiveSha,
+            OfflineAsrModelManager.parseExpectedSha256(
+                "$archive $archiveSha\n",
+                archive
+            )
+        )
+        assertEquals(
+            archiveSha,
+            OfflineAsrModelManager.parseExpectedSha256(
+                "SHA256 ($archive) = $archiveSha\n",
+                archive
+            )
+        )
+        assertEquals(
+            archiveSha,
+            OfflineAsrModelManager.parseExpectedSha256(
+                "$archiveSha  ./models/$archive\n",
+                archive
+            )
+        )
+    }
+
+    @Test
+    fun doesNotMatchLongerFilenameWithTheSamePrefix() {
+        val archive = OfflineAsrModelManager.ARCHIVE_NAME
+        val manifest = "d".repeat(64) + "  $archive.sha256\n"
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(manifest, archive)
+        }
+    }
+
+    @Test
     fun rejectsDuplicateArchiveEntriesInManifest() {
         val manifest = "a".repeat(64) + "  " + OfflineAsrModelManager.ARCHIVE_NAME + "\n" +
             "b".repeat(64) + "  " + OfflineAsrModelManager.ARCHIVE_NAME
