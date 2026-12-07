@@ -2922,8 +2922,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
             return
         }
-        val message = queuedChatMessage?.also { queuedChatMessage = null }
+        val selectedTutorImage = pendingTutorImage
+        val typedMessage = queuedChatMessage?.also { queuedChatMessage = null }
             ?: input.text.toString().trim()
+        val message = if (typedMessage.isBlank() && selectedTutorImage != null) {
+            "请识别图片中的意大利语内容，翻译并解释重要词汇和语法。"
+        } else typedMessage
         if (message.isEmpty()) {
             queuedChatLease?.close()
             queuedChatLease = null
