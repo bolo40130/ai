@@ -3011,12 +3011,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        if (selectedTutorImage != null && deepSeekCredentials == null) {
-            closeChatLease(chatLease)
-            engineStatus.text = "图片识别目前通过 DeepSeek 教师服务进行。请先启用 DeepSeek，图片仍会保留。"
-            refreshCancelButtonState()
-            return
-        }
         if (cloudCredentials == null && deepSeekCredentials == null && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
