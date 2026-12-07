@@ -8,6 +8,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -52,7 +53,7 @@ class DeepSeekTutorClient(
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var active: RequestHandle? = null
 
-    fun stream(prompt: TutorPrompt, callbacks: Callbacks): RequestHandle {
+    fun stream(\n        prompt: TutorPrompt,\n        image: PreparedTutorImage? = null,\n        callbacks: Callbacks\n    ): RequestHandle {
         active?.cancel()
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
@@ -70,12 +71,30 @@ class DeepSeekTutorClient(
                     }
                     if (cancelled.get()) return@execute
 
+                    if (image != null) {
+                        require(image.mediaType == "image/jpeg" &&
+                            image.bytes.isNotEmpty() &&
+                            image.bytes.size <= TutorImagePreprocessor.MAX_UPLOAD_BYTES
+                        ) { "图片格式或大小不符合上传要求，请重新选择。" }
+                    }
+                    val userContent: Any = if (image == null) {
+                        prompt.user
+                    } else {
+                        val dataUrl = "data:image/jpeg;base64," +
+                            Base64.getEncoder().encodeToString(image.bytes)
+                        JSONArray()
+                            .put(JSONObject().put("type", "text").put("text", prompt.user))
+                            .put(JSONObject().put("type", "image_url").put(
+                                "image_url",
+                                JSONObject().put("url", dataUrl).put("detail", "high")
+                            ))
+                    }
                     val request = JSONObject()
                         .put("mode", if (prompt.depth == TutorDepth.DEEP) "deep" else "fast")
                         .put("stream", true)
                         .put("messages", JSONArray()
                             .put(JSONObject().put("role", "system").put("content", prompt.system))
-                            .put(JSONObject().put("role", "user").put("content", prompt.user)))
+                            .put(JSONObject().put("role", "user").put("content", userContent)))
                     val activeConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = CONNECT_TIMEOUT_MS
@@ -212,7 +231,7 @@ class DeepSeekTutorClient(
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
         private const val MAX_SESSION_TOKEN_CHARS = 4 * 1024
-        private const val MAX_REQUEST_BYTES = 96 * 1024
+        private const val MAX_REQUEST_BYTES = 4_000_000
         private const val MAX_SSE_LINE_CHARS = 64 * 1024
         private const val MAX_STREAM_CHARS = 2L * 1024L * 1024L
         private const val MAX_ERROR_CHARS = 4 * 1024
