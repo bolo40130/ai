@@ -525,12 +525,17 @@ class LocalModelEngine(context: Context) {
                             // close(): either recovery completes first, or teardown wins
                             // and no second KV cache is allocated.
                             synchronized(generationLifecycleLock) {
-                                if (!closeRequested.get() && conversation === activeConversation) {
-                                    try { activeConversation.close() } catch (_: Exception) {}
-                                    val activeEngine = engine
-                                        ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
-                                    conversation = createConversation(activeEngine)
-                                }
+                                ConversationRecovery.replaceIfCurrent(
+                                    closeRequested = closeRequested.get(),
+                                    isCurrentConversation = conversation === activeConversation,
+                                    closeCurrent = { runCatching { activeConversation.close() } },
+                                    createReplacement = {
+                                        val activeEngine = engine
+                                            ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                        createConversation(activeEngine)
+                                    },
+                                    publishReplacement = { replacement -> conversation = replacement }
+                                )
                             }
                         } catch (error: Throwable) {
                             recoveryError = error
@@ -573,12 +578,17 @@ class LocalModelEngine(context: Context) {
                             var recoveryError: Throwable? = null
                             try {
                                 synchronized(generationLifecycleLock) {
-                                    if (!closeRequested.get() && conversation === activeConversation) {
-                                        try { activeConversation.close() } catch (_: Throwable) {}
-                                        val activeEngine = engine
-                                            ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
-                                        conversation = createConversation(activeEngine)
-                                    }
+                                    ConversationRecovery.replaceIfCurrent(
+                                        closeRequested = closeRequested.get(),
+                                        isCurrentConversation = conversation === activeConversation,
+                                        closeCurrent = { runCatching { activeConversation.close() } },
+                                        createReplacement = {
+                                            val activeEngine = engine
+                                                ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                            createConversation(activeEngine)
+                                        },
+                                        publishReplacement = { replacement -> conversation = replacement }
+                                    )
                                 }
                             } catch (failure: Throwable) {
                                 recoveryError = failure
