@@ -7922,6 +7922,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TUTOR_IMAGE_PICK_REQUEST) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                prepareTutorImage(data.data!!)
+            } else {
+                tutorImageButton.isEnabled = true
+                if (pendingTutorImage == null) tutorImageButton.text = "📷 识别图片"
+            }
+            return
+        }
         if (requestCode == VOICE_AUDIO_PICK_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let { importVoiceAudio(it, selectedVoiceLanguage) }
             return
