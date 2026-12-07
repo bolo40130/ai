@@ -7,6 +7,59 @@ const MAX_SYSTEM_CHARS = 16_000;
 const MAX_TEXT_CHARS = 64_000;
 const MAX_UPSTREAM_ERROR_CHARS = 4_000;
 
+const MAX_IMAGE_TOKEN_RESERVE = 16_384;
+const USD_MICROS_PER_DOLLAR = 1_000_000;
+
+export function estimateInputTokenUpperBound(payload) {
+  let textBytes = 0;
+  let imageCount = 0;
+  for (const message of payload.messages || []) {
+    const content = message?.content;
+    if (typeof content === "string") {
+      textBytes += new TextEncoder().encode(content).byteLength;
+    } else if (Array.isArray(content)) {
+      for (const part of content) {
+        if (part?.type === "text" && typeof part.text === "string") {
+          textBytes += new TextEncoder().encode(part.text).byteLength;
+        } else if (part?.type === "image_url") {
+          imageCount++;
+        }
+      }
+    }
+  }
+  return textBytes + imageCount * MAX_IMAGE_TOKEN_RESERVE;
+}
+
+export function estimateMaximumCostMicros(inputTokens, outputTokens, inputRate, outputRate) {
+  const dollars = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
+  return Math.ceil(dollars * USD_MICROS_PER_DOLLAR);
+}
+
+export function calculateActualCostMicros(usage, inputRate, outputRate) {
+  if (!usage || !Number.isSafeInteger(usage.prompt_tokens) ||
+      !Number.isSafeInteger(usage.completion_tokens) ||
+      usage.prompt_tokens < 0 || usage.completion_tokens < 0) return null;
+  const dollars = (usage.prompt_tokens * inputRate +
+    usage.completion_tokens * outputRate) / 1_000_000;
+  return Math.ceil(dollars * USD_MICROS_PER_DOLLAR);
+}
+
+function readBudgetConfig(env) {
+  const dailyCap = Number(env.DAILY_BUDGET_USD);
+  const monthlyCap = Number(env.MONTHLY_BUDGET_USD);
+  const inputRate = Number(env.INPUT_USD_PER_MILLION_TOKENS);
+  const outputRate = Number(env.OUTPUT_USD_PER_MILLION_TOKENS);
+  if (![dailyCap, monthlyCap, inputRate, outputRate].every(Number.isFinite) ||
+      dailyCap <= 0 || monthlyCap <= 0 || inputRate < 0 || outputRate < 0 ||
+      inputRate + outputRate <= 0 || !env.BUDGET_GUARD) return null;
+  return {
+    dailyCapMicros: Math.floor(dailyCap * USD_MICROS_PER_DOLLAR),
+    monthlyCapMicros: Math.floor(monthlyCap * USD_MICROS_PER_DOLLAR),
+    inputRate,
+    outputRate
+  };
+}
+
 function jsonError(status, code, message) {
   return Response.json({ error: { code, message } }, {
     status,
@@ -126,7 +179,7 @@ function safeProviderError(status, text) {
   return jsonError(503, "provider_unavailable", "联网教学服务暂时不可用，请稍后重试。");
 }
 
-export function contentOnlyStream(upstream, abortController) {
+export function contentOnlyStream(upstream, abortController, onUsage = null) {
   const reader = upstream.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -134,7 +187,7 @@ export function contentOnlyStream(upstream, abortController) {
   let ended = false;
   return new ReadableStream({
     async start(controller) {
-      const emitLine = (line) => {
+      const emitLine = async (line) => {
         if (line.startsWith(":")) {
           controller.enqueue(encoder.encode(": keep-alive\n\n"));
           return false;
@@ -148,6 +201,9 @@ export function contentOnlyStream(upstream, abortController) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
+        if (parsed?.usage && onUsage && Array.isArray(parsed.choices) && parsed.choices.length === 0) {
+          await onUsage(parsed.usage);
+        }
         if (parsed?.error && typeof parsed.error === "object") {
           controller.enqueue(encoder.encode("data: " + JSON.stringify({
             error: { message: "模型生成未完整完成，请重试。" }
@@ -193,7 +249,7 @@ export function contentOnlyStream(upstream, abortController) {
           while ((newline = buffer.indexOf("\n")) >= 0) {
             const line = buffer.slice(0, newline).replace(/\r$/, "");
             buffer = buffer.slice(newline + 1);
-            if (emitLine(line)) {
+            if (await emitLine(line)) {
               ended = true;
               await reader.cancel();
               controller.close();
@@ -203,7 +259,7 @@ export function contentOnlyStream(upstream, abortController) {
           if (buffer.length > 128 * 1024) throw new Error("upstream_sse_line_too_large");
         }
         buffer += decoder.decode();
-        if (buffer.trim()) ended = emitLine(buffer.replace(/\r$/, ""));
+        if (buffer.trim()) ended = await emitLine(buffer.replace(/\r$/, ""));
         if (!ended) controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
       } catch {
@@ -246,6 +302,87 @@ export class TutorRateLimiter {
   }
 }
 
+export class TutorBudgetGuard {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.queue = Promise.resolve();
+  }
+
+  async fetch(request) {
+    const run = async () => {
+      let payload;
+      try { payload = await request.json(); } catch {
+        return Response.json({ error: "invalid_budget_request" }, { status: 400 });
+      }
+      const action = new URL(request.url).pathname;
+      const state = await this.ctx.storage.get("budget_state") || {
+        daily: { key: "", spent: 0, reserved: 0 },
+        monthly: { key: "", spent: 0, reserved: 0 },
+        reservations: {}
+      };
+      state.reservations ||= {};
+      const staleBefore = Date.now() - 48 * 60 * 60 * 1000;
+      for (const [id, reservation] of Object.entries(state.reservations)) {
+        if (reservation.createdAt >= staleBefore) continue;
+        if (state.daily.key === reservation.dayKey) {
+          state.daily.reserved = Math.max(0, state.daily.reserved - reservation.amountMicros);
+        }
+        if (state.monthly.key === reservation.monthKey) {
+          state.monthly.reserved = Math.max(0, state.monthly.reserved - reservation.amountMicros);
+        }
+        delete state.reservations[id];
+      }
+      if (action === "/reserve") {
+        const { requestId, amountMicros, dailyCapMicros, monthlyCapMicros, dayKey, monthKey } = payload;
+        if (typeof requestId !== "string" || !requestId || !Number.isSafeInteger(amountMicros) ||
+            amountMicros <= 0 || !Number.isSafeInteger(dailyCapMicros) ||
+            !Number.isSafeInteger(monthlyCapMicros) || dailyCapMicros <= 0 ||
+            monthlyCapMicros <= 0 || typeof dayKey !== "string" || typeof monthKey !== "string") {
+          return Response.json({ error: "invalid_budget_request" }, { status: 400 });
+        }
+        if (state.reservations[requestId]) {
+          return Response.json({ ok: true, duplicate: true });
+        }
+        if (state.daily.key !== dayKey) state.daily = { key: dayKey, spent: 0, reserved: 0 };
+        if (state.monthly.key !== monthKey) state.monthly = { key: monthKey, spent: 0, reserved: 0 };
+        if (state.daily.spent + state.daily.reserved + amountMicros > dailyCapMicros ||
+            state.monthly.spent + state.monthly.reserved + amountMicros > monthlyCapMicros) {
+          await this.ctx.storage.put("budget_state", state);
+          return Response.json({ error: "budget_exhausted" }, { status: 429 });
+        }
+        state.daily.reserved += amountMicros;
+        state.monthly.reserved += amountMicros;
+        state.reservations[requestId] = { amountMicros, dayKey, monthKey, createdAt: Date.now() };
+        await this.ctx.storage.put("budget_state", state);
+        return Response.json({ ok: true });
+      }
+      if (action === "/settle" || action === "/release") {
+        const { requestId, actualMicros } = payload;
+        if (action === "/settle" && (!Number.isSafeInteger(actualMicros) || actualMicros < 0)) {
+          return Response.json({ error: "invalid_actual_cost" }, { status: 400 });
+        }
+        const reservation = state.reservations[requestId];
+        if (!reservation) return Response.json({ ok: true, missing: true });
+        delete state.reservations[requestId];
+        if (state.daily.key === reservation.dayKey) {
+          state.daily.reserved = Math.max(0, state.daily.reserved - reservation.amountMicros);
+          if (action === "/settle") state.daily.spent += actualMicros;
+        }
+        if (state.monthly.key === reservation.monthKey) {
+          state.monthly.reserved = Math.max(0, state.monthly.reserved - reservation.amountMicros);
+          if (action === "/settle") state.monthly.spent += actualMicros;
+        }
+        await this.ctx.storage.put("budget_state", state);
+        return Response.json({ ok: true });
+      }
+      return Response.json({ error: "not_found" }, { status: 404 });
+    };
+    const result = this.queue.then(run, run);
+    this.queue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -254,6 +391,8 @@ export default {
     if (!env.APP_ACCESS_TOKEN || !env.DEEPSEEK_API_KEY || !env.RATE_LIMITER) {
       return jsonError(503, "server_not_configured", "联网教学服务尚未完成服务器配置。");
     }
+    const budget = readBudgetConfig(env);
+    if (!budget) return jsonError(503, "budget_not_configured", "云端额度保护尚未完成服务器配置，已暂停联网请求。");
     const authorization = request.headers.get("authorization") || "";
     const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     if (!constantTimeTokenMatch(supplied, env.APP_ACCESS_TOKEN)) {
@@ -284,6 +423,38 @@ export default {
     }
     if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
 
+    const maxOutputTokens = payload.mode === "deep" ? 8192 : 4096;
+    const inputTokenUpperBound = estimateInputTokenUpperBound(payload);
+    const reserveMicros = estimateMaximumCostMicros(
+      inputTokenUpperBound, maxOutputTokens, budget.inputRate, budget.outputRate
+    );
+    const requestId = crypto.randomUUID();
+    const now = new Date();
+    let budgetResponse;
+    try {
+        budgetResponse = await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
+        "https://budget/reserve",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId,
+            amountMicros: Math.max(1, reserveMicros),
+            dailyCapMicros: budget.dailyCapMicros,
+            monthlyCapMicros: budget.monthlyCapMicros,
+            dayKey: now.toISOString().slice(0, 10),
+            monthKey: now.toISOString().slice(0, 7)
+          })
+        }
+      );
+    } catch {
+      return jsonError(503, "budget_guard_unavailable", "云端额度保护暂不可用，已安全暂停联网请求。");
+    }
+    if (budgetResponse.status === 429) {
+      return jsonError(429, "budget_exhausted", "云端学习额度已达到当前限额。你仍可继续使用本地词库和离线学习。");
+    }
+    if (!budgetResponse.ok) return jsonError(503, "budget_guard_unavailable", "云端额度保护暂不可用，已安全暂停联网请求。");
+
     const abortController = new AbortController();
     if (request.signal.aborted) abortController.abort();
     else request.signal.addEventListener("abort", () => abortController.abort(), { once: true });
@@ -300,7 +471,8 @@ export default {
           model: "deepseek-flash",
           thinking: { type: payload.mode === "deep" ? "enabled" : "disabled" },
           stream: true,
-          max_tokens: payload.mode === "deep" ? 8192 : 4096,
+          stream_options: { include_usage: true },
+          max_tokens: maxOutputTokens,
           tools: [
             { type: "deepseek_web_search" },
             { type: "deepseek_read_url" }
@@ -313,6 +485,10 @@ export default {
       return jsonError(503, "provider_unreachable", "暂时无法连接联网教学模型，请稍后重试。");
     }
     if (!upstream.ok || !upstream.body) {
+      await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
+        "https://budget/release",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }) }
+      );
       let detail = "";
       try { detail = (await upstream.text()).slice(0, MAX_UPSTREAM_ERROR_CHARS); } catch {}
       return safeProviderError(upstream.status || 502, detail);
@@ -320,9 +496,29 @@ export default {
     const contentType = upstream.headers.get("content-type") || "";
     if (!contentType.toLowerCase().includes("text/event-stream")) {
       abortController.abort();
+      await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
+        "https://budget/release",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }) }
+      );
       return jsonError(502, "invalid_provider_stream", "教学服务返回了无法识别的数据格式。");
     }
-    return new Response(contentOnlyStream(upstream.body, abortController), {
+    let usageSettled = false;
+    const settleUsage = async (usage) => {
+      if (usageSettled) return;
+      const actualMicros = calculateActualCostMicros(usage, budget.inputRate, budget.outputRate);
+      if (actualMicros === null) return;
+      usageSettled = true;
+      const result = await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
+        "https://budget/settle",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ requestId, actualMicros })
+        }
+      );
+      if (!result.ok) throw new Error("budget_settlement_failed");
+    };
+    return new Response(contentOnlyStream(upstream.body, abortController, settleUsage), {
       status: 200,
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
