@@ -40,6 +40,7 @@ object VocabularyAnswer {
     fun normalize(value: String): String =
         java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ITALIAN), java.text.Normalizer.Form.NFC)
             .replace(Regex("\\s+"), " ")
+            .replace(Regex("[.!?。！？]+$"), "")
 
     /** A revealed answer is practice assistance, not a correct or incorrect attempt. */
     fun grade(answer: String, expected: String, revealed: Boolean = false): VocabularyGrade? {

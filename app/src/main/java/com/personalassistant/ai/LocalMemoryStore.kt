@@ -646,16 +646,20 @@ class LocalMemoryStore(context: Context) {
     fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
-        val existing = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.optString("id") }.toMutableSet()
-        var changed = false
-        val now = System.currentTimeMillis()
-        entries.forEach { entry ->
-            if (!entry.isCatalogEntry || entry.id in existing || cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
-            cards.put(vocabularyJson(entry.copy(createdAt = now, dueAt = now)))
-            existing.add(entry.id)
-            changed = true
+        val existingCards = (0 until cards.length()).mapNotNull { index ->
+            cards.optJSONObject(index)?.let(::parseVocabularyCard)
         }
-        if (changed) {
+        val additions = VocabularyCatalogMerge.additions(
+            existingCards = existingCards,
+            catalogEntries = entries,
+            maximumCards = MAX_VOCABULARY_CARDS,
+            existingCardCount = cards.length()
+        )
+        if (additions.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            additions.forEach { entry ->
+                cards.put(vocabularyJson(entry.copy(createdAt = now, dueAt = now)))
+            }
             root.put("vocabulary", cards)
             writeRoot(root)
         }

@@ -19,6 +19,20 @@ class VocabularyReviewTest {
     )
 
     @Test
+    fun sentencePatternsUseTheSamePersistentSpacedRepetitionScheduleAsWords() {
+        val phrase = VocabularyCatalog.entries.single {
+            it.partOfSpeech == "高频句型" && it.italian == "Posso prendere l'ordine?"
+        }
+        val wrong = VocabularyReview.schedule(phrase, VocabularyGrade.AGAIN, now)
+        assertEquals(true, wrong.isCatalogEntry)
+        assertEquals(true, wrong.mistakeActive)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, wrong.dueAt)
+        val correct = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
+        assertEquals(1, correct.repetitions)
+        assertEquals(true, correct.mistakeActive)
+    }
+
+    @Test
     fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
         assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
         assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))
