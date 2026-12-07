@@ -221,6 +221,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var localEngine: LocalModelEngine
     private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
     private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
+    private lateinit var deepSeekTutorClient: DeepSeekTutorClient
+    private lateinit var deepSeekSettingsStore: DeepSeekTutorSettingsStore
+    private lateinit var deepSeekStatus: TextView
+    private lateinit var deepSeekModeButton: Button
+    private lateinit var deepSeekDepthButton: Button
     private lateinit var cloudAiStatus: TextView
     private lateinit var cloudModeButton: Button
     private lateinit var memoryStore: LocalMemoryStore
@@ -419,6 +424,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
+        deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
+        val initialDeepSeekCredentials = runCatching { deepSeekSettingsStore.load() }.getOrNull()
+        deepSeekTutorClient = DeepSeekTutorClient(
+            proxyBaseUrl = initialDeepSeekCredentials?.proxyBaseUrl.orEmpty(),
+            sessionTokenProvider = { runCatching { deepSeekSettingsStore.load()?.accessToken }.getOrNull() }
+        )
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
@@ -938,6 +949,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
+
+        toolsContent.addView(TextView(this).apply {
+            text = "AI 意大利语教师 · DeepSeek"
+            textSize = 16f
+            setTextColor(0xFF243247.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(8))
+        })
+        deepSeekStatus = TextView(this).apply {
+            textSize = 13f
+            text = if (initialDeepSeekCredentials != null) {
+                "代理配置已加密保存。启用后，聊天内容会发送到你配置的代理服务。"
+            } else {
+                "尚未配置代理。需要个人部署的 HTTPS Worker 地址和独立访问令牌；DeepSeek API Key 只保存在服务器。"
+            }
+        }
+        toolsContent.addView(deepSeekStatus)
+        deepSeekModeButton = Button(this).apply {
+            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已启用" else "启用 DeepSeek 意大利语教师"
+            setOnClickListener {
+                if (deepSeekSettingsStore.isPreferred()) {
+                    deepSeekSettingsStore.setPreferred(false)
+                    text = "启用 DeepSeek 意大利语教师"
+                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前 Cloudflare 或本地模式。"
+                } else {
+                    val configured = runCatching { deepSeekSettingsStore.load() }.getOrNull()
+                    if (configured == null) {
+                        showDeepSeekSetupDialog()
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("启用 DeepSeek 意大利语教师？")
+                            .setMessage("启用后，当前问题和近期对话上下文会发送到你配置的 HTTPS 代理，再由 DeepSeek 生成教学回复。请勿发送密码、证件号码或其他敏感信息。")
+                            .setPositiveButton("启用") { _, _ ->
+                                deepSeekSettingsStore.setPreferred(true)
+                                cloudAiSettingsStore.setCloudPreferred(false)
+                                cloudModeButton.text = "聊天模式：仅本地 AI"
+                                text = "DeepSeek 教师：已启用"
+                                deepSeekStatus.text = "DeepSeek 教师已启用 · ${deepSeekSettingsStore.depth().name.lowercase()} 模式"
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+            }
+        }
+        toolsContent.addView(deepSeekModeButton)
+        toolsContent.addView(Button(this).apply {
+            text = "配置 / 更换 DeepSeek 代理"
+            setOnClickListener { showDeepSeekSetupDialog() }
+        })
+        deepSeekDepthButton = Button(this).apply {
+            text = if (deepSeekSettingsStore.depth() == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
+            setOnClickListener {
+                val next = if (deepSeekSettingsStore.depth() == TutorDepth.FAST) TutorDepth.DEEP else TutorDepth.FAST
+                deepSeekSettingsStore.setDepth(next)
+                text = if (next == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
+                deepSeekStatus.text = "当前模式：${if (next == TutorDepth.DEEP) "深入讲解（启用思考）" else "快速回答（关闭思考）"}"
+            }
+        }
+        toolsContent.addView(deepSeekDepthButton)
 
         val asrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2627,6 +2698,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .show()
                 } catch (error: Exception) {
                     accountInput.error = error.message ?: "配置无效"
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showDeepSeekSetupDialog() {
+        val saved = runCatching { deepSeekSettingsStore.load() }.getOrNull()
+        val proxyInput = EditText(this).apply {
+            hint = "HTTPS 代理基础地址，例如 https://your-worker.example"
+            setSingleLine(true)
+            setText(saved?.proxyBaseUrl.orEmpty())
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val tokenInput = EditText(this).apply {
+            hint = "Worker 独立访问令牌（至少 32 位）"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "填写个人部署的 Cloudflare Worker HTTPS 地址和单独生成的 APP_ACCESS_TOKEN。不要填写 DeepSeek API Key。配置会用 Android Keystore 加密保存在本机。"
+                textSize = 13f
+            })
+            addView(proxyInput)
+            addView(tokenInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("配置 DeepSeek 教师服务")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("加密保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val token = tokenInput.text.toString().trim().ifBlank { saved?.accessToken.orEmpty() }
+                    deepSeekSettingsStore.save(
+                        DeepSeekTutorCredentials(proxyInput.text.toString().trim(), token)
+                    )
+                    deepSeekTutorClient.close()
+                    val credentials = deepSeekSettingsStore.load()!!
+                    deepSeekTutorClient = DeepSeekTutorClient(
+                        proxyBaseUrl = credentials.proxyBaseUrl,
+                        sessionTokenProvider = { runCatching { deepSeekSettingsStore.load()?.accessToken }.getOrNull() }
+                    )
+                    deepSeekSettingsStore.setPreferred(true)
+                    cloudAiSettingsStore.setCloudPreferred(false)
+                    deepSeekModeButton.text = "DeepSeek 教师：已启用"
+                    cloudModeButton.text = "聊天模式：仅本地 AI"
+                    deepSeekStatus.text = "DeepSeek 代理配置已通过 Android Keystore 加密保存并启用。"
+                    dialog.dismiss()
+                } catch (error: Exception) {
+                    proxyInput.error = error.message ?: "代理配置无效"
                 }
             }
         }
