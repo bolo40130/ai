@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   constantTimeTokenMatch, validateTutorRequest, contentOnlyStream,
-  estimateInputTokenUpperBound, estimateMaximumCostMicros, calculateActualCostMicros,
+  maximumInputTokensForRequest, estimateMaximumCostMicros, calculateActualCostMicros,
   TutorBudgetGuard
 } from "../src/index.js";
 
@@ -209,7 +209,7 @@ test("resets daily and monthly buckets only when their UTC period changes", asyn
 test("captures final streaming usage without forwarding provider accounting metadata", async () => {
   const event = {
     usage: { prompt_tokens: 100, completion_tokens: 25 },
-    choices: []
+    choices: [{ delta: {}, finish_reason: "stop" }]
   };
   const upstream = new ReadableStream({
     start(controller) {
@@ -228,16 +228,8 @@ test("captures final streaming usage without forwarding provider accounting meta
 });
 
 test("estimates request cost conservatively and reconciles actual token usage", () => {
-  const payload = {
-    messages: [
-      { role: "system", content: "Ciao" },
-      { role: "user", content: [
-        { type: "text", text: "你好" },
-        { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/2Q==" } }
-      ] }
-    ]
-  };
-  assert.equal(estimateInputTokenUpperBound(payload), 4 + 6 + 16_384);
+  assert.equal(maximumInputTokensForRequest(4_096), 995_904);
+  assert.equal(maximumInputTokensForRequest(8_192), 991_808);
   assert.equal(estimateMaximumCostMicros(1_000_000, 1_000_000, 0.2, 0.8), 1_000_000);
   assert.equal(calculateActualCostMicros({ prompt_tokens: 100, completion_tokens: 50 }, 0.2, 0.8), 60);
   assert.equal(calculateActualCostMicros({ prompt_tokens: -1, completion_tokens: 50 }, 0.2, 0.8), null);
