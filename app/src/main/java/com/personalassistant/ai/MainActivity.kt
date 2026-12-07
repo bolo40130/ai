@@ -3034,6 +3034,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         activeChatLease = chatLease
+        if (selectedTutorImage != null) tutorImageButton.isEnabled = false
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
