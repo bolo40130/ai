@@ -4925,7 +4925,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (submitted) return@setOnClickListener
                 revealed = true
                 submitted = true
-                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\\n${card.italian}  ·  ${card.partOfSpeech}\\n${card.example}"
+                feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
                 answer.isEnabled = false
@@ -4937,11 +4937,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runMemoryTask(
                     operation = { memoryStore.reviewVocabulary(card.id, grade) },
                     onSuccess = { saved ->
-                        feedback.append(if (saved != null) "\\n已保存到错题本。" else "\\n保存错题失败：词条不存在。")
+                        feedback.append(if (saved != null) "\n已保存到错题本。" else "\n保存错题失败：词条不存在。")
                         check.isEnabled = true
                     },
                     onFailure = { error ->
-                        feedback.append("\\n保存错题失败：${error.message ?: "未知错误"}。")
+                        feedback.append("\n保存错题失败：${error.message ?: "未知错误"}。")
                         check.isEnabled = true
                     }
                 )
@@ -4962,27 +4962,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
                 feedback.text = when {
-                    isCorrect -> "回答正确！\\n${card.italian} · ${card.partOfSpeech}\\n${card.example}"
-                    else -> "这次还不对，已加入错题本。\\n正确答案：${card.italian}\\n${card.example}"
+                    isCorrect -> "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    else -> "这次还不对，已加入错题本。\n正确答案：${card.italian}\n${card.example}"
                 }
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
                 check.isEnabled = false
                 reveal.isEnabled = false
                 if (grade != null) {
-                    feedback.append("\\n正在保存复习记录…")
+                    feedback.append("\n正在保存复习记录…")
                     runMemoryTask(
                         operation = { memoryStore.reviewVocabulary(card.id, grade) },
                         onSuccess = { saved ->
                             when {
-                                saved == null -> feedback.append("\\n复习记录保存失败：词条不存在。")
-                                grade == VocabularyGrade.AGAIN -> feedback.append("\\n已保存到错题本，约 10 分钟后复习。")
-                                isCorrect -> feedback.append("\\n已安排下次复习。")
+                                saved == null -> feedback.append("\n复习记录保存失败：词条不存在。")
+                                grade == VocabularyGrade.AGAIN -> feedback.append("\n已保存到错题本，约 10 分钟后复习。")
+                                isCorrect -> feedback.append("\n已安排下次复习。")
                             }
                             check.isEnabled = true
                         },
                         onFailure = { error ->
-                            feedback.append("\\n保存复习记录失败：${error.message ?: "未知错误"}。")
+                            feedback.append("\n保存复习记录失败：${error.message ?: "未知错误"}。")
                             check.isEnabled = true
                         }
                     )
