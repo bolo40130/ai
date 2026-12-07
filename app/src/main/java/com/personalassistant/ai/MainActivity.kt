@@ -2,6 +2,10 @@ package com.personalassistant.ai
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -119,6 +123,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
+    private lateinit var tutorImageButton: Button
+    @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder = OfflineAsrRecorder()
     private val asrExecutor = Executors.newSingleThreadExecutor()
     private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
