@@ -905,6 +905,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .setTitle("启用联网 AI？")
                             .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare 生成回复。长期记忆和阶段总结默认不发送；只有打开下面的选项才会发送筛选后的相关长期记忆。近期对话上下文也会发送；长期记忆默认不发送。请勿发送密码、证件号或其他敏感内容。")
                             .setPositiveButton("启用联网 AI") { _, _ ->
+                                deepSeekSettingsStore.setPreferred(false)
+                                deepSeekModeButton.text = "启用 DeepSeek 意大利语教师"
                                 cloudAiSettingsStore.setCloudPreferred(true)
                                 text = "聊天模式：联网 AI 优先"
                                 cloudAiStatus.text = "联网 AI 已启用。免费额度用尽时不会转为付费服务。"
