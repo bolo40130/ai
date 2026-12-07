@@ -281,3 +281,11 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 
 - Sentence-pattern quiz answers use the existing typed-answer grading and spaced-repetition path. Final sentence punctuation is optional when grading (case/spacing and Italian accents remain meaningful); tests cover punctuation tolerance and phrase-card review scheduling.
 - This change has not yet been run through Android compilation/unit tests or emulator/device verification. Do not treat source commits as validated runtime behavior.
+
+
+### Vocabulary merge and chat-session recovery test seams (2026-12-07)
+- Extracted `VocabularyCatalogMerge.additions` and wired `LocalMemoryStore.ensureVocabularyCatalog` through it. The store appends only unseen catalog IDs, leaves existing learner records untouched, ignores non-catalog input, de-duplicates incoming IDs, and respects remaining capacity.
+- Added four `VocabularyCatalogMergeTest` cases for preserving repetitions/lapses/due date/mistake streak, ignoring non-catalog entries and duplicate IDs, respecting remaining capacity, and safely doing nothing when the store is full.
+- Extracted `ConversationRecovery.replaceIfCurrent` and wired both chat cancellation recovery and native inference-error recovery through it. The lifecycle lock remains owned by `LocalModelEngine`; the helper enforces that teardown or a stale conversation cannot trigger a replacement, and that the old session is closed before a new one is published.
+- Added four `ConversationRecoveryTest` cases for close/create/publish ordering, teardown rejection, stale-session rejection, and failed replacement not being published.
+- These are new source-level test seams and test cases only. They have not been compiled or executed; they do not prove native LiteRT-LM recovery on the ROG Phone 7.
