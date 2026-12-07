@@ -135,6 +135,10 @@ export function contentOnlyStream(upstream, abortController) {
   return new ReadableStream({
     async start(controller) {
       const emitLine = (line) => {
+        if (line.startsWith(":")) {
+          controller.enqueue(encoder.encode(": keep-alive\\n\\n"));
+          return false;
+        }
         if (!line.startsWith("data:")) return false;
         const payload = line.slice(5).trim();
         if (!payload) return false;
@@ -144,6 +148,12 @@ export function contentOnlyStream(upstream, abortController) {
         }
         let parsed;
         try { parsed = JSON.parse(payload); } catch { return false; }
+        if (parsed?.error && typeof parsed.error === "object") {
+          controller.enqueue(encoder.encode("data: " + JSON.stringify({
+            error: { message: "模型生成未完整完成，请重试。" }
+          }) + "\\n\\n"));
+          return true;
+        }
         const delta = parsed?.choices?.[0]?.delta;
         const safeDelta = {};
         if (typeof delta?.content === "string" && delta.content.length) {
