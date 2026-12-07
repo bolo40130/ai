@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { constantTimeTokenMatch, validateTutorRequest } from "./src/index.js";
+import { constantTimeTokenMatch, validateTutorRequest } from "../src/index.js";
 
 const token = "0123456789abcdef0123456789abcdef";
 const valid = () => ({
