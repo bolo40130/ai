@@ -268,3 +268,10 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - Restyled the vocabulary quiz with density-aware spacing, a real progress indicator, answer field, and feedback panel. Answer grading, review scheduling, and mistake-book persistence are unchanged.
 - These are native Android view changes, not static screenshots or mockups. They still require a fresh Android build, instrumentation test pass, and ROG Phone 7 visual inspection before being called complete.
 - The last validation build on commit 9622df9 completed Android compile/unit tests successfully, but its emulator instrumentation job and native ARM64 job were cancelled after subsequent source pushes. The visual refresh commits after that run have not yet been built or tested; no release APK is claimed.
+
+
+## Chat conversation recovery test seam (2026-12-07)
+- Extracted `ConversationRecovery.replaceIfCurrent` and wired both cancellation recovery and native inference-error recovery in `LocalModelEngine.sendStreaming` through the same gate.
+- The caller continues to hold `generationLifecycleLock` while checking teardown/current-session state and performing replacement. The helper rejects teardown and stale-session paths, closes the old conversation before creating/publishing a replacement, and propagates creation failures without publishing a partial session.
+- Added four JVM unit tests for replacement ordering, teardown rejection, stale-session rejection, and failed replacement not being published.
+- These tests have not been executed. They validate the lifecycle gate, not native LiteRT-LM behavior or real-device recovery; ROG Phone 7 testing is still required.
