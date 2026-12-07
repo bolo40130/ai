@@ -3445,7 +3445,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onChunk = onChunk,
                     onComplete = onDone,
                     onError = { onError(IllegalStateException(it)) },
-                    onCancelled = onCancelled
+                    onCancelled = onCancelled,
+                    onSettled = { mainHandler.post { refreshCancelButtonState() } }
                 )
             )
         } else {
