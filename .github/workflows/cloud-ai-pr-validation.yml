@@ -1,6 +1,8 @@
 name: Cloud AI PR validation
 
 on:
+  push:
+    branches: [feature/v1.1-deepseek-vision-teaching]
   pull_request:
     branches: [main]
     paths:
