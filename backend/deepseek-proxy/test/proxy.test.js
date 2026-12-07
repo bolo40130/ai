@@ -202,6 +202,27 @@ test("resets daily and monthly buckets only when their UTC period changes", asyn
   assert.equal(nextMonth.status, 200);
 });
 
+test("captures final streaming usage without forwarding provider accounting metadata", async () => {
+  const event = {
+    usage: { prompt_tokens: 100, completion_tokens: 25 },
+    choices: [{ delta: {} }]
+  };
+  const upstream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(
+        "data: " + JSON.stringify(event) + "\\n\\n" + "data: [DONE]\\n\\n"
+      ));
+      controller.close();
+    }
+  });
+  let captured = null;
+  const output = await new Response(contentOnlyStream(
+    upstream, new AbortController(), async usage => { captured = usage; }
+  )).text();
+  assert.deepEqual(captured, event.usage);
+  assert.doesNotMatch(output, /prompt_tokens|completion_tokens/);
+});
+
 test("estimates request cost conservatively and reconciles actual token usage", () => {
   const payload = {
     messages: [
@@ -212,7 +233,7 @@ test("estimates request cost conservatively and reconciles actual token usage", 
       ] }
     ]
   };
-  assert.equal(estimateInputTokenUpperBound(payload), 2 + 4 + 16_384);
+  assert.equal(estimateInputTokenUpperBound(payload), 4 + 6 + 16_384);
   assert.equal(estimateMaximumCostMicros(1_000_000, 1_000_000, 0.2, 0.8), 1_000_000);
   assert.equal(calculateActualCostMicros({ prompt_tokens: 100, completion_tokens: 50 }, 0.2, 0.8), 60);
   assert.equal(calculateActualCostMicros({ prompt_tokens: -1, completion_tokens: 50 }, 0.2, 0.8), null);
