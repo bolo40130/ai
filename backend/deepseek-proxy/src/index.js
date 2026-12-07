@@ -318,6 +318,18 @@ export class TutorBudgetGuard {
         monthly: { key: "", spent: 0, reserved: 0 },
         reservations: {}
       };
+      state.reservations ||= {};
+      const staleBefore = Date.now() - 48 * 60 * 60 * 1000;
+      for (const [id, reservation] of Object.entries(state.reservations)) {
+        if (reservation.createdAt >= staleBefore) continue;
+        if (state.daily.key === reservation.dayKey) {
+          state.daily.reserved = Math.max(0, state.daily.reserved - reservation.amountMicros);
+        }
+        if (state.monthly.key === reservation.monthKey) {
+          state.monthly.reserved = Math.max(0, state.monthly.reserved - reservation.amountMicros);
+        }
+        delete state.reservations[id];
+      }
       if (action === "/reserve") {
         const { requestId, amountMicros, dailyCapMicros, monthlyCapMicros, dayKey, monthKey } = payload;
         if (typeof requestId !== "string" || !requestId || !Number.isSafeInteger(amountMicros) ||
@@ -338,12 +350,15 @@ export class TutorBudgetGuard {
         }
         state.daily.reserved += amountMicros;
         state.monthly.reserved += amountMicros;
-        state.reservations[requestId] = { amountMicros, dayKey, monthKey };
+        state.reservations[requestId] = { amountMicros, dayKey, monthKey, createdAt: Date.now() };
         await this.ctx.storage.put("budget_state", state);
         return Response.json({ ok: true });
       }
       if (action === "/settle" || action === "/release") {
         const { requestId, actualMicros } = payload;
+        if (action === "/settle" && (!Number.isSafeInteger(actualMicros) || actualMicros < 0)) {
+          return Response.json({ error: "invalid_actual_cost" }, { status: 400 });
+        }
         const reservation = state.reservations[requestId];
         if (!reservation) return Response.json({ ok: true, missing: true });
         delete state.reservations[requestId];
@@ -413,21 +428,26 @@ export default {
     );
     const requestId = crypto.randomUUID();
     const now = new Date();
-    const budgetResponse = await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
-      "https://budget/reserve",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestId,
-          amountMicros: Math.max(1, reserveMicros),
-          dailyCapMicros: budget.dailyCapMicros,
-          monthlyCapMicros: budget.monthlyCapMicros,
-          dayKey: now.toISOString().slice(0, 10),
-          monthKey: now.toISOString().slice(0, 7)
-        })
-      }
-    );
+    let budgetResponse;
+    try {
+        budgetResponse = await env.BUDGET_GUARD.get(env.BUDGET_GUARD.idFromName("global")).fetch(
+        "https://budget/reserve",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId,
+            amountMicros: Math.max(1, reserveMicros),
+            dailyCapMicros: budget.dailyCapMicros,
+            monthlyCapMicros: budget.monthlyCapMicros,
+            dayKey: now.toISOString().slice(0, 10),
+            monthKey: now.toISOString().slice(0, 7)
+          })
+        }
+      );
+    } catch {
+      return jsonError(503, "budget_guard_unavailable", "云端额度保护暂不可用，已安全暂停联网请求。");
+    }
     if (budgetResponse.status === 429) {
       return jsonError(429, "budget_exhausted", "云端学习额度已达到当前限额。你仍可继续使用本地词库和离线学习。");
     }
