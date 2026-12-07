@@ -2763,7 +2763,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
-        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress) {
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -2835,7 +2836,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val cloudPreferred = cloudAiSettingsStore.isCloudPreferred()
+        val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
+        val deepSeekCredentials = if (deepSeekPreferred) {
+            try {
+                deepSeekSettingsStore.load()
+            } catch (error: Exception) {
+                closeChatLease(chatLease)
+                engineStatus.text = error.message ?: "DeepSeek 代理配置读取失败，请重新配置。"
+                refreshCancelButtonState()
+                return
+            }
+        } else null
+        if (deepSeekPreferred && deepSeekCredentials == null) {
+            closeChatLease(chatLease)
+            engineStatus.text = "DeepSeek 教师尚未配置，请先在工具设置中填写 HTTPS 代理地址和访问令牌。"
+            refreshCancelButtonState()
+            return
+        }
+        val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
         val cloudCredentials = if (cloudPreferred) {
             try {
                 cloudAiSettingsStore.load()
@@ -2852,7 +2870,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        if (cloudCredentials == null && !localEngine.isReady) {
+        if (cloudCredentials == null && deepSeekCredentials == null && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
                 queuedChatMessage = message
@@ -2953,7 +2971,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
-                if (cloudCredentials != null && !cloudAiSettingsStore.shouldShareMemory()) {
+                if ((cloudCredentials != null || deepSeekCredentials != null) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -2964,7 +2982,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials
                 )
             },
             onFailure = {
@@ -2972,7 +2990,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials
                 )
             }
         )
@@ -2991,9 +3009,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         memoryPreparationStartedAt: Long,
         contextReadyAt: Long,
         chatLease: AppWorkGate.Lease,
-        cloudCredentials: CloudAiCredentials? = null
+        cloudCredentials: CloudAiCredentials? = null,
+        deepSeekCredentials: DeepSeekTutorCredentials? = null
     ) {
-        engineStatus.text = if (cloudCredentials == null) "本地模型正在生成…" else "联网 AI 正在生成…"
+        engineStatus.text = when {
+            deepSeekCredentials != null -> "DeepSeek 意大利语教师正在生成…"
+            cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
+            else -> "本地模型正在生成…"
+        }
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
@@ -3054,6 +3077,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
+        val remoteProvider = cloudCredentials != null || deepSeekCredentials != null
         val localFallbackStarted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
@@ -3090,7 +3114,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
-                engineStatus.text = if (cloudCredentials == null || localFallbackStarted.get()) "本地 AI 已就绪" else "联网 AI 回复完成"
+                engineStatus.text = when {
+                    localFallbackStarted.get() -> "本地 AI 已就绪"
+                    deepSeekCredentials != null -> "DeepSeek 意大利语教师回复完成"
+                    cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
+                    else -> "本地 AI 已就绪"
+                }
             }
         }
 
@@ -3098,7 +3127,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var onCancelled: () -> Unit = {}
         onError = onError@{ error ->
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            if (cloudCredentials != null && cloudPartial.isBlank() &&
+            if (remoteProvider && cloudPartial.isBlank() &&
                 cloudAiSettingsStore.shouldFallbackToLocal() && localEngine.isReady &&
                 localFallbackStarted.compareAndSet(false, true)
             ) {
@@ -3165,7 +3194,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else replyBubble.text = partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
-                engineStatus.text = if (cloudCredentials == null) {
+                engineStatus.text = if (!remoteProvider) {
                     "本地推理出错：${error.message ?: "未知错误"}"
                 } else if (localFallbackStarted.get()) "本地回退失败：${error.message ?: "未知错误"}" else if (cloudAiSettingsStore.shouldFallbackToLocal() && !localEngine.isReady) "联网 AI 失败；本地模型未加载，无法自动回退。请先加载本地模型。" else "联网 AI 请求失败：${error.message ?: "未知错误"}"
             }
@@ -3236,6 +3265,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onError = onError,
                 onCancelled = onCancelled
             )
+        } else if (deepSeekCredentials != null) {
+            val tutorPrompt = DeepSeekTutorPolicy.build(
+                userMessage = message,
+                depth = deepSeekSettingsStore.depth(),
+                learnerLevel = "A1",
+                focus = learningFocus,
+                memoryContext = memoryContext
+            )
+            deepSeekTutorClient.stream(
+                prompt = tutorPrompt,
+                callbacks = DeepSeekTutorClient.Callbacks(
+                    onChunk = onChunk,
+                    onComplete = onDone,
+                    onError = { onError(IllegalStateException(it)) },
+                    onCancelled = onCancelled
+                )
+            )
         } else {
             localEngine.sendStreaming(
                 message,
@@ -3259,7 +3305,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activityDestroyed) return
         val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
-            (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating)
+            (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating) ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
         val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad || engineGenerating ||
@@ -3274,9 +3321,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val modelCancelled = localEngine.cancelGeneration()
         val cloudCancelled = cloudflareWorkersAiClient.isGenerating
         cloudflareWorkersAiClient.cancelActive()
+        val deepSeekCancelled = ::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating
+        if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled || cloudCancelled) {
-            engineStatus.text = if (cloudCancelled) "正在停止联网 AI 请求…" else "正在取消本地模型推理并恢复对话会话…"
+        if (modelCancelled || cloudCancelled || deepSeekCancelled) {
+            engineStatus.text = when {
+                deepSeekCancelled -> "正在停止 DeepSeek 教师请求…"
+                cloudCancelled -> "正在停止联网 AI 请求…"
+                else -> "正在取消本地模型推理并恢复对话会话…"
+            }
         } else if (!hadQueuedRequest) {
             refreshCancelButtonState()
             engineStatus.text = "已停止语音播放"
@@ -8087,6 +8140,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         cloudflareWorkersAiClient.close()
+        if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
