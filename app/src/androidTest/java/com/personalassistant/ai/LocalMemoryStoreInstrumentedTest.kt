@@ -62,6 +62,21 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun revealingCatalogAnswerPersistsMistakeAndTenMinuteRetry() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val card = store.vocabulary().single { it.italian == "scuola" }
+        val now = System.currentTimeMillis()
+        val grade = VocabularyAnswer.grade(card.italian, card.italian, revealed = true)!!
+        val reviewed = store.reviewVocabulary(card.id, grade, now)!!
+
+        assertTrue(reviewed.mistakeActive)
+        assertEquals(1, reviewed.lapses)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, reviewed.dueAt)
+        assertTrue(store.mistakeVocabulary().any { it.id == card.id })
+        assertTrue(LocalMemoryStore(context).mistakeVocabulary().any { it.id == card.id })
+    }
+
+    @Test
     fun dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled() {
         store.ensureVocabularyCatalog(VocabularyCatalog.entries)
         assertTrue(store.addVocabulary("parolaTestBiglietto", "车票"))

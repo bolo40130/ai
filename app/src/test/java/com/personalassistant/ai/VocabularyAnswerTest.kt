@@ -39,8 +39,8 @@ class VocabularyAnswerTest {
     }
 
     @Test
-    fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
-        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+    fun revealedAnswerIsRecordedAsFailedRecall() {
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
     }
 
     @Test

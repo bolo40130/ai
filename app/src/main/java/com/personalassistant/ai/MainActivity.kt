@@ -1157,41 +1157,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "设备性能与模型管理"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
-        toolsContent.addView(TextView(this).apply {
-            text = "意大利语学习工具"
-            textSize = 16f
-            setTextColor(0xFF243247.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(4)
-            }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "分级高频单词库 · A1 — B2"
-            setOnClickListener { showVocabularyNotebook() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "错词本 · 集中复习"
-            setOnClickListener { showVocabularyMistakes() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "学习总览 · 词汇 / 语法"
-            setOnClickListener { showItalianLearningDashboard() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "今日意大利语学习任务"
-            setOnClickListener { showItalianStudyPlan() }
-        })
-
         toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -1251,7 +1216,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "联网 AI（免费额度优先）",
             "我的声音（仅保存在本机）",
             "记忆与数据",
-            "意大利语学习工具"
         )
         toolItems.forEach { child ->
             // Identify actual section headings by their content, not text size:
@@ -1401,8 +1365,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读；下次启动仍会保留此设置" else "已关闭自动朗读；文字仍会流式显示"
             }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val voiceToolsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE7EBF1.toInt())
+            }
+            elevation = dp(1).toFloat()
+            addView(TextView(this@MainActivity).apply {
+                text = "语音快捷操作"
+                textSize = 16f
+                setTextColor(0xFF1E293B.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setPadding(0, 0, 0, dp(7))
+            })
+            addView(actionRow)
+        }
+        toolsContent.addView(voiceToolsCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
         controls.addView(inputRow)
-        controls.addView(actionRow)
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -4909,7 +4893,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val feedback = TextView(this).apply {
-            text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
+            text = "输入答案后点击「检查」。答错或需要查看答案的词会自动进入错词本。"
             textSize = 12f
             setTextColor(0xFF557064.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
@@ -4935,13 +4919,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
             var submitted = false
-            var revealed = false
             var sessionCorrect = correctCount
             reveal.setOnClickListener {
-                revealed = true
-                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                if (submitted) return@setOnClickListener
+                submitted = true
+                feedback.text = "因为需要查看答案，本题按未掌握处理，正在保存到错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
+                answer.isEnabled = false
+                check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                check.isEnabled = false
+                reveal.isEnabled = false
+                val grade = VocabularyAnswer.grade(card.italian, card.italian, revealed = true)
+                    ?: VocabularyGrade.AGAIN
+                runMemoryTask(
+                    operation = { memoryStore.reviewVocabulary(card.id, grade) },
+                    onSuccess = { saved ->
+                        feedback.append(if (saved != null) "\n已保存到错题本。" else "\n保存错题失败：词条不存在。")
+                        check.isEnabled = true
+                    },
+                    onFailure = { error ->
+                        feedback.append("\n保存错题失败：${error.message ?: "未知错误"}。")
+                        check.isEnabled = true
+                    }
+                )
             }
             check.setOnClickListener {
                 if (submitted) {
@@ -4951,31 +4952,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setOnClickListener
                 }
                 val typed = normalizeVocabularyAnswer(answer.text.toString())
-                val expected = normalizeVocabularyAnswer(card.italian)
                 if (typed.isBlank()) {
                     feedback.text = "先写出你的答案，或点击「显示答案」。"
                     return@setOnClickListener
                 }
-                val grade = VocabularyAnswer.grade(answer.text.toString(), card.italian, revealed)
+                val grade = VocabularyAnswer.grade(answer.text.toString(), card.italian)
                 val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
                 feedback.text = when {
-                    revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
                     isCorrect -> "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    else -> "这次还不对，已加入错词本。\n正确答案：${card.italian}\n${card.example}"
+                    else -> "这次还不对，正在加入错题本。\n正确答案：${card.italian}\n${card.example}"
                 }
                 answer.isEnabled = false
                 check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                check.isEnabled = false
                 reveal.isEnabled = false
                 if (grade != null) {
+                    feedback.append("\n正在保存复习记录…")
                     runMemoryTask(
-                        operation = {
-                            memoryStore.reviewVocabulary(card.id, grade)
+                        operation = { memoryStore.reviewVocabulary(card.id, grade) },
+                        onSuccess = { saved ->
+                            when {
+                                saved == null -> feedback.append("\n复习记录保存失败：词条不存在。")
+                                grade == VocabularyGrade.AGAIN -> feedback.append("\n已保存到错题本，约 10 分钟后复习。")
+                                isCorrect -> feedback.append("\n已安排下次复习。")
+                            }
+                            check.isEnabled = true
                         },
-                        onSuccess = {
-                            if (isCorrect) feedback.append("\n已安排下次复习。")
+                        onFailure = { error ->
+                            feedback.append("\n保存复习记录失败：${error.message ?: "未知错误"}。")
+                            check.isEnabled = true
                         }
                     )
+                } else {
+                    check.isEnabled = true
                 }
                 if (isCorrect) sessionCorrect++
             }
