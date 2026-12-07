@@ -136,7 +136,7 @@ export function contentOnlyStream(upstream, abortController) {
     async start(controller) {
       const emitLine = (line) => {
         if (line.startsWith(":")) {
-          controller.enqueue(encoder.encode(": keep-alive\\n\\n"));
+          controller.enqueue(encoder.encode(": keep-alive\n\n"));
           return false;
         }
         if (!line.startsWith("data:")) return false;
@@ -151,7 +151,7 @@ export function contentOnlyStream(upstream, abortController) {
         if (parsed?.error && typeof parsed.error === "object") {
           controller.enqueue(encoder.encode("data: " + JSON.stringify({
             error: { message: "模型生成未完整完成，请重试。" }
-          }) + "\\n\\n"));
+          }) + "\n\n"));
           return true;
         }
         const delta = parsed?.choices?.[0]?.delta;
