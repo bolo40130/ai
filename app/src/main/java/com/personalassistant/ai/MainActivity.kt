@@ -4893,7 +4893,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val feedback = TextView(this).apply {
-            text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
+            text = "输入答案后点击「检查」。答错或需要查看答案的词会自动进入错词本。"
             textSize = 12f
             setTextColor(0xFF557064.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
@@ -4919,11 +4919,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
             var submitted = false
-            var revealed = false
             var sessionCorrect = correctCount
             reveal.setOnClickListener {
                 if (submitted) return@setOnClickListener
-                revealed = true
                 submitted = true
                 feedback.text = "因为需要查看答案，本题按未掌握处理，已加入错题本，约 10 分钟后复习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
