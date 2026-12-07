@@ -1455,6 +1455,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         inputRow.addView(cancelButton)
 
+        tutorImageButton = Button(this).apply {
+            text = "📷 识别图片"
+            contentDescription = "Choose a photo of Italian text or a real-world sign for AI explanation"
+            setOnClickListener {
+                if (pendingTutorImage != null) {
+                    pendingTutorImage?.clear()
+                    pendingTutorImage = null
+                    text = "📷 识别图片"
+                    engineStatus.text = "已移除待识别图片。"
+                } else {
+                    chooseTutorImage()
+                }
+            }
+        }
+        actionRow.addView(tutorImageButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
         speechInputButton = Button(this).apply {
             text = "🎙 离线识别"
             contentDescription = "Start or stop local offline speech recognition"
