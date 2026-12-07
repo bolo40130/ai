@@ -21,6 +21,24 @@ class VocabularyAnswerTest {
 
 
     @Test
+    fun sentencePatternAnswersDoNotRequireFinalPunctuation() {
+        assertEquals(
+            VocabularyGrade.GOOD,
+            VocabularyAnswer.grade(
+                "Posso prendere l'ordine",
+                "Posso prendere l'ordine?"
+            )
+        )
+        assertEquals(
+            VocabularyGrade.GOOD,
+            VocabularyAnswer.grade(
+                "Arrivo subito!",
+                "Arrivo subito."
+            )
+        )
+    }
+
+    @Test
     fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
         assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
     }

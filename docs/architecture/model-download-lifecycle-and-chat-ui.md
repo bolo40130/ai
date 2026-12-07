@@ -280,3 +280,11 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - The production archive downloader now calls `resolveArchiveResumeOffset`: accept only an exact HTTP 206 continuation range, restart at offset zero when a server ignores Range and returns HTTP 200, and reject malformed/mismatched ranges or invalid offsets.
 - Added 12 digest/resume tests and 6 cancellation/publication lifecycle tests, including cancellation-before-registration, stale-connection clearing, verified-directory rollback, first-install cleanup and successful replacement.
 - Static source review confirms the downloader uses the tested helper. Tests have not yet been executed on the refreshed branch or on ROG Phone 7.
+
+### High-frequency Italian vocabulary expansion (2026-12-07)
+- Catalog now contains 736 entries: 576 single words/fixed expressions and 160 complete sentence patterns, with 40 sentence patterns per CEFR level.
+- Distribution: A1 155 words + 40 patterns (195); A2 141 + 40 (181); B1 140 + 40 (180); B2 140 + 40 (180).
+- Sentence patterns retain stable `phrase_<level>_<slug>` IDs and the `高频句型` marker. They use the existing typed-answer, mistake-book and spaced-repetition lifecycle; final punctuation is optional while Italian accents remain meaningful.
+- Learning UI separates words and sentence patterns in overview, CEFR browsing, practice and search. Selecting a sentence-pattern search result opens Chinese-to-Italian full-sentence practice; word results keep the existing recall flow.
+- `LocalMemoryStore.ensureVocabularyCatalog` uses `VocabularyCatalogMerge` to append only unseen catalog IDs, preserve learner progress, ignore non-catalog entries, de-duplicate input and respect storage capacity.
+- Added regression coverage for catalog size/distribution, unique normalized entries, phrase answer normalization, persistent scheduling and progress-preserving catalog merge. These tests are authored but have not yet been executed on the refreshed branch.
