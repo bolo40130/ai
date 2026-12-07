@@ -76,3 +76,35 @@ test("filters provider reasoning and forwards only visible content deltas", asyn
   assert.doesNotMatch(output, /private reasoning/);
   assert.match(output, /\[DONE\]/);
 });
+
+test("preserves safe URL citations while filtering hidden reasoning and server metadata", async () => {
+  const event = {
+    choices: [{
+      delta: {
+        reasoning_content: "private reasoning",
+        content: "The sign says uscita.",
+        annotations: [
+          { type: "url_citation", url_citation: {
+            url: "https://example.com/guide", title: "Official guide", start_index: 0, end_index: 23
+          }},
+          { type: "url_citation", url_citation: {
+            url: "javascript:alert(1)", title: "Unsafe", start_index: 0, end_index: 1
+          }}
+        ],
+        server_tool_calls: [{ reasoning_content: "do not forward this" }]
+      }
+    }]
+  };
+  const upstream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(event) + "\\n\\n"));
+      controller.enqueue(new TextEncoder().encode("data: [DONE]\\n\\n"));
+      controller.close();
+    }
+  });
+  const response = new Response(contentOnlyStream(upstream, new AbortController()));
+  const output = await response.text();
+  assert.match(output, /Official guide/);
+  assert.match(output, /https:\\/\\/example.com\\/guide/);
+  assert.doesNotMatch(output, /private reasoning|do not forward this|javascript:/);
+});
