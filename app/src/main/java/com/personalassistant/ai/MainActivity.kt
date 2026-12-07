@@ -627,7 +627,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(9) })
         }
-        addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
+        addLearningAction("A1 — B2 高频单词与句型", "分开学习高频单词和实用句型，查看中文释义、情境例句并进行答题练习") {
             showVocabularyNotebook()
         }
         addLearningAction("今日到期复习", "根据实际记忆计划列出已经学过且到期的词汇") {
