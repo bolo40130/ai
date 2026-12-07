@@ -1245,8 +1245,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ).apply { bottomMargin = dp(11) })
         }
         val toolSectionTitles = setOf(
+            "意大利语学习",
             "本地模型",
             "联网 AI（免费额度优先）",
+            "我的声音（仅保存在本机）",
             "记忆与数据",
             "意大利语学习工具"
         )
