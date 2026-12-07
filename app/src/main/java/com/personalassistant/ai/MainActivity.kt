@@ -4248,6 +4248,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 })
                 levels.forEach { level ->
                     val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
+                    val levelWords = levelCards.filter { it.partOfSpeech != "高频句型" }
+                    val levelPhrases = levelCards.filter { it.partOfSpeech == "高频句型" }
                     val count = levelCards.size
                     val practiced = levelCards.count { it.repetitions > 0 || it.lapses > 0 }
                     val levelDue = levelCards.count { VocabularyReview.isDueForReview(it, now) }
@@ -4267,10 +4269,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     heading.addView(makeText(level.name, 19f, 0xFF246A51.toInt(), true))
                     heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF476454.toInt(), true),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    heading.addView(makeText("$count 词  ›", 13f, 0xFF718078.toInt()))
+                    heading.addView(makeText("${levelWords.size} 词 · ${levelPhrases.size} 句型  ›", 12f, 0xFF718078.toInt()))
                     levelCard.addView(heading)
                     levelCard.addView(makeText(
-                        "已练习 $practiced / $count    待复习 $levelDue    错词 $levelMistakes",
+                        "共 $count 条 · 已练习 $practiced    待复习 $levelDue    错词 $levelMistakes",
                         12f, 0xFF718078.toInt()
                     ).apply { setPadding(0, dp(7), 0, dp(7)) })
                     levelCard.addView(android.widget.ProgressBar(
@@ -4420,8 +4422,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
         val levelCards = cards.filter { it.level == level && it.isCatalogEntry }
+        val phraseCards = levelCards.filter { it.partOfSpeech == "高频句型" }.sortedBy { it.frequencyRank }
+        val wordCards = levelCards.filter { it.partOfSpeech != "高频句型" }
         val categories = VocabularyCategory.values().filter { category ->
-            levelCards.any { it.category == category.name }
+            wordCards.any { it.category == category.name }
         }
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
@@ -4453,9 +4457,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, 0xFFFFFFFF.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${wordCards.size} 个高频单词 · ${phraseCards.size} 个高频句型", 12f, 0xFFE4F1EA.toInt()))
         content.addView(hero)
-        content.addView(text("按主题练习", 17f, 0xFF244B39.toInt(), true).apply {
+        content.addView(text("高频单词 · 按主题练习", 17f, 0xFF244B39.toInt(), true).apply {
             setPadding(dp(2), dp(17), 0, dp(9))
         })
         fun addAction(title: String, detail: String, onClick: () -> Unit) {
@@ -4476,20 +4480,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ).apply { bottomMargin = dp(8) })
         }
         categories.forEach { category ->
-            val selected = levelCards.filter { it.category == category.name }
+            val selected = wordCards.filter { it.category == category.name }
                 .sortedBy { it.frequencyRank }
             addAction(category.label, "${selected.size} 个词 · 按词频顺序练习") {
                 if (selected.isNotEmpty()) showVocabularyQuiz(selected, 0, 0)
             }
         }
-        addAction("全部高频词", "${levelCards.size} 个词 · 按词频顺序练习") {
-            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.sortedBy { it.frequencyRank }, 0, 0)
+        addAction("全部高频单词", "${wordCards.size} 个单词 · 按词频顺序练习") {
+            if (wordCards.isNotEmpty()) showVocabularyQuiz(wordCards.sortedBy { it.frequencyRank }, 0, 0)
         }
-        addAction("整级随机练习", "随机打乱本级词汇，检查整体掌握情况") {
-            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.shuffled(), 0, 0)
+        addAction("单词随机练习", "随机抽取本级单词，检查词义和拼写") {
+            if (wordCards.isNotEmpty()) showVocabularyQuiz(wordCards.shuffled(), 0, 0)
         }
-        addAction("浏览本级词库", "查看单词、中文释义、词性和意大利语例句") {
-            showVocabularyBrowse(levelCards.sortedBy { it.frequencyRank }, level)
+        addAction("浏览高频单词", "查看单词、中文释义、词性和意大利语例句") {
+            showVocabularyBrowse(wordCards.sortedBy { it.frequencyRank }, level)
+        }
+        content.addView(text("高频句型 · 情境表达", 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(dp(2), dp(15), 0, dp(9))
+        })
+        addAction("全部高频句型", "${phraseCards.size} 个实用句型 · 按学习等级和常用顺序练习") {
+            if (phraseCards.isNotEmpty()) showVocabularyQuiz(phraseCards, 0, 0)
+        }
+        addAction("句型随机练习", "随机抽取句型，练习把中文表达成自然意大利语") {
+            if (phraseCards.isNotEmpty()) showVocabularyQuiz(phraseCards.shuffled(), 0, 0)
+        }
+        addAction("浏览高频句型", "查看完整表达、中文意思和情境例句") {
+            showVocabularyBrowse(phraseCards, level)
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this).setView(scroll)
@@ -4535,7 +4551,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, 0xFFFFFFFF.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(3))
         })
-        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${cards.size} 条学习内容 · 点按查看释义和例句", 12f, 0xFFE4F1EA.toInt()))
         content.addView(hero)
         cards.forEachIndexed { index, card ->
             val item = LinearLayout(this).apply {
@@ -4607,7 +4623,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wordCard.addView(text(card.chinese, 17f, 0xFF244B39.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(13))
         })
-        wordCard.addView(text("词性", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text(if (card.partOfSpeech == "高频句型") "句型类型" else "词性", 11f, 0xFF84948B.toInt(), true))
         wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, 0xFF476454.toInt()).apply {
             setPadding(0, dp(3), 0, dp(12))
         })
@@ -4845,7 +4861,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val progress = TextView(this).apply {
-            text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            text = "${card.level} ${if (card.partOfSpeech == "高频句型") "高频句型" else "高频单词"} · 第 ${index + 1} 题 / 共 ${cards.size} 题"
             textSize = 12f
             setTextColor(0xFF47705A.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
