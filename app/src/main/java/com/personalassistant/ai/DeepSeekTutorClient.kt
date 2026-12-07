@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Android client for the Personal AI tutor proxy.
  *
  * The DeepSeek provider key must exist only on the server. The app receives a
- * short-lived user session token and calls the configured HTTPS proxy; it never
+ * user access token configured outside the APK and calls the configured HTTPS proxy; it never
  * calls DeepSeek with a provider secret embedded in the APK.
  *
  * Proxy contract:
@@ -53,7 +53,8 @@ class DeepSeekTutorClient(
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var active: RequestHandle? = null
 
-    fun stream(\n        prompt: TutorPrompt,\n        image: PreparedTutorImage? = null,\n        callbacks: Callbacks\n    ): RequestHandle {
+    fun stream(
+        prompt: TutorPrompt,\n        image: PreparedTutorImage? = null,\n        callbacks: Callbacks\n    ): RequestHandle {
         active?.cancel()
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
@@ -66,7 +67,7 @@ class DeepSeekTutorClient(
                 try {
                     val endpoint = buildEndpoint(proxyBaseUrl)
                     val token = sessionTokenProvider()?.trim().orEmpty()
-                    require(token.isNotBlank() && token.length <= MAX_SESSION_TOKEN_CHARS) {
+                    require(token.isNotBlank() && token.length <= MAX_ACCESS_TOKEN_CHARS) {
                         "安全会话已过期，请重新连接联网教学服务。"
                     }
                     if (cancelled.get()) return@execute
@@ -108,9 +109,12 @@ class DeepSeekTutorClient(
                     connection = activeConnection
                     handle.attach(activeConnection)
                     val body = request.toString().toByteArray(Charsets.UTF_8)
-                    require(body.size <= MAX_REQUEST_BYTES) { "教学请求超过安全大小限制，请缩短内容。" }
-                    activeConnection.outputStream.use { it.write(body) }
-                    body.fill(0)
+                    try {
+                        require(body.size <= MAX_REQUEST_BYTES) { "教学请求超过安全大小限制，请缩短内容。" }
+                        activeConnection.outputStream.use { it.write(body) }
+                    } finally {
+                        body.fill(0)
+                    }
 
                     if (cancelled.get()) return@execute
                     val status = activeConnection.responseCode
@@ -230,7 +234,7 @@ class DeepSeekTutorClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
-        private const val MAX_SESSION_TOKEN_CHARS = 4 * 1024
+        private const val MAX_ACCESS_TOKEN_CHARS = 4 * 1024
         private const val MAX_REQUEST_BYTES = 4_000_000
         private const val MAX_SSE_LINE_CHARS = 64 * 1024
         private const val MAX_STREAM_CHARS = 2L * 1024L * 1024L
