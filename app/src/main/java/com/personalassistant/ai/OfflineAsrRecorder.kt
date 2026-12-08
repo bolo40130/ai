@@ -78,6 +78,7 @@ class OfflineAsrRecorder(
                     // TEN VAD runs locally on 16 ms hops. If its small native
                     // library cannot be loaded, fall back to a conservative RMS gate.
                     vadDetector = runCatching { vadDetectorFactory?.invoke() }.getOrNull()
+                    if (!recording.get()) throw InterruptedException("录音已取消。")
                     recorder.startRecording()
                     while (recording.get() && written < maxSamples) {
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
