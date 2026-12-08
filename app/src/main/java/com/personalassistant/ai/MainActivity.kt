@@ -69,6 +69,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
     private lateinit var cancelButton: Button
+    private lateinit var navigateToChatTab: () -> Unit
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private var voiceImportInProgress: Boolean
@@ -819,6 +820,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         updateNavigation("chat")
         chatTabButton.setOnClickListener { showMainTab("chat") }
+        navigateToChatTab = { chatTabButton.performClick() }
         learningTabButton.setOnClickListener { showMainTab("learning") }
         toolsTabButton.setOnClickListener { showMainTab("tools") }
 
@@ -4609,6 +4611,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (task.id == "vocabulary") {
                         showVocabularyNotebook()
                     } else {
+                        navigateToChatTab()
                         input.setText(task.starterPrompt)
                         input.setSelection(input.text.length)
                         engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
