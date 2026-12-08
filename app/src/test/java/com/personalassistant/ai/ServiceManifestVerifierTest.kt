@@ -57,6 +57,31 @@ class ServiceManifestVerifierTest {
         }
     }
 
+
+    @Test
+    fun rejectsAppsBelowManifestMinimumVersion() {
+        assertThrows(ServiceManifestException::class.java) {
+            ServiceManifestVerifier.verify(
+                envelope,
+                ServiceManifestTrust.PINNED_PUBLIC_JWK,
+                nowMillis = 1_796_717_725_360L,
+                appVersionCode = 0
+            )
+        }
+    }
+
+    @Test
+    fun rejectsManifestIssuedTooFarInTheFuture() {
+        assertThrows(ServiceManifestException::class.java) {
+            ServiceManifestVerifier.verify(
+                envelope,
+                ServiceManifestTrust.PINNED_PUBLIC_JWK,
+                nowMillis = 1_796_717_425_359L,
+                appVersionCode = 11
+            )
+        }
+    }
+
     @Test
     fun p1363AndDerSignatureConversionsRoundTrip() {
         val raw = ByteArray(64).apply {
