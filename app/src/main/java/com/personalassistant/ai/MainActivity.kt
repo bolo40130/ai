@@ -144,14 +144,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 VoiceAudioSession(applicationContext) {
                     // Losing focus (for example, an incoming call) must discard the
                     // partial utterance rather than silently submit it to Whisper.
+                    asrFocusLost = true
                     asrCancelled = true
                     stopCapture()
-                    mainHandler.post {
-                        if (!activityDestroyed) {
-                            asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
-                            finishVoiceConversationTurn()
-                        }
-                    }
                 }
             }
         )
@@ -175,6 +170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
+    @Volatile private var asrFocusLost = false
     @Volatile private var asrActivityForeground = true
     @Volatile private var voiceConversationTurnActive = false
     @Volatile private var voiceConversationAwaitingReply = false
@@ -5973,6 +5969,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         offlineAsrLease = lease
         asrCancelled = false
+        asrFocusLost = false
         asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
         val selectedMode = asrMode
         asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
@@ -5999,6 +5996,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
                     samples.fill(0.0f)
                     releaseOfflineAsrLease()
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            if (asrFocusLost) {
+                                asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
+                                asrFocusLost = false
+                            }
+                            finishVoiceConversationTurn()
+                        }
+                    }
                     return@start
                 }
                 asrBusy = true
@@ -6100,7 +6106,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         releaseOfflineAsrLease()
                         runOnUiThread {
                             if (!activityDestroyed) {
-                                asrStatus.text = "录音失败：" + message
+                                asrStatus.text = if (asrFocusLost) {
+                                    asrFocusLost = false
+                                    "录音音频焦点已被其他应用占用，本轮已取消。"
+                                } else {
+                                    "录音失败：" + message
+                                }
                                 finishVoiceConversationTurn()
                             }
                         }
