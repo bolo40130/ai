@@ -1646,8 +1646,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     (target == RuntimeResidencyPolicy.Target.CHAT || target == RuntimeResidencyPolicy.Target.ASR)
                 ) {
                     memoryPressurePolicyApplied = true
-                    // TTS has now been unloaded. Read live memory again before deciding
-                    // whether chat and Whisper can safely coexist on this device.
+                    // Initial evictions have completed. Read live memory again before
+                    // deciding whether chat and Whisper can safely coexist on this device.
                     val snapshot = captureModelDeviceSnapshot()
                     val additionalEvictions = RuntimeResidencyPolicy.memoryPressureEvictionsFor(target, snapshot)
                     if (additionalEvictions.isNotEmpty()) {
@@ -2665,7 +2665,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (snapshot.ttsResident) add("ZONOS3")
                                     }.joinToString("、")
                                     "ZONOS3 本地语音合成已就绪。当前驻留：${resident.ifBlank { "ZONOS3" }}。" +
-                                        (nativeLoadFailure?.let { "\\n注意：$it" } ?: "")
+                                        (nativeLoadFailure?.let { "\n注意：$it" } ?: "")
                                 } else {
                                     "原生模型加载失败：" + (nativeLoadFailure ?: "未返回具体原因") +
                                         "。模型文件仍保留且已通过校验；可查看设备剩余内存后重试。"
