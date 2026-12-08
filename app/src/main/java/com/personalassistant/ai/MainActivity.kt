@@ -5812,6 +5812,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
             }
+            asrRecorder.isCaptureActive() -> {
+                speechInputButton.text = "正在整理录音…"
+                asrStatus.text = "本轮录音已结束，正在安全交付给本机识别…"
+            }
             pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
