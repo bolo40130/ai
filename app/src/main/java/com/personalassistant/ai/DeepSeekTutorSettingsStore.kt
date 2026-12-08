@@ -64,7 +64,8 @@ class DeepSeekTutorSettingsStore(context: Context) {
                 val plain = cipher.doFinal(encrypted)
                 try {
                     val text = String(plain, Charsets.UTF_8)
-                    val result = DeepSeekTutorCredentials(text)
+                    // Older development builds stored "URL\\nowner-token". Ignore the legacy token.
+                    val result = DeepSeekTutorCredentials(text.substringBefore('\n'))
                     validate(result)
                     return result
                 } finally {
@@ -75,7 +76,7 @@ class DeepSeekTutorSettingsStore(context: Context) {
                 encrypted.fill(0)
             }
         } catch (error: Exception) {
-            throw IllegalStateException("无法解密 DeepSeek 代理配置，请重新输入代理地址和访问令牌。", error)
+            throw IllegalStateException("无法解密 DeepSeek 服务地址，请重新配置。", error)
         } finally {
             packed.fill(0)
         }
