@@ -129,6 +129,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
+    private lateinit var stopVoiceConversationButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
     private lateinit var tutorImageEditRow: LinearLayout
@@ -1485,11 +1486,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         speechInputButton = Button(this).apply {
             text = "🎙 语音对话"
-            contentDescription = "Start a private local voice turn; silence detection stops recording and sends the transcript for a spoken reply"
+            contentDescription = "开始连续本地语音对话；静音后自动识别并发送，AI 回复播报后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        stopVoiceConversationButton = Button(this).apply {
+            text = "结束语音"
+            contentDescription = "结束连续语音对话并停止本地麦克风监听"
+            visibility = View.GONE
+            setOnClickListener { stopVoiceConversation() }
+        }
+        actionRow.addView(stopVoiceConversationButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.72f
         ))
         controls.addView(inputRow)
         controls.addView(actionRow)
@@ -3375,6 +3385,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pendingSpeechTasks = java.util.concurrent.atomic.AtomicInteger(0)
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
+        // A voice session remains active across successful answer/playback turns.
+        // Errors, cancellation, and explicit user stop still close the session.
+        val voiceResponseSucceeded = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
@@ -3382,7 +3395,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
-                    finishVoiceConversationTurn()
+                    val continueVoiceSession = voiceConversationTurnActive &&
+                        voiceConversationAwaitingReply && voiceResponseSucceeded.get() &&
+                        asrActivityForeground && !activityDestroyed
+                    if (continueVoiceSession) {
+                        voiceConversationAwaitingReply = false
+                        if (::speechInputButton.isInitialized) {
+                            speechInputButton.isEnabled = true
+                            speechInputButton.text = "🎙 正在准备下一轮"
+                        }
+                        asrStatus.text = "上一轮回复已完成。请继续说话；检测到静音后会自动识别并发送下一轮。点击“结束语音”可退出连续对话。"
+                        updateVoiceStatusFromAsr()
+                        startOfflineAsrRecording()
+                    } else {
+                        finishVoiceConversationTurn()
+                    }
                     refreshCancelButtonState()
                 }
             }
@@ -3465,8 +3492,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onIdle = releaseChatLeaseWhenSpeechIdle
                 )
             }
-            speechGenerationFinished.set(true)
-            releaseChatLeaseWhenSpeechIdle()
             if (complete.isNotBlank() && responseEpoch == streamEpoch) {
                 runMemoryTask(
                     operation = { memoryStore.add("assistant", complete); Unit },
@@ -3475,6 +3500,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 lastAssistantReply = complete
             }
+            // Queue the final reply UI update before releasing the chat lease. If
+            // this was a voice turn, the next microphone capture must not have its
+            // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 val richText = android.text.SpannableString(displayComplete)
@@ -3491,6 +3519,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else -> "本地 AI 已就绪"
                 }
             }
+            voiceResponseSucceeded.set(complete.isNotBlank() && responseEpoch == streamEpoch)
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
         }
 
         var onError: (Throwable) -> Unit = {}
@@ -5920,6 +5951,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceConversationPreviousStreaming = streamingVoiceEnabled
         voiceConversationTurnActive = true
         voiceConversationAwaitingReply = false
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.VISIBLE
+        }
         streamingVoiceEnabled = true
         speechInputButton.text = "⏹ 停止并发送"
         speechInputButton.isEnabled = true
@@ -5943,6 +5977,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.isEnabled = true
             speechInputButton.text = "🎙 语音对话"
         }
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.GONE
+        }
+    }
+
+    private fun stopVoiceConversation() {
+        if (!voiceConversationTurnActive) return
+        // Cancel every possible next-turn entry point before hiding the stop control.
+        asrCancelled = true
+        asrRecorder.stop()
+        pendingAsrRequest?.let { request ->
+            if (request.isPending) {
+                request.cancel()
+                cancelAsrOnGrant = false
+            } else {
+                cancelAsrOnGrant = true
+            }
+            pendingAsrRequest = null
+        }
+        queuedAsrLease?.close()
+        queuedAsrLease = null
+        if (memorySendInProgress || pendingChatRequest != null ||
+            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        ) {
+            cancelCurrentResponse()
+        }
+        finishVoiceConversationTurn()
+        asrStatus.text = "连续语音对话已结束；本地麦克风监听已停止。"
+        engineStatus.text = asrStatus.text
     }
 
     private fun toggleOfflineAsrRecording() {
@@ -6393,7 +6457,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                startOfflineAsrRecording()
+                if (voiceConversationTurnActive) {
+                    startOfflineAsrRecording()
+                } else {
+                    asrStatus.text = "语音对话已取消；权限已授予，但没有启动麦克风录音。"
+                    updateVoiceStatusFromAsr()
+                }
             } else {
                 addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
