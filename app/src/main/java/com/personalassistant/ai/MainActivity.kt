@@ -439,8 +439,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
-        val initialDeepSeekCredentials = runCatching { deepSeekSettingsStore.load() }.getOrNull()
-        deepSeekTutorClient = createDeepSeekTutorClient(initialDeepSeekCredentials?.proxyBaseUrl.orEmpty())
+        runCatching { deepSeekSettingsStore.load() }
+        deepSeekSettingsStore.clearProxyConfiguration()
+        deepSeekTutorClient = createDeepSeekTutorClient()
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
@@ -972,11 +973,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         deepSeekStatus = TextView(this).apply {
             textSize = 13f
-            text = if (initialDeepSeekCredentials != null) {
-                "测试服务地址已加密保存。首次使用时会自动注册本机身份并获取短期授权。"
-            } else {
-                "应用会自动检查签名托管服务配置。若云端暂不可用，你仍可继续使用本地词库和离线语音。"
-            }
+            text = "应用会自动检查签名托管服务配置。若云端暂不可用，你仍可继续使用本地词库和离线语音。"
         }
         toolsContent.addView(deepSeekStatus)
         deepSeekModeButton = Button(this).apply {
@@ -987,27 +984,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     text = "启用 DeepSeek 意大利语教师"
                     deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前 Cloudflare 或本地模式。"
                 } else {
-                    val configured = runCatching { deepSeekSettingsStore.load() }.getOrNull()
-                    if (configured == null) {
-                        deepSeekSettingsStore.setPreferred(true)
-                        cloudAiSettingsStore.setCloudPreferred(false)
-                        cloudModeButton.text = "聊天模式：仅本地 AI"
-                        text = "DeepSeek 教师：已启用"
-                        deepSeekStatus.text = "已启用自动连接。首次请求时会验证签名服务配置并注册本机身份；服务不可用时不会发送云端请求。"
-                    } else {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("启用 DeepSeek 意大利语教师？")
-                             .setMessage("启用后，当前问题和近期对话上下文会发送到托管教学服务，再由 DeepSeek 生成教学回复。请勿发送密码、证件号码或其他敏感信息。")
-                            .setPositiveButton("启用") { _, _ ->
-                                deepSeekSettingsStore.setPreferred(true)
-                                cloudAiSettingsStore.setCloudPreferred(false)
-                                cloudModeButton.text = "聊天模式：仅本地 AI"
-                                text = "DeepSeek 教师：已启用"
-                                deepSeekStatus.text = "DeepSeek 教师已启用 · ${deepSeekSettingsStore.depth().name.lowercase()} 模式"
-                            }
-                            .setNegativeButton("取消", null)
-                            .show()
-                    }
+                    deepSeekSettingsStore.setPreferred(true)
+                    cloudAiSettingsStore.setCloudPreferred(false)
+                    cloudModeButton.text = "聊天模式：仅本地 AI"
+                    text = "DeepSeek 教师：已启用"
+                    deepSeekStatus.text = "已启用自动连接。首次请求时会验证签名服务配置并注册本机身份；服务不可用时不会发送云端请求。"
                 }
             }
         }
@@ -2925,15 +2906,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun createDeepSeekTutorClient(baseUrl: String): DeepSeekTutorClient {
-        if (baseUrl.isNotBlank()) {
-            val enrollmentClient = DeviceEnrollmentClient(applicationContext, baseUrl)
-            return DeepSeekTutorClient(
-                proxyBaseUrlProvider = { baseUrl },
-                sessionTokenProvider = { enrollmentClient.ensureSession().token },
-                installIdProvider = { enrollmentClient.installId() }
-            )
-        }
+    private fun createDeepSeekTutorClient(): DeepSeekTutorClient {
         val managedService = ManagedTutorServiceConnector(applicationContext)
         return DeepSeekTutorClient(
             proxyBaseUrlProvider = { managedService.resolveBaseUrl() },
