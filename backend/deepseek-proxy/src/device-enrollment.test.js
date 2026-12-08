@@ -74,7 +74,7 @@ test("enrollment requires proof of private-key possession and issues a single-us
   }));
   assert.equal(replay.status, 401);
 
-  const tokenHash = "test-token-hash";
+  const tokenHash = "a".repeat(43);
   const now = Date.now();
   const issued = await registry.fetch(request("/issue", {
     tokenHash, expiresAt: now + 60_000, now
@@ -115,7 +115,7 @@ test("a signed revoke invalidates the current device session", async () => {
     challengeId: first.challenge.challengeId, purpose: "enroll", signature: first.signature
   }));
   const now = Date.now();
-  await registry.fetch(request("/issue", { tokenHash: "session-hash", expiresAt: now + 60_000, now }));
+  await registry.fetch(request("/issue", { tokenHash: "b".repeat(43), expiresAt: now + 60_000, now }));
   const revoke = await makeSignedChallenge(registry, pair, jwk, "revoke");
   const consumed = await registry.fetch(request("/consume", {
     challengeId: revoke.challenge.challengeId, purpose: "revoke", signature: revoke.signature
