@@ -140,7 +140,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val asrRecorder by lazy {
         OfflineAsrRecorder(
             vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) },
-            audioSessionFactory = { VoiceAudioSession(applicationContext) { asrRecorder.stop() } }
+            audioSessionFactory = {
+                VoiceAudioSession(applicationContext) {
+                    // Losing focus (for example, an incoming call) must discard the
+                    // partial utterance rather than silently submit it to Whisper.
+                    asrCancelled = true
+                    asrRecorder.stop()
+                    mainHandler.post {
+                        if (!activityDestroyed) {
+                            asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
+                            finishVoiceConversationTurn()
+                        }
+                    }
+                }
+            }
         )
     }
     private val asrExecutor = Executors.newSingleThreadExecutor()
