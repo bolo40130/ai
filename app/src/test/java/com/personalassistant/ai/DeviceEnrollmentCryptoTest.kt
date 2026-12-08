@@ -42,6 +42,15 @@ class DeviceEnrollmentCryptoTest {
         }
     }
 
+
+    @Test
+    fun base64UrlEncodingRoundTripsWithoutPadding() {
+        val bytes = ByteArray(32) { (it * 7).toByte() }
+        val encoded = encodeBase64Url(bytes)
+        assertFalse(encoded.contains("="))
+        assertArrayEquals(bytes, decodeBase64Url(encoded))
+    }
+
     @Test
     fun p256CoordinatesAreUnsignedAndExactlyThirtyTwoBytes() {
         val value = BigInteger("80", 16)
