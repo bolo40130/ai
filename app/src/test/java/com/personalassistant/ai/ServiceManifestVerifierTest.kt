@@ -82,6 +82,30 @@ class ServiceManifestVerifierTest {
         }
     }
 
+
+    @Test
+    fun rejectsManifestRollbackAndSameTimestampPayloadReplacement() {
+        val current = ServiceManifestVerifier.verify(
+            envelope,
+            ServiceManifestTrust.PINNED_PUBLIC_JWK,
+            nowMillis = 1_796_717_725_360L,
+            appVersionCode = 11
+        )
+        assertFalse(
+            ServiceManifestReplayPolicy.isRollback(current.issuedAt, current.payloadDigest, current)
+        )
+        assertTrue(
+            ServiceManifestReplayPolicy.isRollback(current.issuedAt + 1, current.payloadDigest, current)
+        )
+        assertTrue(
+            ServiceManifestReplayPolicy.isRollback(
+                current.issuedAt,
+                current.payloadDigest,
+                current.copy(payloadDigest = "different-signed-payload")
+            )
+        )
+    }
+
     @Test
     fun p1363AndDerSignatureConversionsRoundTrip() {
         val raw = ByteArray(64).apply {
