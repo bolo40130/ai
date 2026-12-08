@@ -1,11 +1,5 @@
 package com.personalassistant.ai
 
-/** Distinguishes the two microphone workflows that share Android's permission request code. */
-internal enum class MicrophonePermissionPurpose {
-    OFFLINE_VOICE_CONVERSATION,
-    SYSTEM_SPEECH_INPUT
-}
-
 internal object MicrophonePermissionPolicy {
     fun shouldResumeOfflineVoice(
         granted: Boolean,
