@@ -34,4 +34,4 @@ This backend slice replaces the shared static app bearer token with per-installa
 - No shared permanent bearer token is required by the tutor endpoint.
 - Enrollment and tutor requests fail closed if the rate limiter or device-session registry is unavailable.
 - The current backend still requires service deployment and provider/budget configuration by the operator.
-- Signed public service-manifest discovery, Android Keystore client integration, automatic renewal, and physical-device validation remain separate acceptance items; this backend commit alone is not the finished zero-setup feature.
+- The Android Keystore client, DER-to-P1363 conversion, encrypted session persistence, and automatic renewal-before-use are now implemented in this development branch. Signed public service-manifest discovery, removal of the temporary test-URL screen, live deployment/smoke tests, and physical-device validation remain acceptance items; this code is not yet the finished zero-setup feature.
