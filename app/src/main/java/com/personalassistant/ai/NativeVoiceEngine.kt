@@ -1,10 +1,17 @@
 package com.personalassistant.ai
 
+import java.util.concurrent.atomic.AtomicLong
+
 /**
  * JNI access to the pinned ZONOS3 MECT-B2 speaker encoder and TTS model lifecycle.
  * The library is packaged only by the native-enabled build workflow.
  */
 object NativeVoiceEngine {
+    private val speechGenerationSequence = AtomicLong(0L)
+
+    /** Allocate a process-unique token so Activity recreation cannot reuse a cancelled native generation ID. */
+    fun nextSpeechGenerationId(): Long = speechGenerationSequence.incrementAndGet()
+
     @Volatile private var loadError: String? = null
     @Volatile private var loadAttempted = false
 
