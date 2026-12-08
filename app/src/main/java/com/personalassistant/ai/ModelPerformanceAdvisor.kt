@@ -52,6 +52,18 @@ internal object ModelPerformanceAdvisor {
     fun canProbeAsr(snapshot: ModelDeviceSnapshot): Boolean =
         canKeepChatAndAsrResident(snapshot)
 
+    /** Allow an attempt if TTS can run alone, or if loaded peers may be evicted first. */
+    fun canAttemptTtsLoad(snapshot: ModelDeviceSnapshot): Boolean =
+        !snapshot.lowMemory &&
+            (snapshot.availableMemoryMb >= 2_500 || snapshot.chatResident || snapshot.asrResident) &&
+            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= THERMAL_LIGHT)
+
+    /** Required headroom after any peer runtimes have been evicted and before native load. */
+    fun canStartTtsLoad(snapshot: ModelDeviceSnapshot): Boolean =
+        !snapshot.lowMemory &&
+            snapshot.availableMemoryMb >= 2_500 &&
+            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= THERMAL_LIGHT)
+
     /** Preflight threshold before adding the large TTS runtime to other models. */
     fun canProbeTts(snapshot: ModelDeviceSnapshot): Boolean =
         !snapshot.lowMemory &&
