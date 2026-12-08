@@ -50,6 +50,8 @@ The device-enrollment development slice now has:
 - A Durable Object registry that consumes two-minute challenges once, stores only a SHA-256 session-token hash, and issues 30-minute sessions.
 - Per-IP and per-installation enrollment limits, plus per-IP and per-installation tutor request limits.
 - Android Keystore P-256 identity/signing, DER-to-P1363 conversion, encrypted short-lived session storage, and a client that renews sessions before use.
+- Process-wide synchronization prevents concurrent first-launch calls from racing installation-ID creation, enrollment, session refresh, or revocation; enrollment responses are bounded and authenticated HTTP clients reject redirects.
+- Existing development settings are migrated to remove the retired owner token from encrypted storage.
 - Tutor requests authenticate with X-Install-Id plus a short-lived device-bound bearer session; the previous static owner bearer token is no longer accepted by this Worker path.
 
 This is still not the finished zero-setup consumer experience. Signed public service-manifest discovery and its pinned verification key, production Worker deployment, provider/budget secret provisioning, live enrollment/chat smoke tests, and first-launch integration without manual proxy URL entry remain open acceptance items. The current development screen still permits a test Worker URL; it is not the final user journey.
