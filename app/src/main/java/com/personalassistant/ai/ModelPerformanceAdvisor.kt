@@ -41,9 +41,12 @@ internal object ModelPerformanceAdvisor {
     fun canKeepChatAndAsrResident(snapshot: ModelDeviceSnapshot): Boolean {
         val minimumMemoryMb = if (snapshot.ttsResident) 1_500 else 2_500
         val maximumThermal = if (snapshot.ttsResident) THERMAL_LIGHT else THERMAL_MODERATE
-        return !snapshot.lowMemory &&
-            snapshot.availableMemoryMb >= minimumMemoryMb &&
-            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= maximumThermal)
+        val thermalSafe = if (snapshot.thermalStatus < 0) {
+            !snapshot.ttsResident
+        } else {
+            snapshot.thermalStatus <= maximumThermal
+        }
+        return !snapshot.lowMemory && snapshot.availableMemoryMb >= minimumMemoryMb && thermalSafe
     }
 
     fun canProbeAsr(snapshot: ModelDeviceSnapshot): Boolean =
@@ -59,7 +62,7 @@ internal object ModelPerformanceAdvisor {
     fun canKeepTtsResident(snapshot: ModelDeviceSnapshot): Boolean =
         !snapshot.lowMemory &&
             snapshot.availableMemoryMb >= 1_500 &&
-            snapshot.thermalStatus in THERMAL_NONE..THERMAL_LIGHT
+            (snapshot.thermalStatus < 0 || snapshot.thermalStatus in THERMAL_NONE..THERMAL_LIGHT)
 
     fun recommendation(
         snapshot: ModelDeviceSnapshot,
