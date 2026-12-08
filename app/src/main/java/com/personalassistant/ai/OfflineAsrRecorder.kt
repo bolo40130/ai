@@ -91,6 +91,10 @@ class OfflineAsrRecorder(
                         }
                         audioSession.attachEffects(recorder.audioSessionId)
                     }
+                    // Focus can be revoked between acquire() and startRecording().
+                    // Re-check the capture flag so that a revoked session never
+                    // starts the microphone after its stop callback has already run.
+                    if (!recording.get()) throw InterruptedException("录音已取消。")
                     recorder.startRecording()
                     while (recording.get() && written < maxSamples) {
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
