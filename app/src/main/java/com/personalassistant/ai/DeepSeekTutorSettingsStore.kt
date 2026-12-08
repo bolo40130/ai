@@ -11,10 +11,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class DeepSeekTutorCredentials(
-    val proxyBaseUrl: String,
-    val accessToken: String
-)
+data class DeepSeekTutorCredentials(val proxyBaseUrl: String)
 
 class DeepSeekTutorSettingsStore(context: Context) {
     private val appContext = context.applicationContext
@@ -25,8 +22,7 @@ class DeepSeekTutorSettingsStore(context: Context) {
     @Synchronized
     fun save(credentials: DeepSeekTutorCredentials) {
         validate(credentials)
-        val plain = (credentials.proxyBaseUrl.trim().trimEnd('/') + "\n" + credentials.accessToken.trim())
-            .toByteArray(Charsets.UTF_8)
+        val plain = credentials.proxyBaseUrl.trim().trimEnd('/').toByteArray(Charsets.UTF_8)
         var encrypted: ByteArray? = null
         var iv: ByteArray? = null
         var packed: ByteArray? = null
@@ -68,12 +64,7 @@ class DeepSeekTutorSettingsStore(context: Context) {
                 val plain = cipher.doFinal(encrypted)
                 try {
                     val text = String(plain, Charsets.UTF_8)
-                    val split = text.indexOf('\n')
-                    require(split > 0 && split < text.lastIndex) { "DeepSeek 配置内容无效。" }
-                    val result = DeepSeekTutorCredentials(
-                        text.substring(0, split),
-                        text.substring(split + 1)
-                    )
+                    val result = DeepSeekTutorCredentials(text)
                     validate(result)
                     return result
                 } finally {
@@ -120,9 +111,6 @@ class DeepSeekTutorSettingsStore(context: Context) {
             url.userInfo == null && url.query == null && url.ref == null &&
             !base.endsWith("/v1/tutor/chat/completions")
         ) { "代理地址必须是 HTTPS 基础地址，不能包含账号密码、参数或完整 API 路径。" }
-        require(credentials.accessToken.length in 32..4096 &&
-            credentials.accessToken.none { it.isWhitespace() }
-        ) { "访问令牌长度必须为 32–4096 个非空白字符。" }
     }
 
     /** Loading must never silently provision a replacement key for existing ciphertext. */
