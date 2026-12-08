@@ -269,7 +269,7 @@ export class DeviceSessionRegistry {
         await this.ctx.storage.put("device_state", state);
         return json(200, {
           challengeId, nonce, expiresAt,
-          message: canonicalDeviceChallenge(this.ctx.id?.name || "", challengeId, nonce, expiresAt, body.purpose)
+          message: canonicalDeviceChallenge(state.installId, challengeId, nonce, expiresAt, body.purpose)
         });
       }
 
