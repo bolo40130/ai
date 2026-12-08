@@ -17,7 +17,7 @@ class SpeechTurnDetectorTest {
         val detector = SpeechTurnDetector()
         repeat(16) { assertFalse(detector.accept(true, 256)) }
         assertTrue(detector.speechStarted)
-        repeat(55) { assertFalse(detector.accept(false, 256)) }
+        repeat(56) { assertFalse(detector.accept(false, 256)) }
         assertTrue(detector.accept(false, 256))
     }
 
@@ -27,7 +27,7 @@ class SpeechTurnDetectorTest {
         repeat(16) { detector.accept(true, 256) }
         repeat(30) { detector.accept(false, 256) }
         assertFalse(detector.accept(true, 256))
-        repeat(55) { assertFalse(detector.accept(false, 256)) }
+        repeat(56) { assertFalse(detector.accept(false, 256)) }
         assertTrue(detector.accept(false, 256))
     }
 
