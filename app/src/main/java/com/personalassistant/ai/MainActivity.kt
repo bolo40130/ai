@@ -5812,12 +5812,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
                 cancelAsrOnGrant = false
-                asrStatus.text = "已取消等待中的离线识别。"
+                asrStatus.text = "已取消等待中的语音对话。"
+                finishVoiceConversationTurn()
             }
             pendingAsrRequest != null -> {
                 cancelAsrOnGrant = true
                 pendingAsrRequest = null
                 asrStatus.text = "已请求取消，正在结束资源交接…"
+                finishVoiceConversationTurn()
             }
             else -> startOfflineAsrRecording()
         }
