@@ -100,11 +100,16 @@ class DeepSeekTutorSettingsStore(context: Context) {
             .getOrDefault(TutorDepth.FAST)
 
     @Synchronized
-    fun clear() {
+    fun clearProxyConfiguration() {
         atomicFile.delete()
-        prefs.edit().clear().apply()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
+    }
+
+    @Synchronized
+    fun clear() {
+        clearProxyConfiguration()
+        prefs.edit().clear().apply()
     }
 
     private fun validate(credentials: DeepSeekTutorCredentials) {
