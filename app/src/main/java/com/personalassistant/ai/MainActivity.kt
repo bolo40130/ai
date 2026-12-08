@@ -137,7 +137,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
-    private val asrRecorder = OfflineAsrRecorder()
+    private val asrRecorder by lazy {
+        OfflineAsrRecorder(
+            vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) }
+        )
+    }
     private val asrExecutor = Executors.newSingleThreadExecutor()
     private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
@@ -158,6 +162,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
+    @Volatile private var voiceConversationTurnActive = false
+    @Volatile private var voiceConversationAwaitingReply = false
+    @Volatile private var voiceConversationPreviousStreaming = false
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
@@ -1463,30 +1470,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         speechInputButton = Button(this).apply {
-            text = "🎙 离线识别"
-            contentDescription = "Start or stop local offline speech recognition"
-            setOnClickListener { toggleOfflineAsrRecording() }
+            text = "🎙 语音对话"
+            contentDescription = "Start a private local voice turn; silence detection stops recording and sends the transcript for a spoken reply"
+            setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        actionRow.addView(Button(this).apply {
-            text = "朗读"
-            contentDescription = "Read the latest assistant reply aloud"
-            setOnClickListener {
-                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
-                else addViewMessage("还没有可朗读的回复。", false)
-            }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actionRow.addView(Button(this).apply {
-            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-            setOnClickListener {
-                streamingVoiceEnabled = !streamingVoiceEnabled
-                voicePrefs.edit().putBoolean("streaming_voice_enabled", streamingVoiceEnabled).apply()
-                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读；下次启动仍会保留此设置" else "已关闭自动朗读；文字仍会流式显示"
-            }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(inputRow)
         controls.addView(actionRow)
         tutorImagePreview = ImageView(this).apply {
@@ -3032,6 +3022,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun sendMessage() {
         if (tutorImageEditing) {
             engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            finishVoiceConversationTurn()
             return
         }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
@@ -3049,6 +3040,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
                 "加密备份或恢复检查尚未完成，暂时无法发送消息。"
             else "上一条回复或记忆操作仍在处理中，请稍候。"
+            finishVoiceConversationTurn()
             return
         }
         // Do not consume or overwrite the first draft while its model download,
@@ -3056,11 +3048,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // composer and can be sent after the queued message resumes.
         if (pendingUserSendAfterModelLoad) {
             engineStatus.text = "当前消息已排队，正在等待本地模型就绪；输入框中的新消息已保留，请稍后再发送。"
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         if (pendingChatRequest != null) {
             engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
+            finishVoiceConversationTurn()
             return
         }
         val selectedTutorImage = pendingTutorImage
@@ -3073,6 +3067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         val chatLease = queuedChatLease.also { queuedChatLease = null }
@@ -3090,7 +3085,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             queuedChatMessage = null
                             grantedLease.close()
                             refreshCancelButtonState()
-                            if (!activityDestroyed) engineStatus.text = "已取消等待中的聊天消息。"
+                            if (!activityDestroyed) {
+                                engineStatus.text = "已取消等待中的聊天消息。"
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedChatLease = grantedLease
                             sendMessage()
@@ -3103,8 +3101,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         queuedChatMessage = null
                         cancelChatOnGrant = false
                         refreshCancelButtonState()
-                        if (!activityDestroyed) engineStatus.text =
-                            "等待设备资源超时或队列已满，请稍后再发送。"
+                        if (!activityDestroyed) {
+                        engineStatus.text = "等待设备资源超时或队列已满，请稍后再发送。"
+                        finishVoiceConversationTurn()
+                    }
                     }
                 }
             )
@@ -3119,6 +3119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             closeChatLease(chatLease)
             engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
@@ -3129,13 +3130,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 closeChatLease(chatLease)
                 engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
                 refreshCancelButtonState()
+                finishVoiceConversationTurn()
                 return
             }
         } else null
         if (cloudPreferred && cloudCredentials == null) {
             closeChatLease(chatLease)
-            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中填写 Cloudflare Account ID 和 API Token。"
+            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中完成服务连接。"
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
@@ -3180,6 +3183,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onSuccess = { saved ->
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
@@ -3190,6 +3194,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
             )
@@ -3212,6 +3217,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             memorySendInProgress = false
                             closeChatLease(chatLease)
+                            finishVoiceConversationTurn()
                             refreshCancelButtonState()
                             if (!activityDestroyed) engineStatus.text = status
                         }
@@ -3225,6 +3231,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
@@ -3307,6 +3314,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                 }
             }
@@ -5761,6 +5769,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startVoiceConversationTurn() {
+        if (voiceConversationTurnActive) {
+            toggleOfflineAsrRecording()
+            return
+        }
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
+        ) {
+            engineStatus.text = "请先结束当前回复或等待中的消息，再开始新的语音对话。"
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            asrStatus.text = "请先下载并安装离线 Whisper 模型，再使用语音对话。"
+            engineStatus.text = "语音对话需要本机 Whisper；录音和识别不会上传。"
+            return
+        }
+        voiceConversationPreviousStreaming = streamingVoiceEnabled
+        voiceConversationTurnActive = true
+        voiceConversationAwaitingReply = false
+        streamingVoiceEnabled = true
+        speechInputButton.text = "⏹ 停止并发送"
+        speechInputButton.isEnabled = true
+        asrStatus.text = "正在准备本地语音活动检测；开始监听后，约 0.9 秒静音会自动结束本轮。也可再次点击停止。"
+        toggleOfflineAsrRecording()
+    }
+
+    private fun finishVoiceConversationTurn() {
+        if (!voiceConversationTurnActive) return
+        voiceConversationTurnActive = false
+        voiceConversationAwaitingReply = false
+        streamingVoiceEnabled = voiceConversationPreviousStreaming
+        if (::speechInputButton.isInitialized) {
+            speechInputButton.isEnabled = true
+            speechInputButton.text = "🎙 语音对话"
+        }
+    }
+
     private fun toggleOfflineAsrRecording() {
         when {
             asrRecorder.isRecording() -> {
@@ -5773,16 +5819,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
             }
+            asrRecorder.isCaptureActive() -> {
+                speechInputButton.text = "正在整理录音…"
+                asrStatus.text = "本轮录音已结束，正在安全交付给本机识别…"
+            }
             pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
                 cancelAsrOnGrant = false
-                asrStatus.text = "已取消等待中的离线识别。"
+                asrStatus.text = "已取消等待中的语音对话。"
+                finishVoiceConversationTurn()
             }
             pendingAsrRequest != null -> {
                 cancelAsrOnGrant = true
                 pendingAsrRequest = null
                 asrStatus.text = "已请求取消，正在结束资源交接…"
+                finishVoiceConversationTurn()
             }
             else -> startOfflineAsrRecording()
         }
@@ -5843,14 +5895,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始离线识别。"
+            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始语音对话。"
+            finishVoiceConversationTurn()
             return
         }
         if (!asrModelManager.isInstalled()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
-            addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
+            asrStatus.text = "尚未安装离线识别模型。请先下载约 116 MB 的离线中意语音模型。"
+            addViewMessage("语音对话需要先安装本机 Whisper 模型；安装后即可断网识别。", false)
+            finishVoiceConversationTurn()
             return
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -5862,6 +5916,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (asrBusy || asrRecorder.isCaptureActive()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -5878,7 +5933,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             cancelAsrOnGrant = false
                             grantedLease.close()
                             scheduleOfflineAsrIdleEviction()
-                            if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                            if (!activityDestroyed) {
+                                asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedAsrLease = grantedLease
                             startOfflineAsrRecording()
@@ -5890,7 +5948,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingAsrRequest = null
                         cancelAsrOnGrant = false
                         scheduleOfflineAsrIdleEviction()
-                        if (!activityDestroyed) asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                        if (!activityDestroyed) {
+                            asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                            finishVoiceConversationTurn()
+                        }
                     }
                 }
             )
@@ -5909,14 +5970,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrCancelled = false
                     releaseOfflineAsrLease()
                     if (!activityDestroyed) {
-                        speechInputButton.text = "🎙 离线识别"
                         asrStatus.text = "离线识别已取消。"
+                        finishVoiceConversationTurn()
                     }
                     return@prepareRuntimeFor
                 }
                 asrBusy = false
-                speechInputButton.text = "⏹ 停止录音"
-                asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
+                speechInputButton.text = "⏹ 停止并发送"
+                asrStatus.text = "正在本机录音（16 kHz 单声道）。检测到约 0.9 秒静音会自动结束；也可点击停止并发送。"
                 asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
@@ -5958,15 +6019,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (result.text.isNotBlank()) {
                                     input.setText(result.text)
                                     input.setSelection(input.text.length)
+                                    if (voiceConversationTurnActive) {
+                                        voiceConversationAwaitingReply = true
+                                        speechInputButton.text = "正在回复…"
+                                        speechInputButton.isEnabled = false
+                                        sendMessage()
+                                    }
                                     val audioDurationMs = samples.size * 1000L / 16000L
                                     val realTimeFactor = if (audioDurationMs > 0L) {
                                         result.elapsedMs.toDouble() / audioDurationMs
                                     } else 0.0
                                     asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } +
                                         " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms · RTF " +
-                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) + "。请检查文字后再发送。"
+                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) +
+                                        if (voiceConversationTurnActive) "。识别文字已自动发送，正在生成语音回复。" else "。请检查文字后再发送。"
                                 } else {
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                    finishVoiceConversationTurn()
                                 }
                             }
                         }
@@ -5984,7 +6053,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         asrBusy = false
                         asrCancelled = false
                         releaseOfflineAsrLease()
-                        runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
+                        runOnUiThread {
+                    if (!activityDestroyed) {
+                        when {
+                            voiceConversationTurnActive && voiceConversationAwaitingReply -> {
+                                speechInputButton.text = "正在回复…"
+                                speechInputButton.isEnabled = false
+                            }
+                            voiceConversationTurnActive -> finishVoiceConversationTurn()
+                            else -> {
+                                speechInputButton.text = "🎙 语音对话"
+                                speechInputButton.isEnabled = true
+                            }
+                        }
+                    }
+                }
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -5992,7 +6075,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrBusy = false
                     releaseOfflineAsrLease()
                     runOnUiThread {
-                        if (!activityDestroyed) asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                        if (!activityDestroyed) {
+                    asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                    finishVoiceConversationTurn()
+                }
                     }
                 }
             },
@@ -6000,9 +6086,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         releaseOfflineAsrLease()
                         runOnUiThread {
                             if (!activityDestroyed) {
-                                speechInputButton.text = "🎙 离线识别"
                                 asrStatus.text = "录音失败：" + message
+                                finishVoiceConversationTurn()
                             }
+                        }
+                    },
+                    onAutoStop = {
+                        runOnUiThread {
+                            if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
                         }
                     }
                 )
@@ -6015,8 +6106,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lease.close()
                 }
                 if (!activityDestroyed) {
-                    speechInputButton.text = "🎙 离线识别"
-                    asrStatus.text = "开始离线识别前无法释放其他模型：" + reason
+                    asrStatus.text = "开始语音对话前无法释放其他模型：" + reason
+                    finishVoiceConversationTurn()
                 }
             }
         )
@@ -6129,8 +6220,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 startOfflineAsrRecording()
             } else {
-                addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
+                addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                finishVoiceConversationTurn()
             }
         }
     }
@@ -8251,6 +8343,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
+        if (voiceConversationTurnActive) cancelCurrentResponse()
+        finishVoiceConversationTurn()
         // A queued request must not acquire the microphone after the Activity
         // moves to the background. Handle both still-pending requests and the
         // narrow grant-to-main-thread handoff window.
@@ -8295,7 +8389,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         asrActivityForeground = true
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
-            speechInputButton.text = "🎙 离线识别"
+            speechInputButton.text = "🎙 语音对话"
         }
         if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
         if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {

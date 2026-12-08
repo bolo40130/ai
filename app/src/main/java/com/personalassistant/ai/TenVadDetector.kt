@@ -65,20 +65,42 @@ class TenVadDetector private constructor(
         private const val DOWNLOAD_URL =
             "https://raw.githubusercontent.com/TEN-framework/ten-vad/$PINNED_COMMIT/lib/Android/arm64-v8a/libten_vad.so"
 
-        fun createOrNull(context: Context): TenVadDetector? {
+        /** Load only a previously verified library; never block offline mic startup on a download. */
+        fun createIfInstalled(context: Context): TenVadDetector? {
             if (!Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) return null
             return try {
-                val libraryFile = ensureLibrary(context.applicationContext)
-                val api = Native.load(libraryFile.absolutePath, TenVadApi::class.java)
-                val handleRef = PointerByReference()
-                check(api.ten_vad_create(handleRef, NativeLong(HOP_SIZE.toLong()), DEFAULT_THRESHOLD) == 0)
-                val handle = handleRef.value ?: error("TEN VAD 未返回有效实例。")
-                TenVadDetector(api, handle, api.ten_vad_get_version() ?: "unknown")
+                val libraryFile = File(
+                    context.applicationContext.filesDir,
+                    "native-libs/arm64-v8a/libten_vad.so"
+                )
+                if (!libraryFile.isFile || libraryFile.length() != ARM64_BINARY_BYTES ||
+                    !verifyGitBlob(libraryFile)
+                ) return null
+                loadVerifiedLibrary(libraryFile)
             } catch (_: Exception) {
                 null
             } catch (_: LinkageError) {
                 null
             }
+        }
+
+        fun createOrNull(context: Context): TenVadDetector? {
+            if (!Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) return null
+            return try {
+                loadVerifiedLibrary(ensureLibrary(context.applicationContext))
+            } catch (_: Exception) {
+                null
+            } catch (_: LinkageError) {
+                null
+            }
+        }
+
+        private fun loadVerifiedLibrary(libraryFile: File): TenVadDetector {
+            val api = Native.load(libraryFile.absolutePath, TenVadApi::class.java)
+            val handleRef = PointerByReference()
+            check(api.ten_vad_create(handleRef, NativeLong(HOP_SIZE.toLong()), DEFAULT_THRESHOLD) == 0)
+            val handle = handleRef.value ?: error("TEN VAD 未返回有效实例。")
+            return TenVadDetector(api, handle, api.ten_vad_get_version() ?: "unknown")
         }
 
         private fun ensureLibrary(context: Context): File {
