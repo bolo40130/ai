@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Owns the transient voice-capture audio focus and optional platform audio effects.
  * Effects are attached to the AudioRecord session and are always released with focus.
  */
-internal class VoiceAudioSession(
+class VoiceAudioSession(
     context: Context,
     private val onFocusLost: () -> Unit
 ) : AutoCloseable {
