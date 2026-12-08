@@ -176,7 +176,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var voiceConversationTurnActive = false
     @Volatile private var voiceConversationAwaitingReply = false
     @Volatile private var voiceConversationPreviousStreaming = false
-    private var pendingMicrophonePermissionPurpose: MicrophonePermissionPurpose? = null
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
@@ -6033,8 +6032,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            pendingMicrophonePermissionPurpose = MicrophonePermissionPurpose.OFFLINE_VOICE_CONVERSATION
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), OFFLINE_ASR_PERMISSION_REQUEST)
             return
         }
         if (asrBusy || asrRecorder.isCaptureActive()) {
@@ -6270,8 +6268,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            pendingMicrophonePermissionPurpose = MicrophonePermissionPurpose.SYSTEM_SPEECH_INPUT
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), SYSTEM_SPEECH_PERMISSION_REQUEST)
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -6371,46 +6368,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            val purpose = pendingMicrophonePermissionPurpose
-            pendingMicrophonePermissionPurpose = null
-            val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-            when (purpose) {
-                MicrophonePermissionPurpose.OFFLINE_VOICE_CONVERSATION -> {
-                    if (MicrophonePermissionPolicy.shouldResumeOfflineVoice(
-                            granted = granted,
-                            voiceConversationActive = voiceConversationTurnActive,
-                            activityForeground = asrActivityForeground,
-                            activityDestroyed = activityDestroyed
-                        )
-                    ) {
-                        startOfflineAsrRecording()
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            OFFLINE_ASR_PERMISSION_REQUEST -> {
+                if (MicrophonePermissionPolicy.shouldResumeOfflineVoice(
+                        granted = granted,
+                        voiceConversationActive = voiceConversationTurnActive,
+                        activityForeground = asrActivityForeground,
+                        activityDestroyed = activityDestroyed
+                    )
+                ) {
+                    startOfflineAsrRecording()
+                } else {
+                    if (!granted) {
+                        addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
+                        asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
                     } else {
-                        if (!granted) {
-                            addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
-                            asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
-                        } else {
-                            asrStatus.text = "语音对话已取消，未启动录音。"
-                        }
-                        updateVoiceStatusFromAsr()
-                        finishVoiceConversationTurn()
+                        asrStatus.text = "语音对话已取消，未启动录音。"
                     }
+                    updateVoiceStatusFromAsr()
+                    finishVoiceConversationTurn()
                 }
-                MicrophonePermissionPurpose.SYSTEM_SPEECH_INPUT -> {
-                    if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
-                            granted = granted,
-                            activityForeground = asrActivityForeground,
-                            activityDestroyed = activityDestroyed
-                        )
-                    ) {
-                        startSpeechInput()
-                    } else if (!granted && !activityDestroyed) {
-                        addViewMessage("需要麦克风权限才能使用语音输入。", false)
-                        engineStatus.text = "未授予麦克风权限；没有录制任何音频。"
-                    }
+            }
+            SYSTEM_SPEECH_PERMISSION_REQUEST -> {
+                if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
+                        granted = granted,
+                        activityForeground = asrActivityForeground,
+                        activityDestroyed = activityDestroyed
+                    )
+                ) {
+                    startSpeechInput()
+                } else if (!granted && !activityDestroyed) {
+                    addViewMessage("需要麦克风权限才能使用语音输入。", false)
+                    engineStatus.text = "未授予麦克风权限；没有录制任何音频。"
                 }
-                null -> Unit
             }
         }
     }
@@ -8848,7 +8840,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private val voiceTempCleanupLock = Any()
         private var voiceTempCleanupDone = false
         private const val SPEECH_REQUEST = 4102
-        private const val AUDIO_PERMISSION_REQUEST = 4103
+        private const val OFFLINE_ASR_PERMISSION_REQUEST = 4103
+        private const val SYSTEM_SPEECH_PERMISSION_REQUEST = 4104
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107
