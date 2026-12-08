@@ -21,9 +21,13 @@ internal class VoiceAudioSession(
     private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
     private val closed = AtomicBoolean(false)
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change == AudioManager.AUDIOFOCUS_LOSS ||
-            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
-            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        // AudioManager may deliver a queued focus callback after close(). Ignore it
+        // so an old capture session cannot stop a newer recording turn.
+        if (!closed.get() && (
+            change == AudioManager.AUDIOFOCUS_LOSS ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+            )
         ) {
             onFocusLost()
         }
