@@ -129,8 +129,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speechInputButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
+    private lateinit var tutorImageEditRow: LinearLayout
+    private lateinit var tutorImageRotateButton: Button
+    private lateinit var tutorImageCropButton: Button
     private var tutorImagePreviewBitmap: Bitmap? = null
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder = OfflineAsrRecorder()
@@ -1499,6 +1503,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(tutorImagePreview, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
             topMargin = dp(7)
         })
+        tutorImageRotateButton = Button(this).apply {
+            text = "旋转 90°"
+            setOnClickListener { rotateTutorImage() }
+        }
+        tutorImageCropButton = Button(this).apply {
+            text = "裁剪图片"
+            setOnClickListener { chooseTutorImageCrop() }
+        }
+        tutorImageEditRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        controls.addView(tutorImageEditRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -2795,6 +2817,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tutorImagePreview.setImageDrawable(null)
             tutorImagePreview.visibility = View.GONE
         }
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.GONE
     }
 
     private fun showTutorImagePreview(image: PreparedTutorImage) {
@@ -2812,6 +2835,96 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorImagePreviewBitmap = preview
         tutorImagePreview.setImageBitmap(preview)
         tutorImagePreview.visibility = View.VISIBLE
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.VISIBLE
+    }
+
+    private fun rotateTutorImage() {
+        transformPendingTutorImage("正在旋转图片…") { source ->
+            TutorImageEditor.rotate(source, 90)
+        }
+    }
+
+    private fun chooseTutorImageCrop() {
+        if (pendingTutorImage == null || tutorImageEditing) return
+        val ratios = arrayOf("正方形 1:1（中心裁剪）", "横向 4:3（中心裁剪）", "宽幅 16:9（中心裁剪）", "纵向 3:4（中心裁剪）")
+        val values = floatArrayOf(1f, 4f / 3f, 16f / 9f, 3f / 4f)
+        AlertDialog.Builder(this)
+            .setTitle("裁剪图片")
+            .setItems(ratios) { _, which ->
+                if (which in values.indices) {
+                    val ratio = values[which]
+                    transformPendingTutorImage("正在按 ${ratios[which]} 裁剪…") { source ->
+                        TutorImageEditor.cropCenter(source, ratio)
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun transformPendingTutorImage(
+        progressText: String,
+        transform: (Bitmap) -> Bitmap
+    ) {
+        val source = pendingTutorImage ?: return
+        if (tutorImageEditing) return
+        tutorImageEditing = true
+        tutorImageButton.isEnabled = false
+        tutorImageRotateButton.isEnabled = false
+        tutorImageCropButton.isEnabled = false
+        engineStatus.text = progressText
+        try {
+            tutorImageExecutor.execute {
+                var decoded: Bitmap? = null
+                var transformed: Bitmap? = null
+                var prepared: PreparedTutorImage? = null
+                try {
+                    decoded = BitmapFactory.decodeByteArray(source.bytes, 0, source.bytes.size)
+                        ?: throw IllegalStateException("无法读取待编辑图片，请重新选择。")
+                    val result = transform(decoded!!)
+                    if (result !== decoded) transformed = result
+                    prepared = TutorImagePreprocessor.prepare(result)
+                    val readyImage = prepared
+                    prepared = null
+                    runOnUiThread {
+                        val replacement = readyImage
+                        if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
+                            replacement?.clear()
+                            return@runOnUiThread
+                        }
+                        pendingTutorImage = replacement
+                        source.clear()
+                        showTutorImagePreview(replacement)
+                        tutorImageButton.text = "图片已选 · 点击移除"
+                        tutorImageButton.isEnabled = true
+                        tutorImageRotateButton.isEnabled = true
+                        tutorImageCropButton.isEnabled = true
+                        tutorImageEditing = false
+                        engineStatus.text = "图片编辑完成（${replacement.width}×${replacement.height}）。点击“发送”后才会上传；也可继续旋转、裁剪或移除。"
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            tutorImageEditing = false
+                            tutorImageButton.isEnabled = true
+                            tutorImageRotateButton.isEnabled = true
+                            tutorImageCropButton.isEnabled = true
+                            engineStatus.text = error.message ?: "图片编辑失败，原图仍保留。"
+                        }
+                    }
+                } finally {
+                    prepared?.clear()
+                    if (transformed != null && transformed !== decoded && !transformed!!.isRecycled) transformed!!.recycle()
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            tutorImageEditing = false
+            tutorImageButton.isEnabled = true
+            tutorImageRotateButton.isEnabled = true
+            tutorImageCropButton.isEnabled = true
+            engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
+        }
     }
 
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
@@ -2882,7 +2995,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
-                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB），发送前可移除。"
+                        tutorImageEditRow.visibility = View.VISIBLE
+                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
@@ -2916,6 +3030,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        if (tutorImageEditing) {
+            engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            return
+        }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
             (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) || memorySendInProgress) {
             queuedChatLease?.close()
@@ -2949,7 +3067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val typedMessage = queuedChatMessage?.also { queuedChatMessage = null }
             ?: input.text.toString().trim()
         val message = if (typedMessage.isBlank() && selectedTutorImage != null) {
-            "请识别图片中的意大利语内容，翻译并解释重要词汇和语法。"
+            "请分析这张图片：先识别可见文字并忠实翻译，再解释它在当前场景中的含义；指出模糊或不确定处，整理关键词、重要语法和可直接使用的意大利语表达。若图片不是文字类，请说明可观察到的信息及判断限制。"
         } else typedMessage
         if (message.isEmpty()) {
             queuedChatLease?.close()
@@ -2994,23 +3112,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        val deepSeekCredentials = if (deepSeekPreferred) {
-            try {
-                deepSeekSettingsStore.load()
-            } catch (error: Exception) {
-                closeChatLease(chatLease)
-                engineStatus.text = error.message ?: "DeepSeek 代理配置读取失败，请重新配置。"
-                refreshCancelButtonState()
-                return
-            }
-        } else null
-        if (deepSeekPreferred && deepSeekCredentials == null) {
-            closeChatLease(chatLease)
-            engineStatus.text = "DeepSeek 教师服务尚未配置，请先完成托管服务连接。"
-            refreshCancelButtonState()
-            return
-        }
-        if (selectedTutorImage != null && deepSeekCredentials == null) {
+        // Managed tutor discovery owns the endpoint and device session now.
+        // Do not gate requests on the retired, user-entered proxy credential store.
+        val deepSeekEnabled = deepSeekPreferred
+        if (selectedTutorImage != null && !deepSeekEnabled) {
             closeChatLease(chatLease)
             engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
             refreshCancelButtonState()
@@ -3033,7 +3138,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        if (cloudCredentials == null && deepSeekCredentials == null && !localEngine.isReady) {
+        if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
                 queuedChatMessage = message
@@ -3135,7 +3240,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
-                if ((cloudCredentials != null || deepSeekCredentials != null) && !cloudAiSettingsStore.shouldShareMemory()) {
+                if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -3146,7 +3251,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
                 )
             },
             onFailure = {
@@ -3154,7 +3259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
                 )
             }
         )
@@ -3174,11 +3279,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         contextReadyAt: Long,
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
-        deepSeekCredentials: DeepSeekTutorCredentials? = null,
+        deepSeekEnabled: Boolean = false,
         deepSeekImage: PreparedTutorImage? = null
     ) {
         engineStatus.text = when {
-            deepSeekCredentials != null -> "DeepSeek 意大利语教师正在生成…"
+            deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
             cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
         }
@@ -3243,7 +3348,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || deepSeekCredentials != null
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled
         val imageAttached = deepSeekImage != null
         if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
@@ -3305,7 +3410,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 refreshCancelButtonState()
                 engineStatus.text = when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
-                    deepSeekCredentials != null -> "DeepSeek 意大利语教师回复完成"
+                    deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
                 }
@@ -3456,7 +3561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onError = onError,
                 onCancelled = onCancelled
             )
-        } else if (deepSeekCredentials != null) {
+        } else if (deepSeekEnabled) {
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
