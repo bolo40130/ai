@@ -3314,6 +3314,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                 }
             }
