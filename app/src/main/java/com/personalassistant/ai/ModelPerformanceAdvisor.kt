@@ -70,6 +70,11 @@ internal object ModelPerformanceAdvisor {
             snapshot.availableMemoryMb >= 6_000 &&
             snapshot.thermalStatus in THERMAL_NONE..THERMAL_LIGHT
 
+    /** True only when all three runtimes are actually resident and within safe headroom. */
+    fun canKeepThreeRuntimesResident(snapshot: ModelDeviceSnapshot): Boolean =
+        snapshot.chatResident && snapshot.asrResident && snapshot.ttsResident &&
+            canKeepChatAndAsrResident(snapshot) && canKeepTtsResident(snapshot)
+
     /** Post-load safety check; unlike preflight this measures remaining headroom. */
     fun canKeepTtsResident(snapshot: ModelDeviceSnapshot): Boolean =
         !snapshot.lowMemory &&
