@@ -44,22 +44,20 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
         val ciphertext = file.readBytes()
         val text = ciphertext.toString(Charsets.ISO_8859_1)
         assertFalse(text.contains(credentials.proxyBaseUrl))
-        assertFalse(text.contains(credentials.accessToken))
         assertEquals(credentials, DeepSeekTutorSettingsStore(context).load())
         assertTrue(keyStore().containsAlias(KEY_ALIAS))
     }
 
     @Test
     fun invalidProxySchemesAndEmbeddedCredentialsAreRejected() {
-        val token = "t".repeat(48)
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("http://proxy.example", token))
+            store.save(DeepSeekTutorCredentials("http://proxy.example"))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("https://user:pass@proxy.example", token))
+            store.save(DeepSeekTutorCredentials("https://user:pass@proxy.example"))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("https://proxy.example/v1/tutor/chat/completions", token))
+            store.save(DeepSeekTutorCredentials("https://proxy.example/v1/tutor/chat/completions"))
         }
         assertFalse(file.exists())
     }
@@ -104,8 +102,7 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
     }
 
     private fun validCredentials() = DeepSeekTutorCredentials(
-        proxyBaseUrl = "https://tutor-proxy.example",
-        accessToken = "session-token-" + "x".repeat(48)
+        proxyBaseUrl = "https://tutor-proxy.example"
     )
 
     private fun keyStore(): KeyStore =
