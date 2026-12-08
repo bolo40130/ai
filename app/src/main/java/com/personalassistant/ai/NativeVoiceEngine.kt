@@ -38,8 +38,13 @@ object NativeVoiceEngine {
     /** Last native TTS initialization failure, for actionable diagnostics. */
     @JvmStatic external fun nativeGetTtsLoadError(): String
 
-    /** Generate mono float32 PCM at 44.1 kHz from text and one language profile embedding. */
-    @JvmStatic external fun nativeGenerateSpeech(text: String, speakerEmbedding: FloatArray, languageCode: String): FloatArray?
+    /** Generate mono float32 PCM at 44.1 kHz; generationId enables frame-boundary cancellation. */
+    @JvmStatic external fun nativeGenerateSpeech(
+        text: String, speakerEmbedding: FloatArray, languageCode: String, generationId: Long
+    ): FloatArray?
+
+    /** Request cancellation of one active generation without waiting for the native inference lock. */
+    @JvmStatic external fun nativeCancelSpeechGeneration(generationId: Long)
 
     /** Release decoder and backbone memory. */
     @JvmStatic external fun nativeUnloadTtsRuntime()
