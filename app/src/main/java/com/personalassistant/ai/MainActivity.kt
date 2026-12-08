@@ -2591,7 +2591,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
         val initialTtsSnapshot = captureModelDeviceSnapshot()
-        if (!ModelPerformanceAdvisor.canKeepTtsResident(initialTtsSnapshot)) {
+        if (!ModelPerformanceAdvisor.canAttemptTtsLoad(initialTtsSnapshot)) {
             nativeTtsLoadInProgress = false
             voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
             loadLease.close()
@@ -2607,6 +2607,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (activityDestroyed) {
                     nativeTtsLoadInProgress = false
                     loadLease.close()
+                } else if (!ModelPerformanceAdvisor.canStartTtsLoad(captureModelDeviceSnapshot())) {
+                    nativeTtsLoadInProgress = false
+                    voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                    loadLease.close()
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "稍后重试本地语音模型"
+                    engineStatus.text = "释放其他模型后，可用内存或设备温度仍不符合 ZONOS3 加载条件；请稍后重试。"
                 } else {
                     ttsModelButton.text = "正在加载语音模型…"
                     engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
