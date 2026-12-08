@@ -28,23 +28,23 @@ internal class DeviceIdentityStore(context: Context) {
     private val keyAlias = "personal_ai_device_signing_p256_v1"
 
     @Synchronized
-    fun installId(): String {
-        prefs.getString(KEY_INSTALL_ID, null)?.let { return it }
+    fun installId(): String = synchronized(IDENTITY_LOCK) {
+        prefs.getString(KEY_INSTALL_ID, null)?.let { return@synchronized it }
         val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val id = encodeBase64Url(bytes)
         bytes.fill(0)
         check(prefs.edit().putString(KEY_INSTALL_ID, id).commit()) {
             "Unable to persist the installation identity."
         }
-        return id
+        id
     }
 
     @Synchronized
-    fun keyPair(): KeyPair {
+    fun keyPair(): KeyPair = synchronized(IDENTITY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val privateKey = keyStore.getKey(keyAlias, null) as? PrivateKey
         val publicKey = keyStore.getCertificate(keyAlias)?.publicKey
-        if (privateKey != null && publicKey != null) return KeyPair(publicKey, privateKey)
+        if (privateKey != null && publicKey != null) return@synchronized KeyPair(publicKey, privateKey)
         require(privateKey == null && publicKey == null) { "Device signing key is incomplete." }
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
         generator.initialize(
@@ -57,7 +57,7 @@ internal class DeviceIdentityStore(context: Context) {
                 .setUserAuthenticationRequired(false)
                 .build()
         )
-        return generator.generateKeyPair()
+        generator.generateKeyPair()
     }
 
     @Synchronized
@@ -69,6 +69,7 @@ internal class DeviceIdentityStore(context: Context) {
 
     private companion object {
         const val KEY_INSTALL_ID = "install_id"
+        val IDENTITY_LOCK = Any()
     }
 }
 
@@ -193,13 +194,13 @@ internal class DeviceEnrollmentClient(
     fun currentSessionToken(): String? = runCatching { sessions.load()?.token }.getOrNull()
 
     @Synchronized
-    fun ensureSession(): DeviceSession {
+    fun ensureSession(): DeviceSession = synchronized(SESSION_LOCK) {
         val existing = sessions.load()
         if (existing != null && existing.expiresAt > System.currentTimeMillis() + REFRESH_SKEW_MS) {
-            return existing
+            return@synchronized existing
         }
-        if (existing != null) return refresh()
-        return try {
+        if (existing != null) return@synchronized refresh()
+        try {
             enroll()
         } catch (error: DeviceEnrollmentException) {
             if (error.code == "installation_key_already_registered") refresh() else throw error
@@ -298,6 +299,7 @@ internal class DeviceEnrollmentClient(
     }
 
     private companion object {
+        val SESSION_LOCK = Any()
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 15_000
         const val MAX_REQUEST_BYTES = 16 * 1024
