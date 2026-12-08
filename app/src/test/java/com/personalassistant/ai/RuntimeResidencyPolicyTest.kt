@@ -121,6 +121,28 @@ class RuntimeResidencyPolicyTest {
     }
 
     @Test
+    fun memoryPressureKeepsChatAndAsrWithTtsWhenThreeRuntimeHeadroomIsSafe() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, chatResident = true, asrResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun memoryPressureReleasesPeerWhenTtsThermalStateIsUnknown() {
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 1_800, thermal = -1, chatResident = true, asrResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
     fun speakerEmbeddingExtractionReleasesAllInferenceRuntimes() {
         assertEquals(
             listOf(
