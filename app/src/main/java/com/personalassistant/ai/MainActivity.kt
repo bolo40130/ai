@@ -5998,11 +5998,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         queuedAsrLease?.close()
         queuedAsrLease = null
-        if (memorySendInProgress || pendingChatRequest != null ||
+        val responseInProgress = memorySendInProgress || pendingChatRequest != null ||
             localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
             (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
-        ) {
+        if (responseInProgress) {
             cancelCurrentResponse()
+        } else {
+            // The tutor may have finished generating text while queued TTS is
+            // still playing. Ending the voice session must stop that playback too.
+            cancelSpeechPlayback()
         }
         finishVoiceConversationTurn()
         asrStatus.text = "连续语音对话已结束；本地麦克风监听已停止。"
