@@ -14,6 +14,10 @@ class_name = "TutorRateLimiter"
 name = "BUDGET_GUARD"
 class_name = "TutorBudgetGuard"
 
+[[durable_objects.bindings]]
+name = "DEVICE_SESSIONS"
+class_name = "DeviceSessionRegistry"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TutorRateLimiter"]
@@ -21,3 +25,7 @@ new_sqlite_classes = ["TutorRateLimiter"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["TutorBudgetGuard"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["DeviceSessionRegistry"]
