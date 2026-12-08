@@ -137,7 +137,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
-    private val asrRecorder = OfflineAsrRecorder()
+    private val asrRecorder by lazy {
+        OfflineAsrRecorder(
+            vadDetectorFactory = { TenVadDetector.createOrNull(applicationContext) }
+        )
+    }
     private val asrExecutor = Executors.newSingleThreadExecutor()
     private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
@@ -158,6 +162,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
     @Volatile private var asrActivityForeground = true
+    @Volatile private var voiceConversationTurnActive = false
+    @Volatile private var voiceConversationAwaitingReply = false
+    @Volatile private var voiceConversationPreviousStreaming = false
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
@@ -1463,30 +1470,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         speechInputButton = Button(this).apply {
-            text = "🎙 离线识别"
-            contentDescription = "Start or stop local offline speech recognition"
-            setOnClickListener { toggleOfflineAsrRecording() }
+            text = "🎙 语音对话"
+            contentDescription = "Start a private local voice turn; silence detection stops recording and sends the transcript for a spoken reply"
+            setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        actionRow.addView(Button(this).apply {
-            text = "朗读"
-            contentDescription = "Read the latest assistant reply aloud"
-            setOnClickListener {
-                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
-                else addViewMessage("还没有可朗读的回复。", false)
-            }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actionRow.addView(Button(this).apply {
-            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-            setOnClickListener {
-                streamingVoiceEnabled = !streamingVoiceEnabled
-                voicePrefs.edit().putBoolean("streaming_voice_enabled", streamingVoiceEnabled).apply()
-                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读；下次启动仍会保留此设置" else "已关闭自动朗读；文字仍会流式显示"
-            }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(inputRow)
         controls.addView(actionRow)
         tutorImagePreview = ImageView(this).apply {
