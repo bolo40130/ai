@@ -2926,15 +2926,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun createDeepSeekTutorClient(baseUrl: String): DeepSeekTutorClient {
-        val appContext = applicationContext
+        val enrollmentClient = DeviceEnrollmentClient(applicationContext, baseUrl)
         return DeepSeekTutorClient(
             proxyBaseUrl = baseUrl,
-            sessionTokenProvider = {
-                DeviceEnrollmentClient(appContext, baseUrl).ensureSession().token
-            },
-            installIdProvider = {
-                DeviceIdentityStore(appContext).installId()
-            }
+            sessionTokenProvider = { enrollmentClient.ensureSession().token },
+            installIdProvider = { enrollmentClient.installId() }
         )
     }
 
