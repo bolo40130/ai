@@ -230,7 +230,7 @@ export class DeviceSessionRegistry {
       let body = {};
       try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
       const state = await this.ctx.storage.get("device_state") || {
-        publicKeyJwk: null, challenges: {}, tokenHash: null, expiresAt: 0, revoked: false
+        installId: null, publicKeyJwk: null, challenges: {}, tokenHash: null, expiresAt: 0, revoked: false
       };
       const now = Number.isSafeInteger(body.now) ? body.now : Date.now();
 
@@ -253,6 +253,8 @@ export class DeviceSessionRegistry {
         const challengeId = encodeBase64Url(crypto.getRandomValues(new Uint8Array(18)));
         const nonce = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
         const expiresAt = now + CHALLENGE_TTL_MS;
+        if (state.installId && state.installId !== body.installId) return json(409, { error: "installation_identity_mismatch" });
+        state.installId = body.installId;
         const challenge = { purpose: body.purpose, nonce, expiresAt };
         if (body.purpose === "enroll") challenge.publicKeyJwk = body.publicKeyJwk;
         state.challenges[challengeId] = challenge;
@@ -268,7 +270,7 @@ export class DeviceSessionRegistry {
         if (!challenge || challenge.purpose !== body.purpose || challenge.expiresAt <= now) {
           return json(401, { error: "challenge_expired_or_invalid" });
         }
-        const installId = this.ctx.id?.name || "";
+        const installId = state.installId || "";
         const publicKeyJwk = challenge.publicKeyJwk || state.publicKeyJwk;
         const message = canonicalDeviceChallenge(installId, body.challengeId, challenge.nonce, challenge.expiresAt, challenge.purpose);
         const valid = await verifyDeviceSignature(publicKeyJwk, message, body.signature);
