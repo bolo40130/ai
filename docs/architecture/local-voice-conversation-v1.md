@@ -7,7 +7,7 @@
 3. TEN VAD evaluates 256-sample (16 ms) hops. After at least 240 ms of detected speech, a 900 ms silence hangover ends the turn automatically. The learner can also stop the microphone manually.
 4. If TEN VAD cannot be loaded, a conservative local RMS energy gate is used. It is an endpoint fallback, not a claim of neural speech-recognition accuracy.
 5. The captured PCM is passed to the existing on-device Whisper model. No recording file is created and raw samples are zeroed after inference.
-6. The recognized text is inserted into the composer and sent as a normal chat turn. The learner can inspect the transcript while recognition runs; in voice-conversation mode the app automatically sends the completed transcript.
+6. The recognized text is inserted into the composer and automatically sent as a normal chat turn when voice-conversation mode is active.
 7. The assistant response is displayed as streaming text and passed to the existing local TTS pipeline in bounded sentence chunks. The Stop control interrupts generation/playback. After the final speech chunk finishes, the app restores the learner's prior automatic-speaking preference.
 
 ## Runtime and privacy boundaries
