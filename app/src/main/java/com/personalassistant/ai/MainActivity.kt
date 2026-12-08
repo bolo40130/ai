@@ -3375,6 +3375,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pendingSpeechTasks = java.util.concurrent.atomic.AtomicInteger(0)
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
+        // A voice session remains active across successful answer/playback turns.
+        // Errors, cancellation, and explicit user stop still close the session.
+        val voiceResponseSucceeded = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
@@ -3382,7 +3385,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
-                    finishVoiceConversationTurn()
+                    val continueVoiceSession = voiceConversationTurnActive &&
+                        voiceConversationAwaitingReply && voiceResponseSucceeded.get() &&
+                        asrActivityForeground && !activityDestroyed
+                    if (continueVoiceSession) {
+                        voiceConversationAwaitingReply = false
+                        if (::speechInputButton.isInitialized) {
+                            speechInputButton.isEnabled = true
+                            speechInputButton.text = "🎙 正在准备下一轮"
+                        }
+                        asrStatus.text = "上一轮回复已完成。请继续说话；检测到静音后会自动识别并发送下一轮。点击停止可结束语音对话。"
+                        updateVoiceStatusFromAsr()
+                        startOfflineAsrRecording()
+                    } else {
+                        finishVoiceConversationTurn()
+                    }
                     refreshCancelButtonState()
                 }
             }
@@ -3465,8 +3482,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onIdle = releaseChatLeaseWhenSpeechIdle
                 )
             }
-            speechGenerationFinished.set(true)
-            releaseChatLeaseWhenSpeechIdle()
             if (complete.isNotBlank() && responseEpoch == streamEpoch) {
                 runMemoryTask(
                     operation = { memoryStore.add("assistant", complete); Unit },
@@ -3475,6 +3490,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 lastAssistantReply = complete
             }
+            // Queue the final reply UI update before releasing the chat lease. If
+            // this was a voice turn, the next microphone capture must not have its
+            // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 val richText = android.text.SpannableString(displayComplete)
@@ -3491,6 +3509,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else -> "本地 AI 已就绪"
                 }
             }
+            voiceResponseSucceeded.set(complete.isNotBlank() && responseEpoch == streamEpoch)
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
         }
 
         var onError: (Throwable) -> Unit = {}
