@@ -11,7 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class OfflineAsrRecorder(
     private val sampleRate: Int = SAMPLE_RATE,
-    private val maxDurationSeconds: Int = MAX_DURATION_SECONDS
+    private val maxDurationSeconds: Int = MAX_DURATION_SECONDS,
+    private val vadDetectorFactory: (() -> TenVadDetector?)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     // Remains true until native capture resources and the terminal callback are finished.
@@ -32,7 +33,8 @@ class OfflineAsrRecorder(
     @Synchronized
     fun start(
         onComplete: (FloatArray) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onAutoStop: () -> Unit = {}
     ) {
         if (!captureActive.compareAndSet(false, true)) {
             onError("上一段录音仍在结束，请稍候再试。")
@@ -67,7 +69,15 @@ class OfflineAsrRecorder(
                 var written = 0
                 var captured: FloatArray? = null
                 var failureMessage: String? = null
+                var endedBySilence = false
+                var vadDetector: TenVadDetector? = null
+                val endpointDetector = SpeechTurnDetector(sampleRate = sampleRate)
+                val vadHop = ShortArray(TenVadDetector.HOP_SIZE)
+                var vadHopCount = 0
                 try {
+                    // TEN VAD runs locally on 16 ms hops. If its small native
+                    // library cannot be loaded, fall back to a conservative RMS gate.
+                    vadDetector = runCatching { vadDetectorFactory?.invoke() }.getOrNull()
                     recorder.startRecording()
                     while (recording.get() && written < maxSamples) {
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
@@ -82,12 +92,34 @@ class OfflineAsrRecorder(
                             }
                             System.arraycopy(shortBuffer, 0, pcmSamples, written, accepted)
                             written = required
+                            var sampleIndex = 0
+                            while (sampleIndex < accepted) {
+                                val take = minOf(vadHop.size - vadHopCount, accepted - sampleIndex)
+                                System.arraycopy(shortBuffer, sampleIndex, vadHop, vadHopCount, take)
+                                vadHopCount += take
+                                sampleIndex += take
+                                if (vadHopCount == vadHop.size) {
+                                    val voiced = vadDetector?.let { detector ->
+                                        runCatching { detector.probability(vadHop) >= TenVadDetector.DEFAULT_THRESHOLD }
+                                            .getOrDefault(VoiceEnergyGate.isVoiced(vadHop))
+                                    } ?: VoiceEnergyGate.isVoiced(vadHop)
+                                    if (endpointDetector.accept(voiced, vadHop.size)) {
+                                        endedBySilence = true
+                                        recording.set(false)
+                                        break
+                                    }
+                                    vadHop.fill(0)
+                                    vadHopCount = 0
+                                }
+                            }
+                            if (endedBySilence) break
                         } else if (count < 0) {
                             if (recording.get()) throw IllegalStateException("麦克风读取失败：$count")
                             break
                         }
                     }
                     recording.set(false)
+                    if (endedBySilence) onAutoStop()
                     if (written < sampleRate / 2) {
                         failureMessage = "录音太短，请至少说话半秒。"
                     } else {
@@ -104,6 +136,8 @@ class OfflineAsrRecorder(
                     // temporary PCM16 capture buffers as soon as conversion ends.
                     pcmSamples.fill(0)
                     shortBuffer.fill(0)
+                    vadHop.fill(0)
+                    runCatching { vadDetector?.close() }
                     runCatching { recorder.release() }
                     if (audioRecord === recorder) audioRecord = null
                 }
