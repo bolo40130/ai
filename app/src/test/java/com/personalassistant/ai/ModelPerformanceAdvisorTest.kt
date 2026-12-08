@@ -48,6 +48,7 @@ class ModelPerformanceAdvisorTest {
         assertTrue(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(1_500, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
         assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(1_499, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
         assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_000, thermal = -1, ttsResident = true)))
         assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_499, ttsResident = false)))
         assertTrue(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_500, ttsResident = false)))
     }
@@ -56,6 +57,7 @@ class ModelPerformanceAdvisorTest {
         assertTrue(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_500, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
         assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_499, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
         assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+        assertTrue(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_500, thermal = -1)))
         assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(8_000, lowMemory = true)))
     }
 
