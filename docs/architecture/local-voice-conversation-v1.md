@@ -16,7 +16,7 @@
 - Audio capture and Whisper inference remain on-device. Raw microphone PCM is not sent to DeepSeek or any other provider.
 - The VAD detector is a small native helper; Whisper remains the only large speech model loaded for recognition.
 - Microphone capture requests transient-exclusive voice communication audio focus. Losing focus stops the active capture so another call or recording session is not fought for.
-- The final `AudioRecord.startRecording()` operation is serialized with asynchronous focus-loss cancellation. If cancellation wins, the microphone is never started; if startup wins, the focus-loss callback stops that same capture before the turn can proceed. A JVM concurrency test covers both orderings.
+- The final `AudioRecord.startRecording()` operation is serialized with all stop paths: asynchronous focus loss, manual stop, and Activity backgrounding. If cancellation wins, the microphone is never started; if startup wins, the stop operation runs immediately afterward against that same capture. A JVM concurrency test covers both orderings.
 - When Android exposes them for the active AudioRecord session, Acoustic Echo Canceler, Noise Suppressor, and Automatic Gain Control are enabled and released with the capture session. OEM/device availability varies; unsupported effects are safely omitted rather than represented as active.
 - Audio focus and audio effects are released on every capture exit path, including recognition errors and lifecycle cancellation.
 - Existing runtime arbitration still decides when Whisper can be loaded and releases it after the normal idle window.
@@ -25,4 +25,4 @@
 
 ## Validation boundary
 
-JVM tests cover the speech-turn endpoint state machine, energy fallback, and the serialized capture-start/focus-cancellation ordering. Android CI compilation/unit tests do not establish microphone behavior, TEN VAD performance, the effectiveness of OEM echo/noise effects, interruption latency, or 30-minute stability on the ROG Phone 7. Those require physical-device acceptance.
+JVM tests cover the speech-turn endpoint state machine, energy fallback, and the serialized capture-start/cancellation ordering used by focus loss, manual stop, and lifecycle shutdown. Android CI compilation/unit tests do not establish microphone behavior, TEN VAD performance, the effectiveness of OEM echo/noise effects, interruption latency, or 30-minute stability on the ROG Phone 7. Those require physical-device acceptance.
