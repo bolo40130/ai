@@ -3085,7 +3085,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             queuedChatMessage = null
                             grantedLease.close()
                             refreshCancelButtonState()
-                            if (!activityDestroyed) engineStatus.text = "已取消等待中的聊天消息。"
+                            if (!activityDestroyed) {
+                                engineStatus.text = "已取消等待中的聊天消息。"
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedChatLease = grantedLease
                             sendMessage()
