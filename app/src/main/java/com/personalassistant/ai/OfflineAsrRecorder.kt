@@ -73,6 +73,7 @@ class OfflineAsrRecorder(
                 var endedBySilence = false
                 var vadDetector: TenVadDetector? = null
                 var audioSession: VoiceAudioSession? = null
+                val captureStartGate = AudioCaptureStartGate()
                 val endpointDetector = SpeechTurnDetector(sampleRate = sampleRate)
                 val vadHop = ShortArray(TenVadDetector.HOP_SIZE)
                 var vadHopCount = 0
@@ -83,8 +84,10 @@ class OfflineAsrRecorder(
                     if (!recording.get()) throw InterruptedException("录音已取消。")
                     if (audioSessionFactory != null) {
                         audioSession = audioSessionFactory.invoke {
-                            recording.set(false)
-                            runCatching { recorder.stop() }
+                            captureStartGate.cancel {
+                                recording.set(false)
+                                runCatching { recorder.stop() }
+                            }
                         }
                         check(audioSession.acquire()) {
                             "无法获取语音录音音频焦点，请关闭其他通话或录音应用后重试。"
@@ -94,8 +97,11 @@ class OfflineAsrRecorder(
                     // Focus can be revoked between acquire() and startRecording().
                     // Re-check the capture flag so that a revoked session never
                     // starts the microphone after its stop callback has already run.
-                    if (!recording.get()) throw InterruptedException("录音已取消。")
-                    recorder.startRecording()
+                    val started = captureStartGate.startIfActive(
+                        isActive = { recording.get() },
+                        startCapture = { recorder.startRecording() }
+                    )
+                    if (!started) throw InterruptedException("录音已取消。")
                     while (recording.get() && written < maxSamples) {
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
                         if (count > 0) {
