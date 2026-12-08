@@ -19,7 +19,8 @@ internal data class VerifiedServiceManifest(
     val expiresAt: Long,
     val serviceEnabled: Boolean,
     val tutorBaseUrl: String?,
-    val minimumAppVersionCode: Long
+    val minimumAppVersionCode: Long,
+    val payloadDigest: String
 )
 
 internal class ServiceManifestException(
@@ -81,6 +82,9 @@ internal object ServiceManifestVerifier {
                 "Service manifest signature is invalid."
             }
 
+            val payloadDigest = encodeBase64Url(
+                java.security.MessageDigest.getInstance("SHA-256").digest(payloadBytes)
+            )
             val payload = JSONObject(String(payloadBytes, Charsets.UTF_8))
             require(payload.getInt("schemaVersion") == 1)
             val version = payload.getString("manifestVersion")
@@ -113,7 +117,7 @@ internal object ServiceManifestVerifier {
             y.fill(0)
             payloadBytes.fill(0)
             signature.fill(0)
-            return VerifiedServiceManifest(version, issuedAt, expiresAt, enabled, baseUrl, minimumVersion)
+            return VerifiedServiceManifest(version, issuedAt, expiresAt, enabled, baseUrl, minimumVersion, payloadDigest)
         } catch (error: ServiceManifestException) {
             throw error
         } catch (error: Exception) {
@@ -201,12 +205,52 @@ internal class ServiceManifestClient(
     }
 }
 
+
+internal object ServiceManifestReplayPolicy {
+    fun isRollback(lastIssuedAt: Long, lastDigest: String?, candidate: VerifiedServiceManifest): Boolean =
+        candidate.issuedAt < lastIssuedAt ||
+            (candidate.issuedAt == lastIssuedAt && lastDigest != null && candidate.payloadDigest != lastDigest)
+}
+
+internal class ServiceManifestReplayGuard(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(
+        "service_manifest_trust",
+        Context.MODE_PRIVATE
+    )
+
+    @Synchronized
+    fun accept(manifest: VerifiedServiceManifest) {
+        val lastIssuedAt = prefs.getLong(KEY_ISSUED_AT, 0L)
+        val lastDigest = prefs.getString(KEY_DIGEST, null)
+        if (ServiceManifestReplayPolicy.isRollback(lastIssuedAt, lastDigest, manifest)) {
+            throw ServiceManifestException(
+                "manifest_rollback_rejected",
+                "托管服务配置版本异常，已阻止回退到旧服务配置。"
+            )
+        }
+        if (manifest.issuedAt > lastIssuedAt || lastDigest == null) {
+            check(prefs.edit()
+                .putLong(KEY_ISSUED_AT, manifest.issuedAt)
+                .putString(KEY_DIGEST, manifest.payloadDigest)
+                .commit()) {
+                "Unable to persist the trusted service manifest version."
+            }
+        }
+    }
+
+    private companion object {
+        const val KEY_ISSUED_AT = "last_issued_at"
+        const val KEY_DIGEST = "last_payload_digest"
+    }
+}
+
 internal class ManagedTutorServiceConnector(
     context: Context,
     private val manifestClient: ServiceManifestClient = ServiceManifestClient()
 ) {
     private val appContext = context.applicationContext
     private val lock = Any()
+    private val replayGuard = ServiceManifestReplayGuard(appContext)
     @Volatile private var cachedManifest: VerifiedServiceManifest? = null
     @Volatile private var enrollmentClient: DeviceEnrollmentClient? = null
 
@@ -236,7 +280,7 @@ internal class ManagedTutorServiceConnector(
             if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
         }
         val manifest = try {
-            manifestClient.fetch(appVersionCode = versionCode)
+            manifestClient.fetch(appVersionCode = versionCode).also(replayGuard::accept)
         } catch (error: ServiceManifestException) {
             lastManifestAttemptAt = now
             lastManifestFailure = error
