@@ -3170,6 +3170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onSuccess = { saved ->
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
@@ -5751,6 +5752,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startVoiceConversationTurn() {
+        if (voiceConversationTurnActive) {
+            toggleOfflineAsrRecording()
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            asrStatus.text = "请先下载并安装离线 Whisper 模型，再使用语音对话。"
+            engineStatus.text = "语音对话需要本机 Whisper；录音和识别不会上传。"
+            return
+        }
+        voiceConversationPreviousStreaming = streamingVoiceEnabled
+        voiceConversationTurnActive = true
+        voiceConversationAwaitingReply = false
+        streamingVoiceEnabled = true
+        speechInputButton.text = "⏹ 停止并发送"
+        speechInputButton.isEnabled = true
+        asrStatus.text = "正在本机监听。检测到说话后，约 0.9 秒静音会自动结束本轮；也可再次点击停止。"
+        toggleOfflineAsrRecording()
+    }
+
+    private fun finishVoiceConversationTurn() {
+        if (!voiceConversationTurnActive) return
+        voiceConversationTurnActive = false
+        voiceConversationAwaitingReply = false
+        streamingVoiceEnabled = voiceConversationPreviousStreaming
+        if (::speechInputButton.isInitialized) {
+            speechInputButton.isEnabled = true
+            speechInputButton.text = "🎙 语音对话"
+        }
+    }
+
     private fun toggleOfflineAsrRecording() {
         when {
             asrRecorder.isRecording() -> {
@@ -5948,6 +5980,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (result.text.isNotBlank()) {
                                     input.setText(result.text)
                                     input.setSelection(input.text.length)
+                                    if (voiceConversationTurnActive) {
+                                        voiceConversationAwaitingReply = true
+                                        speechInputButton.text = "正在回复…"
+                                        speechInputButton.isEnabled = false
+                                        sendMessage()
+                                    }
                                     val audioDurationMs = samples.size * 1000L / 16000L
                                     val realTimeFactor = if (audioDurationMs > 0L) {
                                         result.elapsedMs.toDouble() / audioDurationMs
@@ -5957,6 +5995,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         String.format(Locale.ROOT, "%.2f", realTimeFactor) + "。请检查文字后再发送。"
                                 } else {
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                    finishVoiceConversationTurn()
                                 }
                             }
                         }
@@ -5974,7 +6013,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         asrBusy = false
                         asrCancelled = false
                         releaseOfflineAsrLease()
-                        runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
+                        runOnUiThread {
+                    if (!activityDestroyed) {
+                        when {
+                            voiceConversationTurnActive && voiceConversationAwaitingReply -> {
+                                speechInputButton.text = "正在回复…"
+                                speechInputButton.isEnabled = false
+                            }
+                            voiceConversationTurnActive -> finishVoiceConversationTurn()
+                            else -> {
+                                speechInputButton.text = "🎙 语音对话"
+                                speechInputButton.isEnabled = true
+                            }
+                        }
+                    }
+                }
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -5990,9 +6043,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         releaseOfflineAsrLease()
                         runOnUiThread {
                             if (!activityDestroyed) {
-                                speechInputButton.text = "🎙 离线识别"
                                 asrStatus.text = "录音失败：" + message
+                                finishVoiceConversationTurn()
                             }
+                        }
+                    },
+                    onAutoStop = {
+                        runOnUiThread {
+                            if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
                         }
                     }
                 )
@@ -6119,8 +6177,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 startOfflineAsrRecording()
             } else {
-                addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
+                addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                finishVoiceConversationTurn()
             }
         }
     }
