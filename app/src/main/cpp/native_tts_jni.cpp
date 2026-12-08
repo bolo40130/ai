@@ -139,6 +139,17 @@ void unload_locked() {
         g_backbone_loaded = false;
     }
 }
+
+// Loading can throw after one runtime has already been initialized. Roll back
+// every component whose successful load was recorded before reporting failure.
+void rollback_failed_tts_load() noexcept {
+    try {
+        std::lock_guard<std::mutex> lock(g_tts_mutex);
+        unload_locked();
+    } catch (...) {
+        // Never allow cleanup diagnostics to escape across the JNI boundary.
+    }
+}
 } // namespace
 
 // Loads the actual pinned ZONOS3 GGUF backbone and keep2 waveform decoder.
@@ -176,15 +187,18 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
+        rollback_failed_tts_load();
         set_tts_load_error("Not enough native memory to load the ZONOS3 runtime");
         TTS_LOGE("Not enough native memory to load the ZONOS3 runtime");
         throw_java_oom(env, "Not enough native memory to load the ZONOS3 runtime");
         return JNI_FALSE;
     } catch (const std::exception &error) {
+        rollback_failed_tts_load();
         set_tts_load_error("TTS runtime exception: ", error.what());
         TTS_LOGE("TTS runtime exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
+        rollback_failed_tts_load();
         set_tts_load_error("TTS runtime failed with an unknown native exception");
         TTS_LOGE("TTS runtime failed with an unknown native exception");
         return JNI_FALSE;
