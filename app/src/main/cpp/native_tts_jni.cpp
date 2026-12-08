@@ -6,6 +6,7 @@
 #include "server/textnorm.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -22,7 +23,32 @@
 
 namespace {
 std::mutex g_tts_mutex;
-std::atomic<jlong> g_cancelled_before_generation{-1};
+constexpr size_t kCancelledGenerationSlots = 64;
+struct CancelledGenerationRegistry {
+    std::array<std::atomic<jlong>, kCancelledGenerationSlots> ids;
+    std::atomic<uint64_t> next{0};
+
+    CancelledGenerationRegistry() {
+        for (auto &id : ids) id.store(-1, std::memory_order_relaxed);
+    }
+
+    void mark(jlong generation_id) {
+        for (const auto &id : ids) {
+            if (id.load(std::memory_order_acquire) == generation_id) return;
+        }
+        const size_t slot = static_cast<size_t>(
+            next.fetch_add(1, std::memory_order_relaxed) % ids.size());
+        ids[slot].store(generation_id, std::memory_order_release);
+    }
+
+    bool contains(jlong generation_id) const {
+        for (const auto &id : ids) {
+            if (id.load(std::memory_order_acquire) == generation_id) return true;
+        }
+        return false;
+    }
+};
+CancelledGenerationRegistry g_cancelled_generations;
 
 // Best-effort zeroization for temporary speaker-conditioned buffers. These
 // vectors can contain biometric-derived embeddings, codec tokens or generated
@@ -185,14 +211,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
     JNIEnv *, jclass, jlong generation_id) {
     // Deliberately lock-free: generation holds g_tts_mutex while running inference.
-    // Store a monotonic exclusive upper bound so repeated stop/background callbacks
-    // cannot accidentally un-cancel an older in-flight generation.
-    const jlong cancelled_before = generation_id + 1;
-    jlong current = g_cancelled_before_generation.load(std::memory_order_acquire);
-    while (current < cancelled_before &&
-           !g_cancelled_before_generation.compare_exchange_weak(
-               current, cancelled_before, std::memory_order_acq_rel, std::memory_order_acquire)) {
-    }
+    // Keep exact IDs so an old Activity cannot cancel a newer Activity's speech token.
+    g_cancelled_generations.mark(generation_id);
 }
 
 /**
@@ -226,7 +246,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
 
     std::lock_guard<std::mutex> lock(g_tts_mutex);
-    if (generation_id < g_cancelled_before_generation.load(std::memory_order_acquire)) {
+    if (g_cancelled_generations.contains(generation_id)) {
         TTS_LOGI("Discarding speech generation cancelled before native inference");
         return nullptr;
     }
@@ -246,7 +266,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         TTS_LOGE("Could not build the TTS prompt");
         return nullptr;
     }
-    if (generation_id < g_cancelled_before_generation.load(std::memory_order_acquire)) {
+    if (g_cancelled_generations.contains(generation_id)) {
         TTS_LOGI("Speech generation cancelled while preparing the prompt");
         return nullptr;
     }
@@ -269,10 +289,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         [generation_id](int, const int32_t *, int) {
             // ZONOS3 calls this after every generated audio frame. Returning false
             // stops the decode loop without waiting for the whole utterance.
-            return generation_id >= g_cancelled_before_generation.load(std::memory_order_acquire);
+            return !g_cancelled_generations.contains(generation_id);
         }
     );
-    if (generation_id < g_cancelled_before_generation.load(std::memory_order_acquire)) {
+    if (g_cancelled_generations.contains(generation_id)) {
         TTS_LOGI("Speech generation cancelled at a frame boundary; dropping partial audio");
         return nullptr;
     }
