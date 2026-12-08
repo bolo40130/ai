@@ -13,7 +13,7 @@ class OfflineAsrRecorder(
     private val sampleRate: Int = SAMPLE_RATE,
     private val maxDurationSeconds: Int = MAX_DURATION_SECONDS,
     private val vadDetectorFactory: (() -> TenVadDetector?)? = null,
-    private val audioSessionFactory: (((() -> Unit)) -> VoiceAudioSession)? = null
+    private val audioSessionFactory: ((() -> Unit) -> VoiceAudioSession)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     // Remains true until native capture resources and the terminal callback are finished.
