@@ -134,6 +134,8 @@ class DeepSeekTutorClient(
                         requestMethod = "POST"
                         connectTimeout = CONNECT_TIMEOUT_MS
                         readTimeout = READ_TIMEOUT_MS
+                        instanceFollowRedirects = false
+                        useCaches = false
                         doOutput = true
                         setRequestProperty("Authorization", "Bearer $token")
                         setRequestProperty("X-Install-Id", installId)
