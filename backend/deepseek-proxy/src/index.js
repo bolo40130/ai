@@ -1,3 +1,6 @@
+import { DeviceSessionRegistry, handleDeviceEnrollment, authenticateDeviceSession } from "./device-enrollment.js";
+export { DeviceSessionRegistry };
+
 const ENDPOINT = "/v1/tutor/chat/completions";
 const PROVIDER_URL = "https://api.deepseek.com/chat/completions";
 const MAX_BODY_BYTES = 4_000_000;
@@ -370,17 +373,20 @@ export class TutorBudgetGuard {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const deviceResponse = await handleDeviceEnrollment(request, env, url);
+    if (deviceResponse) return deviceResponse;
     if (url.pathname !== ENDPOINT) return jsonError(404, "not_found", "接口不存在。");
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    if (!env.APP_ACCESS_TOKEN || !env.DEEPSEEK_API_KEY || !env.RATE_LIMITER) {
+    if (!env.DEEPSEEK_API_KEY || !env.RATE_LIMITER || !env.DEVICE_SESSIONS) {
       return jsonError(503, "server_not_configured", "联网教学服务尚未完成服务器配置。");
     }
     const budget = readBudgetConfig(env);
     if (!budget) return jsonError(503, "budget_not_configured", "云端额度保护尚未完成服务器配置，已暂停联网请求。");
     const authorization = request.headers.get("authorization") || "";
     const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!constantTimeTokenMatch(supplied, env.APP_ACCESS_TOKEN)) {
-      return jsonError(401, "unauthorized", "联网教学授权无效，请检查服务配置。");
+    const installId = request.headers.get("x-install-id") || "";
+    if (!(await authenticateDeviceSession(env, installId, supplied))) {
+      return jsonError(401, "unauthorized", "设备授权已失效，请重新连接联网教学服务。");
     }
     let bodyText;
     try {
@@ -406,6 +412,16 @@ export default {
       return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
     }
     if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
+    let installLimitResponse;
+    try {
+      const installLimiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("tutor-install:" + installId));
+      installLimitResponse = await installLimiter.fetch("https://rate-limit/check");
+    } catch {
+      return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
+    }
+    if (installLimitResponse.status === 429) {
+      return jsonError(429, "rate_limited", "此设备的联网教学请求过于频繁，请稍后再试。");
+    }
 
     const maxOutputTokens = payload.mode === "deep" ? 8192 : 4096;
     const inputTokenUpperBound = maximumInputTokensForRequest(maxOutputTokens);

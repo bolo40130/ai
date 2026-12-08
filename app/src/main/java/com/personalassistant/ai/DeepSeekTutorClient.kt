@@ -28,19 +28,21 @@ internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
 /**
  * Android client for the Personal AI tutor proxy.
  *
- * The DeepSeek provider key must exist only on the server. The app receives a
- * user access token configured outside the APK and calls the configured HTTPS proxy; it never
- * calls DeepSeek with a provider secret embedded in the APK.
+ * The DeepSeek provider key exists only on the server. The app obtains a short-lived,
+ * installation-bound session through a signed Android Keystore challenge; no shared
+ * permanent owner token or provider secret is embedded in the APK.
  *
  * Proxy contract:
  * POST /v1/tutor/chat/completions
- * Authorization: Bearer <owner-managed app access token>
+ * Authorization: Bearer <short-lived device session>
+ * X-Install-Id: <random installation identity>
  * JSON: { "mode":"fast|deep", "stream":true, "messages":[...] }
  * Response: server-sent events with content deltas and optional safe URL citations.
  */
 class DeepSeekTutorClient(
     private val proxyBaseUrl: String,
-    private val sessionTokenProvider: () -> String?
+    private val sessionTokenProvider: () -> String?,
+    private val installIdProvider: () -> String?
 ) {
     data class TutorCitation(
         val title: String,
@@ -96,6 +98,10 @@ class DeepSeekTutorClient(
                 try {
                     val endpoint = buildEndpoint(proxyBaseUrl)
                     val token = sessionTokenProvider()?.trim().orEmpty()
+                    val installId = installIdProvider()?.trim().orEmpty()
+                    require(installId.length in 16..64 && installId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
+                        "设备安装身份不可用，请重新启动应用。"
+                    }
                     require(token.isNotBlank() && token.length <= MAX_ACCESS_TOKEN_CHARS) {
                         "安全会话已过期，请重新连接联网教学服务。"
                     }
@@ -129,8 +135,11 @@ class DeepSeekTutorClient(
                         requestMethod = "POST"
                         connectTimeout = CONNECT_TIMEOUT_MS
                         readTimeout = READ_TIMEOUT_MS
+                        instanceFollowRedirects = false
+                        useCaches = false
                         doOutput = true
                         setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("X-Install-Id", installId)
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                         setRequestProperty("Accept", "text/event-stream")
                         setRequestProperty("Cache-Control", "no-store")

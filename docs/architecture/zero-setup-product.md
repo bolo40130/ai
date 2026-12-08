@@ -45,6 +45,15 @@ A release is not zero-setup complete until all of these are true:
 
 ## Current implementation boundary
 
-The current v1.1 proxy and Android client are an integration/development slice. They currently use an owner-managed static Worker token and manual proxy configuration. This is deliberately not the final consumer experience and must not be presented as a completed zero-setup release.
+The device-enrollment development slice now has:
+- Worker endpoints for per-installation P-256 challenge, enrollment, session refresh, and revocation.
+- A Durable Object registry that consumes two-minute challenges once, stores only a SHA-256 session-token hash, and issues 30-minute sessions.
+- Per-IP and per-installation enrollment limits, plus per-IP and per-installation tutor request limits.
+- Android Keystore P-256 identity/signing, DER-to-P1363 conversion, encrypted short-lived session storage, and a client that renews sessions before use.
+- Process-wide synchronization prevents concurrent first-launch calls from racing installation-ID creation, enrollment, session refresh, or revocation; enrollment responses are bounded and authenticated HTTP clients reject redirects.
+- Existing development settings are migrated to remove the retired owner token from encrypted storage.
+- Tutor requests authenticate with X-Install-Id plus a short-lived device-bound bearer session; the previous static owner bearer token is no longer accepted by this Worker path.
 
-The next infrastructure slice is automatic device enrollment plus short-lived session issuance and managed service discovery. The backend operator must provision the provider key and deploy the service once; ordinary app users must not be asked to do so. If managed backend hosting is not provisioned, the app must state that the cloud capability is not yet available rather than silently embedding a secret or claiming it works.
+This is still not the finished zero-setup consumer experience. Signed public service-manifest discovery and its pinned verification key, production Worker deployment, provider/budget secret provisioning, live enrollment/chat smoke tests, and first-launch integration without manual proxy URL entry remain open acceptance items. The current development screen still permits a test Worker URL; it is not the final user journey.
+
+The backend operator must provision the provider key and spending limits and deploy the service once; ordinary app users must not be asked to do so. If managed backend hosting is not provisioned, the app must state that cloud capability is unavailable rather than silently embedding a secret or claiming it works.

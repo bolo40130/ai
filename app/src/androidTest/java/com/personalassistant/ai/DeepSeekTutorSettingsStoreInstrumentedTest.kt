@@ -5,6 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -44,22 +47,42 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
         val ciphertext = file.readBytes()
         val text = ciphertext.toString(Charsets.ISO_8859_1)
         assertFalse(text.contains(credentials.proxyBaseUrl))
-        assertFalse(text.contains(credentials.accessToken))
         assertEquals(credentials, DeepSeekTutorSettingsStore(context).load())
         assertTrue(keyStore().containsAlias(KEY_ALIAS))
     }
 
+
+    @Test
+    fun legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded() {
+        store.save(validCredentials())
+        val key = keyStore().getKey(KEY_ALIAS, null) as SecretKey
+        val plain = "https://tutor-proxy.example\\nlegacy-owner-token-must-not-remain".toByteArray(Charsets.UTF_8)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val encrypted = cipher.doFinal(plain)
+        val legacyFile = cipher.iv + encrypted
+        file.writeBytes(legacyFile)
+
+        val migrated = store.load()
+
+        assertEquals(DeepSeekTutorCredentials("https://tutor-proxy.example"), migrated)
+        assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains("legacy-owner-token"))
+        assertEquals(migrated, store.load())
+        plain.fill(0)
+        encrypted.fill(0)
+        legacyFile.fill(0)
+    }
+
     @Test
     fun invalidProxySchemesAndEmbeddedCredentialsAreRejected() {
-        val token = "t".repeat(48)
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("http://proxy.example", token))
+            store.save(DeepSeekTutorCredentials("http://proxy.example"))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("https://user:pass@proxy.example", token))
+            store.save(DeepSeekTutorCredentials("https://user:pass@proxy.example"))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            store.save(DeepSeekTutorCredentials("https://proxy.example/v1/tutor/chat/completions", token))
+            store.save(DeepSeekTutorCredentials("https://proxy.example/v1/tutor/chat/completions"))
         }
         assertFalse(file.exists())
     }
@@ -104,8 +127,7 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
     }
 
     private fun validCredentials() = DeepSeekTutorCredentials(
-        proxyBaseUrl = "https://tutor-proxy.example",
-        accessToken = "session-token-" + "x".repeat(48)
+        proxyBaseUrl = "https://tutor-proxy.example"
     )
 
     private fun keyStore(): KeyStore =
