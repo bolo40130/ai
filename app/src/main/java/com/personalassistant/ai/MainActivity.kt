@@ -2994,23 +2994,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        val deepSeekCredentials = if (deepSeekPreferred) {
-            try {
-                deepSeekSettingsStore.load()
-            } catch (error: Exception) {
-                closeChatLease(chatLease)
-                engineStatus.text = error.message ?: "DeepSeek 代理配置读取失败，请重新配置。"
-                refreshCancelButtonState()
-                return
-            }
-        } else null
-        if (deepSeekPreferred && deepSeekCredentials == null) {
-            closeChatLease(chatLease)
-            engineStatus.text = "DeepSeek 教师服务尚未配置，请先完成托管服务连接。"
-            refreshCancelButtonState()
-            return
-        }
-        if (selectedTutorImage != null && deepSeekCredentials == null) {
+        // Managed tutor discovery owns the endpoint and device session now.
+        // Do not gate requests on the retired, user-entered proxy credential store.
+        val deepSeekEnabled = deepSeekPreferred
+        if (selectedTutorImage != null && !deepSeekEnabled) {
             closeChatLease(chatLease)
             engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
             refreshCancelButtonState()
@@ -3033,7 +3020,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        if (cloudCredentials == null && deepSeekCredentials == null && !localEngine.isReady) {
+        if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
                 queuedChatMessage = message
@@ -3135,7 +3122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
-                if ((cloudCredentials != null || deepSeekCredentials != null) && !cloudAiSettingsStore.shouldShareMemory()) {
+                if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -3146,7 +3133,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
                 )
             },
             onFailure = {
@@ -3154,7 +3141,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekCredentials, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
                 )
             }
         )
@@ -3174,11 +3161,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         contextReadyAt: Long,
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
-        deepSeekCredentials: DeepSeekTutorCredentials? = null,
+        deepSeekEnabled: Boolean = false,
         deepSeekImage: PreparedTutorImage? = null
     ) {
         engineStatus.text = when {
-            deepSeekCredentials != null -> "DeepSeek 意大利语教师正在生成…"
+            deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
             cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
         }
@@ -3243,7 +3230,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || deepSeekCredentials != null
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled
         val imageAttached = deepSeekImage != null
         if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
@@ -3305,7 +3292,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 refreshCancelButtonState()
                 engineStatus.text = when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
-                    deepSeekCredentials != null -> "DeepSeek 意大利语教师回复完成"
+                    deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
                 }
@@ -3456,7 +3443,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onError = onError,
                 onCancelled = onCancelled
             )
-        } else if (deepSeekCredentials != null) {
+        } else if (deepSeekEnabled) {
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
