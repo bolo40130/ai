@@ -39,4 +39,31 @@ class RuntimeResidencyPolicyTest {
             RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.SPEAKER_ENCODER)
         )
     }
+
+    @Test
+    fun lowMemoryEvictsWhisperBeforeLoadingChat() {
+        val snapshot = ModelDeviceSnapshot(1_800, 1_900, false, 0, false, true, false)
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.ASR),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.CHAT, snapshot)
+        )
+    }
+
+    @Test
+    fun lowMemoryEvictsChatBeforeStartingWhisper() {
+        val snapshot = ModelDeviceSnapshot(2_400, 2_100, false, 1, true, false, false)
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.ASR, snapshot)
+        )
+    }
+
+    @Test
+    fun sufficientMemoryAllowsChatAndWhisperToCoexist() {
+        val snapshot = ModelDeviceSnapshot(1_600, 4_000, false, 0, true, true, false)
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.ASR, snapshot)
+        )
+    }
 }
