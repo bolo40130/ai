@@ -2884,9 +2884,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val result = transform(decoded!!)
                     if (result !== decoded) transformed = result
                     prepared = TutorImagePreprocessor.prepare(result)
+                    val readyImage = prepared
+                    prepared = null
                     runOnUiThread {
-                        val replacement = prepared
-                        prepared = null
+                        val replacement = readyImage
                         if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
                             replacement?.clear()
                             return@runOnUiThread
