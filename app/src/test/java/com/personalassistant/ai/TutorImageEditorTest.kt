@@ -32,4 +32,9 @@ class TutorImageEditorTest {
     fun rejectsInvalidAspectRatio() {
         TutorImageEditor.centeredCropBounds(100, 100, 0f)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidDimensions() {
+        TutorImageEditor.centeredCropBounds(0, 100, 1f)
+    }
 }
