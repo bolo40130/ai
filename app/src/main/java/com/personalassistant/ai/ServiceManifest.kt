@@ -217,31 +217,53 @@ internal class ManagedTutorServiceConnector(
     fun installId(): String = resolveEnrollmentClient().second.installId()
 
     private fun resolveEnrollmentClient(): Pair<String, DeviceEnrollmentClient> = synchronized(lock) {
+        val now = System.currentTimeMillis()
         val existingManifest = cachedManifest
         val existingClient = enrollmentClient
-        if (existingManifest != null && existingClient != null &&
-            existingManifest.expiresAt > System.currentTimeMillis() + MANIFEST_REFRESH_SKEW_MS) {
-            return@synchronized existingManifest.tutorBaseUrl!! to existingClient
+        if (existingManifest != null &&
+            existingManifest.expiresAt > now + MANIFEST_REFRESH_SKEW_MS) {
+            if (!existingManifest.serviceEnabled || existingManifest.tutorBaseUrl.isNullOrBlank()) {
+                throw serviceUnavailable()
+            }
+            if (existingClient != null) {
+                return@synchronized existingManifest.tutorBaseUrl to existingClient
+            }
+        }
+        if (lastManifestFailure != null && now - lastManifestAttemptAt < FAILURE_RETRY_DELAY_MS) {
+            throw lastManifestFailure!!
         }
         val versionCode = appContext.packageManager.getPackageInfo(appContext.packageName, 0).let {
             if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
         }
-        val manifest = manifestClient.fetch(appVersionCode = versionCode)
+        val manifest = try {
+            manifestClient.fetch(appVersionCode = versionCode)
+        } catch (error: ServiceManifestException) {
+            lastManifestAttemptAt = now
+            lastManifestFailure = error
+            throw error
+        }
+        lastManifestFailure = null
+        lastManifestAttemptAt = now
+        cachedManifest = manifest
         if (!manifest.serviceEnabled || manifest.tutorBaseUrl.isNullOrBlank()) {
-            cachedManifest = manifest
             enrollmentClient = null
-            throw ServiceManifestException(
-                "service_unavailable",
-                "托管联网教学服务暂未开放。你仍可继续使用本地词库和离线语音。"
-            )
+            throw serviceUnavailable()
         }
         val client = DeviceEnrollmentClient(appContext, manifest.tutorBaseUrl)
-        cachedManifest = manifest
         enrollmentClient = client
         manifest.tutorBaseUrl to client
     }
 
+    private fun serviceUnavailable() = ServiceManifestException(
+        "service_unavailable",
+        "托管联网教学服务暂未开放。你仍可继续使用本地词库和离线语音。"
+    )
+
+    @Volatile private var lastManifestAttemptAt: Long = 0
+    @Volatile private var lastManifestFailure: ServiceManifestException? = null
+
     private companion object {
         const val MANIFEST_REFRESH_SKEW_MS = 2 * 60 * 1000L
+        const val FAILURE_RETRY_DELAY_MS = 30_000L
     }
 }
