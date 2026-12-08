@@ -6006,7 +6006,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         finishVoiceConversationTurn()
         asrStatus.text = "连续语音对话已结束；本地麦克风监听已停止。"
-        updateVoiceStatusFromAsr()
+        engineStatus.text = asrStatus.text
     }
 
     private fun toggleOfflineAsrRecording() {
