@@ -595,7 +595,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val learningContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(12), dp(8), dp(28))
-            setBackgroundColor(0xFFF5F7F3.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val learningOverview = TextView(this).apply {
             text = "正在读取学习进度…"
@@ -654,6 +654,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 isClickable = true
                 isFocusable = true
+                contentDescription = "$title。$description"
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFFFFFFFF.toInt())
                     cornerRadius = dp(19).toFloat()
@@ -728,7 +729,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF203D4A.toInt(), 0xFF315B65.toInt())
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
             ).apply { cornerRadius = dp(22).toFloat() }
             elevation = dp(2).toFloat()
         }
@@ -736,7 +737,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "STRUMENTI  ·  工具"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFFDCEBED.toInt())
+            setTextColor(0xFFD8EDE2.toInt())
         })
         toolsHero.addView(TextView(this).apply {
             text = "模型与工具中心"
@@ -748,7 +749,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsHero.addView(TextView(this).apply {
             text = "管理离线模型、语音功能、隐私和设备运行状态。"
             textSize = 13f
-            setTextColor(0xFFE4EFF0.toInt())
+            setTextColor(0xFFE4F1EA.toInt())
         })
         toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
@@ -906,13 +907,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -930,13 +931,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "联网 AI（免费额度优先）"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1020,7 +1021,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "AI 意大利语教师 · DeepSeek"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(8))
         })
@@ -1235,13 +1236,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "记忆与数据"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1319,7 +1320,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFFFFFFFF.toInt())
                     cornerRadius = dp(19).toFloat()
-                    setStroke(dp(1), 0xFFE7EBF1.toInt())
+                    setStroke(dp(1), 0xFFE0EAE3.toInt())
                 }
                 elevation = dp(1).toFloat()
             }
