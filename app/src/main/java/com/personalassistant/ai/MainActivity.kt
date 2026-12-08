@@ -6457,7 +6457,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
             if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                startOfflineAsrRecording()
+                if (voiceConversationTurnActive) {
+                    startOfflineAsrRecording()
+                } else {
+                    asrStatus.text = "语音对话已取消；权限已授予，但没有启动麦克风录音。"
+                    updateVoiceStatusFromAsr()
+                }
             } else {
                 addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
