@@ -53,6 +53,16 @@ class ModelPerformanceAdvisorTest {
         assertTrue(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_500, ttsResident = false)))
     }
 
+    @Test fun allowsTtsAttemptWhenLoadedPeersCanBeEvictedButRequiresHeadroomBeforeLoad() {
+        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, ttsResident = false)))
+        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, ttsResident = false).copy(chatResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, lowMemory = true)))
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+        assertTrue(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_500)))
+        assertFalse(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_499)))
+        assertFalse(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_500, lowMemory = true)))
+    }
+
     @Test fun postLoadTtsSafetyRequiresRemainingMemoryAndCoolThermalState() {
         assertTrue(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_500, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
         assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_499, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
