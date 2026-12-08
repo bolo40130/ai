@@ -122,6 +122,44 @@ test("a signed revoke invalidates the current device session", async () => {
   }));
   assert.equal(consumed.status, 200);
   await registry.fetch(request("/mark-revoked", {}));
-  const result = await registry.fetch(request("/validate", { tokenHash: "session-hash", now: Date.now() }));
+  const result = await registry.fetch(request("/validate", { tokenHash: "b".repeat(43), now: Date.now() }));
   assert.equal((await result.json()).ok, false);
+});
+
+test("refresh requires the installation signature and rotates the prior session hash", async () => {
+  const registry = registryHarness();
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const enrolled = await makeSignedChallenge(registry, pair, jwk, "enroll");
+  const enrollment = await registry.fetch(request("/consume", {
+    challengeId: enrolled.challenge.challengeId,
+    purpose: "enroll",
+    signature: enrolled.signature
+  }));
+  assert.equal(enrollment.status, 200);
+
+  const oldHash = "c".repeat(43);
+  const newHash = "d".repeat(43);
+  const now = Date.now();
+  await registry.fetch(request("/issue", { tokenHash: oldHash, expiresAt: now + 60_000, now }));
+
+  const refresh = await makeSignedChallenge(registry, pair, jwk, "refresh");
+  const refreshed = await registry.fetch(request("/consume", {
+    challengeId: refresh.challenge.challengeId,
+    purpose: "refresh",
+    signature: refresh.signature
+  }));
+  assert.equal(refreshed.status, 200);
+  await registry.fetch(request("/issue", {
+    tokenHash: newHash,
+    expiresAt: now + 120_000,
+    now
+  }));
+
+  const oldSession = await registry.fetch(request("/validate", { tokenHash: oldHash, now }));
+  const newSession = await registry.fetch(request("/validate", { tokenHash: newHash, now }));
+  assert.equal((await oldSession.json()).ok, false);
+  assert.equal((await newSession.json()).ok, true);
 });
