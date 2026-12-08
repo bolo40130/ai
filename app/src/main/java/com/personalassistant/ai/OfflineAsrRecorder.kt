@@ -16,6 +16,8 @@ class OfflineAsrRecorder(
     private val audioSessionFactory: ((() -> Unit) -> VoiceAudioSession)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
+    // Shared by focus-loss, manual-stop, and Activity-lifecycle cancellation.
+    private val captureStartGate = AudioCaptureStartGate()
     // Remains true until native capture resources and the terminal callback are finished.
     private val captureActive = AtomicBoolean(false)
     @Volatile private var audioRecord: AudioRecord? = null
@@ -73,7 +75,6 @@ class OfflineAsrRecorder(
                 var endedBySilence = false
                 var vadDetector: TenVadDetector? = null
                 var audioSession: VoiceAudioSession? = null
-                val captureStartGate = AudioCaptureStartGate()
                 val endpointDetector = SpeechTurnDetector(sampleRate = sampleRate)
                 val vadHop = ShortArray(TenVadDetector.HOP_SIZE)
                 var vadHopCount = 0
@@ -207,8 +208,13 @@ class OfflineAsrRecorder(
 
     @Synchronized
     fun stop() {
-        if (!recording.getAndSet(false)) return
-        audioRecord?.let { recorder -> runCatching { recorder.stop() } }
+        // Serialize every stop path with startRecording(), including manual stop
+        // and Activity backgrounding, not only asynchronous audio-focus loss.
+        captureStartGate.cancel {
+            if (recording.getAndSet(false)) {
+                audioRecord?.let { recorder -> runCatching { recorder.stop() } }
+            }
+        }
     }
 
     override fun close() {
