@@ -25,7 +25,7 @@ class ServiceManifestVerifierTest {
 
     @Test
     fun rejectsModifiedPayloadAndSignature() {
-        val modifiedPayload = envelope.replace("offline-bootstrap-1", "offline-bootstrap-2")
+        val modifiedPayload = envelope.replaceFirst("eyJz", "fyJz")
         assertThrows(ServiceManifestException::class.java) {
             ServiceManifestVerifier.verify(
                 modifiedPayload,
