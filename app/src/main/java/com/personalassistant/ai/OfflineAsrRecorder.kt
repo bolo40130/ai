@@ -13,7 +13,7 @@ class OfflineAsrRecorder(
     private val sampleRate: Int = SAMPLE_RATE,
     private val maxDurationSeconds: Int = MAX_DURATION_SECONDS,
     private val vadDetectorFactory: (() -> TenVadDetector?)? = null,
-    private val audioSessionFactory: (() -> VoiceAudioSession)? = null
+    private val audioSessionFactory: (((() -> Unit)) -> VoiceAudioSession)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     // Remains true until native capture resources and the terminal callback are finished.
@@ -82,8 +82,10 @@ class OfflineAsrRecorder(
                     vadDetector = runCatching { vadDetectorFactory?.invoke() }.getOrNull()
                     if (!recording.get()) throw InterruptedException("录音已取消。")
                     if (audioSessionFactory != null) {
-                        audioSession = audioSessionFactory.invoke()
-                            ?: throw IllegalStateException("无法初始化录音音频会话。")
+                        audioSession = audioSessionFactory.invoke {
+                            recording.set(false)
+                            runCatching { recorder.stop() }
+                        }
                         check(audioSession.acquire()) {
                             "无法获取语音录音音频焦点，请关闭其他通话或录音应用后重试。"
                         }
