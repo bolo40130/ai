@@ -440,10 +440,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
         val initialDeepSeekCredentials = runCatching { deepSeekSettingsStore.load() }.getOrNull()
-        deepSeekTutorClient = DeepSeekTutorClient(
-            proxyBaseUrl = initialDeepSeekCredentials?.proxyBaseUrl.orEmpty(),
-            sessionTokenProvider = { runCatching { deepSeekSettingsStore.load()?.accessToken }.getOrNull() }
-        )
+        deepSeekTutorClient = createDeepSeekTutorClient(initialDeepSeekCredentials?.proxyBaseUrl.orEmpty())
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
@@ -976,9 +973,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         deepSeekStatus = TextView(this).apply {
             textSize = 13f
             text = if (initialDeepSeekCredentials != null) {
-                "代理配置已加密保存。启用后，聊天内容会发送到你配置的代理服务。"
+                "测试服务地址已加密保存。首次使用时会自动注册本机身份并获取短期授权。"
             } else {
-                "尚未配置代理。需要个人部署的 HTTPS Worker 地址和独立访问令牌；DeepSeek API Key 只保存在服务器。"
+                "云端教学服务尚未配置。正式版本将自动发现托管服务；当前开发阶段可配置测试服务地址。"
             }
         }
         toolsContent.addView(deepSeekStatus)
@@ -2928,6 +2925,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun createDeepSeekTutorClient(baseUrl: String): DeepSeekTutorClient {
+        val appContext = applicationContext
+        return DeepSeekTutorClient(
+            proxyBaseUrl = baseUrl,
+            sessionTokenProvider = {
+                DeviceEnrollmentClient(appContext, baseUrl).ensureSession().token
+            },
+            installIdProvider = {
+                DeviceIdentityStore(appContext).installId()
+            }
+        )
+    }
+
     private fun showDeepSeekSetupDialog() {
         val saved = runCatching { deepSeekSettingsStore.load() }.getOrNull()
         val proxyInput = EditText(this).apply {
@@ -2936,22 +2946,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(saved?.proxyBaseUrl.orEmpty())
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
-        val tokenInput = EditText(this).apply {
-            hint = "Worker 独立访问令牌（至少 32 位）"
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(TextView(this@MainActivity).apply {
-                text = "填写个人部署的 Cloudflare Worker HTTPS 地址和单独生成的 APP_ACCESS_TOKEN。不要填写 DeepSeek API Key。配置会用 Android Keystore 加密保存在本机。"
+                text = "当前开发阶段只需填写测试 Worker 的 HTTPS 基础地址。正式版本将自动发现托管服务，无需填写 API Key 或访问令牌；本机会自动注册设备身份并获取短期授权。"
                 textSize = 13f
             })
             addView(proxyInput)
-            addView(tokenInput)
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("配置 DeepSeek 教师服务")
@@ -2962,21 +2966,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 try {
-                    val token = tokenInput.text.toString().trim().ifBlank { saved?.accessToken.orEmpty() }
                     deepSeekSettingsStore.save(
-                        DeepSeekTutorCredentials(proxyInput.text.toString().trim(), token)
+                        DeepSeekTutorCredentials(proxyInput.text.toString().trim())
                     )
                     deepSeekTutorClient.close()
                     val credentials = deepSeekSettingsStore.load()!!
-                    deepSeekTutorClient = DeepSeekTutorClient(
-                        proxyBaseUrl = credentials.proxyBaseUrl,
-                        sessionTokenProvider = { runCatching { deepSeekSettingsStore.load()?.accessToken }.getOrNull() }
-                    )
+                    deepSeekTutorClient = createDeepSeekTutorClient(credentials.proxyBaseUrl)
                     deepSeekSettingsStore.setPreferred(true)
                     cloudAiSettingsStore.setCloudPreferred(false)
                     deepSeekModeButton.text = "DeepSeek 教师：已启用"
                     cloudModeButton.text = "聊天模式：仅本地 AI"
-                    deepSeekStatus.text = "DeepSeek 代理配置已通过 Android Keystore 加密保存并启用。"
+                    deepSeekStatus.text = "测试服务地址已加密保存；设备注册和短期会话授权将在首次请求时自动完成。"
                     dialog.dismiss()
                 } catch (error: Exception) {
                     proxyInput.error = error.message ?: "代理配置无效"
@@ -3077,7 +3077,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else null
         if (deepSeekPreferred && deepSeekCredentials == null) {
             closeChatLease(chatLease)
-            engineStatus.text = "DeepSeek 教师尚未配置，请先在工具设置中填写 HTTPS 代理地址和访问令牌。"
+            engineStatus.text = "DeepSeek 教师服务尚未配置，请先完成托管服务连接。"
             refreshCancelButtonState()
             return
         }
