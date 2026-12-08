@@ -6959,10 +6959,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     } finally {
                                         embedding.fill(0f)
                                     }
-                                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                                    if (playbackEpoch == streamEpoch) {
-                                        playClonedAudio(audio, expectedEpoch = playbackEpoch)
-                                    } else {
+                                    try {
+                                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                                        if (playbackEpoch == streamEpoch) {
+                                            playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                                        }
+                                    } finally {
+                                        // Wipe generated PCM even when AudioTrack playback throws.
                                         audio.fill(0f)
                                     }
                                 } catch (error: Throwable) {
@@ -7055,10 +7058,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } finally {
                             embedding.fill(0f)
                         }
-                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                        if (playbackEpoch == streamEpoch) {
-                            playClonedAudio(audio, expectedEpoch = playbackEpoch)
-                        } else {
+                        try {
+                            if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                            if (playbackEpoch == streamEpoch) {
+                                playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                            }
+                        } finally {
+                            // Wipe generated PCM even when AudioTrack playback throws.
                             audio.fill(0f)
                         }
                         runOnUiThread {
