@@ -5774,6 +5774,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             toggleOfflineAsrRecording()
             return
         }
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
+        ) {
+            engineStatus.text = "请先结束当前回复或等待中的消息，再开始新的语音对话。"
+            return
+        }
         if (!asrModelManager.isInstalled()) {
             asrStatus.text = "请先下载并安装离线 Whisper 模型，再使用语音对话。"
             engineStatus.text = "语音对话需要本机 Whisper；录音和识别不会上传。"
