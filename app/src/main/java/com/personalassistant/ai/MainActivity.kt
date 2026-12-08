@@ -8326,6 +8326,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
+        finishVoiceConversationTurn()
         // A queued request must not acquire the microphone after the Activity
         // moves to the background. Handle both still-pending requests and the
         // narrow grant-to-main-thread handoff window.
