@@ -129,8 +129,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speechInputButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
+    private lateinit var tutorImageEditRow: LinearLayout
+    private lateinit var tutorImageRotateButton: Button
+    private lateinit var tutorImageCropButton: Button
     private var tutorImagePreviewBitmap: Bitmap? = null
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder = OfflineAsrRecorder()
@@ -1499,6 +1503,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(tutorImagePreview, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
             topMargin = dp(7)
         })
+        tutorImageRotateButton = Button(this).apply {
+            text = "旋转 90°"
+            setOnClickListener { rotateTutorImage() }
+        }
+        tutorImageCropButton = Button(this).apply {
+            text = "裁剪图片"
+            setOnClickListener { chooseTutorImageCrop() }
+        }
+        tutorImageEditRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        controls.addView(tutorImageEditRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -2795,6 +2817,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tutorImagePreview.setImageDrawable(null)
             tutorImagePreview.visibility = View.GONE
         }
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.GONE
     }
 
     private fun showTutorImagePreview(image: PreparedTutorImage) {
@@ -2812,6 +2835,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorImagePreviewBitmap = preview
         tutorImagePreview.setImageBitmap(preview)
         tutorImagePreview.visibility = View.VISIBLE
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.VISIBLE
+    }
+
+    private fun rotateTutorImage() {
+        transformPendingTutorImage("正在旋转图片…") { source ->
+            TutorImageEditor.rotate(source, 90)
+        }
+    }
+
+    private fun chooseTutorImageCrop() {
+        if (pendingTutorImage == null || tutorImageEditing) return
+        val ratios = arrayOf("正方形 1:1（中心裁剪）", "横向 4:3（中心裁剪）", "宽幅 16:9（中心裁剪）", "纵向 3:4（中心裁剪）")
+        val values = floatArrayOf(1f, 4f / 3f, 16f / 9f, 3f / 4f)
+        AlertDialog.Builder(this)
+            .setTitle("裁剪图片")
+            .setItems(ratios) { _, which ->
+                if (which in values.indices) {
+                    val ratio = values[which]
+                    transformPendingTutorImage("正在按 ${ratios[which]} 裁剪…") { source ->
+                        TutorImageEditor.cropCenter(source, ratio)
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun transformPendingTutorImage(
+        progressText: String,
+        transform: (Bitmap) -> Bitmap
+    ) {
+        val source = pendingTutorImage ?: return
+        if (tutorImageEditing) return
+        tutorImageEditing = true
+        tutorImageButton.isEnabled = false
+        tutorImageRotateButton.isEnabled = false
+        tutorImageCropButton.isEnabled = false
+        engineStatus.text = progressText
+        try {
+            tutorImageExecutor.execute {
+                var decoded: Bitmap? = null
+                var transformed: Bitmap? = null
+                var prepared: PreparedTutorImage? = null
+                try {
+                    decoded = BitmapFactory.decodeByteArray(source.bytes, 0, source.bytes.size)
+                        ?: throw IllegalStateException("无法读取待编辑图片，请重新选择。")
+                    val result = transform(decoded!!)
+                    if (result !== decoded) transformed = result
+                    prepared = TutorImagePreprocessor.prepare(result)
+                    runOnUiThread {
+                        val replacement = prepared
+                        prepared = null
+                        if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
+                            replacement?.clear()
+                            return@runOnUiThread
+                        }
+                        pendingTutorImage = replacement
+                        source.clear()
+                        showTutorImagePreview(replacement)
+                        tutorImageButton.text = "图片已选 · 点击移除"
+                        tutorImageButton.isEnabled = true
+                        tutorImageRotateButton.isEnabled = true
+                        tutorImageCropButton.isEnabled = true
+                        tutorImageEditing = false
+                        engineStatus.text = "图片编辑完成（${replacement.width}×${replacement.height}）。点击“发送”后才会上传；也可继续旋转、裁剪或移除。"
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            tutorImageEditing = false
+                            tutorImageButton.isEnabled = true
+                            tutorImageRotateButton.isEnabled = true
+                            tutorImageCropButton.isEnabled = true
+                            engineStatus.text = error.message ?: "图片编辑失败，原图仍保留。"
+                        }
+                    }
+                } finally {
+                    prepared?.clear()
+                    if (transformed != null && transformed !== decoded && !transformed!!.isRecycled) transformed!!.recycle()
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            tutorImageEditing = false
+            tutorImageButton.isEnabled = true
+            tutorImageRotateButton.isEnabled = true
+            tutorImageCropButton.isEnabled = true
+            engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
+        }
     }
 
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
@@ -2882,7 +2994,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
-                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB），发送前可移除。"
+                        tutorImageEditRow.visibility = View.VISIBLE
+                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
@@ -2916,6 +3029,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
+        if (tutorImageEditing) {
+            engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            return
+        }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
             (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) || memorySendInProgress) {
             queuedChatLease?.close()
