@@ -2590,6 +2590,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nativeTtsLoadInProgress = true
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
+        val initialTtsSnapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canKeepTtsResident(initialTtsSnapshot)) {
+            nativeTtsLoadInProgress = false
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            loadLease.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "稍后重试本地语音模型"
+            engineStatus.text = "当前可用内存或设备温度不适合加载 ZONOS3。请释放内存或等待设备冷却后重试。"
+            return
+        }
         engineStatus.text = "正在检查设备内存与温度，并决定是否需要释放其他模型…"
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.TTS,
