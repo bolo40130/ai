@@ -33,17 +33,32 @@ internal object ModelPerformanceAdvisor {
         else -> "未知"
     }
 
-    /** Keep chat and Whisper resident together only when Android reports safe memory headroom. */
-    fun canKeepChatAndAsrResident(snapshot: ModelDeviceSnapshot): Boolean =
-        !snapshot.lowMemory && snapshot.availableMemoryMb >= 2_500
+    /**
+     * When TTS is already resident, allow the three-runtime voice path only with
+     * at least 1.5 GB free and a cool device. Without TTS, chat + Whisper use a
+     * 2.5 GB headroom threshold and tolerate moderate thermal status.
+     */
+    fun canKeepChatAndAsrResident(snapshot: ModelDeviceSnapshot): Boolean {
+        val minimumMemoryMb = if (snapshot.ttsResident) 1_500 else 2_500
+        val maximumThermal = if (snapshot.ttsResident) THERMAL_LIGHT else THERMAL_MODERATE
+        return !snapshot.lowMemory &&
+            snapshot.availableMemoryMb >= minimumMemoryMb &&
+            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= maximumThermal)
+    }
 
     fun canProbeAsr(snapshot: ModelDeviceSnapshot): Boolean =
-        canKeepChatAndAsrResident(snapshot) &&
-            (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= THERMAL_MODERATE)
+        canKeepChatAndAsrResident(snapshot)
 
+    /** Preflight threshold before adding the large TTS runtime to other models. */
     fun canProbeTts(snapshot: ModelDeviceSnapshot): Boolean =
         !snapshot.lowMemory &&
             snapshot.availableMemoryMb >= 6_000 &&
+            snapshot.thermalStatus in THERMAL_NONE..THERMAL_LIGHT
+
+    /** Post-load safety check; unlike preflight this measures remaining headroom. */
+    fun canKeepTtsResident(snapshot: ModelDeviceSnapshot): Boolean =
+        !snapshot.lowMemory &&
+            snapshot.availableMemoryMb >= 1_500 &&
             snapshot.thermalStatus in THERMAL_NONE..THERMAL_LIGHT
 
     fun recommendation(
