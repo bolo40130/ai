@@ -40,9 +40,9 @@ internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
  * Response: server-sent events with content deltas and optional safe URL citations.
  */
 class DeepSeekTutorClient(
-    private val proxyBaseUrl: String,
-    private val sessionTokenProvider: () -> String?,
-    private val installIdProvider: () -> String?
+    private val proxyBaseUrlProvider: () -> String,
+    private val sessionTokenProvider: (String) -> String?,
+    private val installIdProvider: (String) -> String?
 ) {
     data class TutorCitation(
         val title: String,
@@ -96,9 +96,10 @@ class DeepSeekTutorClient(
                 var receivedContent = false
                 val terminal = AtomicBoolean(false)
                 try {
+                    val proxyBaseUrl = proxyBaseUrlProvider()
                     val endpoint = buildEndpoint(proxyBaseUrl)
-                    val token = sessionTokenProvider()?.trim().orEmpty()
-                    val installId = installIdProvider()?.trim().orEmpty()
+                    val token = sessionTokenProvider(proxyBaseUrl)?.trim().orEmpty()
+                    val installId = installIdProvider(proxyBaseUrl)?.trim().orEmpty()
                     require(installId.length in 16..64 && installId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
                         "设备安装身份不可用，请重新启动应用。"
                     }
