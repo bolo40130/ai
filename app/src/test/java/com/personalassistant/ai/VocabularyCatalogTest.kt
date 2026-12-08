@@ -10,18 +10,18 @@ class VocabularyCatalogTest {
     @Test
     fun expandedCatalogCoversAllCefrLevelsAndUsefulHighFrequencyCategories() {
         val entries = VocabularyCatalog.entries
-        assertEquals(736, entries.size)
+        assertEquals(776, entries.size)
         assertTrue(entries.isNotEmpty())
         VocabularyLevel.values().forEach { level ->
             assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
         }
-        assertEquals(195, entries.count { it.level == VocabularyLevel.A1.name })
+        assertEquals(205, entries.count { it.level == VocabularyLevel.A1.name })
         assertEquals(155, entries.count { it.level == VocabularyLevel.A1.name && it.partOfSpeech != "高频句型" })
-        assertEquals(181, entries.count { it.level == VocabularyLevel.A2.name })
+        assertEquals(191, entries.count { it.level == VocabularyLevel.A2.name })
         assertEquals(141, entries.count { it.level == VocabularyLevel.A2.name && it.partOfSpeech != "高频句型" })
-        assertEquals(180, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(190, entries.count { it.level == VocabularyLevel.B1.name })
         assertEquals(140, entries.count { it.level == VocabularyLevel.B1.name && it.partOfSpeech != "高频句型" })
-        assertEquals(180, entries.count { it.level == VocabularyLevel.B2.name })
+        assertEquals(190, entries.count { it.level == VocabularyLevel.B2.name })
         assertEquals(140, entries.count { it.level == VocabularyLevel.B2.name && it.partOfSpeech != "高频句型" })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
@@ -105,15 +105,15 @@ class VocabularyCatalogTest {
         val phrases = entries.filter { it.partOfSpeech == "高频句型" }
         val words = entries.filter { it.partOfSpeech != "高频句型" }
         assertEquals(576, words.size)
-        assertEquals(160, phrases.size)
+        assertEquals(200, phrases.size)
         VocabularyLevel.values().forEach { level ->
             val levelPhrases = phrases.filter { it.level == level.name }
-            assertEquals("Unexpected sentence-pattern count for ${level.name}", 40, levelPhrases.size)
-            assertEquals((1..40).toList(), levelPhrases.map { it.frequencyRank }.sorted())
+            assertEquals("Unexpected sentence-pattern count for ${level.name}", 50, levelPhrases.size)
+            assertEquals((1..50).toList(), levelPhrases.map { it.frequencyRank }.sorted())
             assertTrue(levelPhrases.all { it.id.startsWith("phrase_${level.name}_") })
         }
         assertTrue(phrases.all { it.category == VocabularyCategory.EXPRESSIONS.name })
-        assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") })
+        assertTrue(phrases.all { it.italian.endsWith("?") || it.italian.endsWith(".") || it.italian.endsWith("!") })
         assertTrue(phrases.all { it.chinese.isNotBlank() && it.example.isNotBlank() })
     }
 
