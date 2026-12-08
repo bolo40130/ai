@@ -3565,11 +3565,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
-                if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
-                else replyBubble.text = partial
-                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                refreshCancelButtonState()
-                engineStatus.text = when {
+                val failureMessage = when {
                     !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
                     localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
                     imageAttached -> "图片教学需要可用的 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
@@ -3578,6 +3574,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
                     else -> "联网教学请求失败：${error.message ?: "未知错误"}"
                 }
+                replyBubble.text = if (partial.isBlank()) failureMessage else partial
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                refreshCancelButtonState()
+                engineStatus.text = failureMessage
             }
         }
 
