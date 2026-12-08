@@ -3519,6 +3519,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (!activityDestroyed) engineStatus.text = "云端不可用，正在使用本地模型继续回复…"
                 }
+                // A failed remote attempt may have emitted source metadata without answer text.
+                // Do not attach those remote citations to the subsequent local-only answer.
+                tutorCitations.clear()
                 localEngine.sendStreaming(
                     message,
                     memoryContext = memoryContext,
