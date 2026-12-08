@@ -3654,11 +3654,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /**
-     * Stop audio output when the Activity leaves the foreground without cancelling
-     * an unrelated chat generation. Pending TTS leases are cancelled as well, so
-     * a queued manual read cannot begin speaking after the app is backgrounded.
-     */
     /** Invalidate an in-flight ZONOS3 decode at its next generated-frame boundary. */
     private fun invalidateNativeSpeechGeneration() {
         val cancelledEpoch = streamEpoch
@@ -3670,6 +3665,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Stop audio output when the Activity leaves the foreground without cancelling
+     * an unrelated chat generation. Pending TTS leases are cancelled as well, so
+     * a queued manual read cannot begin speaking after the app is backgrounded.
+     */
     private fun stopSpeechOutputForBackground() {
         if (pendingTtsRequest != null && pendingTtsRequest?.isPending == true) {
             pendingTtsRequest?.cancel()
