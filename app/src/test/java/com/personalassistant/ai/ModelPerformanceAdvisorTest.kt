@@ -54,8 +54,8 @@ class ModelPerformanceAdvisorTest {
     }
 
     @Test fun allowsTtsAttemptWhenLoadedPeersCanBeEvictedButRequiresHeadroomBeforeLoad() {
-        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, ttsResident = false)))
-        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, ttsResident = false).copy(chatResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500).copy(chatResident = false, asrResident = false)))
+        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500).copy(chatResident = true, asrResident = true)))
         assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, lowMemory = true)))
         assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
         assertTrue(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_500)))
