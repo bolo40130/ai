@@ -3,6 +3,7 @@ package com.personalassistant.ai
 import java.math.BigInteger
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -40,6 +41,15 @@ class DeviceEnrollmentCryptoTest {
         assertThrows(IllegalArgumentException::class.java) {
             ecdsaDerToP1363(byteArrayOf(0x30, 0x02, 0x02, 0x00))
         }
+    }
+
+
+    @Test
+    fun base64UrlEncodingRoundTripsWithoutPadding() {
+        val bytes = ByteArray(32) { (it * 7).toByte() }
+        val encoded = encodeBase64Url(bytes)
+        assertFalse(encoded.contains("="))
+        assertArrayEquals(bytes, decodeBase64Url(encoded))
     }
 
     @Test

@@ -1,0 +1,47 @@
+name: Publish signed service manifest
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_version:
+        description: Optional manifest version label
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-service-manifest
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate signed manifest
+        env:
+          SERVICE_MANIFEST_PRIVATE_JWK: ${{ secrets.SERVICE_MANIFEST_PRIVATE_JWK }}
+          TUTOR_SERVICE_BASE_URL: ${{ secrets.TUTOR_SERVICE_BASE_URL }}
+          SERVICE_MANIFEST_VERSION: ${{ inputs.manifest_version }}
+          MINIMUM_APP_VERSION_CODE: "1"
+        run: node backend/deepseek-proxy/scripts/build-service-manifest.mjs
+      - name: Publish manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add service-manifest.json
+          if git diff --cached --quiet; then
+            echo "Manifest is unchanged."
+            exit 0
+          fi
+          git commit -m "chore: publish signed service manifest"
+          git push origin HEAD:main

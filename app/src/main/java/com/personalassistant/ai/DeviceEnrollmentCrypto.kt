@@ -1,14 +1,13 @@
 package com.personalassistant.ai
 
-import android.util.Base64
 import java.math.BigInteger
 import java.security.interfaces.ECPublicKey
 
 internal fun encodeBase64Url(bytes: ByteArray): String =
-    Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
 internal fun decodeBase64Url(value: String): ByteArray =
-    Base64.decode(value, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    java.util.Base64.getUrlDecoder().decode(value)
 
 internal fun ecCoordinateToBytes(value: BigInteger, size: Int = 32): ByteArray {
     val encoded = value.toByteArray()
@@ -64,4 +63,38 @@ private fun readDerLength(bytes: ByteArray, start: Int): Pair<Int, Int> {
     for (index in 0 until count) length = (length shl 8) or (bytes[start + 1 + index].toInt() and 0xff)
     require(length >= 0x80) { "Non-canonical DER length." }
     return length to (start + 1 + count)
+}
+
+
+/** Convert WebCrypto's 64-byte P1363 r||s signature to ASN.1 DER for JCA verification. */
+internal fun ecdsaP1363ToDer(signature: ByteArray, coordinateSize: Int = 32): ByteArray {
+    require(coordinateSize > 0 && signature.size == coordinateSize * 2) {
+        "Invalid P1363 ECDSA signature length."
+    }
+    fun integerBytes(input: ByteArray): ByteArray {
+        var first = 0
+        while (first < input.lastIndex && input[first] == 0.toByte()) first++
+        val trimmed = input.copyOfRange(first, input.size)
+        return if ((trimmed[0].toInt() and 0x80) != 0) byteArrayOf(0) + trimmed else trimmed
+    }
+    fun lengthBytes(length: Int): ByteArray {
+        require(length >= 0)
+        if (length < 0x80) return byteArrayOf(length.toByte())
+        val bytes = mutableListOf<Byte>()
+        var remaining = length
+        while (remaining > 0) {
+            bytes.add(0, (remaining and 0xff).toByte())
+            remaining = remaining ushr 8
+        }
+        require(bytes.size <= 2) { "ECDSA DER value is too large." }
+        return byteArrayOf((0x80 or bytes.size).toByte()) + bytes.toByteArray()
+    }
+    fun derInteger(value: ByteArray): ByteArray {
+        val positive = integerBytes(value)
+        return byteArrayOf(0x02) + lengthBytes(positive.size) + positive
+    }
+    val r = derInteger(signature.copyOfRange(0, coordinateSize))
+    val s = derInteger(signature.copyOfRange(coordinateSize, coordinateSize * 2))
+    val content = r + s
+    return byteArrayOf(0x30) + lengthBytes(content.size) + content
 }

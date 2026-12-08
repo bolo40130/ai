@@ -87,6 +87,22 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
         assertFalse(file.exists())
     }
 
+
+    @Test
+    fun clearingLegacyProxyConfigurationKeepsLearningPreferences() {
+        store.save(validCredentials())
+        store.setPreferred(true)
+        store.setDepth(TutorDepth.DEEP)
+
+        store.clearProxyConfiguration()
+
+        assertFalse(file.exists())
+        assertFalse(keyStore().containsAlias(KEY_ALIAS))
+        assertEquals(null, store.load())
+        assertTrue(store.isPreferred())
+        assertEquals(TutorDepth.DEEP, store.depth())
+    }
+
     @Test
     fun corruptedCiphertextFailsClosedAndPreservesOriginalFile() {
         store.save(validCredentials())
