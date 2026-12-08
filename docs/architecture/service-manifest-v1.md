@@ -29,6 +29,7 @@ If the signing key is rotated, update the public JWK pinned in the Android app a
 
 - Rejects invalid signatures, malformed payloads, expired manifests, future-issued manifests outside clock skew, unsupported schema versions, and app versions below the manifest minimum.
 - Rejects non-HTTPS tutor origins, embedded credentials, query strings, fragments, and non-origin paths.
+- Persists the highest accepted issue timestamp and payload digest; rejects older manifests and same-timestamp payload replacement to reduce signed-manifest rollback/replay risk.
 - Does not follow redirects when fetching the bootstrap manifest.
 - Caches a verified disabled manifest until it approaches expiry and backs off transient fetch failures for 30 seconds.
 - When the service is disabled or unavailable, cloud requests stop before enrollment or prompt/image transmission. Local vocabulary and offline speech remain available.
