@@ -64,9 +64,12 @@ class DeepSeekTutorSettingsStore(context: Context) {
                 val plain = cipher.doFinal(encrypted)
                 try {
                     val text = String(plain, Charsets.UTF_8)
-                    // Older development builds stored "URL\\nowner-token". Ignore the legacy token.
+                    // Older development builds stored "URL\\nowner-token". Rewrite the file
+                    // immediately so the retired owner token is no longer retained at rest.
+                    val hadLegacyToken = text.indexOf('\n') >= 0
                     val result = DeepSeekTutorCredentials(text.substringBefore('\n'))
                     validate(result)
+                    if (hadLegacyToken) save(result)
                     return result
                 } finally {
                     plain.fill(0)
