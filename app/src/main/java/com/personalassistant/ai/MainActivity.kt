@@ -8361,6 +8361,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
+            // Keep system TTS and the native AudioTrack speech path on the same
+            // media/speech routing semantics (Bluetooth, wired and device output).
+            val speechAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val audioAttributesResult = tts?.setAudioAttributes(speechAttributes)
+                ?: TextToSpeech.ERROR
+            if (audioAttributesResult == TextToSpeech.ERROR) {
+                if (::engineStatus.isInitialized) {
+                    engineStatus.text = "系统语音音频路由配置失败，将使用系统默认音频属性。"
+                }
+            }
             tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
