@@ -1,4 +1,5 @@
-import { handleDeviceEnrollment, authenticateDeviceSession } from "./device-enrollment.js";
+import { DeviceSessionRegistry, handleDeviceEnrollment, authenticateDeviceSession } from "./device-enrollment.js";
+export { DeviceSessionRegistry };
 
 const ENDPOINT = "/v1/tutor/chat/completions";
 const PROVIDER_URL = "https://api.deepseek.com/chat/completions";
@@ -411,6 +412,16 @@ export default {
       return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
     }
     if (limitResponse.status === 429) return jsonError(429, "rate_limited", "请求过于频繁，请稍后再试。");
+    let installLimitResponse;
+    try {
+      const installLimiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("tutor-install:" + installId));
+      installLimitResponse = await installLimiter.fetch("https://rate-limit/check");
+    } catch {
+      return jsonError(503, "rate_limiter_unavailable", "安全限流服务暂不可用，请稍后重试。");
+    }
+    if (installLimitResponse.status === 429) {
+      return jsonError(429, "rate_limited", "此设备的联网教学请求过于频繁，请稍后再试。");
+    }
 
     const maxOutputTokens = payload.mode === "deep" ? 8192 : 4096;
     const inputTokenUpperBound = maximumInputTokensForRequest(maxOutputTokens);
