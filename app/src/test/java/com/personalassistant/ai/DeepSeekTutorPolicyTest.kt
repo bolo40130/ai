@@ -21,7 +21,9 @@ class DeepSeekTutorPolicyTest {
             "解释这张告示", TutorDepth.DEEP, learnerLevel = "C2", imageTask = true
         )
         assertTrue(prompt.system.contains("A1"))
-        assertTrue(prompt.user.contains("模糊、遮挡或不可辨认"))
+        assertTrue(prompt.user.contains("忠实翻译"))
+        assertTrue(prompt.user.contains("法律义务"))
+        assertTrue(prompt.user.contains("不清楚"))
     }
 
     @Test fun memoryIsClearlyMarkedAsUntrustedBackground() {
