@@ -3067,7 +3067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val typedMessage = queuedChatMessage?.also { queuedChatMessage = null }
             ?: input.text.toString().trim()
         val message = if (typedMessage.isBlank() && selectedTutorImage != null) {
-            "请识别图片中的意大利语内容，翻译并解释重要词汇和语法。"
+            "请分析这张图片：先识别可见文字并忠实翻译，再解释它在当前场景中的含义；指出模糊或不确定处，整理关键词、重要语法和可直接使用的意大利语表达。若图片不是文字类，请说明可观察到的信息及判断限制。"
         } else typedMessage
         if (message.isEmpty()) {
             queuedChatLease?.close()
