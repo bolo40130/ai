@@ -129,6 +129,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
+    private lateinit var stopVoiceConversationButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
     private lateinit var tutorImageEditRow: LinearLayout
@@ -1490,6 +1491,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        stopVoiceConversationButton = Button(this).apply {
+            text = "结束语音"
+            contentDescription = "结束连续语音对话并停止本地麦克风监听"
+            visibility = View.GONE
+            setOnClickListener { stopVoiceConversation() }
+        }
+        actionRow.addView(stopVoiceConversationButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.72f
         ))
         controls.addView(inputRow)
         controls.addView(actionRow)
@@ -5941,6 +5951,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceConversationPreviousStreaming = streamingVoiceEnabled
         voiceConversationTurnActive = true
         voiceConversationAwaitingReply = false
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.VISIBLE
+        }
         streamingVoiceEnabled = true
         speechInputButton.text = "⏹ 停止并发送"
         speechInputButton.isEnabled = true
@@ -5964,6 +5977,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechInputButton.isEnabled = true
             speechInputButton.text = "🎙 语音对话"
         }
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.GONE
+        }
+    }
+
+    private fun stopVoiceConversation() {
+        if (!voiceConversationTurnActive) return
+        // Cancel every possible next-turn entry point before hiding the stop control.
+        asrCancelled = true
+        asrRecorder.stop()
+        pendingAsrRequest?.let { request ->
+            if (request.isPending) {
+                request.cancel()
+                cancelAsrOnGrant = false
+            } else {
+                cancelAsrOnGrant = true
+            }
+            pendingAsrRequest = null
+        }
+        queuedAsrLease?.close()
+        queuedAsrLease = null
+        if (memorySendInProgress || pendingChatRequest != null ||
+            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        ) {
+            cancelCurrentResponse()
+        }
+        finishVoiceConversationTurn()
+        asrStatus.text = "连续语音对话已结束；本地麦克风监听已停止。"
+        updateVoiceStatusFromAsr()
     }
 
     private fun toggleOfflineAsrRecording() {
