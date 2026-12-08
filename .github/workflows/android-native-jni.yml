@@ -3,10 +3,10 @@ name: Android native voice and TTS build
 on:
   # Validate the frozen integration branch's ARM64 native voice build.
   push:
-    branches: [fix/cloud-ai-usage-fallback-v1, feat/v1.1-native-tts-cancellation, feature/v1.1-deepseek-vision-teaching]
+    branches: [fix/cloud-ai-usage-fallback-v1, feat/v1.1-native-tts-cancellation, fix/native-ci-integration-branch-trigger, feature/v1.1-deepseek-vision-teaching]
   # Keep the final release gate for the approved integration PR.
   pull_request:
-    types: [closed]
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-native-apk:
-    if: github.event_name == 'push' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.base.ref == 'feature/v1.1-deepseek-vision-teaching') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
