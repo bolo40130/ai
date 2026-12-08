@@ -153,6 +153,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(files(sherpaOnnxAar))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
