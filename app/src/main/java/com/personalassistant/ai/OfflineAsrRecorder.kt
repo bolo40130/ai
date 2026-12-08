@@ -12,7 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class OfflineAsrRecorder(
     private val sampleRate: Int = SAMPLE_RATE,
     private val maxDurationSeconds: Int = MAX_DURATION_SECONDS,
-    private val vadDetectorFactory: (() -> TenVadDetector?)? = null
+    private val vadDetectorFactory: (() -> TenVadDetector?)? = null,
+    private val audioSessionFactory: (() -> VoiceAudioSession)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     // Remains true until native capture resources and the terminal callback are finished.
@@ -71,6 +72,7 @@ class OfflineAsrRecorder(
                 var failureMessage: String? = null
                 var endedBySilence = false
                 var vadDetector: TenVadDetector? = null
+                var audioSession: VoiceAudioSession? = null
                 val endpointDetector = SpeechTurnDetector(sampleRate = sampleRate)
                 val vadHop = ShortArray(TenVadDetector.HOP_SIZE)
                 var vadHopCount = 0
@@ -79,6 +81,14 @@ class OfflineAsrRecorder(
                     // library cannot be loaded, fall back to a conservative RMS gate.
                     vadDetector = runCatching { vadDetectorFactory?.invoke() }.getOrNull()
                     if (!recording.get()) throw InterruptedException("录音已取消。")
+                    if (audioSessionFactory != null) {
+                        audioSession = audioSessionFactory.invoke()
+                            ?: throw IllegalStateException("无法初始化录音音频会话。")
+                        check(audioSession.acquire()) {
+                            "无法获取语音录音音频焦点，请关闭其他通话或录音应用后重试。"
+                        }
+                        audioSession.attachEffects(recorder.audioSessionId)
+                    }
                     recorder.startRecording()
                     while (recording.get() && written < maxSamples) {
                         val count = recorder.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
@@ -139,6 +149,7 @@ class OfflineAsrRecorder(
                     shortBuffer.fill(0)
                     vadHop.fill(0)
                     runCatching { vadDetector?.close() }
+                    runCatching { audioSession?.close() }
                     runCatching { recorder.release() }
                     if (audioRecord === recorder) audioRecord = null
                 }
