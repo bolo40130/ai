@@ -44,6 +44,14 @@ export function sanitizeP256PublicJwk(value) {
   return { kty: "EC", crv: "P-256", x: value.x, y: value.y, ext: true };
 }
 
+function constantTimeStringMatch(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  let diff = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
 export function samePublicKey(a, b) {
   return !!a && !!b && a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
 }
@@ -293,7 +301,7 @@ export class DeviceSessionRegistry {
 
       if (path === "/issue") {
         if (!state.publicKeyJwk || state.revoked ||
-            typeof body.tokenHash !== "string" || body.tokenHash.length > 64 ||
+            typeof body.tokenHash !== "string" || body.tokenHash.length !== 43 || !BASE64URL_PATTERN.test(body.tokenHash) ||
             !Number.isSafeInteger(body.expiresAt) || body.expiresAt <= now ||
             body.expiresAt > now + SESSION_TTL_MS + 5000) {
           return json(409, { error: "session_cannot_be_issued" });
@@ -308,7 +316,7 @@ export class DeviceSessionRegistry {
         return json(200, {
           ok: !!state.publicKeyJwk && !state.revoked &&
             typeof body.tokenHash === "string" &&
-            body.tokenHash === state.tokenHash &&
+            constantTimeStringMatch(body.tokenHash, state.tokenHash) &&
             Number.isSafeInteger(state.expiresAt) && state.expiresAt > now
         });
       }
