@@ -8131,8 +8131,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 !TtsModelStore.isValid(decoder, TtsModelStore.decoder)
                             ) throw IllegalStateException("语音合成模型文件未通过完整性校验。")
                             if (nativeTtsReady) {
-                                ttsPassed = true
-                                ttsNote = "语音合成原本已驻留，检测到三模型共存。"
+                                val alreadyResident = captureModelDeviceSnapshot()
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(alreadyResident)
+                                ttsNote = if (ttsPassed) {
+                                    "语音合成原本已驻留，三种模型均驻留且内存/温度余量通过。"
+                                } else {
+                                    "语音合成已驻留，但三模型未全部驻留或当前内存/温度余量不足。"
+                                }
                             } else {
                                 mainHandler.post {
                                     if (!activityDestroyed) onUpdate("测试 2/2：聊天、语音识别已驻留，正在安全检查语音合成…", false)
@@ -8158,7 +8163,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ttsLoadMs = (System.nanoTime() - ttsLoadStartedAt) / 1_000_000L
                                 nativeTtsReady = true
                                 val duringThree = captureModelDeviceSnapshot()
-                                ttsPassed = ModelPerformanceAdvisor.canKeepTtsResident(duringThree)
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(duringThree)
                                 ttsNote = if (ttsPassed) {
                                     "三模型加载成功，测试期间内存和温度仍在可接受范围。"
                                 } else {
