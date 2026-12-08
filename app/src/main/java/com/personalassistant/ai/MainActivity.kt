@@ -139,7 +139,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder by lazy {
         OfflineAsrRecorder(
-            vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) }
+            vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) },
+            audioSessionFactory = { VoiceAudioSession(applicationContext) { asrRecorder.stop() } }
         )
     }
     private val asrExecutor = Executors.newSingleThreadExecutor()
