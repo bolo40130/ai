@@ -191,7 +191,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
     jlong current = g_cancelled_before_generation.load(std::memory_order_acquire);
     while (current < cancelled_before &&
            !g_cancelled_before_generation.compare_exchange_weak(
-               current, cancelled_before, std::memory_order_release, std::memory_order_acquire)) {
+               current, cancelled_before, std::memory_order_acq_rel, std::memory_order_acquire)) {
     }
 }
 
