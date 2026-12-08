@@ -704,8 +704,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLearningAction("情景角色扮演", "在餐厅、商店、交通和日常生活中进行逐轮意大利语对话") {
             prepareLearningPrompt("请和我进行意大利语情景角色扮演。根据 A1–B2 学习者水平逐步调整难度。你先扮演真实场景中的对话对象，每次只说一句自然的意大利语，等我回答后再继续；发现错误时先给出自然表达，再用中文简短解释。")
         }
-        addLearningAction("语法讲解与纠错", "用意大利语例句说明语法，并记录需要复习的错误") {
-            prepareLearningPrompt("请进行意大利语语法教学。先给我一道适合初中级学习者的题目，等我回答后指出错误、给出正确表达和中文解释，并补充一个生活化例句。一次只练一个知识点。")
+        addLearningAction("语法讲解与纠错", "用意大利语例句说明语法；确认后可手动保存纠错记录") {
+            prepareLearningPrompt("请进行意大利语语法教学。先给我一道适合初中级学习者的题目，等我回答后指出错误、给出正确表达和中文解释，并补充一个生活化例句。一次只练一个知识点。结束时整理原句、修正句和解释，并提醒我可在学习总览中手动保存；不要声称已自动保存。")
         }
         addLearningAction("阅读与写作练习", "阅读短篇意大利语文本，练习理解、造句和表达") {
             prepareLearningPrompt("请安排一组意大利语阅读与写作练习。先给我一段原创、难度适中的短文，不要立刻给中文翻译；随后一次问我一个理解问题，再让我写一句自己的意大利语表达，最后逐项纠正并用中文解释。")
@@ -1082,7 +1082,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(4), 0, dp(1))
         })
         asrCard.addView(TextView(this).apply {
-            text = "Whisper tiny · 意大利语 / 中文"
+            text = "Whisper tiny · 意大利语（中文辅助输入可选）"
             textSize = 12f
             setTextColor(0xFF718078.toInt())
         })
@@ -1162,7 +1162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(voiceStatus)
         toolsContent.addView(TextView(this).apply {
-            text = "请分别为中文和意大利语导入你本人的清晰语音，或已获明确授权的声音样本。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
+            text = "如需使用克隆声音，可导入你本人或已获明确授权的样本。意大利语档案用于意大利语朗读；中文档案仅在希望中文辅助解释也使用克隆声音时才需要。未准备的语言会回退系统语音。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
@@ -8578,7 +8578,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 if (savedHistory.isEmpty()) {
                     addViewMessage(
-                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                        "Benvenuto! Impariamo l'italiano passo dopo passo.\n欢迎！这里专注学习意大利语，中文只用于辅助解释和理解。",
                         false
                     )
                     addViewMessage(
