@@ -87,8 +87,9 @@ internal class DeviceSessionStore(context: Context) {
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            encrypted = cipher.doFinal(plain)
-            packed = cipher.iv + encrypted
+            val ciphertext = cipher.doFinal(plain)
+            encrypted = ciphertext
+            packed = cipher.iv + ciphertext
             output = file.startWrite()
             output.write(packed)
             file.finishWrite(output)
