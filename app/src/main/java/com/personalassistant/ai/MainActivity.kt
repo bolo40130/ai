@@ -1486,7 +1486,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         speechInputButton = Button(this).apply {
             text = "🎙 语音对话"
-            contentDescription = "Start a private local voice turn; silence detection stops recording and sends the transcript for a spoken reply"
+            contentDescription = "开始连续本地语音对话；静音后自动识别并发送，AI 回复播报后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
@@ -3404,7 +3404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             speechInputButton.isEnabled = true
                             speechInputButton.text = "🎙 正在准备下一轮"
                         }
-                        asrStatus.text = "上一轮回复已完成。请继续说话；检测到静音后会自动识别并发送下一轮。点击停止可结束语音对话。"
+                        asrStatus.text = "上一轮回复已完成。请继续说话；检测到静音后会自动识别并发送下一轮。点击“结束语音”可退出连续对话。"
                         updateVoiceStatusFromAsr()
                         startOfflineAsrRecording()
                     } else {
