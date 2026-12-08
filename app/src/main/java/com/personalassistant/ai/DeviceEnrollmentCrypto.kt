@@ -1,14 +1,13 @@
 package com.personalassistant.ai
 
-import android.util.Base64
 import java.math.BigInteger
 import java.security.interfaces.ECPublicKey
 
 internal fun encodeBase64Url(bytes: ByteArray): String =
-    Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
 internal fun decodeBase64Url(value: String): ByteArray =
-    Base64.decode(value, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    java.util.Base64.getUrlDecoder().decode(value)
 
 internal fun ecCoordinateToBytes(value: BigInteger, size: Int = 32): ByteArray {
     val encoded = value.toByteArray()
