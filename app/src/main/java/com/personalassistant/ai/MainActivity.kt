@@ -5884,7 +5884,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechInputButton.text = "⏹ 停止并发送"
         speechInputButton.isEnabled = true
         asrStatus.text = "正在准备本地语音活动检测；开始监听后，约 0.9 秒静音会自动结束本轮。也可再次点击停止。"
-updateVoiceStatusFromAsr()
+        updateVoiceStatusFromAsr()
         toggleOfflineAsrRecording()
     }
 
@@ -5910,33 +5910,33 @@ updateVoiceStatusFromAsr()
             asrRecorder.isRecording() -> {
                 speechInputButton.text = "正在整理录音…"
                 asrStatus.text = "录音已停止，正在准备本地识别…"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
                 asrRecorder.stop()
             }
             asrBusy -> {
                 asrCancelled = true
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
             }
             asrRecorder.isCaptureActive() -> {
                 speechInputButton.text = "正在整理录音…"
                 asrStatus.text = "本轮录音已结束，正在安全交付给本机识别…"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
             }
             pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
                 cancelAsrOnGrant = false
                 asrStatus.text = "已取消等待中的语音对话。"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
             pendingAsrRequest != null -> {
                 cancelAsrOnGrant = true
                 pendingAsrRequest = null
                 asrStatus.text = "已请求取消，正在结束资源交接…"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
             else -> startOfflineAsrRecording()
@@ -5999,7 +5999,7 @@ updateVoiceStatusFromAsr()
             queuedAsrLease?.close()
             queuedAsrLease = null
             asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始语音对话。"
-updateVoiceStatusFromAsr()
+            updateVoiceStatusFromAsr()
             finishVoiceConversationTurn()
             return
         }
@@ -6007,7 +6007,7 @@ updateVoiceStatusFromAsr()
             queuedAsrLease?.close()
             queuedAsrLease = null
             asrStatus.text = "尚未安装离线识别模型。请先下载约 116 MB 的离线中意语音模型。"
-updateVoiceStatusFromAsr()
+            updateVoiceStatusFromAsr()
             addViewMessage("语音对话需要先安装本机 Whisper 模型；安装后即可断网识别。", false)
             finishVoiceConversationTurn()
             return
@@ -6029,7 +6029,7 @@ updateVoiceStatusFromAsr()
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         if (lease == null) {
             asrStatus.text = "正在等待设备资源，获得资源后会自动开始录音…"
-updateVoiceStatusFromAsr()
+            updateVoiceStatusFromAsr()
             pendingAsrRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.OFFLINE_ASR,
                 onGranted = { grantedLease ->
@@ -6041,7 +6041,7 @@ updateVoiceStatusFromAsr()
                             scheduleOfflineAsrIdleEviction()
                             if (!activityDestroyed) {
                                 asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
-updateVoiceStatusFromAsr()
+                                updateVoiceStatusFromAsr()
                                 finishVoiceConversationTurn()
                             }
                         } else {
@@ -6057,7 +6057,7 @@ updateVoiceStatusFromAsr()
                         scheduleOfflineAsrIdleEviction()
                         if (!activityDestroyed) {
                             asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
-updateVoiceStatusFromAsr()
+                            updateVoiceStatusFromAsr()
                             finishVoiceConversationTurn()
                         }
                     }
@@ -6071,7 +6071,7 @@ updateVoiceStatusFromAsr()
         asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
         val selectedMode = asrMode
         asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
-updateVoiceStatusFromAsr()
+        updateVoiceStatusFromAsr()
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.ASR,
             onReady = {
@@ -6081,7 +6081,7 @@ updateVoiceStatusFromAsr()
                     releaseOfflineAsrLease()
                     if (!activityDestroyed) {
                         asrStatus.text = "离线识别已取消。"
-updateVoiceStatusFromAsr()
+                        updateVoiceStatusFromAsr()
                         finishVoiceConversationTurn()
                     }
                     return@prepareRuntimeFor
@@ -6089,7 +6089,7 @@ updateVoiceStatusFromAsr()
                 asrBusy = false
                 speechInputButton.text = "⏹ 停止并发送"
                 asrStatus.text = "正在本机录音（16 kHz 单声道）。检测到约 0.9 秒静音会自动结束；也可点击停止并发送。"
-updateVoiceStatusFromAsr()
+                updateVoiceStatusFromAsr()
                 asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
@@ -6101,7 +6101,7 @@ updateVoiceStatusFromAsr()
                         if (!activityDestroyed) {
                             if (asrFocusLost) {
                                 asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
-updateVoiceStatusFromAsr()
+                                updateVoiceStatusFromAsr()
                                 asrFocusLost = false
                             }
                             finishVoiceConversationTurn()
@@ -6114,7 +6114,7 @@ updateVoiceStatusFromAsr()
                     if (!activityDestroyed) {
                         speechInputButton.text = "取消识别"
                         asrStatus.text = "录音完成（" + (samples.size / 16000.0) + " 秒），正在本机识别…"
-updateVoiceStatusFromAsr()
+                        updateVoiceStatusFromAsr()
                     }
                 }
                 try {
@@ -6134,7 +6134,7 @@ updateVoiceStatusFromAsr()
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     asrStatus.text = "识别已取消。"
-updateVoiceStatusFromAsr()
+                                    updateVoiceStatusFromAsr()
                                 }
                             }
                         } else {
@@ -6159,7 +6159,7 @@ updateVoiceStatusFromAsr()
                                         if (voiceConversationTurnActive) "。识别文字已自动发送，正在生成语音回复。" else "。请检查文字后再发送。"
                                 } else {
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
-updateVoiceStatusFromAsr()
+                                    updateVoiceStatusFromAsr()
                                     finishVoiceConversationTurn()
                                 }
                             }
@@ -6203,7 +6203,7 @@ updateVoiceStatusFromAsr()
                     runOnUiThread {
                         if (!activityDestroyed) {
                     asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
-updateVoiceStatusFromAsr()
+                    updateVoiceStatusFromAsr()
                     finishVoiceConversationTurn()
                 }
                     }
@@ -6227,7 +6227,7 @@ updateVoiceStatusFromAsr()
                     onAutoStop = {
                         runOnUiThread {
                             if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
-updateVoiceStatusFromAsr()
+                            updateVoiceStatusFromAsr()
                         }
                     }
                 )
@@ -6241,7 +6241,7 @@ updateVoiceStatusFromAsr()
                 }
                 if (!activityDestroyed) {
                     asrStatus.text = "开始语音对话前无法释放其他模型：" + reason
-updateVoiceStatusFromAsr()
+                    updateVoiceStatusFromAsr()
                     finishVoiceConversationTurn()
                 }
             }
@@ -6357,6 +6357,7 @@ updateVoiceStatusFromAsr()
             } else {
                 addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
         }
