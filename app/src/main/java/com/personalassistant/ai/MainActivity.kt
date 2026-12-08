@@ -5768,7 +5768,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         streamingVoiceEnabled = true
         speechInputButton.text = "⏹ 停止并发送"
         speechInputButton.isEnabled = true
-        asrStatus.text = "正在本机监听。检测到说话后，约 0.9 秒静音会自动结束本轮；也可再次点击停止。"
+        asrStatus.text = "正在准备本地语音活动检测；开始监听后，约 0.9 秒静音会自动结束本轮。也可再次点击停止。"
         toggleOfflineAsrRecording()
     }
 
@@ -5865,14 +5865,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始离线识别。"
+            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始语音对话。"
+            finishVoiceConversationTurn()
             return
         }
         if (!asrModelManager.isInstalled()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
-            addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
+            asrStatus.text = "尚未安装离线识别模型。请先下载约 116 MB 的离线中意语音模型。"
+            addViewMessage("语音对话需要先安装本机 Whisper 模型；安装后即可断网识别。", false)
+            finishVoiceConversationTurn()
             return
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -5884,6 +5886,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (asrBusy || asrRecorder.isCaptureActive()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -5900,7 +5903,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             cancelAsrOnGrant = false
                             grantedLease.close()
                             scheduleOfflineAsrIdleEviction()
-                            if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                            if (!activityDestroyed) {
+                                asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedAsrLease = grantedLease
                             startOfflineAsrRecording()
@@ -5912,7 +5918,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingAsrRequest = null
                         cancelAsrOnGrant = false
                         scheduleOfflineAsrIdleEviction()
-                        if (!activityDestroyed) asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                        if (!activityDestroyed) {
+                            asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                            finishVoiceConversationTurn()
+                        }
                     }
                 }
             )
@@ -5931,14 +5940,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrCancelled = false
                     releaseOfflineAsrLease()
                     if (!activityDestroyed) {
-                        speechInputButton.text = "🎙 离线识别"
                         asrStatus.text = "离线识别已取消。"
+                        finishVoiceConversationTurn()
                     }
                     return@prepareRuntimeFor
                 }
                 asrBusy = false
-                speechInputButton.text = "⏹ 停止录音"
-                asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
+                speechInputButton.text = "⏹ 停止并发送"
+                asrStatus.text = "正在本机录音（16 kHz 单声道）。检测到约 0.9 秒静音会自动结束；也可点击停止并发送。"
                 asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
@@ -5992,7 +6001,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     } else 0.0
                                     asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } +
                                         " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms · RTF " +
-                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) + "。请检查文字后再发送。"
+                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) +
+                                        if (voiceConversationTurnActive) "。识别文字已自动发送，正在生成语音回复。" else "。请检查文字后再发送。"
                                 } else {
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
                                     finishVoiceConversationTurn()
@@ -6035,7 +6045,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrBusy = false
                     releaseOfflineAsrLease()
                     runOnUiThread {
-                        if (!activityDestroyed) asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                        if (!activityDestroyed) {
+                    asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                    finishVoiceConversationTurn()
+                }
                     }
                 }
             },
@@ -6063,8 +6076,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lease.close()
                 }
                 if (!activityDestroyed) {
-                    speechInputButton.text = "🎙 离线识别"
-                    asrStatus.text = "开始离线识别前无法释放其他模型：" + reason
+                    asrStatus.text = "开始语音对话前无法释放其他模型：" + reason
+                    finishVoiceConversationTurn()
                 }
             }
         )
@@ -8344,7 +8357,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         asrActivityForeground = true
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
-            speechInputButton.text = "🎙 离线识别"
+            speechInputButton.text = "🎙 语音对话"
         }
         if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
         if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
