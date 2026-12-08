@@ -180,10 +180,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadTtsRuntime(
 }
 
 
-/**
- * Generate one utterance from text and a 192-d MECT-B2 speaker embedding.
- * Returns mono float32 PCM at 44.1 kHz. Call from a worker thread.
- */
+// Lock-free cancellation signal; the active generation polls it at frame boundaries.
 extern "C" JNIEXPORT void JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
     JNIEnv *, jclass, jlong generation_id) {
