@@ -82,22 +82,23 @@ internal class DeviceSessionStore(context: Context) {
         require(session.token.length in 40..128 && session.expiresAt > System.currentTimeMillis())
         val plain = (session.expiresAt.toString() + "\n" + session.token).toByteArray(Charsets.UTF_8)
         var output: FileOutputStream? = null
+        var encrypted: ByteArray? = null
         var packed: ByteArray? = null
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            val encrypted = cipher.doFinal(plain)
+            encrypted = cipher.doFinal(plain)
             packed = cipher.iv + encrypted
             output = file.startWrite()
             output.write(packed)
             file.finishWrite(output)
             output = null
-            encrypted.fill(0)
         } catch (error: Exception) {
             if (output != null) file.failWrite(output)
             throw IllegalStateException("Unable to securely save the device session.", error)
         } finally {
             plain.fill(0)
+            encrypted?.fill(0)
             packed?.fill(0)
         }
     }
