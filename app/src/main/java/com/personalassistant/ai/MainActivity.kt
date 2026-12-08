@@ -3654,6 +3654,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Stop audio output when the Activity leaves the foreground without cancelling
+     * an unrelated chat generation. Pending TTS leases are cancelled as well, so
+     * a queued manual read cannot begin speaking after the app is backgrounded.
+     */
+    private fun stopSpeechOutputForBackground() {
+        if (pendingTtsRequest != null && pendingTtsRequest?.isPending == true) {
+            pendingTtsRequest?.cancel()
+            pendingTtsRequest = null
+            cancelTtsOnGrant = false
+        } else if (pendingTtsRequest != null) {
+            pendingTtsRequest = null
+            cancelTtsOnGrant = true
+        }
+        queuedTtsLease?.close()
+        queuedTtsLease = null
+        streamEpoch += 1L
+        activeSpeechBuffer = null
+        activeSpeechFlushRequested = null
+        val track = clonedAudioTrack
+        try {
+            track?.pause()
+            track?.flush()
+            track?.stop()
+        } catch (_: IllegalStateException) {
+            // The track may already be stopped or released.
+        }
+        try { tts?.stop() } catch (_: Throwable) {}
+        pendingTtsUtterances.values.forEach { it.countDown() }
+        pendingTtsUtterances.clear()
+        pendingManualTtsCompletions.values.forEach { it() }
+        pendingManualTtsCompletions.clear()
+    }
+
     private fun cancelSpeechPlayback() {
         if (pendingUserSendAfterModelLoad) {
             pendingUserSendAfterModelLoad = false
@@ -8369,6 +8403,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrActivityForeground = false
         asrCancelled = true
         if (voiceConversationTurnActive) cancelCurrentResponse()
+        else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
         // A queued request must not acquire the microphone after the Activity
         // moves to the background. Handle both still-pending requests and the
