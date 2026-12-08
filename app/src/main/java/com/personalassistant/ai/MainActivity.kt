@@ -570,7 +570,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setStroke(dp(1), 0xFFDCE9DF.toInt())
             }
         }
-        root.addView(engineStatus)
         pendingMemoryError?.let { engineStatus.text = it }
 
         val contentFrame = FrameLayout(this)
@@ -578,6 +577,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFF1F6F3.toInt())
         }
+        // Keep runtime feedback with the conversation instead of consuming space on every tab.
+        chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(5)
+        })
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
             visibility = View.GONE
@@ -589,7 +595,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val learningContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(12), dp(8), dp(28))
-            setBackgroundColor(0xFFF5F7F3.toInt())
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
         val learningOverview = TextView(this).apply {
             text = "正在读取学习进度…"
@@ -612,21 +618,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             elevation = dp(3).toFloat()
         }
         learningHero.addView(TextView(this).apply {
-            text = "IL TUO PERCORSO  ·  你的学习路径"
+            text = "IL TUO PERCORSO  ·  意大利语学习路径"
             textSize = 10f
             letterSpacing = 0.08f
             setTextColor(0xFFD8EDE2.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         learningHero.addView(TextView(this).apply {
-            text = "学习中心"
+            text = "意大利语学习中心"
             textSize = 24f
             setTextColor(0xFFFFFFFF.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(7), 0, dp(5))
         })
         learningHero.addView(TextView(this).apply {
-            text = "从 A1 到 B2，稳步积累词汇、复习记忆并记录进步。"
+            text = "从 A1 到 B2，循序练习词汇、语法、阅读、口语与真实生活表达。中文用于辅助理解。"
             textSize = 13f
             setTextColor(0xFFE4F1EA.toInt())
         })
@@ -648,6 +654,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 isClickable = true
                 isFocusable = true
+                contentDescription = "$title。$description"
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFFFFFFFF.toInt())
                     cornerRadius = dp(19).toFloat()
@@ -687,6 +694,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLearningAction("今日学习计划", "查看每日目标和任务完成情况") {
             showItalianStudyPlan()
         }
+        fun prepareLearningPrompt(prompt: String) {
+            // Learning actions enter the real chat workflow; they do not open mock lesson pages.
+            chatTabButton.performClick()
+            input.setText(prompt)
+            input.setSelection(input.text.length)
+            engineStatus.text = "练习内容已准备好。检查后点击发送，即可开始意大利语练习。"
+        }
+        addLearningAction("情景角色扮演", "在餐厅、商店、交通和日常生活中进行逐轮意大利语对话") {
+            prepareLearningPrompt("请和我进行意大利语情景角色扮演。根据 A1–B2 学习者水平逐步调整难度。你先扮演真实场景中的对话对象，每次只说一句自然的意大利语，等我回答后再继续；发现错误时先给出自然表达，再用中文简短解释。")
+        }
+        addLearningAction("语法讲解与纠错", "用意大利语例句说明语法；确认后可手动保存纠错记录") {
+            prepareLearningPrompt("请进行意大利语语法教学。先给我一道适合初中级学习者的题目，等我回答后指出错误、给出正确表达和中文解释，并补充一个生活化例句。一次只练一个知识点。结束时整理原句、修正句和解释，并提醒我可在学习总览中手动保存；不要声称已自动保存。")
+        }
+        addLearningAction("阅读与写作练习", "阅读短篇意大利语文本，练习理解、造句和表达") {
+            prepareLearningPrompt("请安排一组意大利语阅读与写作练习。先给我一段原创、难度适中的短文，不要立刻给中文翻译；随后一次问我一个理解问题，再让我写一句自己的意大利语表达，最后逐项纠正并用中文解释。")
+        }
+        addLearningAction("本地语音口语练习", "使用本机语音识别和语音回复进行意大利语交流") {
+            chatTabButton.performClick()
+            startVoiceConversationTurn()
+        }
+        addLearningAction("图片识字与场景学习", "拍摄菜单、路牌或商品标签，识别并学习真实意大利语") {
+            chatTabButton.performClick()
+            chooseTutorImage()
+        }
         learningScroll.addView(learningContent)
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -698,15 +729,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF203D4A.toInt(), 0xFF315B65.toInt())
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
             ).apply { cornerRadius = dp(22).toFloat() }
             elevation = dp(2).toFloat()
         }
         toolsHero.addView(TextView(this).apply {
-            text = "STRUMENTI  ·  TOOLS"
+            text = "STRUMENTI  ·  工具"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFFDCEBED.toInt())
+            setTextColor(0xFFD8EDE2.toInt())
         })
         toolsHero.addView(TextView(this).apply {
             text = "模型与工具中心"
@@ -718,7 +749,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsHero.addView(TextView(this).apply {
             text = "管理离线模型、语音功能、隐私和设备运行状态。"
             textSize = 13f
-            setTextColor(0xFFE4EFF0.toInt())
+            setTextColor(0xFFE4F1EA.toInt())
         })
         toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
@@ -792,10 +823,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
-            text = "Italiano · 中文"
+            text = "语音输入 / 朗读：意大利语"
+            contentDescription = "切换语音输入和朗读语言；中文仅作为辅助解释语言"
             setOnClickListener {
                 italianMode = !italianMode
-                text = if (italianMode) "Italiano · 中文（意大利语练习）" else "中文 · Italiano（中文模式）"
+                text = if (italianMode) "语音输入 / 朗读：意大利语" else "语音输入 / 朗读：中文辅助"
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
@@ -875,13 +907,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -899,13 +931,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "联网 AI（免费额度优先）"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -989,7 +1021,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "AI 意大利语教师 · DeepSeek"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(8))
         })
@@ -1050,7 +1082,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(4), 0, dp(1))
         })
         asrCard.addView(TextView(this).apply {
-            text = "Whisper tiny · 意大利语 / 中文"
+            text = "Whisper tiny · 意大利语（中文辅助输入可选）"
             textSize = 12f
             setTextColor(0xFF718078.toInt())
         })
@@ -1130,7 +1162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(voiceStatus)
         toolsContent.addView(TextView(this).apply {
-            text = "请分别为中文和意大利语导入你本人的清晰语音，或已获明确授权的声音样本。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
+            text = "如需使用克隆声音，可导入你本人或已获明确授权的样本。意大利语档案用于意大利语朗读；中文档案仅在希望中文辅助解释也使用克隆声音时才需要。未准备的语言会回退系统语音。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
@@ -1204,13 +1236,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "记忆与数据"
             textSize = 16f
-            setTextColor(0xFF243247.toInt())
+            setTextColor(0xFF244B39.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1243,41 +1275,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "设备性能与模型管理"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
-        toolsContent.addView(TextView(this).apply {
-            text = "意大利语学习工具"
-            textSize = 16f
-            setTextColor(0xFF243247.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(4)
-            }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "分级高频单词库 · A1 — B2"
-            setOnClickListener { showVocabularyNotebook() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "错词本 · 集中复习"
-            setOnClickListener { showVocabularyMistakes() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "学习总览 · 词汇 / 语法"
-            setOnClickListener { showItalianLearningDashboard() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "今日意大利语学习任务"
-            setOnClickListener { showItalianStudyPlan() }
-        })
-
         toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -1323,7 +1320,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFFFFFFFF.toInt())
                     cornerRadius = dp(19).toFloat()
-                    setStroke(dp(1), 0xFFE7EBF1.toInt())
+                    setStroke(dp(1), 0xFFE0EAE3.toInt())
                 }
                 elevation = dp(1).toFloat()
             }
@@ -1337,7 +1334,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "联网 AI（免费额度优先）",
             "我的声音（仅保存在本机）",
             "记忆与数据",
-            "意大利语学习工具"
         )
         toolItems.forEach { child ->
             // Identify actual section headings by their content, not text size:
@@ -1416,7 +1412,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 4, 0, 0)
         }
         input = EditText(this).apply {
-            hint = "发消息…  Italiano o 中文"
+            hint = "用意大利语练习，也可以用中文提问…"
             minLines = 1
             maxLines = 4
             minHeight = dp(48)
@@ -8598,7 +8594,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 if (savedHistory.isEmpty()) {
                     addViewMessage(
-                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                        "Benvenuto! Impariamo l'italiano passo dopo passo.\n欢迎！这里专注学习意大利语，中文只用于辅助解释和理解。",
                         false
                     )
                     addViewMessage(

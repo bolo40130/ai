@@ -31,6 +31,15 @@ class ItalianLearningPolicyTest {
     }
 
     @Test
+    fun learningModeKeepsItalianAsTheOnlyTargetLanguage() {
+        val prompt = ItalianLearningPolicy.systemInstruction(true, "日常生活")
+        assertTrue(prompt.contains("意大利语是唯一学习目标语言"))
+        assertTrue(prompt.contains("中文只用于辅助解释"))
+        assertTrue(prompt.contains("提升意大利语听、说、读、写能力"))
+        assertTrue(prompt.contains("不设计中文学习任务"))
+    }
+
+    @Test
     fun retrievedMemoryIsClearlySeparatedFromTheCurrentUserRequest() {
         val prompt = ItalianLearningPolicy.buildUserPrompt(
             "继续刚才的解释",
