@@ -1636,13 +1636,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onReady: () -> Unit,
         onFailure: (String) -> Unit
     ) {
-        val evictions = RuntimeResidencyPolicy.evictionsFor(target)
+        val evictions = RuntimeResidencyPolicy.evictionsFor(target).toMutableList()
+        var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
             if (activityDestroyed) {
                 onFailure("应用正在关闭")
                 return
             }
             if (index >= evictions.size) {
+                if (!memoryPressurePolicyApplied &&
+                    (target == RuntimeResidencyPolicy.Target.CHAT || target == RuntimeResidencyPolicy.Target.ASR)
+                ) {
+                    memoryPressurePolicyApplied = true
+                    // TTS has now been unloaded. Read live memory again before deciding
+                    // whether chat and Whisper can safely coexist on this device.
+                    val snapshot = captureModelDeviceSnapshot()
+                    val additionalEvictions = RuntimeResidencyPolicy.memoryPressureEvictionsFor(target, snapshot)
+                    if (additionalEvictions.isNotEmpty()) {
+                        engineStatus.text = "系统内存余量${ModelPerformanceAdvisor.memoryLabel(snapshot)}，正在轮流加载模型以避免内存压力…"
+                        evictions.addAll(additionalEvictions)
+                        evictAt(index)
+                        return
+                    }
+                }
                 onReady()
                 return
             }

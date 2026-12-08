@@ -33,9 +33,12 @@ internal object ModelPerformanceAdvisor {
         else -> "未知"
     }
 
+    /** Keep chat and Whisper resident together only when Android reports safe memory headroom. */
+    fun canKeepChatAndAsrResident(snapshot: ModelDeviceSnapshot): Boolean =
+        !snapshot.lowMemory && snapshot.availableMemoryMb >= 2_500
+
     fun canProbeAsr(snapshot: ModelDeviceSnapshot): Boolean =
-        !snapshot.lowMemory &&
-            snapshot.availableMemoryMb >= 2_500 &&
+        canKeepChatAndAsrResident(snapshot) &&
             (snapshot.thermalStatus < 0 || snapshot.thermalStatus <= THERMAL_MODERATE)
 
     fun canProbeTts(snapshot: ModelDeviceSnapshot): Boolean =
