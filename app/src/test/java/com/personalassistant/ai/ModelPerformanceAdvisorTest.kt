@@ -9,7 +9,8 @@ class ModelPerformanceAdvisorTest {
     private fun snapshot(
         available: Int = 8_000,
         lowMemory: Boolean = false,
-        thermal: Int = ModelPerformanceAdvisor.THERMAL_NONE
+        thermal: Int = ModelPerformanceAdvisor.THERMAL_NONE,
+        ttsResident: Boolean = false
     ) = ModelDeviceSnapshot(
         processPssMb = 900,
         availableMemoryMb = available,
@@ -17,7 +18,7 @@ class ModelPerformanceAdvisorTest {
         thermalStatus = thermal,
         chatResident = true,
         asrResident = true,
-        ttsResident = false
+        ttsResident = ttsResident
     )
 
     @Test fun classifiesMemoryPressureInPlainLanguage() {
@@ -41,6 +42,41 @@ class ModelPerformanceAdvisorTest {
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, lowMemory = true)))
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
         assertFalse(ModelPerformanceAdvisor.canProbeTts(snapshot(8_000, thermal = -1)))
+    }
+
+    @Test fun keepsChatAndAsrWithTtsOnlyWhenRemainingHeadroomIsSafe() {
+        assertTrue(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(1_500, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(1_499, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_000, thermal = -1, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_499, ttsResident = false)))
+        assertTrue(ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot(2_500, ttsResident = false)))
+    }
+
+    @Test fun allowsTtsAttemptWhenLoadedPeersCanBeEvictedButRequiresHeadroomBeforeLoad() {
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500).copy(chatResident = false, asrResident = false)))
+        assertTrue(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500).copy(chatResident = true, asrResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(1_500, lowMemory = true)))
+        assertFalse(ModelPerformanceAdvisor.canAttemptTtsLoad(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+        assertTrue(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_500)))
+        assertFalse(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_499)))
+        assertFalse(ModelPerformanceAdvisor.canStartTtsLoad(snapshot(2_500, lowMemory = true)))
+    }
+
+    @Test fun postLoadTtsSafetyRequiresRemainingMemoryAndCoolThermalState() {
+        assertTrue(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_500, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
+        assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_499, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT)))
+        assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE)))
+        assertTrue(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(1_500, thermal = -1)))
+        assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(8_000, lowMemory = true)))
+    }
+
+    @Test fun threeRuntimePassRequiresAllModelsAndSafeHeadroom() {
+        assertTrue(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = false)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_400, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true).copy(asrResident = false)))
     }
 
     @Test fun recommendsOnlyWhatWasActuallyTested() {

@@ -1625,14 +1625,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /**
      * Evicts incompatible native runtimes while the caller holds AppWorkGate.
-     * Chat and Whisper may remain resident together; cloned ZONOS3 TTS stays exclusive.
+     * Residency is chosen from current memory and thermal readings; TTS may
+     * coexist with chat and Whisper only when the device has sufficient headroom.
      */
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
         onReady: () -> Unit,
         onFailure: (String) -> Unit
     ) {
-        val evictions = RuntimeResidencyPolicy.evictionsFor(target).toMutableList()
+        val initialSnapshot = captureModelDeviceSnapshot()
+        val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
         var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
             if (activityDestroyed) {
@@ -1644,8 +1646,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     (target == RuntimeResidencyPolicy.Target.CHAT || target == RuntimeResidencyPolicy.Target.ASR)
                 ) {
                     memoryPressurePolicyApplied = true
-                    // TTS has now been unloaded. Read live memory again before deciding
-                    // whether chat and Whisper can safely coexist on this device.
+                    // Initial evictions have completed. Read live memory again before
+                    // deciding whether chat and Whisper can safely coexist on this device.
                     val snapshot = captureModelDeviceSnapshot()
                     val additionalEvictions = RuntimeResidencyPolicy.memoryPressureEvictionsFor(target, snapshot)
                     if (additionalEvictions.isNotEmpty()) {
@@ -2588,24 +2590,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nativeTtsLoadInProgress = true
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
-        engineStatus.text = if (localEngine.isReady) {
-            "正在释放聊天模型，为 ZONOS3 语音模型腾出内存…"
-        } else {
-            "正在检查设备内存并准备加载 ZONOS3…"
+        val initialTtsSnapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canAttemptTtsLoad(initialTtsSnapshot)) {
+            nativeTtsLoadInProgress = false
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            loadLease.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "稍后重试本地语音模型"
+            engineStatus.text = "当前可用内存或设备温度不适合加载 ZONOS3。请释放内存或等待设备冷却后重试。"
+            return
         }
+        engineStatus.text = "正在检查设备内存与温度，并决定是否需要释放其他模型…"
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.TTS,
             onReady = {
                 if (activityDestroyed) {
                     nativeTtsLoadInProgress = false
                     loadLease.close()
+                } else if (!ModelPerformanceAdvisor.canStartTtsLoad(captureModelDeviceSnapshot())) {
+                    nativeTtsLoadInProgress = false
+                    voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                    loadLease.close()
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "稍后重试本地语音模型"
+                    engineStatus.text = "释放其他模型后，可用内存或设备温度仍不符合 ZONOS3 加载条件；请稍后重试。"
                 } else {
                     ttsModelButton.text = "正在加载语音模型…"
                     engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
                     try {
                         verifyExecutor.execute {
                             var nativeLoadFailure: String? = null
-                            val result = try {
+                            var result = try {
                                 val libraryReady = NativeVoiceEngine.ensureLibraryLoaded()
                                 if (!libraryReady) {
                                     nativeLoadFailure = NativeVoiceEngine.errorMessage()
@@ -2628,12 +2643,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 false
                             }
+                            if (result) {
+                                val postLoadSnapshot = captureModelDeviceSnapshot()
+                                if (!ModelPerformanceAdvisor.canKeepTtsResident(postLoadSnapshot)) {
+                                    val released = runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }.isSuccess
+                                    if (released) {
+                                        result = false
+                                        nativeLoadFailure = "模型加载后内存余量或温度不符合驻留条件，已自动释放 ZONOS3；可稍后重试。"
+                                    } else {
+                                        nativeLoadFailure = "模型加载后检测到内存或温度压力，但无法确认释放状态。请先停止其他模型操作并重启应用。"
+                                    }
+                                }
+                            }
                             // Publish readiness before releasing the gate so queued TTS
                             // work cannot observe a stale runtime state.
                             nativeTtsReady = result
                             if (activityDestroyed && result) {
-                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                                nativeTtsReady = false
+                                val released = runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }.isSuccess
+                                nativeTtsReady = !released
                             } else {
                                 voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             }
@@ -2642,9 +2669,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (activityDestroyed) return@runOnUiThread
                                 ttsModelButton.isEnabled = true
-                                ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
+                                ttsModelButton.text = when {
+                                    result && nativeTtsReady && nativeLoadFailure != null -> "本地语音模型已加载（请检查内存）"
+                                    result && nativeTtsReady -> "本地语音模型已加载"
+                                    else -> "重新加载本地语音模型"
+                                }
                                 engineStatus.text = if (result && nativeTtsReady) {
-                                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。聊天模型已释放，需要聊天时可重新加载。"
+                                    val snapshot = captureModelDeviceSnapshot()
+                                    val resident = buildList {
+                                        if (snapshot.chatResident) add("聊天")
+                                        if (snapshot.asrResident) add("Whisper")
+                                        if (snapshot.ttsResident) add("ZONOS3")
+                                    }.joinToString("、")
+                                    "ZONOS3 本地语音合成已就绪。当前驻留：${resident.ifBlank { "ZONOS3" }}。" +
+                                        (nativeLoadFailure?.let { "\n注意：$it" } ?: "")
                                 } else {
                                     "原生模型加载失败：" + (nativeLoadFailure ?: "未返回具体原因") +
                                         "。模型文件仍保留且已通过校验；可查看设备剩余内存后重试。"
@@ -5863,7 +5901,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechInputButton.text = "⏹ 停止并发送"
         speechInputButton.isEnabled = true
         asrStatus.text = "正在准备本地语音活动检测；开始监听后，约 0.9 秒静音会自动结束本轮。也可再次点击停止。"
+        updateVoiceStatusFromAsr()
         toggleOfflineAsrRecording()
+    }
+
+    private fun updateVoiceStatusFromAsr() {
+        if (voiceConversationTurnActive && ::asrStatus.isInitialized && ::engineStatus.isInitialized) {
+            engineStatus.text = asrStatus.text
+        }
     }
 
     private fun finishVoiceConversationTurn() {
@@ -5882,28 +5927,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrRecorder.isRecording() -> {
                 speechInputButton.text = "正在整理录音…"
                 asrStatus.text = "录音已停止，正在准备本地识别…"
+                updateVoiceStatusFromAsr()
                 asrRecorder.stop()
             }
             asrBusy -> {
                 asrCancelled = true
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
+                updateVoiceStatusFromAsr()
             }
             asrRecorder.isCaptureActive() -> {
                 speechInputButton.text = "正在整理录音…"
                 asrStatus.text = "本轮录音已结束，正在安全交付给本机识别…"
+                updateVoiceStatusFromAsr()
             }
             pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
                 cancelAsrOnGrant = false
                 asrStatus.text = "已取消等待中的语音对话。"
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
             pendingAsrRequest != null -> {
                 cancelAsrOnGrant = true
                 pendingAsrRequest = null
                 asrStatus.text = "已请求取消，正在结束资源交接…"
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
             else -> startOfflineAsrRecording()
@@ -5966,6 +6016,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             queuedAsrLease?.close()
             queuedAsrLease = null
             asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始语音对话。"
+            updateVoiceStatusFromAsr()
             finishVoiceConversationTurn()
             return
         }
@@ -5973,6 +6024,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             queuedAsrLease?.close()
             queuedAsrLease = null
             asrStatus.text = "尚未安装离线识别模型。请先下载约 116 MB 的离线中意语音模型。"
+            updateVoiceStatusFromAsr()
             addViewMessage("语音对话需要先安装本机 Whisper 模型；安装后即可断网识别。", false)
             finishVoiceConversationTurn()
             return
@@ -5994,6 +6046,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         if (lease == null) {
             asrStatus.text = "正在等待设备资源，获得资源后会自动开始录音…"
+            updateVoiceStatusFromAsr()
             pendingAsrRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.OFFLINE_ASR,
                 onGranted = { grantedLease ->
@@ -6005,6 +6058,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             scheduleOfflineAsrIdleEviction()
                             if (!activityDestroyed) {
                                 asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                                updateVoiceStatusFromAsr()
                                 finishVoiceConversationTurn()
                             }
                         } else {
@@ -6020,6 +6074,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         scheduleOfflineAsrIdleEviction()
                         if (!activityDestroyed) {
                             asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                            updateVoiceStatusFromAsr()
                             finishVoiceConversationTurn()
                         }
                     }
@@ -6033,6 +6088,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
         val selectedMode = asrMode
         asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
+        updateVoiceStatusFromAsr()
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.ASR,
             onReady = {
@@ -6042,6 +6098,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     releaseOfflineAsrLease()
                     if (!activityDestroyed) {
                         asrStatus.text = "离线识别已取消。"
+                        updateVoiceStatusFromAsr()
                         finishVoiceConversationTurn()
                     }
                     return@prepareRuntimeFor
@@ -6049,6 +6106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrBusy = false
                 speechInputButton.text = "⏹ 停止并发送"
                 asrStatus.text = "正在本机录音（16 kHz 单声道）。检测到约 0.9 秒静音会自动结束；也可点击停止并发送。"
+                updateVoiceStatusFromAsr()
                 asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
@@ -6060,6 +6118,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!activityDestroyed) {
                             if (asrFocusLost) {
                                 asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
+                                updateVoiceStatusFromAsr()
                                 asrFocusLost = false
                             }
                             finishVoiceConversationTurn()
@@ -6072,6 +6131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!activityDestroyed) {
                         speechInputButton.text = "取消识别"
                         asrStatus.text = "录音完成（" + (samples.size / 16000.0) + " 秒），正在本机识别…"
+                        updateVoiceStatusFromAsr()
                     }
                 }
                 try {
@@ -6091,6 +6151,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (!activityDestroyed) {
                                     asrStatus.text = "识别已取消。"
+                                    updateVoiceStatusFromAsr()
                                 }
                             }
                         } else {
@@ -6115,6 +6176,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (voiceConversationTurnActive) "。识别文字已自动发送，正在生成语音回复。" else "。请检查文字后再发送。"
                                 } else {
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                    updateVoiceStatusFromAsr()
                                     finishVoiceConversationTurn()
                                 }
                             }
@@ -6123,6 +6185,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             if (!activityDestroyed) {
                                 asrStatus.text = if (error is InterruptedException) "识别已取消。" else "离线识别失败：" + (error.message ?: "未知错误")
+                                updateVoiceStatusFromAsr()
                             }
                         }
                     } finally {
@@ -6157,6 +6220,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!activityDestroyed) {
                     asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                    updateVoiceStatusFromAsr()
                     finishVoiceConversationTurn()
                 }
                     }
@@ -6172,6 +6236,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } else {
                                     "录音失败：" + message
                                 }
+                                updateVoiceStatusFromAsr()
                                 finishVoiceConversationTurn()
                             }
                         }
@@ -6179,6 +6244,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onAutoStop = {
                         runOnUiThread {
                             if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
+                            updateVoiceStatusFromAsr()
                         }
                     }
                 )
@@ -6192,6 +6258,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 if (!activityDestroyed) {
                     asrStatus.text = "开始语音对话前无法释放其他模型：" + reason
+                    updateVoiceStatusFromAsr()
                     finishVoiceConversationTurn()
                 }
             }
@@ -6307,6 +6374,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
                 asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                updateVoiceStatusFromAsr()
                 finishVoiceConversationTurn()
             }
         }
@@ -8063,8 +8131,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 !TtsModelStore.isValid(decoder, TtsModelStore.decoder)
                             ) throw IllegalStateException("语音合成模型文件未通过完整性校验。")
                             if (nativeTtsReady) {
-                                ttsPassed = true
-                                ttsNote = "语音合成原本已驻留，检测到三模型共存。"
+                                val alreadyResident = captureModelDeviceSnapshot()
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(alreadyResident)
+                                ttsNote = if (ttsPassed) {
+                                    "语音合成原本已驻留，三种模型均驻留且内存/温度余量通过。"
+                                } else {
+                                    "语音合成已驻留，但三模型未全部驻留或当前内存/温度余量不足。"
+                                }
                             } else {
                                 mainHandler.post {
                                     if (!activityDestroyed) onUpdate("测试 2/2：聊天、语音识别已驻留，正在安全检查语音合成…", false)
@@ -8090,10 +8163,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ttsLoadMs = (System.nanoTime() - ttsLoadStartedAt) / 1_000_000L
                                 nativeTtsReady = true
                                 val duringThree = captureModelDeviceSnapshot()
-                                ttsPassed = !duringThree.lowMemory &&
-                                    duringThree.availableMemoryMb >= 1_500 &&
-                                    duringThree.thermalStatus in
-                                    ModelPerformanceAdvisor.THERMAL_NONE..ModelPerformanceAdvisor.THERMAL_LIGHT
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(duringThree)
                                 ttsNote = if (ttsPassed) {
                                     "三模型加载成功，测试期间内存和温度仍在可接受范围。"
                                 } else {

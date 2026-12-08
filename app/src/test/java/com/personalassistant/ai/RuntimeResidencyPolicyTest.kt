@@ -4,27 +4,141 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RuntimeResidencyPolicyTest {
+    private fun snapshot(
+        available: Int = 8_000,
+        lowMemory: Boolean = false,
+        thermal: Int = ModelPerformanceAdvisor.THERMAL_NONE,
+        chatResident: Boolean = true,
+        asrResident: Boolean = true,
+        ttsResident: Boolean = false
+    ) = ModelDeviceSnapshot(
+        processPssMb = 900,
+        availableMemoryMb = available,
+        lowMemory = lowMemory,
+        thermalStatus = thermal,
+        chatResident = chatResident,
+        asrResident = asrResident,
+        ttsResident = ttsResident
+    )
+
     @Test
-    fun loadingChatKeepsWhisperResidentAndReleasesTts() {
+    fun loadingChatKeepsTtsAndWhisperWhenThreeRuntimeHeadroomIsSafe() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.TTS),
-            RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.CHAT)
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.CHAT,
+                snapshot(available = 1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, chatResident = false, ttsResident = true)
+            )
         )
     }
 
     @Test
-    fun loadingTtsReleasesChatAndWhisper() {
+    fun loadingChatReleasesTtsWhenThreeRuntimeHeadroomIsUnsafe() {
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.TTS),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.CHAT,
+                snapshot(available = 1_400, chatResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun loadingAsrKeepsTtsAndChatWhenThreeRuntimeHeadroomIsSafe() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, asrResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun loadingAsrReleasesTtsWhenThermalHeadroomIsUnsafe() {
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.TTS),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 2_200, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE, asrResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun loadingTtsKeepsChatAndWhisperWhenPreflightPasses() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.TTS,
+                snapshot(available = 6_000, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = false)
+            )
+        )
+    }
+
+    @Test
+    fun loadingTtsReleasesChatAndWhisperWhenPreflightFails() {
         assertEquals(
             listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.ASR),
-            RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.TTS)
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.TTS,
+                snapshot(available = 5_999, ttsResident = false)
+            )
         )
     }
 
     @Test
-    fun loadingAsrKeepsChatResidentAndReleasesTts() {
+    fun lowMemoryEvictsWhisperBeforeLoadingChat() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.TTS),
-            RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.ASR)
+            listOf(RuntimeResidencyPolicy.Runtime.ASR),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.CHAT,
+                snapshot(available = 1_900, chatResident = false, asrResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun lowMemoryEvictsChatBeforeStartingWhisper() {
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 2_100, chatResident = true, asrResident = false)
+            )
+        )
+    }
+
+    @Test
+    fun sufficientMemoryAllowsChatAndWhisperToCoexist() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 4_000, chatResident = true, asrResident = false)
+            )
+        )
+    }
+
+    @Test
+    fun memoryPressureKeepsChatAndAsrWithTtsWhenThreeRuntimeHeadroomIsSafe() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, chatResident = true, asrResident = false, ttsResident = true)
+            )
+        )
+    }
+
+    @Test
+    fun memoryPressureReleasesPeerWhenTtsThermalStateIsUnknown() {
+        assertEquals(
+            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
+            RuntimeResidencyPolicy.memoryPressureEvictionsFor(
+                RuntimeResidencyPolicy.Target.ASR,
+                snapshot(available = 1_800, thermal = -1, chatResident = true, asrResident = false, ttsResident = true)
+            )
         )
     }
 
@@ -36,34 +150,10 @@ class RuntimeResidencyPolicyTest {
                 RuntimeResidencyPolicy.Runtime.TTS,
                 RuntimeResidencyPolicy.Runtime.ASR
             ),
-            RuntimeResidencyPolicy.evictionsFor(RuntimeResidencyPolicy.Target.SPEAKER_ENCODER)
-        )
-    }
-
-    @Test
-    fun lowMemoryEvictsWhisperBeforeLoadingChat() {
-        val snapshot = ModelDeviceSnapshot(1_800, 1_900, false, 0, false, true, false)
-        assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.ASR),
-            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.CHAT, snapshot)
-        )
-    }
-
-    @Test
-    fun lowMemoryEvictsChatBeforeStartingWhisper() {
-        val snapshot = ModelDeviceSnapshot(2_400, 2_100, false, 1, true, false, false)
-        assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT),
-            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.ASR, snapshot)
-        )
-    }
-
-    @Test
-    fun sufficientMemoryAllowsChatAndWhisperToCoexist() {
-        val snapshot = ModelDeviceSnapshot(1_600, 4_000, false, 0, true, true, false)
-        assertEquals(
-            emptyList<RuntimeResidencyPolicy.Runtime>(),
-            RuntimeResidencyPolicy.memoryPressureEvictionsFor(RuntimeResidencyPolicy.Target.ASR, snapshot)
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.SPEAKER_ENCODER,
+                snapshot()
+            )
         )
     }
 }
