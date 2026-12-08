@@ -71,6 +71,14 @@ class ModelPerformanceAdvisorTest {
         assertFalse(ModelPerformanceAdvisor.canKeepTtsResident(snapshot(8_000, lowMemory = true)))
     }
 
+    @Test fun threeRuntimePassRequiresAllModelsAndSafeHeadroom() {
+        assertTrue(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_800, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = false)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(1_400, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_MODERATE, ttsResident = true)))
+        assertFalse(ModelPerformanceAdvisor.canKeepThreeRuntimesResident(snapshot(8_000, thermal = ModelPerformanceAdvisor.THERMAL_LIGHT, ttsResident = true).copy(asrResident = false)))
+    }
+
     @Test fun recommendsOnlyWhatWasActuallyTested() {
         assertTrue(ModelPerformanceAdvisor.recommendation(snapshot(), true, false).contains("聊天模型和语音识别常驻"))
         assertTrue(ModelPerformanceAdvisor.recommendation(snapshot(), true, true).contains("三模型共存测试通过"))
