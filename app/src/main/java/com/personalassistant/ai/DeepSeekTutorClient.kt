@@ -40,7 +40,8 @@ internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
  */
 class DeepSeekTutorClient(
     private val proxyBaseUrl: String,
-    private val sessionTokenProvider: () -> String?
+    private val sessionTokenProvider: () -> String?,
+    private val installIdProvider: () -> String?
 ) {
     data class TutorCitation(
         val title: String,
@@ -96,6 +97,10 @@ class DeepSeekTutorClient(
                 try {
                     val endpoint = buildEndpoint(proxyBaseUrl)
                     val token = sessionTokenProvider()?.trim().orEmpty()
+                    val installId = installIdProvider()?.trim().orEmpty()
+                    require(installId.length in 16..64 && installId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
+                        "设备安装身份不可用，请重新启动应用。"
+                    }
                     require(token.isNotBlank() && token.length <= MAX_ACCESS_TOKEN_CHARS) {
                         "安全会话已过期，请重新连接联网教学服务。"
                     }
@@ -131,6 +136,7 @@ class DeepSeekTutorClient(
                         readTimeout = READ_TIMEOUT_MS
                         doOutput = true
                         setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("X-Install-Id", installId)
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                         setRequestProperty("Accept", "text/event-stream")
                         setRequestProperty("Cache-Control", "no-store")
