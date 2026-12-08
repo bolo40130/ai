@@ -1002,7 +1002,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(shareMemoryCheckbox)
         val localFallbackCheckbox = CheckBox(this).apply {
-            text = "联网失败或免费额度受限时，若本地模型已加载则自动回退（默认开启）"
+            text = "Cloudflare / DeepSeek 联网教学失败时，若本地模型已加载则自动回退（默认开启）"
             isChecked = cloudAiSettingsStore.shouldFallbackToLocal()
             setOnCheckedChangeListener { _, checked ->
                 cloudAiSettingsStore.setFallbackToLocal(checked)
@@ -1010,6 +1010,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         toolsContent.addView(localFallbackCheckbox)
+        toolsContent.addView(TextView(this).apply {
+            text = "此开关同时适用于 Cloudflare 和 DeepSeek 的文字教学请求。图片教学不会转交本地纯文本模型；若本地聊天模型未加载，联网失败后会明确提示，不会自动下载大型模型。"
+            textSize = 12f
+            setPadding(0, 2, 0, 6)
+        })
         cloudAiStatus.text = cloudAiStatus.text.toString() + "\n" +
             cloudAiSettingsStore.usageSnapshot().displayText()
         toolsContent.addView(TextView(this).apply {
@@ -3491,9 +3496,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onError = onError@{ error ->
             if (imageAttached) releaseTutorImage()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            if (remoteProvider && !imageAttached && cloudPartial.isBlank() &&
-                cloudAiSettingsStore.shouldFallbackToLocal() && localEngine.isReady &&
-                localFallbackStarted.compareAndSet(false, true)
+            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            if (RemoteFallbackPolicy.shouldFallback(
+                    remoteProvider = remoteProvider,
+                    imageAttached = imageAttached,
+                    hasPartialResponse = cloudPartial.isNotBlank(),
+                    fallbackEnabled = fallbackEnabled,
+                    localModelReady = localEngine.isReady,
+                    alreadyAttempted = localFallbackStarted.get()
+                ) && localFallbackStarted.compareAndSet(false, true)
             ) {
                 if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                     val detail = error.message.orEmpty().lowercase()
@@ -3558,9 +3569,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else replyBubble.text = partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
-                engineStatus.text = if (!remoteProvider) {
-                    "本地推理出错：${error.message ?: "未知错误"}"
-                } else if (localFallbackStarted.get()) "本地回退失败：${error.message ?: "未知错误"}" else if (cloudAiSettingsStore.shouldFallbackToLocal() && !localEngine.isReady) "联网 AI 失败；本地模型未加载，无法自动回退。请先加载本地模型。" else "联网 AI 请求失败：${error.message ?: "未知错误"}"
+                engineStatus.text = when {
+                    !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
+                    localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
+                    imageAttached -> "图片教学需要可用的 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
+                    fallbackEnabled && !localEngine.isReady && modelFile.isFile -> "联网教学失败；本地模型已下载但尚未加载。请到工具页加载本地聊天模型后重试。"
+                    fallbackEnabled && !localEngine.isReady -> "联网教学失败；本地模型尚未下载。请到工具页下载并加载本地聊天模型后重试。"
+                    !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
+                    else -> "联网教学请求失败：${error.message ?: "未知错误"}"
+                }
             }
         }
 
