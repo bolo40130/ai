@@ -3,7 +3,7 @@ name: Android native voice and TTS build
 on:
   # Validate the frozen integration branch's ARM64 native voice build.
   push:
-    branches: [fix/cloud-ai-usage-fallback-v1]
+    branches: [fix/cloud-ai-usage-fallback-v1, feat/v1.1-native-tts-cancellation]
   # Keep the final release gate for the approved integration PR.
   pull_request:
     types: [closed]

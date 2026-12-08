@@ -89,6 +89,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
     @Volatile private var streamEpoch = 0L
+    @Volatile private var nativeSpeechGenerationId = NativeVoiceEngine.nextSpeechGenerationId()
     // Two pending segments maximum; synthesis and playback share one paced worker.
     private val speechQueueExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(2)
@@ -3654,6 +3655,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Invalidate an in-flight ZONOS3 decode at its next generated-frame boundary. */
+    private fun invalidateNativeSpeechGeneration() {
+        val cancelledGenerationId = nativeSpeechGenerationId
+        nativeSpeechGenerationId = NativeVoiceEngine.nextSpeechGenerationId()
+        streamEpoch += 1L
+        // nativeTtsReady is set only after the JNI library and runtime are loaded.
+        // Avoid loading a native library synchronously from a Stop/lifecycle callback.
+        if (nativeTtsReady) {
+            runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(cancelledGenerationId) }
+        }
+    }
+
     /**
      * Stop audio output when the Activity leaves the foreground without cancelling
      * an unrelated chat generation. Pending TTS leases are cancelled as well, so
@@ -3670,7 +3683,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         queuedTtsLease?.close()
         queuedTtsLease = null
-        streamEpoch += 1L
+        invalidateNativeSpeechGeneration()
         activeSpeechBuffer = null
         activeSpeechFlushRequested = null
         val track = clonedAudioTrack
@@ -3722,7 +3735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         queuedTtsLease?.close()
         queuedTtsLease = null
-        streamEpoch += 1L
+        invalidateNativeSpeechGeneration()
         // Keep queued Runnables until they observe the new epoch and exit. Their
         // finally blocks release the stream's task counter, preventing a cancelled
         // response from leaking its CHAT lease or racing a new inference task.
@@ -3888,6 +3901,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakStreamingSegment(text: String, epoch: Long) {
+        val generationId = nativeSpeechGenerationId
         if (epoch != streamEpoch) return
         val segments = VoiceLanguageSegmenter.split(text)
         if (segments.size > 1) {
@@ -3913,7 +3927,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // Each language run uses its own speaker embedding.
                 val languageCode = if (hasChinese) "cmn" else "it"
                 val audio = try {
-                    NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                    NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode, generationId)
                         ?: throw IllegalStateException("原生语音生成失败")
                 } finally {
                     embedding.fill(0f)
@@ -6818,6 +6832,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val requiresBatch = segments.size > 1 || segments.map { it.language }.distinct().size > 1
         val playbackEpoch = streamEpoch
+        val playbackGenerationId = nativeSpeechGenerationId
 
         if (requiresBatch) {
             val profilesReady = nativeTtsReady && segments.all {
@@ -6859,7 +6874,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     val languageCode = if (profile == "zh") "cmn" else "it"
                                     val audio = try {
                                         NativeVoiceEngine.nativeGenerateSpeech(
-                                            segment.text, embedding, languageCode
+                                            segment.text, embedding, languageCode, playbackGenerationId
                                         ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                                     } finally {
                                         embedding.fill(0f)
@@ -6955,7 +6970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         val languageCode = if (profile == "zh") "cmn" else "it"
                         val audio = try {
-                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode, playbackGenerationId)
                                 ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                         } finally {
                             embedding.fill(0f)
