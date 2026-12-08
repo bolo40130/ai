@@ -61,10 +61,12 @@ internal class DeviceIdentityStore(context: Context) {
     }
 
     @Synchronized
-    fun clear() {
+    fun clear() = synchronized(IDENTITY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
-        prefs.edit().remove(KEY_INSTALL_ID).commit()
+        check(prefs.edit().remove(KEY_INSTALL_ID).commit()) {
+            "Unable to clear the installation identity."
+        }
     }
 
     private companion object {
@@ -228,7 +230,7 @@ internal class DeviceEnrollmentClient(
     }
 
     @Synchronized
-    fun revoke() {
+    fun revoke() = synchronized(SESSION_LOCK) {
         val pair = identity.keyPair()
         val challenge = request("/v1/device/challenge", JSONObject()
             .put("installId", identity.installId())
@@ -266,6 +268,8 @@ internal class DeviceEnrollmentClient(
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = false
+            useCaches = false
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
@@ -277,7 +281,19 @@ internal class DeviceEnrollmentClient(
             connection.outputStream.use { it.write(bytes) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(MAX_RESPONSE_CHARS) }.orEmpty()
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val result = StringBuilder()
+                val buffer = CharArray(2048)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    if (result.length + count > MAX_RESPONSE_CHARS) {
+                        throw IllegalStateException("Device enrollment response exceeded the size limit.")
+                    }
+                    result.append(buffer, 0, count)
+                }
+                result.toString()
+            }.orEmpty()
             val response = runCatching { JSONObject(responseText) }.getOrElse { JSONObject() }
             if (status !in 200..299) {
                 val error = response.optString("error", "device_enrollment_failed")
