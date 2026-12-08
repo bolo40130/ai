@@ -3022,6 +3022,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun sendMessage() {
         if (tutorImageEditing) {
             engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            finishVoiceConversationTurn()
             return
         }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
@@ -3039,6 +3040,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
                 "加密备份或恢复检查尚未完成，暂时无法发送消息。"
             else "上一条回复或记忆操作仍在处理中，请稍候。"
+            finishVoiceConversationTurn()
             return
         }
         // Do not consume or overwrite the first draft while its model download,
@@ -3046,11 +3048,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // composer and can be sent after the queued message resumes.
         if (pendingUserSendAfterModelLoad) {
             engineStatus.text = "当前消息已排队，正在等待本地模型就绪；输入框中的新消息已保留，请稍后再发送。"
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         if (pendingChatRequest != null) {
             engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
+            finishVoiceConversationTurn()
             return
         }
         val selectedTutorImage = pendingTutorImage
@@ -3063,6 +3067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         val chatLease = queuedChatLease.also { queuedChatLease = null }
@@ -3093,8 +3098,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         queuedChatMessage = null
                         cancelChatOnGrant = false
                         refreshCancelButtonState()
-                        if (!activityDestroyed) engineStatus.text =
-                            "等待设备资源超时或队列已满，请稍后再发送。"
+                        if (!activityDestroyed) {
+                        engineStatus.text = "等待设备资源超时或队列已满，请稍后再发送。"
+                        finishVoiceConversationTurn()
+                    }
                     }
                 }
             )
@@ -3109,6 +3116,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             closeChatLease(chatLease)
             engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
@@ -3119,13 +3127,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 closeChatLease(chatLease)
                 engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
                 refreshCancelButtonState()
+                finishVoiceConversationTurn()
                 return
             }
         } else null
         if (cloudPreferred && cloudCredentials == null) {
             closeChatLease(chatLease)
-            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中填写 Cloudflare Account ID 和 API Token。"
+            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中完成服务连接。"
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
@@ -3181,6 +3191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
             )
@@ -3203,6 +3214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             memorySendInProgress = false
                             closeChatLease(chatLease)
+                            finishVoiceConversationTurn()
                             refreshCancelButtonState()
                             if (!activityDestroyed) engineStatus.text = status
                         }
@@ -3216,6 +3228,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
