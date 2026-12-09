@@ -28,6 +28,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Optional learning-mode switch; ordinary chat remains available.
 - Seven topics cover restaurant work, daily life, shopping and ordering, public services/residence procedures, transport/driving, grammar correction, and vocabulary review.
 - Selected topic and mode are stored locally.
+- Learner CEFR level (A1/A2/B1/B2) is selectable and stored locally; both local and DeepSeek tutor prompts use it to adapt vocabulary, sentence length, grammar explanations and exercise difficulty.
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
 - A CEFR vocabulary library is organized into A1, A2, B1 and B2, with high-frequency groups for daily words, verbs, nouns, adjectives, adverbs, connectors, prepositions and fixed expressions. The current starter catalog contains 115 entries (40 A1, 26 A2, 25 B1 and 24 B2); it is a curated starting set, not a claim to be an exhaustive official frequency list. Each entry includes an Italian word or expression, Chinese meaning, part of speech and short contextual example. Each level can be practiced as a Chinese-to-Italian typing quiz with progress, answer reveal and shuffled practice.
