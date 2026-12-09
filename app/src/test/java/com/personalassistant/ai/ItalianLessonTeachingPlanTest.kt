@@ -24,17 +24,28 @@ class ItalianLessonTeachingPlanTest {
     @Test
     fun lessonStagesMustBeCompletedInOrder() {
         val empty = emptySet<ItalianLessonStage>()
-        assertEquals(empty, ItalianLessonStageProgress.complete(empty, ItalianLessonStage.GRAMMAR))
-        val afterOrientation = ItalianLessonStageProgress.complete(empty, ItalianLessonStage.ORIENTATION)
+        assertEquals(empty, ItalianLessonStageProgress.complete(empty, empty, ItalianLessonStage.GRAMMAR))
+        assertEquals(empty, ItalianLessonStageProgress.complete(empty, empty, ItalianLessonStage.ORIENTATION))
+        val afterOrientation = ItalianLessonStageProgress.complete(
+            empty, setOf(ItalianLessonStage.ORIENTATION), ItalianLessonStage.ORIENTATION
+        )
         assertEquals(setOf(ItalianLessonStage.ORIENTATION), afterOrientation)
-        val afterDialogue = ItalianLessonStageProgress.complete(afterOrientation, ItalianLessonStage.DIALOGUE)
+        val afterDialogue = ItalianLessonStageProgress.complete(
+            afterOrientation,
+            setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE),
+            ItalianLessonStage.DIALOGUE
+        )
         assertEquals(
             setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE),
             afterDialogue
         )
         assertEquals(
             afterDialogue,
-            ItalianLessonStageProgress.complete(afterDialogue, ItalianLessonStage.DIALOGUE)
+            ItalianLessonStageProgress.complete(
+                afterDialogue,
+                setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE),
+                ItalianLessonStage.DIALOGUE
+            )
         )
         assertEquals(
             ItalianLessonStage.GRAMMAR,
@@ -47,7 +58,7 @@ class ItalianLessonTeachingPlanTest {
         var completed = emptySet<ItalianLessonStage>()
         ItalianLessonStage.values().forEach { stage ->
             assertEquals(stage, ItalianLessonStageProgress.next(completed))
-            completed = ItalianLessonStageProgress.complete(completed, stage)
+            completed = ItalianLessonStageProgress.complete(completed, completed + stage, stage)
         }
         assertEquals(ItalianLessonStage.values().toSet(), completed)
         assertEquals(null, ItalianLessonStageProgress.next(completed))
