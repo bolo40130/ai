@@ -50,7 +50,8 @@ class ItalianLearningCaptureTest {
 
     @Test
     fun limitsCandidatesPerReply() {
-        val reply = (1..12).joinToString("\n") { "- parola$it — 词语$it" }
+        val words = listOf("ciao", "grazie", "prego", "scusa", "acqua", "pane", "casa", "lavoro", "oggi", "sempre", "bene", "subito")
+        val reply = words.mapIndexed { index, word -> "- $word — 词语${index + 1}" }.joinToString("\n")
         assertEquals(5, ItalianLearningCapture.extract(reply, limit = 5).size)
     }
 }
