@@ -6725,7 +6725,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = if (cancelled && asrModelManager.hasPendingArchive()) {
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
                         "继续下载 / 安装离线模型"
                     } else {
                         "重试下载离线模型"
@@ -6747,7 +6747,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AppStorageCoordinator.asrModelInstallStatus = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
             installLease.close()
             asrDownloadButton.isEnabled = true
-            asrDownloadButton.text = "重试下载离线模型"
+            asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                "继续下载 / 安装离线模型"
+            } else {
+                "重试下载离线模型"
+            }
+            asrCancelButton.visibility = View.GONE
+            asrCancelButton.isEnabled = true
+            asrCancelButton.text = "取消下载"
             asrProgressBar.visibility = View.GONE
             asrStatus.text = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
         }
