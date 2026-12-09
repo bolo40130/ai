@@ -16,7 +16,7 @@ These sources inform editorial selection and verification. They are references, 
 
 ## Selection and validation rules
 
-1. **Course alignment:** cover the communicative tasks and core vocabulary introduced in the corresponding A1, A2, B1 or B2 lessons. Lesson keywords and useful patterns should also be findable in the catalog.
+1. **Course alignment:** cover the communicative tasks and core vocabulary introduced in the corresponding A1, A2, B1 or B2 lessons. Every item listed as lesson vocabulary must resolve to a catalog entry or an explicit lemma/inflection alias. Reusable short lexical chunks belong in the catalog when learners should capture and review them; complete model sentences and open-ended sentence frames remain lesson patterns and are not mechanically counted as vocabulary entries.
 2. **Frequency and dispersion:** prefer common words used across more than one context; do not treat a single corpus rank as a complete measure of usefulness.
 3. **Spoken and written balance:** do not let a written-news frequency list dominate a learner catalog. Include everyday spoken requests, service interactions, directions, work communication and formal written language at suitable levels.
 4. **Collocations and chunks:** include practical multi-word units such as *in ritardo*, *secondo me* and *alla luce di*, not only isolated headwords.
@@ -27,4 +27,4 @@ These sources inform editorial selection and verification. They are references, 
 
 ## Current implementation note
 
-The course-alignment tranche adds original entries for vocabulary gaps in the sixteen starter lessons and tests that the lesson vocabulary is represented in the catalog. This does not complete the 1.1 target of approximately 700 reviewed entries; further expansion must pass the same quality gate.
+The current development branch contains 32 original A1–B2 lessons (8 per level) and 557 catalog entries. These are branch-level implementation figures, not a fixed target or a release claim. There is no minimum, maximum or 700-entry quota: the catalog grows only when the complete course requires additional useful words or reviewable lexical chunks. Automated coverage checks verify that every item declared in each lesson's vocabulary list resolves to the catalog or an explicit lemma/inflection alias. Sentence patterns are taught and assessed as lesson content without padding the vocabulary catalog with whole example sentences.
