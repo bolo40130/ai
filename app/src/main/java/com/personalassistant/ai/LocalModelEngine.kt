@@ -89,7 +89,7 @@ class LocalModelEngine(context: Context) {
                 conversation?.close()
                 conversation = createConversation(engine!!)
                 onStatus(
-                    if (enabled) "意大利语学习模式已开启 · 主题：$focus"
+                    if (enabled) "意大利语学习模式已开启 · 主题：$focus · 等级：$learningLevel"
                     else "已切换为普通聊天模式。"
                 )
             } catch (_: OutOfMemoryError) {
