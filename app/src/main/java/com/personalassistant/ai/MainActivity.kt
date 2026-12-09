@@ -3483,7 +3483,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = ""
                 startStreamingMessage(
-                    message, memoryContext, replyBubble, requestStartedAt,
+                    messageWithOcr, memoryContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
                     pendingLessonStage
                 )
