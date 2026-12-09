@@ -37,6 +37,19 @@ class ItalianCourseDashboardTest {
     }
 
     @Test
+    fun dashboardDoesNotCountMasteryBeyondAnUnfinishedPrerequisite() {
+        val lessons = ItalianCurriculum.lessons
+        if (lessons.size < 3) return
+        val progress = mapOf(
+            lessons[0].id to ItalianCourseProgress(lessons[0].id, mastered = true),
+            lessons[2].id to ItalianCourseProgress(lessons[2].id, mastered = true)
+        )
+        val stats = ItalianCourseDashboard.calculate(progress, 0, emptyMap())
+        assertEquals(1, stats.masteredLessons)
+        assertEquals(100 / lessons.size, stats.progressPercent)
+    }
+
+    @Test
     fun averageScoreUsesOnlyLessonsWithAtLeastOneAttempt() {
         val lessons = ItalianCurriculum.lessons
         val progress = mapOf(
