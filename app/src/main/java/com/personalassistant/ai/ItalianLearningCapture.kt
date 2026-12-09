@@ -8,24 +8,41 @@ data class ItalianLearningCandidate(
     val italian: String,
     val chinese: String,
     val category: String,
-    val partOfSpeech: String
+    val partOfSpeech: String,
+    val example: String = ""
 )
 
 object ItalianLearningCapture {
     private val pairSeparator = Regex("\\s*[—–→|：:]\\s*")
     private val cjk = Regex("[\\u4E00-\\u9FFF]")
     private val italianLetters = Regex("[A-Za-zÀ-ÖØ-öø-ÿ]")
+    private val exampleLine = Regex("^(?:例句|示例)\\s*[:：]\\s*(.+)$")
 
     fun extract(reply: String, limit: Int = 8): List<ItalianLearningCandidate> {
         if (reply.isBlank() || limit <= 0) return emptyList()
         val found = LinkedHashMap<String, ItalianLearningCandidate>()
         for (rawLine in reply.lineSequence()) {
-            if (found.size >= limit) break
             val line = rawLine.trim()
                 .removePrefix("- ").removePrefix("* ").removePrefix("• ")
                 .replace(Regex("[*_]"), "")
-                .replace(Regex("^(意大利语|Italiano|词汇|固定句型|固定表达)\\s*[:：]\\s*", RegexOption.IGNORE_CASE), "")
-            val parts = pairSeparator.split(line, limit = 2)
+            val exampleMatch = exampleLine.find(line)
+            if (exampleMatch != null) {
+                val example = exampleMatch.groupValues[1]
+                    .substringBefore("（").substringBefore("(")
+                    .substringBefore(" — ").trim()
+                val lastKey = found.keys.lastOrNull()
+                if (lastKey != null && example.length in 3..300 &&
+                    italianLetters.containsMatchIn(example) && !cjk.containsMatchIn(example)
+                ) {
+                    found[lastKey]?.let { found[lastKey] = it.copy(example = example) }
+                }
+                continue
+            }
+            if (found.size >= limit) continue
+            val normalizedLine = line.replace(
+                Regex("^(意大利语|Italiano|词汇|固定句型|固定表达)\\s*[:：]\\s*", RegexOption.IGNORE_CASE), ""
+            )
+            val parts = pairSeparator.split(normalizedLine, limit = 2)
             if (parts.size != 2) continue
             var left = cleanSide(parts[0])
             var right = cleanSide(parts[1])
