@@ -1,0 +1,44 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ItalianCurriculumTest {
+    @Test fun curriculumHasOrderedLessonsAcrossAllCefrLevels() {
+        assertEquals(listOf("A1","A1","A2","A2","B1","B1","B2","B2"), ItalianCurriculum.lessons.map { it.level })
+        assertEquals(8, ItalianCurriculum.lessons.size)
+        assertTrue(ItalianCurriculum.lessons.all { it.questions.size == 3 && it.questions.all { q -> q.correctIndex in q.options.indices } })
+    }
+
+    @Test fun onlyFirstLessonIsUnlockedInitially() {
+        val empty = emptyMap<String, ItalianCourseProgress>()
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u1", empty))
+        assertFalse(ItalianCurriculum.isUnlocked("a1_u2", empty))
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u1", empty))
+    }
+
+    @Test fun masteringLessonsUnlocksTheNextLessonInSequence() {
+        val progress = mapOf("a1_u1" to ItalianCourseProgress("a1_u1", attempts = 1, bestScore = 100, mastered = true))
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", progress))
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u1", progress))
+        val next = progress + ("a1_u2" to ItalianCourseProgress("a1_u2", mastered = true))
+        assertTrue(ItalianCurriculum.isUnlocked("a2_u1", next))
+    }
+
+    @Test fun progressPercentCountsOnlyMasteredLessons() {
+        val progress = mapOf(
+            "a1_u1" to ItalianCourseProgress("a1_u1", mastered = true),
+            "a1_u2" to ItalianCourseProgress("a1_u2", mastered = true)
+        )
+        assertEquals(25, ItalianCurriculum.progressPercent(progress))
+    }
+    @Test fun laterLessonCannotUnlockWhenAnEarlierPrerequisiteIsMissing() {
+        val inconsistent = mapOf(
+            "a1_u1" to ItalianCourseProgress("a1_u1", mastered = false),
+            "a1_u2" to ItalianCourseProgress("a1_u2", mastered = true),
+            "a2_u1" to ItalianCourseProgress("a2_u1", mastered = true)
+        )
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u2", inconsistent))
+    }
+
+}
