@@ -86,7 +86,15 @@ class VocabularyCatalogTest {
             "perché" to mapOf("因为" to "Studio perché", "为什么" to "Perché studi"),
             "prendere" to mapOf("点（餐）" to "Prendo un caffè", "拿；取" to "Prendo il libro", "乘坐" to "Prendo l'autobus"),
             "servire" to mapOf("需要" to "Mi serve una penna", "服务" to "serve i clienti"),
-            "comune" to mapOf("常见的" to "problema abbastanza comune", "共同的" to "interesse comune")
+            "comune" to mapOf("常见的" to "problema abbastanza comune", "共同的" to "interesse comune"),
+            "assumere" to mapOf("采取；承担" to "assumere un atteggiamento", "假定" to "assumere che", "雇用" to "assumere due persone"),
+            "disponibile" to mapOf("可用的" to "disponibile un tavolo", "有空的" to "disponibile domani"),
+            "libero" to mapOf("有空的" to "libero sabato", "自由的" to "libero di scegliere"),
+            "condizione" to mapOf("状况" to "condizione dell'appartamento", "条件" to "condizione necessaria"),
+            "disponibilità" to mapOf("意愿；乐于帮忙" to "tua disponibilità", "可用性" to "disponibilità dei posti"),
+            "confronto" to mapOf("讨论；交流" to "Dopo il confronto", "比较" to "A confronto con"),
+            "occasione" to mapOf("机会" to "occasione per imparare", "场合；时机" to "In quell'occasione"),
+            "ragione" to mapOf("有道理；正确" to "Hai ragione", "原因；理由" to "ragione del ritardo")
         )
         expected.forEach { (italian, senses) ->
             val cards = VocabularyCatalog.entries.filter {
