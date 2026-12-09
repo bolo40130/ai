@@ -4651,27 +4651,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
             .setMessage(message)
-            .setPositiveButton("开始本课") { _, _ ->
-                navigateToChatTab()
-                input.setText("${lesson.lessonPrompt}\n我的当前学习设置为 ${lesson.level}，请按这个等级教学。")
-                input.setSelection(input.text.length)
-                engineStatus.text = "正在准备本课词汇复习卡片……"
-                runMemoryTask(
-                    operation = { memoryStore.ensureLessonVocabulary(lesson) },
-                    onSuccess = { count ->
-                        engineStatus.text = if (count > 0) {
-                            "本课已加入/激活 $count 个词汇复习卡片。点击发送开始学习，之后可在学习页复习。"
-                        } else {
-                            "本课词汇已在复习库中，无需重复添加。点击发送开始学习。"
-                        }
-                    },
-                    onFailure = {
-                        engineStatus.text = "课程已打开，但词汇同步失败；可以稍后在课程页重试。"
-                    }
-                )
+            .setPositiveButton("选择学习环节") { _, _ ->
+                showItalianLessonStagePicker(lesson)
             }
             .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
             .setNegativeButton("返回课程", null)
+            .show()
+    }
+
+    private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
+        val stages = ItalianLessonStage.values()
+        AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}：选择学习环节")
+            .setItems(stages.mapIndexed { index, stage -> "${index + 1}. ${stage.title}" }.toTypedArray()) { _, which ->
+                val stage = stages.getOrNull(which) ?: return@setItems
+                navigateToChatTab()
+                input.setText(ItalianLessonTeachingPlan.prompt(lesson, stage))
+                input.setSelection(input.text.length)
+                engineStatus.text = "已准备“${stage.title}”教学内容，点击发送开始；AI 会按步骤互动并等待你的回答。"
+                runMemoryTask(
+                    operation = { memoryStore.ensureLessonVocabulary(lesson) },
+                    onSuccess = { count ->
+                        if (count > 0) {
+                            engineStatus.text = "已准备“${stage.title}”，并加入/激活 $count 个词汇复习卡片。点击发送开始学习。"
+                        }
+                    },
+                    onFailure = {
+                        engineStatus.text = "教学内容已准备，但词汇同步失败；可稍后重试。"
+                    }
+                )
+            }
+            .setNegativeButton("返回", null)
             .show()
     }
 
