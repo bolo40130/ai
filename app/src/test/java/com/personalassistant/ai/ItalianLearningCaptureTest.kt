@@ -51,6 +51,18 @@ class ItalianLearningCaptureTest {
     }
 
     @Test
+    fun keepsSameItalianWordWithDifferentChineseMeanings() {
+        val found = ItalianLearningCapture.extract(
+            """
+            - tempo — 时间
+            - tempo — 天气
+            """.trimIndent()
+        )
+        assertEquals(2, found.size)
+        assertEquals(listOf("时间", "天气"), found.map { it.chinese })
+    }
+
+    @Test
     fun limitsCandidatesPerReply() {
         val words = listOf("ciao", "grazie", "prego", "scusa", "acqua", "pane", "casa", "lavoro", "oggi", "sempre", "bene", "subito")
         val reply = words.mapIndexed { index, word -> "- $word — 词语${index + 1}" }.joinToString("\n")
