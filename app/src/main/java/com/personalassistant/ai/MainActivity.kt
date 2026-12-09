@@ -6263,6 +6263,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var submitted = false
             var revealed = false
             var sessionCorrect = correctCount
+            var pendingGrade: VocabularyGrade? = null
+            var reviewSaved = false
+            var savingReview = false
+
+            fun persistPendingReview() {
+                val grade = pendingGrade ?: run {
+                    reviewSaved = true
+                    check.isEnabled = true
+                    check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                    return
+                }
+                if (savingReview || reviewSaved) return
+                savingReview = true
+                check.isEnabled = false
+                check.text = "正在保存…"
+                feedback.text = "正在保存本题复习记录，请稍候…"
+                runMemoryTask(
+                    operation = {
+                        memoryStore.reviewVocabulary(card.id, grade)
+                            ?: throw IllegalStateException("词汇卡片已不存在，无法保存复习记录。")
+                    },
+                    onSuccess = {
+                        savingReview = false
+                        reviewSaved = true
+                        check.isEnabled = true
+                        check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                        feedback.append("\n复习记录已保存，下次复习时间已更新。")
+                    },
+                    onFailure = {
+                        savingReview = false
+                        check.isEnabled = true
+                        check.text = "重试保存"
+                        feedback.text = "本题答案已记录在当前页面，但复习计划尚未保存。请点击「重试保存」，保存成功后才能继续。"
+                    }
+                )
+            }
+
             reveal.setOnClickListener {
                 revealed = true
                 feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
@@ -6271,13 +6308,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             check.setOnClickListener {
                 if (submitted) {
+                    if (!reviewSaved) {
+                        persistPendingReview()
+                        return@setOnClickListener
+                    }
                     dialog.dismiss()
                     if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, sessionCorrect)
                     else showVocabularyQuizResult(cards.size, sessionCorrect)
                     return@setOnClickListener
                 }
                 val typed = normalizeVocabularyAnswer(answer.text.toString())
-                val expected = normalizeVocabularyAnswer(card.italian)
                 if (typed.isBlank()) {
                     feedback.text = "先写出你的答案，或点击「显示答案」。"
                     return@setOnClickListener
@@ -6285,25 +6325,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val grade = VocabularyAnswer.grade(answer.text.toString(), card.italian, revealed)
                 val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
+                pendingGrade = grade
                 feedback.text = when {
                     revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    isCorrect -> "回答正确！\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    else -> "这次还不对，已加入错词本。\n正确答案：${card.italian}\n${card.example}"
+                    isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}\n${card.example}"
                 }
                 answer.isEnabled = false
-                check.text = if (index + 1 < cards.size) "下一题" else "完成"
                 reveal.isEnabled = false
-                if (grade != null) {
-                    runMemoryTask(
-                        operation = {
-                            memoryStore.reviewVocabulary(card.id, grade)
-                        },
-                        onSuccess = {
-                            if (isCorrect) feedback.append("\n已安排下次复习。")
-                        }
-                    )
-                }
                 if (isCorrect) sessionCorrect++
+                persistPendingReview()
             }
         }
         dialog.show()
