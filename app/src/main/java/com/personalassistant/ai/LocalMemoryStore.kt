@@ -2099,6 +2099,15 @@ class LocalMemoryStore(context: Context) {
                     "课程测验时间无效"
                 }
             }
+            val progressByLesson = ItalianCurriculum.lessons.associate { lesson ->
+                lesson.id to ItalianCourseProgress(
+                    lessonId = lesson.id,
+                    mastered = records.optJSONObject(lesson.id)?.optBoolean("mastered", false) == true
+                )
+            }
+            require(ItalianCurriculum.hasConsistentMasteryProgress(progressByLesson)) {
+                "课程掌握记录跳过了未完成的前置课程；请检查学习数据后重试。"
+            }
         }
         root.optJSONObject("italianStudyPlan")?.let(::validateStudyPlanSnapshot)
         // Iteration 28 could legitimately persist either collection before the other
