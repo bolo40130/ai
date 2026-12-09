@@ -49,4 +49,17 @@ object ItalianLearningBackupMergePolicy {
         currentResolved || importedResolved
 
     fun mergeMonotonicCount(current: Int, imported: Int): Int = maxOf(current, imported)
+
+    /** Match vocabulary cards by their learner-visible word and meaning, never by ID alone. */
+    fun sameVocabularyIdentity(
+        existingItalian: String,
+        existingChinese: String,
+        importedItalian: String,
+        importedChinese: String
+    ): Boolean =
+        existingItalian.trim().equals(importedItalian.trim(), ignoreCase = true) &&
+            existingChinese.trim().equals(importedChinese.trim(), ignoreCase = true)
+
+    fun hasVocabularyIdCollision(existingId: String, importedId: String, sameIdentity: Boolean): Boolean =
+        existingId == importedId && !sameIdentity
 }
