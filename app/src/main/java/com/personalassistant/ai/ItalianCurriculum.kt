@@ -36,6 +36,9 @@ data class ItalianCourseProgress(
  * protected lesson text from any commercial textbook.
  */
 object ItalianCurriculum {
+    /** Minimum rounded quiz percentage required to master a lesson (2/3 = 67%). */
+    const val MASTERY_THRESHOLD_PERCENT = 67
+
     val lessons: List<ItalianCurriculumLesson> = listOf(
         lesson("a1_u1", "A1", 1, "打招呼与自我介绍", "认识新朋友",
             listOf("问候和告别", "介绍姓名、国籍与居住地", "用 essere 和 chiamarsi 做简单陈述"),
