@@ -3533,10 +3533,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
             if (complete.isNotBlank() && responseEpoch == streamEpoch) {
+                // Capture only explicit Italian–Chinese pairs from normal tutor replies.
+                // This works in lessons, translations and ordinary chat without guessing
+                // meanings from arbitrary prose or uploading anything to a server.
+                val captureLevel = learningLevel
                 runMemoryTask(
-                    operation = { memoryStore.add("assistant", complete); Unit },
-                    onSuccess = { scheduleAutomaticSummary() },
-                    onFailure = {}
+                    operation = {
+                        memoryStore.add("assistant", complete)
+                        ItalianLearningCapture.extract(complete).count { candidate ->
+                            memoryStore.addVocabulary(
+                                italian = candidate.italian,
+                                chinese = candidate.chinese,
+                                example = "",
+                                level = captureLevel,
+                                category = candidate.category,
+                                partOfSpeech = candidate.partOfSpeech
+                            )
+                        }
+                    },
+                    onSuccess = { captured ->
+                        scheduleAutomaticSummary()
+                        if (captured > 0) {
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "本轮对话已自动收录 $captured 个意大利语词汇/句型，可在学习页复习。"
+                                }
+                            }
+                        }
+                    },
+                    onFailure = { scheduleAutomaticSummary() }
                 )
                 lastAssistantReply = complete
             }
