@@ -1,0 +1,18 @@
+package com.personalassistant.ai
+
+internal object MicrophonePermissionPolicy {
+    fun shouldResumeOfflineVoice(
+        granted: Boolean,
+        voiceConversationActive: Boolean,
+        activityForeground: Boolean,
+        activityDestroyed: Boolean
+    ): Boolean =
+        granted && voiceConversationActive && activityForeground && !activityDestroyed
+
+    fun shouldResumeSystemSpeechInput(
+        granted: Boolean,
+        activityForeground: Boolean,
+        activityDestroyed: Boolean
+    ): Boolean =
+        granted && activityForeground && !activityDestroyed
+}
