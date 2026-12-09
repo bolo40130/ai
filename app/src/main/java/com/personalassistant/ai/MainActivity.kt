@@ -4965,11 +4965,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     isEnabled = stage in started
                     setOnClickListener {
                         runMemoryTask(
-                            operation = { memoryStore.completeItalianLessonStage(lesson.id, stage) },
-                            onSuccess = { updated ->
+                            operation = {
+                                val updated = memoryStore.completeItalianLessonStage(lesson.id, stage)
+                                updated to memoryStore.italianLessonStageStarted(lesson.id)
+                            },
+                            onSuccess = { (updated, updatedStarted) ->
                                 sessionDialog.dismiss()
-                                val updatedStarted = memoryStore.italianLessonStageStarted(lesson.id)
                                 renderItalianLessonSession(lesson, updated, updatedStarted)
+                            },
+                            onFailure = {
+                                engineStatus.text = "教学环节完成状态保存失败；请检查存储空间后重试。"
                             }
                         )
                     }
