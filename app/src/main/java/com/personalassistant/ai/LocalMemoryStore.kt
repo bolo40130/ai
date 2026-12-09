@@ -1372,7 +1372,6 @@ class LocalMemoryStore(context: Context) {
             val chinese = parts[1].trim()
             if (italian.length < 2 || chinese.isBlank()) return@forEach
             val identity = ItalianLessonVocabularyIdentity.key(italian, chinese)
-            val normalized = VocabularyAnswer.normalize(italian)
             val existingIndex = (0 until cards.length()).firstOrNull { index ->
                 val card = cards.optJSONObject(index) ?: return@firstOrNull false
                 ItalianLessonVocabularyIdentity.matches(
