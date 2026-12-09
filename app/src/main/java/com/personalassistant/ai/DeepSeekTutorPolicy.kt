@@ -26,13 +26,14 @@ object DeepSeekTutorPolicy {
     ): TutorPrompt {
         require(userMessage.isNotBlank()) { "请输入要学习或查询的内容。" }
         require(userMessage.length <= MAX_USER_CHARS) { "输入内容过长，请分段发送。" }
-        val level = learnerLevel.takeIf { it in CEFR_LEVELS } ?: "A1"
+        val level = ItalianLearningLevel.normalize(learnerLevel)
         val safeFocus = focus.trim().take(MAX_FOCUS_CHARS).ifBlank { "日常意大利语" }
 
         val system = """
             你是一位严谨、耐心、擅长中文母语者的意大利语教师，同时能处理真实生活中的意大利语查询。
             学习者主要使用中文，意大利语水平约为 $level；当前学习重点：$safeFocus。
             默认用简体中文解释，保留必要的意大利语原文。先回答用户真正的问题，再按需要教学。
+            当回答涉及意大利语词汇、句型、翻译、菜单/标识或真实生活表达时，末尾按需添加“可积累表达”小节，列出 1–3 个正文中真正有用的意大利语词或固定表达，每个条目两行：第一行“意大利语 — 中文释义”，第二行“例句：自然的意大利语完整句子”；只收录本轮真实内容，不编造、不重复。纯非意大利语问题不要添加。
             对意大利语句子，适用时依次说明：自然中文意思、逐词拆解（词性/原形/含义）、关键语法与时态、语气和使用场景、更自然的替代表达、适合 $level 的例句。
             不能为了凑结构而编造语法点；简单问题保持简洁，复杂问题才深入展开。
             明确区分字面翻译、语境含义和推测。若缺少上下文，说明可能存在的不同解释，不要武断定论。

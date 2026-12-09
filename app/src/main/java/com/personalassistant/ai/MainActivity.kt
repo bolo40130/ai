@@ -65,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var learningModeButton: Button
     private lateinit var learningFocusButton: Button
+    private lateinit var learningLevelButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
@@ -83,8 +84,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
+    private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
+    private var learningLevel = "A1"
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
@@ -473,8 +476,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
         asrMode = runCatching { SpeechRecognitionMode.valueOf(asrPrefs.getString("mode", SpeechRecognitionMode.AUTO_MIXED.name) ?: SpeechRecognitionMode.AUTO_MIXED.name) }.getOrDefault(SpeechRecognitionMode.AUTO_MIXED)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
+        learningLevel = ItalianLearningLevel.normalize(learningPrefs.getString("level", "A1"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
-        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -684,11 +688,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
             showVocabularyNotebook()
         }
+        addLearningAction("循序渐进课程", "按 A1–B2 单元学习；完成课程和小测后解锁下一课") {
+            showItalianCurriculum()
+        }
         addLearningAction("今日到期复习", "根据实际记忆计划列出已经学过且到期的词汇") {
             showDueVocabulary()
         }
         addLearningAction("错词本", "复习答错词汇；连续答对后自动解除错词标记") {
             showVocabularyMistakes()
+        }
+        addLearningAction("课程测验错题", "查看 A1–B2 单元测验中答错的题目、正确答案和解释") {
+            showItalianCourseQuizMistakes()
         }
         addLearningAction("学习数据总览", "查看词汇练习与语法纠错记录") {
             showItalianLearningDashboard()
@@ -851,11 +861,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     operation = { memoryStore.contextForModel() },
                     onSuccess = { context ->
                         localEngine.configureLearningMode(
-                            learningModeEnabled, learningFocus, context
+                            learningModeEnabled, learningFocus, context, level = learningLevel
                         ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                     },
                     onFailure = {
-                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
                     }
                 )
             }
@@ -880,11 +890,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 operation = { memoryStore.contextForModel() },
                                 onSuccess = { context ->
                                     localEngine.configureLearningMode(
-                                        true, learningFocus, context
+                                        true, learningFocus, context, level = learningLevel
                                     ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                                 },
                                 onFailure = {
-                                    localEngine.configureLearningMode(true, learningFocus, "") { }
+                                    localEngine.configureLearningMode(true, learningFocus, "", level = learningLevel) { }
                                 }
                             )
                         }
@@ -905,7 +915,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        learningLevelButton = Button(this).apply {
+            text = "等级：$learningLevel"
+            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            setOnClickListener {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                    (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                    memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                ) {
+                    engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
+                    return@setOnClickListener
+                }
+                val levels = ItalianLearningLevel.ALL.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习等级")
+                    .setItems(levels) { _, which ->
+                        learningLevel = ItalianLearningLevel.normalize(levels[which])
+                        learningPrefs.edit().putString("level", learningLevel).apply()
+                        text = "等级：$learningLevel"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                learningModeEnabled, learningFocus, level = learningLevel
+                            ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                        } else {
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        // Keep the level selector on its own row so Chinese labels remain readable
+        // on narrow phones instead of squeezing three controls into one line.
         toolsContent.addView(learningControls)
+        toolsContent.addView(learningLevelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+        })
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
@@ -1440,6 +1487,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), 0xFFDCE8E0.toInt())
             }
+        }
+        lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
+            if (input.text.isNullOrBlank()) input.setText(pendingPrompt)
+            engineStatus.text = "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
         }
         input.setOnEditorActionListener { _, actionId, event ->
             val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
@@ -3247,6 +3298,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) input.text.clear()
+        val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
+        val pendingLessonStage = if (ItalianLessonTeachingPlan.matchesPrompt(pendingLessonPrompt, message)) {
+            val lessonId = lessonSessionPrefs.getString("lesson_id", null)
+            val stage = lessonSessionPrefs.getString("stage", null)
+                ?.let { name -> ItalianLessonStage.values().firstOrNull { it.name == name } }
+            if (lessonId != null && stage != null) lessonId to stage else null
+        } else {
+            if (pendingLessonPrompt != null) lessonSessionPrefs.edit().clear().apply()
+            null
+        }
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
@@ -3336,7 +3397,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             },
             onFailure = {
@@ -3344,7 +3406,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             }
         )
@@ -3365,7 +3428,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
         deepSeekEnabled: Boolean = false,
-        deepSeekImage: PreparedTutorImage? = null
+        deepSeekImage: PreparedTutorImage? = null,
+        pendingLessonStage: Pair<String, ItalianLessonStage>? = null
     ) {
         engineStatus.text = when {
             deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
@@ -3493,9 +3557,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
             if (complete.isNotBlank() && responseEpoch == streamEpoch) {
+                // Capture only explicit Italian–Chinese pairs from normal tutor replies.
+                // This works in lessons, translations and ordinary chat without guessing
+                // meanings from arbitrary prose or uploading anything to a server.
+                val captureLevel = learningLevel
                 runMemoryTask(
-                    operation = { memoryStore.add("assistant", complete); Unit },
-                    onSuccess = { scheduleAutomaticSummary() },
+                    operation = {
+                        // A lesson stage is considered started only after the tutor has
+                        // produced a complete, non-empty answer. Failed/cancelled requests
+                        // keep their draft and cannot unlock a false completion path.
+                        pendingLessonStage?.let { (lessonId, stage) ->
+                            memoryStore.startItalianLessonStage(lessonId, stage)
+                        }
+                        memoryStore.add("assistant", complete)
+                        ItalianLearningCapture.extract(complete).count { candidate ->
+                            memoryStore.addVocabulary(
+                                italian = candidate.italian,
+                                chinese = candidate.chinese,
+                                example = candidate.example,
+                                level = captureLevel,
+                                category = candidate.category,
+                                partOfSpeech = candidate.partOfSpeech
+                            )
+                        }
+                    },
+                    onSuccess = { captured ->
+                        if (pendingLessonStage != null) {
+                            lessonSessionPrefs.edit().clear().apply()
+                            val stage = pendingLessonStage.second
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "AI 已完成“${stage.title}”教学回复，并记录了学习开始；环节完成仍需你确认。"
+                                }
+                            }
+                        }
+                        scheduleAutomaticSummary()
+                        if (captured > 0) {
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "本轮对话已自动收录 $captured 个意大利语词汇/句型，可在学习页复习。"
+                                }
+                            }
+                        }
+                    },
                     onFailure = {}
                 )
                 lastAssistantReply = complete
@@ -3505,14 +3609,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
-                val richText = android.text.SpannableString(displayComplete)
-                android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
-                replyBubble.text = richText
-                replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                val emptyLessonReply = complete.isBlank() && pendingLessonStage != null
+                if (emptyLessonReply) {
+                    // An empty completion is not a successful lesson response. Keep
+                    // the saved stage draft and restore it to the composer for retry.
+                    if (input.text.isNullOrBlank()) input.setText(message)
+                    replyBubble.text = "AI 本次没有返回有效内容。课程环节尚未开始，请检查模型状态后重新发送。"
+                } else {
+                    val richText = android.text.SpannableString(displayComplete)
+                    android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
+                    replyBubble.text = richText
+                    replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                }
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
-                engineStatus.text = when {
+                engineStatus.text = if (emptyLessonReply) {
+                    "教学回复为空，已保留课程草稿；重新发送即可重试。"
+                } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
@@ -3610,6 +3724,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
                     else -> "联网教学请求失败：${error.message ?: "未知错误"}"
                 }
+                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                    input.setText(message)
+                }
                 replyBubble.text = if (partial.isBlank()) failureMessage else partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
@@ -3642,6 +3759,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
+                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                    input.setText(message)
+                }
                 if (partial.isNotBlank()) replyBubble.text = partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
@@ -3687,7 +3807,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
-                learnerLevel = "A1",
+                learnerLevel = learningLevel,
                 focus = learningFocus,
                 memoryContext = memoryContext,
                 imageTask = imageAttached
@@ -4485,11 +4605,444 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun showItalianCurriculum() {
+        runMemoryTask(
+            operation = {
+                val progress = memoryStore.italianCourseProgress()
+                val stageProgress = memoryStore.italianLessonStageProgress()
+                val unresolvedMistakes = memoryStore.italianCourseQuizMistakes().size
+                Triple(progress, stageProgress, ItalianCourseDashboard.calculate(progress, unresolvedMistakes, stageProgress))
+            },
+            onSuccess = { (progress, stageProgress, dashboard) -> renderItalianCurriculum(progress, stageProgress, dashboard) }
+        )
+    }
+
+    private fun renderItalianCurriculum(
+        progress: Map<String, ItalianCourseProgress>,
+        stageProgress: Map<String, Set<ItalianLessonStage>>,
+        dashboard: ItalianCourseDashboardStats
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        val mastered = dashboard.masteredLessons
+        content.addView(TextView(this).apply {
+            text = "已掌握 $mastered / ${dashboard.totalLessons} 课 · 总进度 ${dashboard.progressPercent}%"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "测验 ${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课 · 平均最佳成绩 ${dashboard.averageBestScore}%"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "待复习课程错题 ${dashboard.unresolvedMistakes} 道 · 教学环节 ${dashboard.completedStages}/${dashboard.totalStages}"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(12))
+        })
+        listOf("A1", "A2", "B1", "B2").forEach { level ->
+            val levelLessons = ItalianCurriculum.lessons.filter { it.level == level }
+            val levelMastered = levelLessons.count { progress[it.id]?.mastered == true }
+            content.addView(TextView(this).apply {
+                text = "$level · 已掌握 $levelMastered/${levelLessons.size}"
+                textSize = 17f
+                setTextColor(0xFF20533D.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(0, dp(14), 0, dp(6))
+            })
+            ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
+                val state = progress[lesson.id]
+                val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
+                val stageCount = stageProgress[lesson.id]?.size ?: 0
+                val stageStatus = " · 教学环节 $stageCount/6"
+                val status = when {
+                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    !unlocked -> "未解锁 · 请先掌握上一课$stageStatus"
+                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    else -> "可开始$stageStatus"
+                }
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(13), dp(12), dp(13), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (!unlocked) 0xFFF0F2F0.toInt() else 0xFFFFFFFF.toInt())
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), if (state?.mastered == true) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                    }
+                    isClickable = unlocked
+                    isFocusable = unlocked
+                    alpha = if (unlocked) 1f else 0.62f
+                    setOnClickListener {
+                        if (unlocked) showItalianCurriculumLesson(lesson, progress)
+                    }
+                }
+                tile.addView(TextView(this).apply {
+                    text = "第 ${lesson.unit} 单元 · ${lesson.title}"
+                    textSize = 15f
+                    setTextColor(0xFF244C39.toInt())
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                })
+                tile.addView(TextView(this).apply {
+                    text = "${lesson.theme}  ·  $status"
+                    textSize = 12f
+                    setTextColor(0xFF718078.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                })
+                content.addView(tile, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) })
+            }
+        }
+        scroll.addView(content)
+        AlertDialog.Builder(this)
+            .setTitle("意大利语课程地图")
+            .setView(scroll)
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showItalianCurriculumLesson(
+        lesson: ItalianCurriculumLesson,
+        progress: Map<String, ItalianCourseProgress>
+    ) {
+        val message = buildString {
+            append("学习目标：\n")
+            lesson.objectives.forEach { append("• $it\n") }
+            append("\n语法重点：\n${lesson.grammarFocus}\n")
+            append("\n核心词汇：\n${lesson.vocabulary.joinToString("；")}\n")
+            append("\n实用句型：\n${lesson.patterns.joinToString("\n")}")
+            progress[lesson.id]?.let { append("\n\n测验记录：${it.attempts} 次，最佳 ${it.bestScore}%") }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
+            .setMessage(message)
+            .setPositiveButton("选择学习环节") { _, _ ->
+                showItalianLessonStagePicker(lesson)
+            }
+            .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
+            .setNegativeButton("返回课程", null)
+            .show()
+    }
+
+    private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
+        runMemoryTask(
+            operation = { memoryStore.italianLessonStageProgress(lesson.id) to memoryStore.italianLessonStageStarted(lesson.id) },
+            onSuccess = { (completed, started) -> renderItalianLessonSession(lesson, completed, started) }
+        )
+    }
+
+    /**
+     * A persistent lesson workspace: stage completion is learner-confirmed and
+     * stored locally; starting a stage opens the real tutor conversation.
+     */
+    private fun renderItalianLessonSession(
+        lesson: ItalianCurriculumLesson,
+        completed: Set<ItalianLessonStage>,
+        started: Set<ItalianLessonStage>
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val stages = ItalianLessonStage.values()
+        val doneCount = stages.count { it in completed }
+        lateinit var sessionDialog: AlertDialog
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        content.addView(TextView(this).apply {
+            text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
+            textSize = 13f
+            setTextColor(0xFF557568.toInt())
+        })
+        content.addView(TextView(this).apply {
+            text = "学习目标"
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.objectives.forEach { objective ->
+            content.addView(TextView(this).apply {
+                text = "• $objective"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        val progressLabel = TextView(this).apply {
+            text = "阶段进度：$doneCount / ${stages.size} 已完成"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        content.addView(TextView(this).apply {
+            text = "本课核心词汇"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.vocabulary.forEach { entry ->
+            content.addView(TextView(this).apply {
+                text = "• $entry"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        content.addView(TextView(this).apply {
+            text = "实用句型"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.patterns.forEach { pattern ->
+            content.addView(TextView(this).apply {
+                text = "• $pattern"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        content.addView(progressLabel)
+        stages.forEachIndexed { index, stage ->
+            val isDone = stage in completed
+            val isAvailable = stages.take(index).all { it in completed }
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isDone) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (isDone) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                }
+            }
+            tile.addView(TextView(this).apply {
+                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
+                textSize = 15f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setTextColor(0xFF244C39.toInt())
+            })
+            tile.addView(TextView(this).apply {
+                text = when (stage) {
+                    ItalianLessonStage.ORIENTATION -> "了解本课目标与真实使用场景。"
+                    ItalianLessonStage.DIALOGUE -> "通过原创情景对话理解自然表达。"
+                    ItalianLessonStage.GRAMMAR -> "拆解本课语法规则、结构与常见错误。"
+                    ItalianLessonStage.VOCABULARY -> "学习本课真正需要的高频词汇和固定表达。"
+                    ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
+                    ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
+                }
+                textSize = 12f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            tile.addView(android.widget.Button(this).apply {
+                text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
+                isAllCaps = false
+                isEnabled = isDone || isAvailable
+                setOnClickListener {
+                    runMemoryTask(
+                        operation = {
+                            memoryStore.ensureLessonVocabulary(lesson)
+                        },
+                        onSuccess = { count ->
+                            val prompt = ItalianLessonTeachingPlan.prompt(lesson, stage)
+                            lessonSessionPrefs.edit()
+                                .putString("lesson_id", lesson.id)
+                                .putString("stage", stage.name)
+                                .putString("pending_prompt", prompt)
+                                .apply()
+                            navigateToChatTab()
+                            input.setText(prompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = if (count > 0) {
+                                "已加入/激活 $count 个本课词汇复习卡片。点击发送开始“${stage.title}”。"
+                            } else {
+                                "已准备“${stage.title}”教学内容。点击发送开始，AI 会按步骤互动。"
+                            }
+                        },
+                        onFailure = {
+                            engineStatus.text = "本课词汇同步失败，尚未开始教学；请重试。"
+                        }
+                    )
+                }
+            })
+            if (!isDone && isAvailable) {
+                tile.addView(android.widget.Button(this).apply {
+                    text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
+                    isAllCaps = false
+                    isEnabled = stage in started
+                    setOnClickListener {
+                        runMemoryTask(
+                            operation = { memoryStore.completeItalianLessonStage(lesson.id, stage) },
+                            onSuccess = { updated ->
+                                sessionDialog.dismiss()
+                                val updatedStarted = memoryStore.italianLessonStageStarted(lesson.id)
+                                renderItalianLessonSession(lesson, updated, updatedStarted)
+                            }
+                        )
+                    }
+                })
+            }
+            content.addView(tile, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(7) })
+        }
+        content.addView(android.widget.Button(this).apply {
+            text = "进入本课单元小测"
+            isAllCaps = false
+            setOnClickListener {
+                sessionDialog.dismiss()
+                showItalianCurriculumQuestion(lesson, 0, 0)
+            }
+        })
+        content.addView(TextView(this).apply {
+            text = "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "语法重点：${lesson.grammarFocus}"
+            textSize = 13f
+            setTextColor(0xFF45574E.toInt())
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        scroll.addView(content)
+        sessionDialog = AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}")
+            .setView(scroll)
+            .setNegativeButton("返回课程", null)
+            .create()
+        sessionDialog.show()
+    }
+
+    private fun showItalianCurriculumQuestion(
+        lesson: ItalianCurriculumLesson,
+        questionIndex: Int,
+        correctAnswers: Int,
+        wrongAnswers: List<Pair<Int, Int>> = emptyList()
+    ) {
+        val question = lesson.questions.getOrNull(questionIndex) ?: return
+        var selected = -1
+        val builder = AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}（${questionIndex + 1}/${lesson.questions.size}）")
+            .setSingleChoiceItems(question.options.toTypedArray(), -1) { _, which -> selected = which }
+            .setPositiveButton("确认答案", null)
+            .setNegativeButton("退出测验", null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected < 0) {
+                    engineStatus.text = "请先选择一个答案。"
+                    return@setOnClickListener
+                }
+                val isCorrect = selected == question.correctIndex
+                val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
+                val nextWrongAnswers = if (isCorrect) wrongAnswers else wrongAnswers + (questionIndex to selected)
+                val resultText = (if (isCorrect) "回答正确。" else "这题还不正确。") + "\n${question.explanation}"
+                dialog.dismiss()
+                AlertDialog.Builder(this)
+                    .setTitle(if (isCorrect) "答对了" else "再记一下")
+                    .setMessage(resultText)
+                    .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
+                        if (questionIndex + 1 < lesson.questions.size) {
+                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
+                        } else {
+                            val total = lesson.questions.size
+                            runMemoryTask(
+                                operation = {
+                                    val progress = memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total)
+                                    val mistakesSaved = if (progress == null) 0 else {
+                                        memoryStore.recordItalianCourseQuizMistakes(lesson.id, nextWrongAnswers)
+                                    }
+                                    progress to mistakesSaved
+                                },
+                                onSuccess = { (result, mistakesSaved) ->
+                                    val percent = (nextCorrect * 100 + total / 2) / total
+                                    val passed = result?.mastered == true
+                                    AlertDialog.Builder(this)
+                                        .setTitle(if (passed) "本课已掌握" else "继续巩固")
+                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result?.bestScore ?: percent}%\n本次新增 $mistakesSaved 道错题，已保存到课程错题本。")
+                                        .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
+                                        .setNeutralButton("复习课程错题") { _, _ -> showItalianCourseQuizMistakes() }
+                                        .show()
+                                }
+                            )
+                        }
+                    }
+                    .show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showItalianCourseQuizMistakes() {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseQuizMistakes() },
+            onSuccess = { mistakes ->
+                if (mistakes.isEmpty()) {
+                    AlertDialog.Builder(this).setTitle("课程测验错题")
+                        .setMessage("目前没有待复习的课程错题。单元测验答错的题目会自动保存在这里。")
+                        .setPositiveButton("知道了", null).show()
+                    return@runMemoryTask
+                }
+                val titles = mistakes.map { mistake ->
+                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
+                    "${lesson?.level ?: ""} · ${lesson?.title ?: mistake.lessonId}\n${mistake.prompt}"
+                }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("课程测验错题 · ${mistakes.size} 道")
+                    .setItems(titles) { _, which ->
+                        val mistake = mistakes[which]
+                        AlertDialog.Builder(this).setTitle("错题复习")
+                            .setMessage("${mistake.prompt}\n\n你的答案：${mistake.selectedAnswer}\n正确答案：${mistake.correctAnswer}\n\n解析：${mistake.explanation}")
+                            .setPositiveButton("我已掌握") { _, _ ->
+                                runMemoryTask(
+                                    operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                                    onSuccess = { resolved ->
+                                        engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
+                                        showItalianCourseQuizMistakes()
+                                    }
+                                )
+                            }
+                            .setNegativeButton("稍后再复习", null).show()
+                    }.setNegativeButton("关闭", null).show()
+            }
+        )
+    }
     private fun showItalianStudyPlan() {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
 
-    private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
+    private fun renderItalianStudyPlan(rawPlan: ItalianStudyPlanState) {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseProgress() },
+            onSuccess = { progress -> renderItalianStudyPlan(rawPlan, progress) }
+        )
+    }
+
+    private fun renderItalianStudyPlan(
+        rawPlan: ItalianStudyPlanState,
+        courseProgress: Map<String, ItalianCourseProgress>
+    ) {
+        // Daily exercises use the selected CEFR level and the next unlocked course lesson.
+        val levelPlan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
+        val currentLesson = ItalianCurriculum.currentLesson(courseProgress)
+        val plan = ItalianStudyPlanner.withCurriculumLesson(levelPlan, currentLesson)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
@@ -4522,6 +5075,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(6), 0, dp(5))
         })
         hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text(
+            currentLesson?.let { "当前课程：${it.level} 第${it.unit}单元 · ${it.title}" } ?: "全部课程已掌握，继续复习和拓展表达。",
+            12f, 0xFFE4F1EA.toInt()
+        ).apply { setPadding(0, dp(9), 0, 0) })
         content.addView(hero)
 
         val progressCard = LinearLayout(this).apply {
@@ -4639,13 +5196,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this).setView(scroll)
             .setNeutralButton(if (done) "已完成" else "开始练习") { _, _ ->
                 if (!done) {
-                    if (task.id == "vocabulary") {
-                        showVocabularyNotebook()
-                    } else {
-                        navigateToChatTab()
-                        input.setText(task.starterPrompt)
-                        input.setSelection(input.text.length)
-                        engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
+                    when {
+                        task.id == "vocabulary" && task.title.contains("复习到期词汇") -> {
+                            showDueVocabulary()
+                        }
+                        task.id == "vocabulary" -> {
+                            navigateToChatTab()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已载入当前课程的词汇练习。点击发送开始学习，学到的表达会自动进入词库。"
+                        }
+                        task.id == "grammar" && task.title.contains("已确认的语法纠错") -> {
+                            // Load the actual saved correction into the tutor prompt instead
+                            // of asking the learner to review a record that was never supplied.
+                            runMemoryTask(
+                                operation = { memoryStore.italianGrammarCorrections(1) },
+                                onSuccess = { corrections ->
+                                    val correction = corrections.firstOrNull()
+                                    val prompt = if (correction == null) task.starterPrompt else {
+                                        "请带我复习这条我已确认保存的意大利语纠错。先让我解释原句的问题，再让我自己重新表达，最后比较正确表达并用中文解释。\n" +
+                                            "原句：${correction.original}\n" +
+                                            "正确表达：${correction.corrected}\n" +
+                                            "说明：${correction.explanation.ifBlank { "暂无说明" }}"
+                                    }
+                                    navigateToChatTab()
+                                    input.setText(prompt)
+                                    input.setSelection(input.text.length)
+                                    engineStatus.text = "已载入最近一条已确认的语法纠错，发送后开始复习。"
+                                }
+                            )
+                        }
+                        else -> {
+                            navigateToChatTab()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
+                        }
                     }
                 }
             }
@@ -8761,7 +9347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
-                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context, level = learningLevel) { status ->
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
                 }
                 if (savedHistory.isEmpty()) {

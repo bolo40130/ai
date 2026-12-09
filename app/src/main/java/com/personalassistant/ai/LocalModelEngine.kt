@@ -46,6 +46,7 @@ class LocalModelEngine(context: Context) {
 
     @Volatile private var learningModeEnabled = false
     @Volatile private var learningFocus = "餐厅工作"
+    @Volatile private var learningLevel = "A1"
 
     @Volatile var isReady: Boolean = false
         private set
@@ -64,10 +65,12 @@ class LocalModelEngine(context: Context) {
         enabled: Boolean,
         focus: String,
         memoryContext: String = "",
+        level: String = "A1",
         onStatus: (String) -> Unit = {}
     ) {
         learningModeEnabled = enabled
         learningFocus = ItalianLearningPolicy.normalizeTopic(focus)
+        learningLevel = ItalianLearningLevel.normalize(level)
         try {
             worker.execute {
             if (closeRequested.get()) {
@@ -86,7 +89,7 @@ class LocalModelEngine(context: Context) {
                 conversation?.close()
                 conversation = createConversation(engine!!)
                 onStatus(
-                    if (enabled) "意大利语学习模式已开启 · 主题：$focus"
+                    if (enabled) "意大利语学习模式已开启 · 主题：$focus · 等级：$learningLevel"
                     else "已切换为普通聊天模式。"
                 )
             } catch (_: OutOfMemoryError) {
@@ -198,7 +201,7 @@ class LocalModelEngine(context: Context) {
             ConversationConfig(
                 systemInstruction = Contents.of(
                     ItalianLearningPolicy.systemInstruction(
-                        learningModeEnabled, learningFocus
+                        learningModeEnabled, learningFocus, learningLevel
                     )
                 )
             )

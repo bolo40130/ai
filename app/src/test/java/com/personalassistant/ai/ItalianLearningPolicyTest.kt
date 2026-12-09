@@ -17,6 +17,9 @@ class ItalianLearningPolicyTest {
         val prompt = ItalianLearningPolicy.systemInstruction(false, "餐厅工作")
         assertTrue(prompt.contains("持续多轮对话"))
         assertTrue(prompt.contains("默认使用简体中文"))
+        assertTrue(prompt.contains("可积累表达"))
+        assertTrue(prompt.contains("意大利语 — 中文释义"))
+        assertTrue(prompt.contains("例句："))
         assertTrue(prompt.contains("不要把普通聊天强行变成语言课程"))
         assertFalse(prompt.contains("意大利语实用学习模式：已开启"))
     }
@@ -37,6 +40,15 @@ class ItalianLearningPolicyTest {
         assertTrue(prompt.contains("中文只用于辅助解释"))
         assertTrue(prompt.contains("提升意大利语听、说、读、写能力"))
         assertTrue(prompt.contains("不设计中文学习任务"))
+    }
+
+    @Test
+    fun learningModeUsesTheSelectedCefrLevelInsteadOfAlwaysAssumingBeginner() {
+        val a1 = ItalianLearningPolicy.systemInstruction(true, "日常生活", "A1")
+        val b2 = ItalianLearningPolicy.systemInstruction(true, "日常生活", "B2")
+        assertTrue(a1.contains("CEFR 等级为 A1"))
+        assertTrue(b2.contains("CEFR 等级为 B2"))
+        assertTrue(b2.contains("不要把 B1/B2 学习者当作零基础"))
     }
 
     @Test
