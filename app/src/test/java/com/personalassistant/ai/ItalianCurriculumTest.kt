@@ -49,6 +49,15 @@ class ItalianCurriculumTest {
     }
 
     @Test
+    fun masteryThresholdMatchesTwoOfThreeQuizRule() {
+        val twoOfThree = (2 * 100 + 3 / 2) / 3
+        val oneOfThree = (1 * 100 + 3 / 2) / 3
+        assertEquals(67, ItalianCurriculum.MASTERY_THRESHOLD_PERCENT)
+        assertTrue(twoOfThree >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT)
+        assertTrue(oneOfThree < ItalianCurriculum.MASTERY_THRESHOLD_PERCENT)
+    }
+
+    @Test
     fun onlyTheFirstLessonIsUnlockedInitially() {
         val lessons = ItalianCurriculum.lessons
         val empty = emptyMap<String, ItalianCourseProgress>()
