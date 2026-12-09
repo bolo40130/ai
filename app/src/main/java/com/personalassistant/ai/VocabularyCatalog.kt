@@ -44,7 +44,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.A1,VocabularyCategory.ADVERBS,"sempre","总是","Prendo sempre il caffè.","副词",20)
         word(VocabularyLevel.A1,VocabularyCategory.CONNECTORS,"ma","但是","Vorrei venire, ma lavoro.","连词",21)
         word(VocabularyLevel.A1,VocabularyCategory.CONNECTORS,"perché","因为","Studio perché mi piace l'italiano.","连词",22)
-        word(VocabularyLevel.A1,VocabularyCategory.CONNECTORS,"perché","为什么","Perché studi italiano?","疑问副词",22,idSuffix = "_why")
+        word(VocabularyLevel.A1,VocabularyCategory.ADVERBS,"perché","为什么","Perché studi italiano?","疑问副词",22,idSuffix = "_why")
         word(VocabularyLevel.A1,VocabularyCategory.PREPOSITIONS,"con","和；用","Vado con un amico.","介词",23)
         word(VocabularyLevel.A1,VocabularyCategory.PREPOSITIONS,"senza","没有","Un caffè senza zucchero.","介词",24)
         word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"uomo","男人；人","Quell'uomo è mio padre.","名词",25)
