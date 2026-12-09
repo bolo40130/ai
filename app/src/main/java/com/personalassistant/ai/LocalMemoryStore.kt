@@ -693,9 +693,9 @@ class LocalMemoryStore(context: Context) {
         val records = root.optJSONObject("italianCourseProgress") ?: JSONObject()
         val previous = records.optJSONObject(lessonId) ?: JSONObject()
         val correct = correctAnswers.coerceIn(0, totalQuestions)
-        val score = (correct * 100) / totalQuestions
+        val score = (correct * 100 + totalQuestions / 2) / totalQuestions
         val wasMastered = previous.optBoolean("mastered", false)
-        val mastered = wasMastered || score >= 70
+        val mastered = wasMastered || score >= 67
         val masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L
         val updated = ItalianCourseProgress(
             lessonId = lessonId,
