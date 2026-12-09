@@ -696,6 +696,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLearningAction("错词本", "复习答错词汇；连续答对后自动解除错词标记") {
             showVocabularyMistakes()
         }
+        addLearningAction("课程测验错题", "查看 A1–B2 单元测验中答错的题目、正确答案和解释") {
+            showItalianCourseQuizMistakes()
+        }
         addLearningAction("学习数据总览", "查看词汇练习与语法纠错记录") {
             showItalianLearningDashboard()
         }
@@ -4863,7 +4866,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showItalianCurriculumQuestion(
         lesson: ItalianCurriculumLesson,
         questionIndex: Int,
-        correctAnswers: Int
+        correctAnswers: Int,
+        wrongAnswers: List<Pair<Int, Int>> = emptyList()
     ) {
         val question = lesson.questions.getOrNull(questionIndex) ?: return
         var selected = -1
@@ -4881,6 +4885,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val isCorrect = selected == question.correctIndex
                 val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
+                val nextWrongAnswers = if (isCorrect) wrongAnswers else wrongAnswers + (questionIndex to selected)
                 val resultText = (if (isCorrect) "回答正确。" else "这题还不正确。") + "\n${question.explanation}"
                 dialog.dismiss()
                 AlertDialog.Builder(this)
@@ -4888,12 +4893,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage(resultText)
                     .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
                         if (questionIndex + 1 < lesson.questions.size) {
-                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect)
+                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
                         } else {
                             val total = lesson.questions.size
                             runMemoryTask(
-                                operation = { memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total) },
-                                onSuccess = { result ->
+                                operation = {
+                                    val progress = memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total)
+                                    val mistakesSaved = memoryStore.recordItalianCourseQuizMistakes(lesson.id, nextWrongAnswers)
+                                    progress to mistakesSaved
+                                },
+                                onSuccess = { (result, mistakesSaved) ->
                                     val percent = (nextCorrect * 100 + total / 2) / total
                                     val passed = result?.mastered == true
                                     AlertDialog.Builder(this)
@@ -4913,6 +4922,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun showItalianCourseQuizMistakes() {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseQuizMistakes() },
+            onSuccess = { mistakes ->
+                if (mistakes.isEmpty()) {
+                    AlertDialog.Builder(this).setTitle("课程测验错题")
+                        .setMessage("目前没有待复习的课程错题。单元测验答错的题目会自动保存在这里。")
+                        .setPositiveButton("知道了", null).show()
+                    return@runMemoryTask
+                }
+                val titles = mistakes.map { mistake ->
+                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
+                    "${lesson?.level ?: ""} · ${lesson?.title ?: mistake.lessonId}\n${mistake.prompt}"
+                }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("课程测验错题 · ${mistakes.size} 道")
+                    .setItems(titles) { _, which ->
+                        val mistake = mistakes[which]
+                        AlertDialog.Builder(this).setTitle("错题复习")
+                            .setMessage("${mistake.prompt}\n\n你的答案：${mistake.selectedAnswer}\n正确答案：${mistake.correctAnswer}\n\n解析：${mistake.explanation}")
+                            .setPositiveButton("我已掌握") { _, _ ->
+                                runMemoryTask(
+                                    operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                                    onSuccess = { resolved ->
+                                        engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
+                                        showItalianCourseQuizMistakes()
+                                    }
+                                )
+                            }
+                            .setNegativeButton("稍后再复习", null).show()
+                    }.setNegativeButton("关闭", null).show()
+            }
+        )
+    }
     private fun showItalianStudyPlan() {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
