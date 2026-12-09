@@ -4555,12 +4555,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showItalianCurriculum() {
         runMemoryTask(
-            operation = { memoryStore.italianCourseProgress() },
-            onSuccess = { renderItalianCurriculum(it) }
+            operation = { memoryStore.italianCourseProgress() to memoryStore.italianLessonStageProgress() },
+            onSuccess = { (progress, stageProgress) -> renderItalianCurriculum(progress, stageProgress) }
         )
     }
 
-    private fun renderItalianCurriculum(progress: Map<String, ItalianCourseProgress>) {
+    private fun renderItalianCurriculum(
+        progress: Map<String, ItalianCourseProgress>,
+        stageProgress: Map<String, Set<ItalianLessonStage>>
+    ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
@@ -4590,11 +4593,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
                 val state = progress[lesson.id]
                 val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
+                val stageCount = stageProgress[lesson.id]?.size ?: 0
+                val stageStatus = " · 教学环节 $stageCount/6"
                 val status = when {
-                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
-                    !unlocked -> "未解锁 · 请先掌握上一课"
-                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
-                    else -> "可开始"
+                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    !unlocked -> "未解锁 · 请先掌握上一课$stageStatus"
+                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    else -> "可开始$stageStatus"
                 }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -4889,8 +4894,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result?.bestScore ?: percent}%")
                                         .setPositiveButton("查看课程进度") { _, _ ->
                                             runMemoryTask(
-                                                operation = { memoryStore.italianCourseProgress() },
-                                                onSuccess = { renderItalianCurriculum(it) }
+                                                operation = { showItalianCurriculum() },
+                                                onSuccess = { }
                                             )
                                         }
                                         .show()
