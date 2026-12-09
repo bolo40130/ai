@@ -164,7 +164,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
     private val asrExecutor = Executors.newSingleThreadExecutor()
-    private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
+    private val asrModelManager by lazy { AppStorageCoordinator.asrModelManager(File(filesDir, "asr/whisper-tiny")) }
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
