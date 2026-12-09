@@ -5,8 +5,8 @@ import org.junit.Test
 
 class ItalianCurriculumTest {
     @Test fun curriculumHasOrderedLessonsAcrossAllCefrLevels() {
-        assertEquals(listOf("A1","A1","A2","A2","B1","B1","B2","B2"), ItalianCurriculum.lessons.map { it.level })
-        assertEquals(8, ItalianCurriculum.lessons.size)
+        assertEquals(listOf("A1","A1","A1","A1","A2","A2","A2","A2","B1","B1","B1","B1","B2","B2","B2","B2"), ItalianCurriculum.lessons.map { it.level })
+        assertEquals(16, ItalianCurriculum.lessons.size)
         assertTrue(ItalianCurriculum.lessons.all { it.questions.size == 3 && it.questions.all { q -> q.correctIndex in q.options.indices } })
     }
 
@@ -30,7 +30,7 @@ class ItalianCurriculumTest {
             "a1_u1" to ItalianCourseProgress("a1_u1", mastered = true),
             "a1_u2" to ItalianCourseProgress("a1_u2", mastered = true)
         )
-        assertEquals(25, ItalianCurriculum.progressPercent(progress))
+        assertEquals(12, ItalianCurriculum.progressPercent(progress))
     }
     @Test fun laterLessonCannotUnlockWhenAnEarlierPrerequisiteIsMissing() {
         val inconsistent = mapOf(

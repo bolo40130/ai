@@ -57,6 +57,26 @@ object ItalianCurriculum {
                 q("“请问多少钱？”是？", listOf("Quanto costa?", "Dove abiti?", "Come ti chiami?"), 0, "Quanto costa? 用于询问单价。"),
                 q("“账单，谢谢”是？", listOf("Il tavolo, grazie.", "Il conto, per favore.", "La casa, grazie."), 1, "il conto 是账单；per favore 表示请。")
             )),
+        lesson("a1_u3", "A1", 3, "家庭与日常生活", "介绍家人、房间和日常物品",
+            listOf("介绍家庭成员", "描述房间和物品", "使用简单形容词和所有格"),
+            "所有格形容词 mio/tuo/suo、c'è/ci sono、形容词性数配合",
+            listOf("madre — 母亲", "fratello — 兄弟", "camera — 房间", "tavolo — 桌子", "vicino — 附近的"),
+            listOf("Questa è mia sorella. — 这是我姐姐/妹妹。", "Nella camera c'è un letto. — 房间里有一张床。", "Ci sono due sedie. — 有两把椅子。"),
+            "请按 A1 教授家庭与日常生活。用图片式场景描述房间和家人，讲解 mio/tuo 与 c'è/ci sono；先示范，再让我介绍自己的家庭和房间。", listOf(
+                q("“这是我的兄弟”是？", listOf("Questo è mio fratello.", "Questa è mio fratello.", "Sono mio fratello."), 0, "fratello 是阳性单数，使用 questo 和 mio。"),
+                q("“房间里有一张床”是？", listOf("Nella camera c'è un letto.", "Nella camera sono un letto.", "Camera ha un letto."), 0, "c'è 表示有一个；ci sono 表示有多个。"),
+                q("“有两把椅子”是？", listOf("C'è due sedie.", "Ci sono due sedie.", "Sono due sedia."), 1, "复数名词 sedie 前使用 ci sono。")
+            )),
+        lesson("a1_u4", "A1", 4, "问路与城市交通", "在城市中询问地点和方向",
+            listOf("询问地点在哪里", "理解左转、右转和直行", "使用简单介词描述位置"),
+            "地点介词 a/in/da、方位表达、命令式固定用语",
+            listOf("stazione — 车站", "fermata — 站点", "destra — 右边", "sinistra — 左边", "dritto — 直走"),
+            listOf("Dov'è la stazione? — 车站在哪里？", "Giri a destra. — 请向右转。", "È vicino alla piazza. — 它在广场附近。"),
+            "请按 A1 教授问路与城市交通。使用简单地图模拟问路，讲解 a destra、a sinistra、sempre dritto 和地点介词，让我完成从车站到目的地的问路对话。", listOf(
+                q("“车站在哪里？”是？", listOf("Dov'è la stazione?", "Quando è la stazione?", "Chi è la stazione?"), 0, "Dov'è 是 dove è 的缩合，询问地点。"),
+                q("“向左转”是？", listOf("Giri a destra.", "Giri a sinistra.", "Vada dritto."), 1, "a sinistra 表示向左；a destra 表示向右。"),
+                q("“一直直走”是？", listOf("Sempre dritto.", "Sempre dietro.", "A destra."), 0, "sempre dritto 表示一直直走。")
+            )),
         lesson("a2_u1", "A2", 1, "日常安排与约时间", "安排一天、约定时间",
             listOf("描述日常作息", "询问和确认时间", "使用频率副词"),
             "反身动词现在时、时间表达、sempre/spesso/mai",
@@ -76,6 +96,26 @@ object ItalianCurriculum {
                 q("“我买了一件外套”是？", listOf("Ho comprato un cappotto.", "Sono comprato un cappotto.", "Compro ieri cappotto."), 0, "comprare 通常与 avere 构成 passato prossimo：ho comprato。"),
                 q("“我可以试穿吗？”是？", listOf("Posso provarlo?", "Dove lo compro ieri?", "Mi chiamo provarlo?"), 0, "Posso + 动词原形表示“我可以……吗？”"),
                 q("“收据”是？", listOf("taglia", "scontrino", "appuntamento"), 1, "scontrino 是购物收据。")
+            )),
+        lesson("a2_u3", "A2", 3, "身体健康与预约", "描述简单身体状况并预约服务",
+            listOf("描述常见身体不适", "向医生或服务人员说明情况", "预约并确认日期时间"),
+            "stare/avere 的健康表达、代词 mi/ti、时间和日期复习",
+            listOf("mal di testa — 头痛", "febbre — 发烧", "farmacia — 药店", "visita — 就诊/访问", "prenotare — 预约"),
+            listOf("Ho mal di testa. — 我头痛。", "Vorrei prenotare una visita. — 我想预约就诊。", "È possibile domani mattina? — 明天上午可以吗？"),
+            "请按 A2 教授身体健康与预约场景。用日常轻微不适的例子讲解表达方式和预约时间，避免作医疗诊断；让我练习向前台说明情况并确认预约。", listOf(
+                q("“我头痛”是？", listOf("Ho mal di testa.", "Sono mal di testa.", "Faccio mal di testa."), 0, "意大利语常用 avere mal di + 身体部位表达疼痛。"),
+                q("“我想预约一次就诊”是？", listOf("Vorrei prenotare una visita.", "Vorrei visitare un prenotare.", "Sono una visita."), 0, "prenotare una visita 表示预约就诊。"),
+                q("“药店”是？", listOf("farmacia", "stazione", "ufficio"), 0, "farmacia 是药店。")
+            )),
+        lesson("a2_u4", "A2", 4, "旅行与住宿", "预订住宿、办理入住并描述旅行",
+            listOf("询问房间设施和价格", "办理入住与退房", "使用近过去时描述旅行"),
+            "直接宾语代词 lo/la、礼貌请求、passato prossimo 复习",
+            listOf("prenotazione — 预订", "camera singola — 单人间", "soggiornare — 住宿", "chiave — 钥匙", "partenza — 出发"),
+            listOf("Ho una prenotazione a nome… — 我有一个……名字的预订。", "La colazione è inclusa? — 包含早餐吗？", "A che ora devo lasciare la camera? — 我几点需要退房？"),
+            "请按 A2 教授旅行与住宿。模拟酒店前台办理入住，讲解预订、房型、早餐和退房时间；最后让我描述一次过去的旅行。", listOf(
+                q("“我有一个预订”是？", listOf("Ho una prenotazione.", "Sono una prenotazione.", "Faccio prenotazione ieri."), 0, "avere una prenotazione 表示有预订。"),
+                q("“包含早餐吗？”是？", listOf("La colazione è inclusa?", "La camera è partita?", "Il conto è lontano?"), 0, "inclusa 与阴性 colazione 配合，表示包含在内。"),
+                q("“钥匙”是？", listOf("chiave", "partenza", "soggiorno"), 0, "chiave 是钥匙。")
             )),
         lesson("b1_u1", "B1", 1, "讲述经历与表达观点", "描述一次经历并说明感受",
             listOf("连贯讲述过去经历", "区分背景与完成事件", "表达个人看法并给出理由"),
@@ -97,6 +137,26 @@ object ItalianCurriculum {
                 q("“这取决于时间”是？", listOf("Dipende dal tempo.", "È tempo dipende.", "Tempo sono."), 0, "dipendere da 表示取决于；il + da 常缩合为 dal。"),
                 q("“解决方案”是？", listOf("soluzione", "esperienza", "abitudine"), 0, "soluzione 是解决方案。")
             )),
+        lesson("b1_u3", "B1", 3, "计划、目标与假设", "说明未来计划并讨论可能情况",
+            listOf("说明个人和工作目标", "讨论现实条件下的可能结果", "提出假设并解释原因"),
+            "futuro semplice、periodo ipotetico della realtà、目的表达",
+            listOf("obiettivo — 目标", "prevedere — 预料/计划", "possibilità — 可能性", "raggiungere — 达成", "impegno — 承诺/投入"),
+            listOf("Il mio obiettivo è… — 我的目标是……", "Se avrò tempo, verrò. — 如果我有时间，我会来。", "Ho intenzione di… — 我打算……"),
+            "请按 B1 教授计划、目标与现实假设。对比现在时和将来时在计划中的用法，讲解真实条件句，让我谈自己的目标并讨论不同可能结果。", listOf(
+                q("“如果我有时间，我会来”是？", listOf("Se avrò tempo, verrò.", "Se tempo, sono venire.", "Quando tempo, venivo."), 0, "真实条件句可用 se + futuro 与 futuro 表达未来条件和结果。"),
+                q("“目标”是？", listOf("obiettivo", "impegno", "possibilità"), 0, "obiettivo 表示目标。"),
+                q("“我打算学习更多”是？", listOf("Ho intenzione di studiare di più.", "Sono intenzione studiare.", "Intendo di studio ieri."), 0, "avere intenzione di + 动词原形表示打算做某事。")
+            )),
+        lesson("b1_u4", "B1", 4, "媒体信息与事实核查", "概括新闻内容并区分事实和观点",
+            listOf("概括一段新闻或通知", "转述他人说法", "区分事实、推测和个人评价"),
+            "间接引语基础、si impersonale、报道动词和信息来源表达",
+            listOf("notizia — 新闻", "fonte — 来源", "confermare — 确认", "secondo — 根据/按照", "sembrare — 似乎"),
+            listOf("Secondo la fonte… — 根据该来源……", "È stato confermato che… — 已确认……", "L'articolo sostiene che… — 文章认为……"),
+            "请按 B1 教授媒体信息与事实核查。用虚构的日常公告练习概括、转述和标注信息来源，提醒我区分已确认事实与推测，不把未经证实的内容当事实。", listOf(
+                q("“根据这个来源”是？", listOf("Secondo questa fonte", "A causa questa fonte", "Sotto questa fonte"), 0, "secondo + 名词表示根据……。"),
+                q("“确认”是？", listOf("confermare", "sembrare", "raggiungere"), 0, "confermare 表示确认。"),
+                q("si impersonale 常用于？", listOf("泛指一般人或不特定主体", "只表示第一人称复数", "只表示过去时"), 0, "si impersonale 可表达一般性行为或观点。")
+            )),
         lesson("b2_u1", "B2", 1, "深入讨论与论证", "围绕社会或工作议题表达有依据的观点",
             listOf("组织清晰论点", "表达让步和限制条件", "区分事实、推测与评价"),
             "congiuntivo presente/passato、让步结构、论证连接词",
@@ -116,7 +176,27 @@ object ItalianCurriculum {
                 q("“一方面……另一方面……”是？", listOf("Da un lato… dall'altro…", "A poco a poco", "Di solito"), 0, "用于组织对比论证。"),
                 q("更正式地说“这样做比较妥当”是？", listOf("Sarebbe opportuno procedere così.", "È bello così.", "Facciamo così subito!"), 0, "Sarebbe opportuno 是较正式、委婉的建议。"),
                 q("“评估”是？", listOf("valutare", "abitare", "svegliarsi"), 0, "valutare 表示评估或衡量。")
-            ))
+            )),
+        lesson("b2_u3", "B2", 3, "行政事务与正式书面沟通", "理解通知、提交材料并撰写正式请求",
+            listOf("理解正式通知中的要求", "说明材料和办理进度", "撰写礼貌、结构清晰的正式请求"),
+            "正式语域、被动结构、条件式礼貌请求、因果与目的从句",
+            listOf("documentazione — 文件材料", "allegare — 附上", "scadenza — 截止日期", "istanza — 正式申请", "procedura — 程序"),
+            listOf("In allegato trasmetto… — 随函附上……", "La invito a… — 敬请您……", "In riferimento alla pratica… — 关于该申请……"),
+            "请按 B2 教授行政事务与正式书面沟通。使用原创的办事通知和邮件范例，讲解正式称谓、附件、截止日期与礼貌请求；让我写一封简短正式邮件。", listOf(
+                q("“截止日期”是？", listOf("scadenza", "documentazione", "procedura"), 0, "scadenza 表示期限或截止日期。"),
+                q("正式邮件中“随函附上文件”可说？", listOf("In allegato trasmetto i documenti.", "I documenti sono allegro.", "Trasmetto allegato ieri."), 0, "in allegato 表示作为附件；trasmettere 是正式的发送/提交。"),
+                q("“正式申请”是？", listOf("istanza", "fonte", "obiettivo"), 0, "istanza 是正式申请或请求。")
+            )),
+        lesson("b2_u4", "B2", 4, "复杂议题与平衡论证", "比较多方立场并提出有条件的结论",
+            listOf("呈现不同立场及其依据", "使用让步和限制结构", "提出审慎、条件明确的结论"),
+            "congiuntivo imperfetto、条件句进阶、让步与限定表达",
+            listOf("prospettiva — 视角", "obiezione — 反对意见", "valutazione — 评估", "implicazione — 影响/含义", "equilibrato — 平衡的"),
+            listOf("Pur riconoscendo che… — 尽管承认……", "Da questa prospettiva… — 从这个角度……", "A meno che non… — 除非……"),
+            "请按 B2 教授复杂议题与平衡论证。使用原创议题展示如何陈述不同观点、回应反对意见并限定结论，解释虚拟式和让步结构，再让我完成一段有论据的讨论。", listOf(
+                q("“尽管承认……”可用？", listOf("Pur riconoscendo che…", "A causa di…", "In seguito a…"), 0, "pur + gerundio 可用于让步表达。"),
+                q("“反对意见”是？", listOf("obiezione", "prospettiva", "scadenza"), 0, "obiezione 表示反对意见。"),
+                q("“除非……”常见表达是？", listOf("A meno che non…", "A titolo di…", "In termini di…"), 0, "a meno che non 引导例外条件，后接虚拟式。")
+            )),
     )
 
     fun progressPercent(progress: Map<String, ItalianCourseProgress>): Int {
