@@ -24,6 +24,7 @@ object ItalianLearningCapture {
             val line = rawLine.trim()
                 .removePrefix("- ").removePrefix("* ").removePrefix("• ")
                 .replace(Regex("[*_]"), "")
+                .replace(Regex("^(意大利语|Italiano|词汇|固定句型|固定表达)\\s*[:：]\\s*", RegexOption.IGNORE_CASE), "")
             val parts = pairSeparator.split(line, limit = 2)
             if (parts.size != 2) continue
             var left = cleanSide(parts[0])
