@@ -4914,7 +4914,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runMemoryTask(
                                 operation = {
                                     val progress = memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total)
-                                    val mistakesSaved = memoryStore.recordItalianCourseQuizMistakes(lesson.id, nextWrongAnswers)
+                                    val mistakesSaved = if (progress == null) 0 else {
+                                        memoryStore.recordItalianCourseQuizMistakes(lesson.id, nextWrongAnswers)
+                                    }
                                     progress to mistakesSaved
                                 },
                                 onSuccess = { (result, mistakesSaved) ->
