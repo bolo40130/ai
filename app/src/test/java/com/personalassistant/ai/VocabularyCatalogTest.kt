@@ -33,7 +33,10 @@ class VocabularyCatalogTest {
         val entries = VocabularyCatalog.entries
         assertTrue("Vocabulary catalog must not be empty", entries.isNotEmpty())
         assertEquals(entries.size, entries.map { it.id }.toSet().size)
-        assertEquals(entries.size, entries.map { VocabularyAnswer.normalize(it.italian) }.toSet().size)
+        // Homonyms may share an Italian spelling when their Chinese senses differ.
+        assertEquals(entries.size, entries.map {
+            ItalianLessonVocabularyIdentity.key(it.italian, it.chinese)
+        }.toSet().size)
 
         val knownLevels = VocabularyLevel.values().map { it.name }.toSet()
         val knownCategories = VocabularyCategory.values().map { it.name }.toSet()
@@ -47,6 +50,18 @@ class VocabularyCatalogTest {
             assertTrue("Invalid frequency rank: ${entry.italian}", entry.frequencyRank > 0)
             assertTrue("Entry is not marked as catalog data: ${entry.italian}", entry.isCatalogEntry)
         }
+    }
+
+    @Test
+    fun tempoHasSeparateTimeAndWeatherSensesWithContextualExamples() {
+        val tempo = VocabularyCatalog.entries.filter {
+            VocabularyAnswer.normalize(it.italian) == "tempo"
+        }
+        assertEquals(2, tempo.size)
+        assertEquals(setOf("时间", "天气"), tempo.map { it.chinese }.toSet())
+        assertTrue(tempo.single { it.chinese == "时间" }.example.contains("Non ho molto tempo"))
+        assertTrue(tempo.single { it.chinese == "天气" }.example.contains("Che tempo fa"))
+        assertEquals(1, tempo.map { it.id }.toSet().size)
     }
 
     @Test
