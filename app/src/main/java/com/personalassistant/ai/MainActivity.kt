@@ -3253,7 +3253,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val chatLease = queuedChatLease.also { queuedChatLease = null }
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
         if (chatLease == null) {
-            queuedChatMessage = messageWithOcr
+            queuedChatMessage = message
             engineStatus.text = "正在等待设备资源，获得资源后会自动发送…"
             pendingChatRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.CHAT,
