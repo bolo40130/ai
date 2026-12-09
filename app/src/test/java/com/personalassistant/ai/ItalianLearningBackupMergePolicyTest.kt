@@ -7,6 +7,17 @@ import org.junit.Test
 
 class ItalianLearningBackupMergePolicyTest {
     @Test
+    fun studyDateValidationRejectsImpossibleCalendarDates() {
+        assertTrue(ItalianLearningBackupMergePolicy.isValidDateKey(""))
+        assertTrue(ItalianLearningBackupMergePolicy.isValidDateKey("2024-02-29"))
+        assertTrue(ItalianLearningBackupMergePolicy.isValidDateKey("2026-12-09"))
+        assertFalse(ItalianLearningBackupMergePolicy.isValidDateKey("2026-02-29"))
+        assertFalse(ItalianLearningBackupMergePolicy.isValidDateKey("2026-13-01"))
+        assertFalse(ItalianLearningBackupMergePolicy.isValidDateKey("2026-04-31"))
+        assertFalse(ItalianLearningBackupMergePolicy.isValidDateKey("2026-2-09"))
+    }
+
+    @Test
     fun repeatedBackupDoesNotInflateMonotonicCounters() {
         assertEquals(7, ItalianLearningBackupMergePolicy.mergeMonotonicCount(7, 4))
         assertEquals(7, ItalianLearningBackupMergePolicy.mergeMonotonicCount(4, 7))
