@@ -1460,7 +1460,10 @@ class LocalMemoryStore(context: Context) {
             "cefr_A2_mancare" to "缺少；想念",
             "cefr_B2_sostenere" to "支持；主张",
             "cefr_B2_riconoscere" to "承认；认出",
-            "cefr_B2_prevedere" to "预见；预计；规定"
+            "cefr_B2_prevedere" to "预见；预计；规定",
+            "cefr_A2_provare" to "尝试；试穿",
+            "cefr_B1_esperienza" to "经历；经验",
+            "cefr_B1_raggiungere" to "到达；实现"
         )
         entries.forEach { entry ->
             if (!entry.isCatalogEntry) return@forEach
