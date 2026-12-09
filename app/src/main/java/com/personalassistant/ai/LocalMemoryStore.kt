@@ -399,7 +399,7 @@ class LocalMemoryStore(context: Context) {
                     // Daily target is a local preference; importing another device must not change it.
                     .put("dateKey", selectedDate)
                     .put("completedTaskIds", JSONArray().also { array -> selectedTasks.forEach(array::put) })
-                    .put("totalCompletedDays", maxOf(current.optInt("totalCompletedDays", 0), imported.optInt("totalCompletedDays", 0)))
+                    .put("totalCompletedDays", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("totalCompletedDays", 0), imported.optInt("totalCompletedDays", 0)))
                     .put("lastCompletedDate", maxOf(currentLast, importedLast))
                     .put("streakDays", if (useImportedStreak) imported.optInt("streakDays", 0) else current.optInt("streakDays", 0))
                 root.put("italianStudyPlan", mergedPlan)
