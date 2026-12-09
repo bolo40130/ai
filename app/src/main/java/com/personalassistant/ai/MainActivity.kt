@@ -255,11 +255,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 } else {
+                    val resumableArchive = asrModelManager.hasPendingArchive()
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = "重试下载离线模型"
+                    asrDownloadButton.text = if (resumableArchive) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "重试下载离线模型"
+                    }
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrProgressBar.visibility = View.GONE
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
-                        "离线模型尚未安装，可重新下载。"
+                        if (resumableArchive) {
+                            "检测到上次保留的下载文件；点击继续即可断点恢复并自动安装。"
+                        } else {
+                            "离线模型尚未安装，可重新下载。"
+                        }
                     }
                 }
             }
