@@ -7,7 +7,7 @@ import org.junit.Test
 class ItalianLessonVocabularyIdentityTest {
     @Test
     fun sameWordAndMeaningMatchDespiteCaseAndWhitespace() {
-        assertTrue(ItalianLessonVocabularyIdentity.matches("Tempo", " tempo ;", "tempo", "tempo ;"))
+        assertTrue(ItalianLessonVocabularyIdentity.matches(" Tempo ", " 时间 ", "tempo", "时间"))
     }
 
     @Test
