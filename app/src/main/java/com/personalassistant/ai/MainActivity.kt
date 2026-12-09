@@ -2362,9 +2362,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 activeDecoderDownloadId = -1L
                                 voicePrefs.edit().remove("tts_download_decoder").apply()
                             }
+                            val otherTransferActive = if (asset.id == "backbone") {
+                                activeDecoderDownloadId >= 0L
+                            } else {
+                                activeBackboneDownloadId >= 0L
+                            }
                             ttsModelButton.isEnabled = true
-                            ttsModelButton.text = "重新下载语音合成模型"
-                            engineStatus.text = "${asset.fileName} 下载失败（错误码 $reason），可以重新下载。"
+                            ttsModelButton.text = if (otherTransferActive) {
+                                "另一个语音模型仍在下载…"
+                            } else {
+                                "重新下载语音合成模型"
+                            }
+                            engineStatus.text = if (otherTransferActive) {
+                                "${asset.fileName} 下载失败（错误码 $reason）；另一个模型仍在下载，完成后可单独重试失败项。"
+                            } else {
+                                "${asset.fileName} 下载失败（错误码 $reason），可以重新下载。"
+                            }
                         }
                     }
                 }
