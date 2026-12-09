@@ -194,6 +194,9 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        if (payload.has("italianLessonStageProgress") && payload.optJSONObject("italianLessonStageProgress") == null) {
+            throw IllegalArgumentException("课程阶段进度格式无效。")
+        }
         payload.optJSONObject("italianLessonStageProgress")?.let { records ->
             val keys = records.keys()
             while (keys.hasNext()) {
