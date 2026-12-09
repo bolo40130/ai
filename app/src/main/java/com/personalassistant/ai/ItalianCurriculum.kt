@@ -31,7 +31,7 @@ data class ItalianCourseProgress(
 )
 
 /**
- * Original CEFR-aligned curriculum scaffold. It follows a textbook-like progression
+ * Original CEFR-aligned curriculum. It follows a textbook-like progression
  * (input, language focus, controlled practice, real-life transfer) without copying
  * protected lesson text from any commercial textbook.
  */
@@ -53,7 +53,7 @@ object ItalianCurriculum {
             listOf("un caffè — 一杯咖啡", "acqua — 水", "il conto — 账单", "quanto costa — 多少钱", "vorrei — 我想要"),
             listOf("Vorrei un caffè. — 我想要一杯咖啡。", "Quanto costa? — 多少钱？", "Il conto, per favore. — 请结账。"),
             "请按 A1 教授咖啡馆点餐。模拟顾客与店员对话，讲解 vorrei 的礼貌用法和冠词；每次只推进一个问题，并让我自己完成点单。", listOf(
-                q("礼貌地说“我想要一杯咖啡”是？", listOf("Voglio caffè subito.", "Vorrei un caffè.", "Sono un caffè."), 1, "Vorrei 是 vorere 的条件式礼貌表达，点单常用。"),
+                q("礼貌地说“我想要一杯咖啡”是？", listOf("Voglio caffè subito.", "Vorrei un caffè.", "Sono un caffè."), 1, "Vorrei 是 volere 的条件式礼貌表达，点单常用。"),
                 q("“请问多少钱？”是？", listOf("Quanto costa?", "Dove abiti?", "Come ti chiami?"), 0, "Quanto costa? 用于询问单价。"),
                 q("“账单，谢谢”是？", listOf("Il tavolo, grazie.", "Il conto, per favore.", "La casa, grazie."), 1, "il conto 是账单；per favore 表示请。")
             )),
@@ -160,7 +160,7 @@ object ItalianCurriculum {
         lesson("a2_u5", "A2", 5, "公共交通与出行", "购买车票、理解班次并处理出行变化",
             listOf("询问班次、站台和车票", "说明出发与到达时间", "理解延误并询问替代方案"),
             "直接/间接宾语代词初步、时间介词、近过去时",
-            listOf("biglietto — 车票", "binario — 站台", "ritardo — 延误", " coincidenza — 换乘", "partire — 出发"),
+            listOf("biglietto — 车票", "binario — 站台", "ritardo — 延误", "coincidenza — 换乘", "partire — 出发"),
             listOf("A che binario parte? — 在几号站台出发？", "Il treno è in ritardo. — 火车晚点了。", "Devo cambiare a… — 我需要在……换乘。"),
             "请按 A2 教授公共交通。模拟在车站购票、查站台和处理晚点，练习询问替代路线；最后让我解释一次出行安排。", listOf(
                 q("“站台”是？", listOf("binario", "biglietto", "ritardo"), 0, "binario 在火车站语境中表示站台/股道。"),
