@@ -1431,19 +1431,52 @@ class LocalMemoryStore(context: Context) {
         return addedOrActivated
     }
 
-    /** Merge built-in catalog entries without resetting a learner's existing progress. */
+    /** Merge built-in catalog definitions while preserving each learner's review history. */
     @Synchronized
     fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
-        val existing = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.optString("id") }.toMutableSet()
+        val indexById = HashMap<String, Int>()
+        for (index in 0 until cards.length()) {
+            val id = cards.optJSONObject(index)?.optString("id").orEmpty()
+            if (id.isNotBlank()) indexById[id] = index
+        }
         var changed = false
         val now = System.currentTimeMillis()
         entries.forEach { entry ->
-            if (!entry.isCatalogEntry || entry.id in existing || cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
-            cards.put(vocabularyJson(entry.copy(createdAt = now, dueAt = now)))
-            existing.add(entry.id)
-            changed = true
+            if (!entry.isCatalogEntry) return@forEach
+            val existingIndex = indexById[entry.id]
+            if (existingIndex != null) {
+                val current = cards.optJSONObject(existingIndex) ?: return@forEach
+                // Once a catalog card becomes a personal course card, its learner-owned
+                // definition must not be overwritten by a later catalog refresh.
+                if (!current.optBoolean("isCatalogEntry", false)) return@forEach
+                val updates = listOf(
+                    "italian" to entry.italian,
+                    "chinese" to entry.chinese,
+                    "example" to entry.example,
+                    "level" to entry.level,
+                    "category" to entry.category,
+                    "partOfSpeech" to entry.partOfSpeech,
+                    "frequencyRank" to entry.frequencyRank
+                )
+                var cardChanged = false
+                updates.forEach { (key, value) ->
+                    if (current.optString(key) != value.toString()) {
+                        current.put(key, value)
+                        cardChanged = true
+                    }
+                }
+                if (cardChanged) {
+                    cards.put(existingIndex, current)
+                    changed = true
+                }
+            } else {
+                if (cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
+                cards.put(vocabularyJson(entry.copy(createdAt = now, dueAt = now)))
+                indexById[entry.id] = cards.length() - 1
+                changed = true
+            }
         }
         if (changed) {
             root.put("vocabulary", cards)
