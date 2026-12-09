@@ -594,5 +594,6 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"preservare","保护；维护","Dobbiamo preservare le risorse naturali.","动词",131)
         word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"incentivo","激励措施；奖励","L'incentivo sostiene l'uso dei mezzi pubblici.","名词",132)
         word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"disuguaglianza","不平等","La disuguaglianza economica è un tema complesso.","名词",133)
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"rispettare","遵守；尊重","È importante rispettare gli accordi e le scadenze.","动词",134)
     }
 }
