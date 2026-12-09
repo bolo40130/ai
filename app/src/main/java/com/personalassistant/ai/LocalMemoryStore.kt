@@ -403,7 +403,10 @@ class LocalMemoryStore(context: Context) {
                 )
                 val currentLast = current.optString("lastCompletedDate")
                 val importedLast = imported.optString("lastCompletedDate")
-                val useImportedStreak = ItalianLearningBackupMergePolicy.useImportedStreak(currentLast, importedLast)
+                val useImportedStreak = ItalianLearningBackupMergePolicy.useImportedStreak(
+                    currentLast, importedLast,
+                    current.optInt("streakDays", 0), imported.optInt("streakDays", 0)
+                )
                 val mergedPlan = JSONObject(current.toString())
                     // Daily target is a local preference; importing another device must not change it.
                     .put("dateKey", selectedDate)
