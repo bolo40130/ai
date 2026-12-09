@@ -40,6 +40,15 @@ class ItalianLearningPolicyTest {
     }
 
     @Test
+    fun learningModeUsesTheSelectedCefrLevelInsteadOfAlwaysAssumingBeginner() {
+        val a1 = ItalianLearningPolicy.systemInstruction(true, "日常生活", "A1")
+        val b2 = ItalianLearningPolicy.systemInstruction(true, "日常生活", "B2")
+        assertTrue(a1.contains("CEFR 等级为 A1"))
+        assertTrue(b2.contains("CEFR 等级为 B2"))
+        assertTrue(b2.contains("不要把 B1/B2 学习者当作零基础"))
+    }
+
+    @Test
     fun retrievedMemoryIsClearlySeparatedFromTheCurrentUserRequest() {
         val prompt = ItalianLearningPolicy.buildUserPrompt(
             "继续刚才的解释",
