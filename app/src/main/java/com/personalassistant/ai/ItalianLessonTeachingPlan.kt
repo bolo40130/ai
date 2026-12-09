@@ -38,3 +38,20 @@ object ItalianLessonTeachingPlan {
         appendLine("本阶段具体任务：${stage.instruction}")
     }
 }
+/** Pure ordering rules shared by the encrypted store and unit tests. */
+object ItalianLessonStageProgress {
+    fun complete(
+        completed: Set<ItalianLessonStage>,
+        stage: ItalianLessonStage
+    ): Set<ItalianLessonStage> {
+        val stages = ItalianLessonStage.values()
+        val stageIndex = stages.indexOf(stage)
+        if (!stages.take(stageIndex).all { it in completed }) return completed
+        return completed + stage
+    }
+
+    fun next(completed: Set<ItalianLessonStage>): ItalianLessonStage? =
+        ItalianLessonStage.values().firstOrNull { it !in completed &&
+            ItalianLessonStage.values().take(ItalianLessonStage.values().indexOf(it)).all { previous -> previous in completed }
+        }
+}
