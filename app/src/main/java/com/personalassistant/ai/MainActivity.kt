@@ -144,6 +144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorOcrImage: PreparedTutorImage? = null
     @Volatile private var tutorOcrText: String = ""
     @Volatile private var tutorOcrInProgress = false
+    @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
@@ -1530,6 +1531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (pendingTutorImage != null) {
                     pendingTutorImage?.clear()
                     pendingTutorImage = null
+                    invalidateTutorOcrState()
                     clearTutorImagePreview()
                     text = "📷 识别图片"
                     engineStatus.text = "已移除待识别图片。"
@@ -2934,6 +2936,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Invalidates in-flight OCR ownership so stale callbacks cannot publish results. */
+    private fun invalidateTutorOcrState() {
+        tutorOcrImage = null
+        tutorOcrText = ""
+        tutorOcrRequestImage = null
+        tutorOcrInProgress = false
+    }
+
     private fun clearTutorImagePreview() {
         val previous = tutorImagePreviewBitmap
         tutorImagePreviewBitmap = null
@@ -2993,6 +3003,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         val source = pendingTutorImage ?: return
         if (tutorImageEditing) return
+        invalidateTutorOcrState()
         tutorImageEditing = true
         tutorImageButton.isEnabled = false
         tutorImageRotateButton.isEnabled = false
@@ -3055,9 +3066,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
         pendingTutorImage?.clear()
         pendingTutorImage = null
-        tutorOcrImage = null
-        tutorOcrText = ""
-        tutorOcrInProgress = false
+        invalidateTutorOcrState()
         clearTutorImagePreview()
         tutorImageButton.isEnabled = false
         tutorImageButton.text = "正在处理图片…"
@@ -3197,11 +3206,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val selectedTutorImage = pendingTutorImage
         if (selectedTutorImage != null && tutorOcrImage !== selectedTutorImage) {
-            if (tutorOcrInProgress) {
+            if (tutorOcrInProgress && tutorOcrRequestImage === selectedTutorImage) {
                 engineStatus.text = "正在进行本地离线文字识别，请稍候…"
                 return
             }
             tutorOcrInProgress = true
+            tutorOcrRequestImage = selectedTutorImage
             engineStatus.text = "正在本机识别图片文字（离线 OCR）…"
             try {
                 tutorImageExecutor.execute {
@@ -3212,10 +3222,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ""
                     }
                     mainHandler.post {
-                        tutorOcrImage = selectedTutorImage
-                        tutorOcrText = recognized
+                        // Only the currently-owned request may publish OCR text or
+                        // restart chat. Removal, replacement, editing, or teardown
+                        // invalidates ownership before this callback can run.
+                        if (tutorOcrRequestImage !== selectedTutorImage) return@post
+                        tutorOcrRequestImage = null
                         tutorOcrInProgress = false
                         if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
+                            tutorOcrImage = selectedTutorImage
+                            tutorOcrText = recognized
                             engineStatus.text = if (recognized.isBlank()) {
                                 "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
                             } else {
@@ -3226,10 +3241,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (error: java.util.concurrent.RejectedExecutionException) {
-                tutorOcrInProgress = false
-                tutorOcrImage = selectedTutorImage
-                tutorOcrText = ""
-                engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
+                if (tutorOcrRequestImage === selectedTutorImage) {
+                    tutorOcrRequestImage = null
+                    tutorOcrInProgress = false
+                    tutorOcrImage = selectedTutorImage
+                    tutorOcrText = ""
+                    engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
+                }
             }
             if (tutorOcrImage !== selectedTutorImage) return
         }
@@ -3572,7 +3590,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val releaseTutorImage = {
             deepSeekImage?.clear()
             if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
-            if (tutorOcrImage === deepSeekImage) { tutorOcrImage = null; tutorOcrText = "" }
+            if (tutorOcrImage === deepSeekImage) invalidateTutorOcrState()
             mainHandler.post {
                 if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                     clearTutorImagePreview()
@@ -9499,6 +9517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
+        invalidateTutorOcrState()
         clearTutorImagePreview()
         pendingTutorCameraFile?.delete()
         pendingTutorCameraFile = null
