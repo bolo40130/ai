@@ -128,6 +128,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var initialMemoryLoadQueued = false
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
     private lateinit var asrStatus: TextView
+    private lateinit var asrRuntimeStatus: TextView
     private lateinit var asrProgressBar: ProgressBar
     private lateinit var asrDownloadButton: Button
     private lateinit var asrCancelButton: Button
@@ -1156,6 +1157,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         asrCard.addView(asrStatus)
+        asrRuntimeStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, 0, 0, dp(8))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        asrCard.addView(asrRuntimeStatus)
         asrProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
@@ -6434,6 +6442,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun refreshAsrRuntimeStatus() {
+        if (!::asrRuntimeStatus.isInitialized) return
+        val update = {
+            if (!activityDestroyed && ::asrRuntimeStatus.isInitialized) {
+                val installed = runCatching { asrModelManager.isInstalled() }.getOrDefault(false)
+                asrRuntimeStatus.text = when {
+                    AppStorageCoordinator.asrModelInstallInProgress -> "运行状态：离线模型正在安装或校验…"
+                    !installed -> "运行状态：模型尚未安装"
+                    asrRecorder.isRecording() -> "运行状态：正在本机录音"
+                    asrBusy -> "运行状态：正在本机识别…"
+                    asrEngine != null -> "运行状态：模型已加载到内存；空闲约 60 秒后自动释放"
+                    else -> "运行状态：模型已安装，当前未加载；开始识别时按需加载"
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) update() else mainHandler.post { update() }
+    }
+
     private fun asrModeLabel(mode: SpeechRecognitionMode): String = when (mode) {
         SpeechRecognitionMode.AUTO_MIXED -> "自动中意"
         SpeechRecognitionMode.CHINESE -> "中文识别"
@@ -6522,6 +6548,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AppStorageCoordinator.asrModelInstallStatus = "正在准备离线语音模型安装…"
         asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
+        refreshAsrRuntimeStatus()
         try {
             asrExecutor.execute {
             try {
@@ -6578,6 +6605,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 AppStorageCoordinator.asrModelInstallInProgress = false
+                refreshAsrRuntimeStatus()
                 installLease.close()
             }
             }
@@ -6717,6 +6745,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             engine.close()
             asrEngine = null
+            refreshAsrRuntimeStatus()
             true
         } catch (_: Throwable) {
             false
@@ -6896,6 +6925,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
                             OfflineWhisperEngine(files, numThreads = 4).also {
                                 synchronized(asrEngineLock) { asrEngine = it }
+                                refreshAsrRuntimeStatus()
                             }
                         }
                         val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
@@ -6947,6 +6977,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         samples.fill(0.0f)
                         asrBusy = false
                         asrCancelled = false
+                        refreshAsrRuntimeStatus()
                         releaseOfflineAsrLease()
                         runOnUiThread {
                     if (!activityDestroyed) {
@@ -8851,6 +8882,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         synchronized(asrEngineLock) {
                             if (asrEngine == null) asrEngine = candidate else candidate.close()
                         }
+                        refreshAsrRuntimeStatus()
                     }
                     asrPassed = asrEngine != null && localEngine.isReady
                 } catch (error: Throwable) {
@@ -9413,6 +9445,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        refreshAsrRuntimeStatus()
         scheduleAutomaticSummary()
     }
 
