@@ -110,9 +110,10 @@ class LocalMemoryStore(context: Context) {
                 if (ItalianCurriculum.lessons.none { it.id == id }) continue
                 val stages = records.optJSONArray(id) ?: continue
                 val safeStages = JSONArray()
+                val seenStages = mutableSetOf<String>()
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
-                    if (ItalianLessonStage.values().any { it.name == stage } && !safeStages.toString().contains("\\\"$stage\\\"")) safeStages.put(stage)
+                    if (ItalianLessonStage.values().any { it.name == stage } && seenStages.add(stage)) safeStages.put(stage)
                 }
                 safeRecords.put(id, safeStages)
             }
@@ -785,6 +786,11 @@ class LocalMemoryStore(context: Context) {
         for (index in 0 until stages.length()) {
             val value = stages.optString(index)
             if (ItalianLessonStage.values().any { it.name == value }) completed.add(value)
+        }
+        val stageIndex = ItalianLessonStage.values().indexOf(stage)
+        val prerequisitesMet = ItalianLessonStage.values().take(stageIndex).all { it.name in completed }
+        if (!prerequisitesMet) {
+            return completed.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
         }
         completed.add(stage.name)
         records.put(lessonId, JSONArray().also { array -> completed.forEach(array::put) })
