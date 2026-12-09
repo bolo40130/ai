@@ -2351,6 +2351,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             mainHandler.post(downloadStatusRunnable)
                         }
                         DownloadManager.STATUS_FAILED -> {
+                            val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                             if (asset.id == "backbone") {
                                 activeBackboneDownloadId = -1L
                                 voicePrefs.edit().remove("tts_download_backbone").apply()
@@ -2360,6 +2361,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             ttsModelButton.isEnabled = true
                             ttsModelButton.text = "重新下载语音合成模型"
+                            engineStatus.text = "${asset.fileName} 下载失败（错误码 $reason），可以重新下载。"
                         }
                     }
                 }
