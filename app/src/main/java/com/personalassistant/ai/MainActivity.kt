@@ -3561,7 +3561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     },
-                    onFailure = { scheduleAutomaticSummary() }
+                    onFailure = {}
                 )
                 lastAssistantReply = complete
             }
