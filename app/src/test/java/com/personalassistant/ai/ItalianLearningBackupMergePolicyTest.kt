@@ -50,6 +50,20 @@ class ItalianLearningBackupMergePolicyTest {
     }
 
     @Test
+    fun vocabularyIdentityUsesWordAndMeaningRatherThanIdAlone() {
+        assertTrue(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("  Ciao ", "你好", "ciao", "你好"))
+        assertFalse(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("ciao", "你好", "ciao", "再见"))
+        assertFalse(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("casa", "房子", "caso", "房子"))
+    }
+
+    @Test
+    fun sameIdWithDifferentVocabularyMustBeTreatedAsCollision() {
+        assertTrue(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("shared-id", "shared-id", sameIdentity = false))
+        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("shared-id", "shared-id", sameIdentity = true))
+        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("local-id", "backup-id", sameIdentity = false))
+    }
+
+    @Test
     fun streakComesFromTheMostRecentlyCompletedDay() {
         assertTrue(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-07", "2026-12-08", 12, 3))
         assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-07", 3, 12))
