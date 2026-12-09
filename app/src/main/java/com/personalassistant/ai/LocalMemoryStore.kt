@@ -248,7 +248,7 @@ class LocalMemoryStore(context: Context) {
             throw IllegalArgumentException("课程错题备份格式无效。")
         }
         payload.optJSONArray("italianCourseQuizMistakes")?.let { mistakes ->
-            require(mistakes.length() <= MAX_ITALIAN_COURSE_QUIZ_MISTAKES) { "课程错题数量超出上限。" }
+            require(mistakes.length() <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "课程错题数量超出上限。" }
             val ids = mutableSetOf<String>()
             for (index in 0 until mistakes.length()) {
                 val item = mistakes.optJSONObject(index) ?: throw IllegalArgumentException("课程错题格式无效。")
@@ -898,7 +898,7 @@ class LocalMemoryStore(context: Context) {
         var saved = 0
         wrongAnswers.forEach { (questionIndex, selectedIndex) ->
             val question = lesson.questions.getOrNull(questionIndex) ?: return@forEach
-            if (selectedIndex !in question.options.indices || selectedIndex == question.correctIndex) return@forEach
+            if (!ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) return@forEach
             if (mistakes.length() >= MAX_ITALIAN_COURSE_QUIZ_MISTAKES) return@forEach
             mistakes.put(JSONObject()
                 .put("id", UUID.randomUUID().toString())
