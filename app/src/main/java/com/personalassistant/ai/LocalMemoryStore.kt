@@ -102,6 +102,22 @@ class LocalMemoryStore(context: Context) {
         val snapshot = JSONObject()
             .put("format", 1)
             .put("vocabulary", safeCards)
+        root.optJSONObject("italianCourseProgress")?.let { records ->
+            val safeRecords = JSONObject()
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                if (ItalianCurriculum.lessons.none { it.id == id }) continue
+                val item = records.optJSONObject(id) ?: continue
+                safeRecords.put(id, JSONObject()
+                    .put("attempts", item.optInt("attempts", 0).coerceIn(0, 100000))
+                    .put("bestScore", item.optInt("bestScore", 0).coerceIn(0, 100))
+                    .put("mastered", item.optBoolean("mastered", false))
+                    .put("masteredAt", item.optLong("masteredAt", 0L).coerceAtLeast(0L))
+                    .put("lastAttemptAt", item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L)))
+            }
+            snapshot.put("italianCourseProgress", safeRecords)
+        }
         root.optJSONObject("italianStudyPlan")?.let { plan ->
             val safePlan = JSONObject()
             listOf(
@@ -127,7 +143,7 @@ class LocalMemoryStore(context: Context) {
         require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
         val keys = payload.keys()
         while (keys.hasNext()) {
-            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan")) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress")) {
                 "学习备份包含不允许的数据字段。"
             }
         }
@@ -158,6 +174,19 @@ class LocalMemoryStore(context: Context) {
             while (planKeys.hasNext()) {
                 require(planKeys.next() in allowedPlanKeys) {
                     "学习计划包含不允许的备份字段。"
+                }
+            }
+        }
+        payload.optJSONObject("italianCourseProgress")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "课程进度包含未知课程。" }
+                val item = records.optJSONObject(id) ?: throw IllegalArgumentException("课程进度格式无效。")
+                require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效。" }
+                require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效。" }
+                require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
+                    "课程测验时间无效。"
                 }
             }
         }
@@ -208,6 +237,24 @@ class LocalMemoryStore(context: Context) {
         mergedCards.forEach { boundedCards.put(it) }
         root.put("vocabulary", boundedCards)
         payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        payload.optJSONObject("italianCourseProgress")?.let { imported ->
+            val existing = root.optJSONObject("italianCourseProgress") ?: JSONObject()
+            val keys = imported.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val incoming = imported.optJSONObject(id) ?: continue
+                val current = existing.optJSONObject(id) ?: JSONObject()
+                val mastered = current.optBoolean("mastered", false) || incoming.optBoolean("mastered", false)
+                val masteredTimes = listOf(current.optLong("masteredAt", 0L), incoming.optLong("masteredAt", 0L)).filter { it > 0L }
+                existing.put(id, JSONObject()
+                    .put("attempts", maxOf(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
+                    .put("bestScore", maxOf(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
+                    .put("mastered", mastered)
+                    .put("masteredAt", masteredTimes.minOrNull() ?: 0L)
+                    .put("lastAttemptAt", maxOf(current.optLong("lastAttemptAt", 0L), incoming.optLong("lastAttemptAt", 0L))))
+            }
+            root.put("italianCourseProgress", existing)
+        }
         writeRoot(validateRoot(root))
     }
 
@@ -1290,6 +1337,22 @@ class LocalMemoryStore(context: Context) {
         }
         if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
             throw IllegalStateException("意大利语主动学习计划格式无效")
+        }
+        if (root.has("italianCourseProgress") && root.optJSONObject("italianCourseProgress") == null) {
+            throw IllegalStateException("意大利语课程进度格式无效")
+        }
+        root.optJSONObject("italianCourseProgress")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "课程进度包含未知课程" }
+                val item = records.optJSONObject(id) ?: throw IllegalStateException("课程进度记录格式无效")
+                require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效" }
+                require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效" }
+                require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
+                    "课程测验时间无效"
+                }
+            }
         }
         root.optJSONObject("italianStudyPlan")?.let { plan ->
             if (plan.has("completedTaskIds") && plan.optJSONArray("completedTaskIds") == null) {
