@@ -6459,6 +6459,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // A permission result can arrive after this Activity has started teardown.
+        // Never touch views or restart a workflow on a destroyed instance.
+        if (activityDestroyed) {
+            voiceConversationTurnActive = false
+            voiceConversationAwaitingReply = false
+            return
+        }
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
         when (requestCode) {
