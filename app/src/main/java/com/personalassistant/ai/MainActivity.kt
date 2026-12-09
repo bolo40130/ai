@@ -4907,10 +4907,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     val passed = result?.mastered == true
                                     AlertDialog.Builder(this)
                                         .setTitle(if (passed) "本课已掌握" else "继续巩固")
-                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result?.bestScore ?: percent}%")
-                                        .setPositiveButton("查看课程进度") { _, _ ->
-                                            showItalianCurriculum()
-                                        }
+                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result?.bestScore ?: percent}%\n本次新增 $mistakesSaved 道错题，已保存到课程错题本。")
+                                        .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
+                                        .setNeutralButton("复习课程错题") { _, _ -> showItalianCourseQuizMistakes() }
                                         .show()
                                 }
                             )
