@@ -27,6 +27,12 @@ class TutorOcrRequestPolicyTest {
     }
 
     @Test
+    fun stoppedActivityCannotPublish() {
+        val requested = image()
+        assertFalse(TutorOcrRequestPolicy.mayPublish(requested, requested, requested, false, false))
+    }
+
+    @Test
     fun destroyedActivityCannotPublish() {
         val requested = image()
         assertFalse(TutorOcrRequestPolicy.mayPublish(requested, requested, requested, true))
