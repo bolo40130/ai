@@ -61,7 +61,7 @@ class VocabularyCatalogTest {
         assertEquals(setOf("时间", "天气"), tempo.map { it.chinese }.toSet())
         assertTrue(tempo.single { it.chinese == "时间" }.example.contains("Non ho molto tempo"))
         assertTrue(tempo.single { it.chinese == "天气" }.example.contains("Che tempo fa"))
-        assertEquals(1, tempo.map { it.id }.toSet().size)
+        assertEquals(2, tempo.map { it.id }.toSet().size)
     }
 
     @Test
