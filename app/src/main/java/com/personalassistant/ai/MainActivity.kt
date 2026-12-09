@@ -4723,8 +4723,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun renderItalianStudyPlan(rawPlan: ItalianStudyPlanState) {
-        // Daily exercises must use the same persisted CEFR level as the tutor.
-        val plan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
+        runMemoryTask(
+            operation = { memoryStore.italianCourseProgress() },
+            onSuccess = { progress -> renderItalianStudyPlan(rawPlan, progress) }
+        )
+    }
+
+    private fun renderItalianStudyPlan(
+        rawPlan: ItalianStudyPlanState,
+        courseProgress: Map<String, ItalianCourseProgress>
+    ) {
+        // Daily exercises use the selected CEFR level and the next unlocked course lesson.
+        val levelPlan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
+        val currentLesson = ItalianCurriculum.currentLesson(courseProgress)
+        val plan = ItalianStudyPlanner.withCurriculumLesson(levelPlan, currentLesson)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
@@ -4757,6 +4769,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(6), 0, dp(5))
         })
         hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text(
+            currentLesson?.let { "当前课程：${it.level} 第${it.unit}单元 · ${it.title}" } ?: "全部课程已掌握，继续复习和拓展表达。",
+            12f, 0xFFE4F1EA.toInt()
+        ).apply { setPadding(0, dp(9), 0, 0) })
         content.addView(hero)
 
         val progressCard = LinearLayout(this).apply {
@@ -4879,7 +4895,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             showDueVocabulary()
                         }
                         task.id == "vocabulary" -> {
-                            showVocabularyNotebook()
+                            chatTabButton.performClick()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已载入当前课程的词汇练习。点击发送开始学习，学到的表达会自动进入词库。"
                         }
                         task.id == "grammar" && task.title.contains("已确认的语法纠错") -> {
                             // Load the actual saved correction into the tutor prompt instead
