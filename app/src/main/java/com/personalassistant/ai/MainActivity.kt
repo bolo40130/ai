@@ -910,7 +910,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         learningLevelButton = Button(this).apply {
             text = "等级：$learningLevel"
-            contentDescription = "选择意大利语教师教学等级 A1、A2、B1 或 B2"
+            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
                 if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
                     (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
@@ -926,7 +926,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         learningLevel = ItalianLearningLevel.normalize(levels[which])
                         learningPrefs.edit().putString("level", learningLevel).apply()
                         text = "等级：$learningLevel"
-                        engineStatus.text = "已保存学习等级 $learningLevel；后续 AI 教学将按该等级调整解释和练习难度。"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                learningModeEnabled, learningFocus, level = learningLevel
+                            ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                        } else {
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                        }
                     }
                     .setNegativeButton("取消", null)
                     .show()
