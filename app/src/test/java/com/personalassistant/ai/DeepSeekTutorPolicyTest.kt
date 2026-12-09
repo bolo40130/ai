@@ -13,6 +13,8 @@ class DeepSeekTutorPolicyTest {
         assertEquals(TutorDepth.FAST, fast.depth)
         assertEquals(TutorDepth.DEEP, deep.depth)
         assertTrue(fast.system.contains("中文"))
+        assertTrue(fast.system.contains("可积累表达"))
+        assertTrue(fast.system.contains("意大利语 — 中文释义"))
         assertTrue(fast.system.contains("A1"))
     }
 
