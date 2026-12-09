@@ -1,11 +1,25 @@
 package com.personalassistant.ai
 
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
+
 /**
  * Deterministic merge rules for portable learning backups.
  * These rules deliberately avoid adding counters from snapshots: the same backup
  * may be imported repeatedly, so cumulative counters use max rather than sum.
  */
 object ItalianLearningBackupMergePolicy {
+    /** Accept empty legacy values, otherwise require a real ISO calendar date. */
+    fun isValidDateKey(value: String): Boolean {
+        if (value.isEmpty()) return true
+        if (!value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return false
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+        val position = ParsePosition(0)
+        val parsed = formatter.parse(value, position) ?: return false
+        return position.index == value.length && formatter.format(parsed) == value
+    }
+
     fun selectedStudyDate(currentDate: String, importedDate: String): String =
         maxOf(currentDate, importedDate)
 
