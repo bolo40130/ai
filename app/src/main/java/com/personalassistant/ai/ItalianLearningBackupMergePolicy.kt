@@ -60,6 +60,6 @@ object ItalianLearningBackupMergePolicy {
         existingItalian.trim().equals(importedItalian.trim(), ignoreCase = true) &&
             existingChinese.trim().equals(importedChinese.trim(), ignoreCase = true)
 
-    fun hasVocabularyIdCollision(existingId: String, importedId: String, sameIdentity: Boolean): Boolean =
-        existingId == importedId && !sameIdentity
+    fun hasVocabularyIdCollision(existingId: String, importedId: String): Boolean =
+        existingId.isNotBlank() && existingId == importedId
 }
