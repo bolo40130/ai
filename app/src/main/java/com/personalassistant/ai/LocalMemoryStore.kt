@@ -225,7 +225,7 @@ class LocalMemoryStore(context: Context) {
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
                     require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复。" }
-                    require(ItalianLessonStage.values().take(index).all { it.name in seen } || stage == ItalianLessonStage.ORIENTATION.name) { "课程阶段开始记录不能跳过前置环节。" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段开始记录不能跳过前置环节。" }
                 }
             }
         }
@@ -243,7 +243,7 @@ class LocalMemoryStore(context: Context) {
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
                     require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复。" }
-                    require(ItalianLessonStage.values().take(index).all { it.name in seen }) { "课程阶段不能跳过前置环节。" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段不能跳过前置环节。" }
                 }
             }
         }
@@ -1614,7 +1614,7 @@ class LocalMemoryStore(context: Context) {
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
                     require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复" }
-                    require(ItalianLessonStage.values().take(index).all { it.name in seen } || stage == ItalianLessonStage.ORIENTATION.name) { "课程阶段开始记录不能跳过前置环节" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段开始记录不能跳过前置环节" }
                 }
             }
         }
@@ -1632,7 +1632,7 @@ class LocalMemoryStore(context: Context) {
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
                     require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复" }
-                    require(ItalianLessonStage.values().take(index).all { it.name in seen }) { "课程阶段不能跳过前置环节" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段不能跳过前置环节" }
                 }
             }
         }
