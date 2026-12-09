@@ -237,6 +237,46 @@ object ItalianCurriculum {
                 q("“确认”是？", listOf("confermare", "sembrare", "raggiungere"), 0, "confermare 表示确认。"),
                 q("si impersonale 常用于？", listOf("泛指一般人或不特定主体", "只表示第一人称复数", "只表示过去时"), 0, "si impersonale 可表达一般性行为或观点。")
             )),
+        lesson("b1_u5", "B1", 5, "人际沟通与表达感受", "描述人际关系、误会并进行得体沟通",
+            listOf("表达赞同、疑虑和感受", "解释误会的原因", "提出澄清和解决办法"),
+            "反身动词复习、间接引语基础、情绪与原因表达",
+            listOf("rapporto — 关系", "malinteso — 误会", "chiarire — 澄清", "fidarsi — 信任", "reazione — 反应"),
+            listOf("Non volevo dire questo. — 我不是这个意思。", "Forse c'è stato un malinteso. — 可能发生了误会。", "Vorrei chiarire una cosa. — 我想澄清一件事。"),
+            "请按 B1 教授人际沟通与误会处理。用同事或朋友之间的原创对话练习解释意图、表达感受和澄清误会；让我用平和语气解决一个沟通问题。", listOf(
+                q("“误会”是？", listOf("malinteso", "rapporto", "reazione"), 0, "malinteso 表示误会或误解。"),
+                q("“我想澄清一件事”是？", listOf("Vorrei chiarire una cosa.", "Vorrei chiudere una cosa.", "Sono chiaro una cosa."), 0, "chiarire 表示澄清、说明清楚。"),
+                q("“信任某人”是？", listOf("fidarsi di qualcuno", "dipendere qualcuno", "sembrare qualcuno"), 0, "fidarsi di 是“信任……”的固定结构。")
+            )),
+        lesson("b1_u6", "B1", 6, "学习方法与个人发展", "讨论学习经验、困难和改进策略",
+            listOf("描述学习习惯和学习困难", "比较不同学习方法", "提出可执行的改进计划"),
+            "比较级复习、目的表达、stare per 与 riuscire a",
+            listOf("abitudine — 习惯", "miglioramento — 改进", "concentrarsi — 集中注意力", "riuscire — 能够做到", "obiettivo — 目标"),
+            listOf("Faccio fatica a… — 我做……有困难。", "Mi sono reso/a conto che… — 我意识到……", "Per migliorare, cerco di… — 为了进步，我尽量……"),
+            "请按 B1 教授学习方法与个人发展。比较听、说、读、写的练习方式，讲解 riuscire a、fare fatica a 和目的表达；让我制定一个现实的学习计划。", listOf(
+                q("“我做听力有困难”是？", listOf("Faccio fatica ad ascoltare.", "Sono fatica ascoltare.", "Faccio difficile ascolto."), 0, "fare fatica a + 动词原形表示做某事有困难。"),
+                q("“集中注意力”是？", listOf("concentrarsi", "chiarire", "fidarsi"), 0, "concentrarsi 表示集中注意力。"),
+                q("riuscire a + 动词原形表示？", listOf("成功做到某事", "开始某事", "禁止某事"), 0, "riuscire a 表示有能力并成功做到某事。")
+            )),
+        lesson("b1_u7", "B1", 7, "环境、社区与公共生活", "讨论社区问题并提出实际建议",
+            listOf("描述社区设施和公共问题", "说明环境影响", "提出可行的个人或社区行动"),
+            "si impersonale 复习、义务表达、因果连接词",
+            listOf("quartiere — 街区", "raccolta differenziata — 垃圾分类", "inquinamento — 污染", "risorsa — 资源", "partecipare — 参与"),
+            listOf("Nel mio quartiere… — 在我居住的街区……", "Sarebbe utile… — ……会很有帮助。", "Dipende anche da noi. — 这也取决于我们自己。"),
+            "请按 B1 教授环境与社区生活。围绕垃圾分类、公共交通和社区设施讨论问题及原因；让我提出两项具体且可执行的建议。", listOf(
+                q("“污染”是？", listOf("inquinamento", "miglioramento", "malinteso"), 0, "inquinamento 表示污染。"),
+                q("“参与”是？", listOf("partecipare", "prevedere", "ripetere"), 0, "partecipare 表示参与，常与 a 连用。"),
+                q("“垃圾分类”是？", listOf("raccolta differenziata", "raccolta urgente", "risorsa pubblica"), 0, "raccolta differenziata 是垃圾分类回收。")
+            )),
+        lesson("b1_u8", "B1", 8, "文化活动与观点交流", "介绍文化体验并比较不同观点",
+            listOf("介绍电影、展览和活动体验", "概括作品主题", "比较观点并给出理由"),
+            "关系代词 che/cui、观点表达、过去时叙述复习",
+            listOf("spettacolo — 演出", "mostra — 展览", "recensione — 评论；影评", "trama — 情节", "consigliare — 推荐"),
+            listOf("Vale la pena di… — 值得……", "Mi ha colpito soprattutto… — 尤其让我印象深刻的是……", "Lo consiglierei a chi… — 我会把它推荐给……的人。"),
+            "请按 B1 教授文化活动与观点交流。用原创电影或展览评论练习概括主题、表达感受和推荐理由；让我介绍一次文化体验并回应不同意见。", listOf(
+                q("“展览”是？", listOf("mostra", "trama", "quartiere"), 0, "mostra 表示展览。"),
+                q("“值得一看”可以说？", listOf("Vale la pena di vederlo.", "Costa la pena vedere.", "È pena di vedere."), 0, "valere la pena di + 动词原形表示值得做某事。"),
+                q("“影评/评论”是？", listOf("recensione", "reazione", "risorsa"), 0, "recensione 可指书评、影评或产品评论。")
+            )),
         lesson("b2_u1", "B2", 1, "深入讨论与论证", "围绕社会或工作议题表达有依据的观点",
             listOf("组织清晰论点", "表达让步和限制条件", "区分事实、推测与评价"),
             "congiuntivo presente/passato、让步结构、论证连接词",
@@ -277,7 +317,46 @@ object ItalianCurriculum {
                 q("“反对意见”是？", listOf("obiezione", "prospettiva", "scadenza"), 0, "obiezione 表示反对意见。"),
                 q("“除非……”常见表达是？", listOf("A meno che non…", "A titolo di…", "In termini di…"), 0, "a meno che non 引导例外条件，后接虚拟式。")
             )),
-    )
+        lesson("b2_u5", "B2", 5, "专业沟通与项目协作", "汇报进展、处理分歧并协调工作",
+            listOf("结构化汇报项目进展", "解释风险和资源限制", "协商责任分工与下一步"),
+            "被动语态复习、正式条件句、名词化表达",
+            listOf("avanzamento — 进展", "scadenziario — 时间节点表", "rispettare — 遵守；按时完成", "risorsa — 资源", "criticità — 关键问题"),
+            listOf("Per quanto riguarda lo stato dei lavori… — 关于工作进展……", "Occorre tenere conto di… — 需要考虑……", "Propongo di rivedere le priorità. — 我建议重新审视优先级。"),
+            "请按 B2 教授专业沟通与项目协作。模拟项目进度会议，练习汇报、风险说明、责任分工和有依据的建议；让我完成一段正式进度汇报。", listOf(
+                q("“进展”是？", listOf("avanzamento", "obiezione", "trama"), 0, "avanzamento 表示进展或推进情况。"),
+                q("“需要考虑时间限制”可以说？", listOf("Occorre tenere conto dei tempi.", "Occorre fare conto i tempi.", "I tempi sono tenere."), 0, "tenere conto di 表示考虑到。"),
+                q("“关键问题/薄弱点”是？", listOf("criticità", "vantaggio", "mostra"), 0, "criticità 表示关键问题、风险点或困难。")
+            )),
+        lesson("b2_u6", "B2", 6, "谈判、妥协与冲突解决", "在利益不同的情况下寻找可接受方案",
+            listOf("阐明各方立场和底线", "提出让步与替代方案", "总结协议条件并确认共识"),
+            "条件式过去时、让步从句、协商语域",
+            listOf("negoziato — 谈判", "concessione — 让步", "compromesso — 妥协", "vincolo — 约束", "controproposta — 反提案"),
+            listOf("Siamo disposti a… — 我们愿意……", "A patto che… — 条件是……", "Potremmo trovare un compromesso. — 我们或许能找到折中方案。"),
+            "请按 B2 教授谈判与冲突解决。使用原创服务协商或工作排班案例，练习表达底线、让步、提出替代方案并总结协议；让我完成一次双向协商。", listOf(
+                q("“妥协方案”是？", listOf("compromesso", "conseguenza", "avanzamento"), 0, "compromesso 表示妥协或折中方案。"),
+                q("“条件是……”可以说？", listOf("A patto che…", "A seguito di…", "In quanto tale…"), 0, "a patto che 引导条件从句，后接虚拟式。"),
+                q("“反提案”是？", listOf("controproposta", "concessione", "vincolo"), 0, "controproposta 表示反提案或替代提议。")
+            )),
+        lesson("b2_u7", "B2", 7, "数字信息与批判性阅读", "评估网络信息、数据和论证的可靠性",
+            listOf("区分论据、证据和结论", "识别夸大或误导性表述", "审慎引用数据和来源"),
+            "间接引语进阶、假设语气、让步与限定表达",
+            listOf("attendibilità — 可信度", "affermazione — 说法；主张", "evidenza — 证据", "dato — 数据", "fuorviante — 误导性的"),
+            listOf("I dati non bastano a dimostrare che… — 这些数据不足以证明……", "La fonte non specifica… — 该来源没有明确说明……", "Occorre verificare se… — 有必要核实是否……"),
+            "请按 B2 教授数字信息与批判性阅读。用原创的网页声明和数据摘要练习核对来源、证据和推论，识别相关性不等于因果关系；让我写出审慎的结论。", listOf(
+                q("“可信度”是？", listOf("attendibilità", "affermazione", "concessione"), 0, "attendibilità 表示可信度或可靠性。"),
+                q("“误导性的”是？", listOf("fuorviante", "equilibrato", "urgente"), 0, "fuorviante 表示容易造成错误理解的、误导性的。"),
+                q("“证据”是？", listOf("evidenza", "conseguenza", "risorsa"), 0, "evidenza 表示证据或明显事实。")
+            )),
+        lesson("b2_u8", "B2", 8, "社会议题与多角度论述", "比较复杂议题中的不同立场并形成审慎结论",
+            listOf("概括不同利益相关方的观点", "分析政策或社会选择的影响", "用限定语表达有条件的结论"),
+            "congiuntivo 复习、虚拟条件句、限定与强调结构",
+            listOf("interlocutore — 对话方；利益相关方", "ripercussione — 影响；后果", "preservare — 保护；维护", "incentivo — 激励措施", "disuguaglianza — 不平等"),
+            listOf("Da una parte…, dall'altra… — 一方面……另一方面……", "Non si può escludere che… — 不能排除……", "La questione è più complessa di quanto sembri. — 问题比看起来更复杂。"),
+            "请按 B2 教授社会议题与多角度论述。选取原创的城市生活或公共服务议题，分析不同群体的利益、可能影响和限制条件；让我提出平衡且有证据支持的结论。", listOf(
+                q("“不平等”是？", listOf("disuguaglianza", "attendibilità", "concessione"), 0, "disuguaglianza 表示不平等。"),
+                q("“保护、维护”是？", listOf("preservare", "rispettare", "ripetere"), 0, "preservare 表示保护、保存或维护。"),
+                q("“不能排除……”可以说？", listOf("Non si può escludere che…", "Non si può allegare che…", "Non si può partire che…"), 0, "escludere 表示排除；该结构常用于审慎表达可能性。")
+            )),    )
 
     fun progressPercent(progress: Map<String, ItalianCourseProgress>): Int {
         if (lessons.isEmpty()) return 0
