@@ -66,7 +66,8 @@ class ItalianStudyPlannerTest {
     @Test fun dailyTasksFollowTheNextUnlockedCourseLesson() {
         val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
         val lesson = ItalianCurriculum.lessons.first()
-        val linked = ItalianStudyPlanner.withCurriculumLesson(base, lesson)
+        val basePlan = ItalianStudyPlanState(20, "2026-12-09", emptySet(), 0, 0, base)
+        val linked = ItalianStudyPlanner.withCurriculumLesson(basePlan, lesson)
         assertTrue(linked.tasks.first { it.id == "vocabulary" }.starterPrompt.contains(lesson.title))
         assertTrue(linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains(lesson.patterns.first()))
         assertTrue(linked.tasks.first { it.id == "grammar" }.starterPrompt.contains(lesson.grammarFocus))
