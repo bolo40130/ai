@@ -40,18 +40,24 @@ object ItalianLessonTeachingPlan {
 }
 /** Pure ordering rules shared by the encrypted store and unit tests. */
 object ItalianLessonStageProgress {
-    fun complete(
+    fun canStart(
         completed: Set<ItalianLessonStage>,
         stage: ItalianLessonStage
-    ): Set<ItalianLessonStage> {
+    ): Boolean {
         val stages = ItalianLessonStage.values()
         val stageIndex = stages.indexOf(stage)
-        if (!stages.take(stageIndex).all { it in completed }) return completed
+        return stages.take(stageIndex).all { it in completed }
+    }
+
+    fun complete(
+        completed: Set<ItalianLessonStage>,
+        started: Set<ItalianLessonStage>,
+        stage: ItalianLessonStage
+    ): Set<ItalianLessonStage> {
+        if (stage !in started || !canStart(completed, stage)) return completed
         return completed + stage
     }
 
     fun next(completed: Set<ItalianLessonStage>): ItalianLessonStage? =
-        ItalianLessonStage.values().firstOrNull { it !in completed &&
-            ItalianLessonStage.values().take(ItalianLessonStage.values().indexOf(it)).all { previous -> previous in completed }
-        }
+        ItalianLessonStage.values().firstOrNull { it !in completed && canStart(completed, it) }
 }
