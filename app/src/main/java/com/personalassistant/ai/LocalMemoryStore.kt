@@ -258,7 +258,7 @@ class LocalMemoryStore(context: Context) {
                 val questionIndex = item.optInt("questionIndex", -1)
                 require(lesson.questions.getOrNull(questionIndex) != null) { "课程错题题目编号无效。" }
                 require(id.isNotBlank() && ids.add(id)) { "课程错题 ID 无效或重复。" }
-                require(item.optString("selectedAnswer").isNotBlank() && item.optString("selectedAnswer").length <= MAX_ITALIAN_TEXT_CHARS)
+                require(item.optString("selectedAnswer") in question.options && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.options.indexOf(item.optString("selectedAnswer"))))
                 require(item.optLong("timestamp", -1L) >= 0L)
             }
         }
@@ -1761,7 +1761,7 @@ class LocalMemoryStore(context: Context) {
             require(item.optString("id").isNotBlank() && courseQuizMistakeIds.add(item.optString("id"))) { "课程错题 ID 无效或重复" }
             require(item.optString("selectedAnswer").isNotBlank() && item.optString("selectedAnswer").length <= MAX_ITALIAN_TEXT_CHARS)
             require(item.optLong("timestamp", -1L) >= 0L)
-            require(item.optBoolean("resolved", false) || question.options[question.correctIndex].isNotBlank())
+            require(item.optString("selectedAnswer") in question.options && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.options.indexOf(item.optString("selectedAnswer"))))
         }
         if (root.has("italianLessonStageStarted") && root.optJSONObject("italianLessonStageStarted") == null) {
             throw IllegalStateException("课程阶段开始记录格式无效")
