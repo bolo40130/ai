@@ -11,15 +11,16 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 ## 2. Included 1.1 scope
 
 ### A. Progressive Italian curriculum
-- Italian only; CEFR levels A1, A2, B1 and B2.
+- Italian only; CEFR curriculum levels A1, A2, B1 and B2. C1/C2 curriculum courses are not required for 1.1; the 1.1 course progression ends at B2.
 - Lessons progress in a defined sequence. Later lessons remain locked until prerequisites are mastered.
 - Curriculum content is original and CEFR-aligned. It may use the gradual teaching progression of established textbooks (including *Nuovo Espresso / 新视线意大利语*) as a structural reference, but must not copy protected textbook passages or exercises.
 - Each lesson includes learning objectives, grammar explanations, vocabulary, fixed expressions, practical scenarios, guided AI instruction and assessable exercises.
 - The current implementation baseline is a 16-lesson scaffold (four per CEFR level). This is an initial 1.1 curriculum milestone, not a claim that the full CEFR syllabus is already complete.
 
 ### B. Vocabulary and fixed-expression library
-- Curated high-frequency Italian words and multi-word expressions, organized by A1–B2 and useful categories.
-- Target: approximately 700 quality-checked entries for the 1.1 delivery scope. This is a target, not a claim about the current catalog count.
+- Curated high-frequency Italian words and multi-word expressions, organized by CEFR level and useful categories. The 1.1 delivery catalog covers A1, A2, B1 and B2 only.
+- Target: approximately 700 quality-checked A1–B2 entries for the 1.1 delivery scope. This is a target, not a claim about the current catalog count.
+- C1/C2 vocabulary expansion is reserved for 1.2+. The vocabulary data model and validation should avoid unnecessary assumptions that B2 is the permanent maximum, so future C1/C2 entries can be added without redesign. Do not add C1/C2 vocabulary as a 1.1 scope requirement.
 - Entries should include Chinese meanings and natural Italian example sentences; retain part-of-speech/category and level information.
 - Avoid duplicates, incorrect translations and padding entries merely to reach the target.
 
@@ -72,11 +73,23 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 ## 4. Development and test rules
 
 - Develop independent modules in parallel where interfaces permit.
-- Batch small related changes; do not run the full test suite for every minor edit.
+- Batch small related changes; do not run the full test suite for every minor edit. Complete a coherent batch of related curriculum/catalog changes before running the corresponding stage-gate tests.
 - Use stage-gated checks: module-level tests for meaningful changes, then integration/regression tests at integration gates, then final release and device validation.
 - Preserve evidence of passed tests. Do not repeat tests for unchanged code/modules unless code, dependencies, interfaces, build environment or integration context changes.
 - A failure in a later module does not invalidate unrelated earlier test results. Re-run only the affected tests and necessary regression coverage.
 - Do not merge a branch or describe a feature as complete solely because its screen exists or it compiles.
+
+### 4.1 Dynamic data-driven tests
+
+- Tests for vocabulary and curriculum content must derive their inputs from the actual catalog/curriculum data, not hard-coded totals, fixed lesson counts, or manually maintained lists of every entry.
+- Vocabulary tests must dynamically validate every entry's required fields, allowed CEFR level, normalized-headword uniqueness, valid category/part of speech, non-empty Chinese meaning and natural Italian example, and any rank/identifier constraints that the data model requires.
+- Per-level totals and overall totals must be calculated from the current data. Do not assert that the catalog must contain exactly 470, 505, 700, or any other fixed number. Growth beyond the target must not fail functional tests.
+- The approximately 700-entry 1.1 target is a separate progress/acceptance metric, not a brittle exact-count unit test. Report current totals and A1/A2/B1/B2 distribution from the catalog at validation time.
+- Curriculum tests must enumerate the actual lesson collection to validate lesson identity/order, supported levels, required learning content, prerequisite/unlock behavior and vocabulary references. Adding lessons must not require rewriting a test's fixed lesson-count expectation.
+- Course-to-catalog coverage tests must derive vocabulary references from all current lessons and verify that each reference resolves to a catalog entry or an explicitly declared lemma/inflection alias. Do not maintain a second hard-coded copy of the course vocabulary list in tests.
+- Cross-feature tests should validate behavior and invariants (capture → deduplicate/preserve progress → save → schedule/review → persist after restart), not the current number of words or lessons.
+- Keep release-scope assertions separate from data-integrity tests: for 1.1, report and verify A1–B2 coverage; future C1/C2 vocabulary belongs to 1.2+ and must not be required for 1.1 acceptance.
+- When the catalog or curriculum grows, existing data-driven tests should automatically cover the new entries/lessons. Update tests only when the product rules or data schema intentionally change, not merely because counts increase.
 
 ## 5. Explicitly out of scope for 1.1
 
@@ -92,4 +105,4 @@ This scope is frozen for the 1.1 delivery cycle. New ideas are recorded for a la
 
 ## 7. Current implementation snapshot (not acceptance claims)
 
-The current development line contains work for CEFR selection, an initial curriculum, vocabulary capture, spaced review integration and vocabulary expansion. The latest reported catalog milestone is 470 entries, with a target of approximately 700. The 16-lesson curriculum is an initial scaffold. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
+The current development line contains work for CEFR selection, an initial curriculum, vocabulary capture, spaced review integration and vocabulary expansion. A later vocabulary feature branch has reported 505 entries, with a 1.1 target of approximately 700 A1–B2 entries; that branch is not automatically equivalent to an integrated/released catalog. The 16-lesson curriculum is an initial scaffold. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
