@@ -110,6 +110,19 @@ class ItalianCurriculumTest {
     }
 
     @Test
+    fun laterMasteryCannotCountPastAnUnmasteredPrerequisite() {
+        val lessons = ItalianCurriculum.lessons
+        if (lessons.size < 3) return
+        val inconsistent = mapOf(
+            lessons[0].id to ItalianCourseProgress(lessons[0].id, mastered = true),
+            lessons[2].id to ItalianCourseProgress(lessons[2].id, mastered = true)
+        )
+        assertFalse(ItalianCurriculum.hasConsistentMasteryProgress(inconsistent))
+        assertEquals(1, ItalianCurriculum.masteredPrefixLength(inconsistent))
+        assertEquals(100 / lessons.size, ItalianCurriculum.progressPercent(inconsistent))
+    }
+
+    @Test
     fun currentLessonAdvancesToTheFirstUnlockedUnmasteredLesson() {
         val lessons = ItalianCurriculum.lessons
         assertTrue(lessons.isNotEmpty())
