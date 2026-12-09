@@ -9501,6 +9501,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
         asrCancelled = true
+        // A queued ZONOS3 load must not occupy the process-wide gate while the
+        // Activity is stopped. Keep its persisted auto-load intent for onResume.
+        pendingTtsModelLoadRequest?.cancel()
+        pendingTtsModelLoadRequest = null
         if (voiceConversationTurnActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
