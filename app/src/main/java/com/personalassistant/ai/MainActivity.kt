@@ -8481,12 +8481,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除模型。"
             return
         }
-        fun deleteOnWorker(release: () -> Unit = {}) {
+        fun deleteOnWorker(release: () -> Boolean = { true }) {
             try {
                 verifyExecutor.execute {
                     val deleted = try {
-                        release()
-                        if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete()
+                        // Never remove model files while a native runtime may still
+                        // hold them. A failed release must leave the files untouched.
+                        release() && (if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete())
                     } catch (_: Throwable) { false } finally {
                         deleteLease.close()
                     }
@@ -8628,8 +8629,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putBoolean("tts_auto_load_pending", false).apply()
                 verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
                 deleteOnWorker {
-                    if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                    nativeTtsReady = false
+                    val released = !nativeTtsReady || runCatching {
+                        if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                            throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                        }
+                        NativeVoiceEngine.nativeUnloadTtsRuntime()
+                        true
+                    }.getOrDefault(false)
+                    if (released) nativeTtsReady = false
+                    released
                 }
             }
         }
