@@ -350,7 +350,7 @@ object ItalianCurriculum {
         lesson("b2_u8", "B2", 8, "社会议题与多角度论述", "比较复杂议题中的不同立场并形成审慎结论",
             listOf("概括不同利益相关方的观点", "分析政策或社会选择的影响", "用限定语表达有条件的结论"),
             "congiuntivo 复习、虚拟条件句、限定与强调结构",
-            listOf("interlocutore — 对话方；利益相关方", "ripercussione — 影响；后果", "preservare — 保护；维护", "incentivo — 激励措施", "disuguaglianza — 不平等"),
+            listOf("interlocutore — 交谈对象；对话者", "parte interessata — 利益相关方", "ripercussione — 影响；后果", "preservare — 保护；维护", "disuguaglianza — 不平等"),
             listOf("Da una parte…, dall'altra… — 一方面……另一方面……", "Non si può escludere che… — 不能排除……", "La questione è più complessa di quanto sembri. — 问题比看起来更复杂。"),
             "请按 B2 教授社会议题与多角度论述。选取原创的城市生活或公共服务议题，分析不同群体的利益、可能影响和限制条件；让我提出平衡且有证据支持的结论。", listOf(
                 q("“不平等”是？", listOf("disuguaglianza", "attendibilità", "concessione"), 0, "disuguaglianza 表示不平等。"),
