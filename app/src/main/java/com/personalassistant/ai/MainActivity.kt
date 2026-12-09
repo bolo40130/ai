@@ -3547,7 +3547,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             memoryStore.addVocabulary(
                                 italian = candidate.italian,
                                 chinese = candidate.chinese,
-                                example = "",
+                                example = candidate.example,
                                 level = captureLevel,
                                 category = candidate.category,
                                 partOfSpeech = candidate.partOfSpeech
