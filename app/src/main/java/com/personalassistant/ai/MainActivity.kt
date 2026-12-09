@@ -3225,7 +3225,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // Only the currently-owned request may publish OCR text or
                         // restart chat. Removal, replacement, editing, or teardown
                         // invalidates ownership before this callback can run.
-                        if (tutorOcrRequestImage !== selectedTutorImage) return@post
+                        if (!TutorOcrRequestPolicy.mayPublish(
+                                requestedImage = selectedTutorImage,
+                                activeRequestImage = tutorOcrRequestImage,
+                                pendingImage = pendingTutorImage,
+                                activityDestroyed = activityDestroyed
+                            )) return@post
                         tutorOcrRequestImage = null
                         tutorOcrInProgress = false
                         if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
