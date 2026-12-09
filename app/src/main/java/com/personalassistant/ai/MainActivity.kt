@@ -4709,6 +4709,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF246A51.toInt())
             setPadding(0, dp(14), 0, dp(8))
         }
+        content.addView(TextView(this).apply {
+            text = "本课核心词汇"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.vocabulary.forEach { entry ->
+            content.addView(TextView(this).apply {
+                text = "• $entry"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        content.addView(TextView(this).apply {
+            text = "实用句型"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.patterns.forEach { pattern ->
+            content.addView(TextView(this).apply {
+                text = "• $pattern"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
         content.addView(progressLabel)
         stages.forEachIndexed { index, stage ->
             val isDone = stage in completed
@@ -4783,6 +4813,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(7) })
         }
+        content.addView(android.widget.Button(this).apply {
+            text = "进入本课单元小测"
+            isAllCaps = false
+            setOnClickListener {
+                sessionDialog.dismiss()
+                showItalianCurriculumQuestion(lesson, 0, 0)
+            }
+        })
+        content.addView(TextView(this).apply {
+            text = "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
         content.addView(TextView(this).apply {
             text = "语法重点：${lesson.grammarFocus}"
             textSize = 13f
