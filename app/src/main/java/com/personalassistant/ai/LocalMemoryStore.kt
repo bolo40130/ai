@@ -509,8 +509,8 @@ class LocalMemoryStore(context: Context) {
         fun validateDate(key: String) {
             if (!plan.has(key)) return
             val value = plan.get(key)
-            require(value is String && (value.isEmpty() || value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) ) {
-                "学习计划日期格式无效。"
+            require(value is String && ItalianLearningBackupMergePolicy.isValidDateKey(value)) {
+                "学习计划日期无效，必须是实际存在的 yyyy-MM-dd 日期。"
             }
         }
         validateDate("dateKey")
