@@ -1329,9 +1329,14 @@ class LocalMemoryStore(context: Context) {
         if (word.length < 2 || meaning.isBlank()) return false
         val root = readRoot()
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        // A lemma may legitimately have multiple meanings (for example, "tempo"
+        // as "time" and "weather"). Deduplicate the complete bilingual card identity,
+        // not the Italian spelling alone, so automatic capture preserves distinct senses.
         val duplicate = (0 until cards.length()).any { index ->
             val card = cards.optJSONObject(index) ?: return@any false
-            card.optString("italian").equals(word, ignoreCase = true)
+            ItalianLessonVocabularyIdentity.matches(
+                card.optString("italian"), card.optString("chinese"), word, meaning
+            )
         }
         if (duplicate) return false
         val now = System.currentTimeMillis()
