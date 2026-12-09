@@ -6451,7 +6451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppStorageCoordinator.asrModelInstallInProgress -> "运行状态：离线模型正在安装或校验…"
                     !installed -> "运行状态：模型尚未安装"
                     asrRecorder.isRecording() -> "运行状态：正在本机录音"
-                    asrBusy -> "运行状态：正在本机识别…"
+                    asrBusy -> "运行状态：正在准备或执行本机识别任务…"
                     asrEngine != null -> "运行状态：模型已加载到内存；空闲约 60 秒后自动释放"
                     else -> "运行状态：模型已安装，当前未加载；开始识别时按需加载"
                 }
@@ -6867,6 +6867,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrCancelled = false
         asrFocusLost = false
         asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
+        refreshAsrRuntimeStatus()
         val selectedMode = asrMode
         asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
         updateVoiceStatusFromAsr()
@@ -6908,6 +6909,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@start
                 }
                 asrBusy = true
+                refreshAsrRuntimeStatus()
                 runOnUiThread {
                     if (!activityDestroyed) {
                         speechInputButton.text = "取消识别"
@@ -7031,6 +7033,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     }
                 )
+                refreshAsrRuntimeStatus()
             },
             onFailure = { reason ->
                 asrBusy = false
