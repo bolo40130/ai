@@ -133,6 +133,10 @@ object ItalianCurriculum {
     fun isMastered(lessonId: String, progress: Map<String, ItalianCourseProgress>): Boolean =
         progress[lessonId]?.mastered == true
 
+    /** First available lesson in the strictly ordered course path. */
+    fun currentLesson(progress: Map<String, ItalianCourseProgress>): ItalianCurriculumLesson? =
+        lessons.firstOrNull { !isMastered(it.id, progress) && isUnlocked(it.id, progress) }
+
     private fun lesson(
         id: String, level: String, unit: Int, title: String, theme: String,
         objectives: List<String>, grammar: String, vocabulary: List<String>,
