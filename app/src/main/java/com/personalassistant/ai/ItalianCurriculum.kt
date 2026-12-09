@@ -143,7 +143,7 @@ object ItalianCurriculum {
         lesson("a2_u3", "A2", 3, "身体健康与预约", "描述简单身体状况并预约服务",
             listOf("描述常见身体不适", "向医生或服务人员说明情况", "预约并确认日期时间"),
             "stare/avere 的健康表达、代词 mi/ti、时间和日期复习",
-            listOf("mal di testa — 头痛", "febbre — 发烧", "farmacia — 药店", "visita — 就诊/访问", "prenotare — 预约"),
+            listOf("mal di testa — 头痛", "febbre — 发烧", "farmacia — 药店", "visita — 就诊；体检", "prenotare — 预约"),
             listOf("Ho mal di testa. — 我头痛。", "Vorrei prenotare una visita. — 我想预约就诊。", "È possibile domani mattina? — 明天上午可以吗？"),
             "请按 A2 教授身体健康与预约场景。用日常轻微不适的例子讲解表达方式和预约时间，避免作医疗诊断；让我练习向前台说明情况并确认预约。", listOf(
                 q("“我头痛”是？", listOf("Ho mal di testa.", "Sono mal di testa.", "Faccio mal di testa."), 0, "意大利语常用 avere mal di + 身体部位表达疼痛。"),
