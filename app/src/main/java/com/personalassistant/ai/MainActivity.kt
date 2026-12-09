@@ -843,12 +843,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
-            text = if (italianMode) "语音朗读：意大利语" else "语音朗读：中文辅助"
-            contentDescription = "切换系统语音朗读语言；离线语音识别语言请在语音识别设置中单独选择"
+            text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
+            contentDescription = "切换系统语音默认语言：影响系统语音识别的默认语言及系统 TTS 默认语言；离线 Whisper 识别语言请在离线语音识别设置中单独选择"
             setOnClickListener {
                 italianMode = !italianMode
                 voiceSettingsPrefs.edit().putBoolean("italian_mode", italianMode).apply()
-                text = if (italianMode) "语音朗读：意大利语" else "语音朗读：中文辅助"
+                text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
