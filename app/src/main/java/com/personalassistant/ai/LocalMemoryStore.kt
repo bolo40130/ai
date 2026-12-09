@@ -845,7 +845,7 @@ class LocalMemoryStore(context: Context) {
     }
 
     /**
-     * Persist a local lesson quiz result. A lesson is mastered at 70% or above;
+     * Persist a local lesson quiz result. A lesson is mastered at the curriculum threshold;
      * later failed attempts never revoke previously earned mastery.
      */
     @Synchronized
@@ -855,7 +855,8 @@ class LocalMemoryStore(context: Context) {
         totalQuestions: Int,
         now: Long = System.currentTimeMillis()
     ): ItalianCourseProgress? {
-        if (ItalianCurriculum.lessons.none { it.id == lessonId } || totalQuestions <= 0) return null
+        val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId } ?: return null
+        if (totalQuestions != lesson.questions.size || totalQuestions <= 0) return null
         if (!ItalianCurriculum.isUnlocked(lessonId, italianCourseProgress())) return null
         val root = readRoot()
         val records = root.optJSONObject("italianCourseProgress") ?: JSONObject()
@@ -863,7 +864,7 @@ class LocalMemoryStore(context: Context) {
         val correct = correctAnswers.coerceIn(0, totalQuestions)
         val score = (correct * 100 + totalQuestions / 2) / totalQuestions
         val wasMastered = previous.optBoolean("mastered", false)
-        val mastered = wasMastered || score >= 67
+        val mastered = wasMastered || score >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT
         val masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L
         val updated = ItalianCourseProgress(
             lessonId = lessonId,
@@ -899,13 +900,25 @@ class LocalMemoryStore(context: Context) {
         wrongAnswers.forEach { (questionIndex, selectedIndex) ->
             val question = lesson.questions.getOrNull(questionIndex) ?: return@forEach
             if (!ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) return@forEach
+            val selectedAnswer = question.options[selectedIndex]
+            val existingIndex = (0 until mistakes.length()).firstOrNull { index ->
+                val item = mistakes.optJSONObject(index) ?: return@firstOrNull false
+                item.optString("lessonId") == lessonId &&
+                    item.optInt("questionIndex", -1) == questionIndex &&
+                    item.optString("selectedAnswer") == selectedAnswer &&
+                    !item.optBoolean("resolved", false)
+            }
+            if (existingIndex != null) {
+                mistakes.optJSONObject(existingIndex)?.put("timestamp", now.coerceAtLeast(0L))
+                return@forEach
+            }
             if (mistakes.length() >= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) return@forEach
             mistakes.put(JSONObject()
                 .put("id", UUID.randomUUID().toString())
                 .put("lessonId", lessonId)
                 .put("questionIndex", questionIndex)
                 .put("prompt", question.prompt.take(MAX_ITALIAN_TEXT_CHARS))
-                .put("selectedAnswer", question.options[selectedIndex].take(MAX_ITALIAN_TEXT_CHARS))
+                .put("selectedAnswer", selectedAnswer.take(MAX_ITALIAN_TEXT_CHARS))
                 .put("correctAnswer", question.options[question.correctIndex].take(MAX_ITALIAN_TEXT_CHARS))
                 .put("explanation", question.explanation.take(MAX_ITALIAN_EXPLANATION_CHARS))
                 .put("timestamp", now.coerceAtLeast(0L))
