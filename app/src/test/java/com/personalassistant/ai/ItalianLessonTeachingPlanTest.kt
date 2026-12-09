@@ -65,6 +65,34 @@ class ItalianLessonTeachingPlanTest {
     }
 
     @Test
+    fun stageBackupMustKeepStartedAndCompletedRecordsConsistent() {
+        assertTrue(
+            ItalianLessonStageProgress.isConsistent(
+                setOf(ItalianLessonStage.ORIENTATION),
+                setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE)
+            )
+        )
+        assertFalse(
+            ItalianLessonStageProgress.isConsistent(
+                setOf(ItalianLessonStage.ORIENTATION),
+                emptySet()
+            )
+        )
+        assertFalse(
+            ItalianLessonStageProgress.isConsistent(
+                emptySet(),
+                setOf(ItalianLessonStage.GRAMMAR)
+            )
+        )
+        assertFalse(
+            ItalianLessonStageProgress.isConsistent(
+                setOf(ItalianLessonStage.ORIENTATION),
+                setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.GRAMMAR)
+            )
+        )
+    }
+
+    @Test
     fun allTeachingStagesHaveDistinctPracticalInstructions() {
         val instructions = ItalianLessonStage.values().map { it.instruction }
         assertTrue(instructions.size >= 6)
