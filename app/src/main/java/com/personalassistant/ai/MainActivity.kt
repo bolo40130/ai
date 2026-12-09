@@ -4660,28 +4660,140 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
+        runMemoryTask(
+            operation = { memoryStore.italianLessonStageProgress(lesson.id) },
+            onSuccess = { completed -> renderItalianLessonSession(lesson, completed) }
+        )
+    }
+
+    /**
+     * A persistent lesson workspace: stage completion is learner-confirmed and
+     * stored locally; starting a stage opens the real tutor conversation.
+     */
+    private fun renderItalianLessonSession(
+        lesson: ItalianCurriculumLesson,
+        completed: Set<ItalianLessonStage>
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val stages = ItalianLessonStage.values()
-        AlertDialog.Builder(this)
-            .setTitle("${lesson.level} · ${lesson.title}：选择学习环节")
-            .setItems(stages.mapIndexed { index, stage -> "${index + 1}. ${stage.title}" }.toTypedArray()) { _, which ->
-                val stage = stages.getOrNull(which) ?: return@setItems
-                navigateToChatTab()
-                input.setText(ItalianLessonTeachingPlan.prompt(lesson, stage))
-                input.setSelection(input.text.length)
-                engineStatus.text = "已准备“${stage.title}”教学内容，点击发送开始；AI 会按步骤互动并等待你的回答。"
-                runMemoryTask(
-                    operation = { memoryStore.ensureLessonVocabulary(lesson) },
-                    onSuccess = { count ->
-                        if (count > 0) {
-                            engineStatus.text = "已准备“${stage.title}”，并加入/激活 $count 个词汇复习卡片。点击发送开始学习。"
-                        }
-                    },
-                    onFailure = {
-                        engineStatus.text = "教学内容已准备，但词汇同步失败；可稍后重试。"
-                    }
-                )
+        val doneCount = stages.count { it in completed }
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        content.addView(TextView(this).apply {
+            text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
+            textSize = 13f
+            setTextColor(0xFF557568.toInt())
+        })
+        content.addView(TextView(this).apply {
+            text = "学习目标"
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.objectives.forEach { objective ->
+            content.addView(TextView(this).apply {
+                text = "• $objective"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        val progressLabel = TextView(this).apply {
+            text = "阶段进度：$doneCount / ${stages.size} 已完成"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        content.addView(progressLabel)
+        stages.forEachIndexed { index, stage ->
+            val isDone = stage in completed
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isDone) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (isDone) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                }
             }
-            .setNegativeButton("返回", null)
+            tile.addView(TextView(this).apply {
+                text = "${index + 1}. ${stage.title}  ${if (isDone) "✓ 已完成" else "待学习"}"
+                textSize = 15f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setTextColor(0xFF244C39.toInt())
+            })
+            tile.addView(TextView(this).apply {
+                text = when (stage) {
+                    ItalianLessonStage.ORIENTATION -> "了解本课目标与真实使用场景。"
+                    ItalianLessonStage.DIALOGUE -> "通过原创情景对话理解自然表达。"
+                    ItalianLessonStage.GRAMMAR -> "拆解本课语法规则、结构与常见错误。"
+                    ItalianLessonStage.VOCABULARY -> "学习本课真正需要的高频词汇和固定表达。"
+                    ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
+                    ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
+                }
+                textSize = 12f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            tile.addView(android.widget.Button(this).apply {
+                text = if (isDone) "重新学习此环节" else "进入此环节"
+                isAllCaps = false
+                setOnClickListener {
+                    runMemoryTask(
+                        operation = { memoryStore.ensureLessonVocabulary(lesson) },
+                        onSuccess = { count ->
+                            navigateToChatTab()
+                            input.setText(ItalianLessonTeachingPlan.prompt(lesson, stage))
+                            input.setSelection(input.text.length)
+                            engineStatus.text = if (count > 0) {
+                                "已加入/激活 $count 个本课词汇复习卡片。点击发送开始“${stage.title}”。"
+                            } else {
+                                "已准备“${stage.title}”教学内容。点击发送开始，AI 会按步骤互动。"
+                            }
+                        },
+                        onFailure = {
+                            engineStatus.text = "本课词汇同步失败，尚未开始教学；请重试。"
+                        }
+                    )
+                }
+            })
+            if (!isDone) {
+                tile.addView(android.widget.Button(this).apply {
+                    text = "我已完成此环节"
+                    isAllCaps = false
+                    setOnClickListener {
+                        runMemoryTask(
+                            operation = { memoryStore.completeItalianLessonStage(lesson.id, stage) },
+                            onSuccess = { updated -> renderItalianLessonSession(lesson, updated) }
+                        )
+                    }
+                })
+            }
+            content.addView(tile, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(7) })
+        }
+        content.addView(TextView(this).apply {
+            text = "语法重点：${lesson.grammarFocus}"
+            textSize = 13f
+            setTextColor(0xFF45574E.toInt())
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        scroll.addView(content)
+        AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}")
+            .setView(scroll)
+            .setNegativeButton("返回课程", null)
             .show()
     }
 
