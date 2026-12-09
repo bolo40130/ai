@@ -689,6 +689,7 @@ class LocalMemoryStore(context: Context) {
         now: Long = System.currentTimeMillis()
     ): ItalianCourseProgress? {
         if (ItalianCurriculum.lessons.none { it.id == lessonId } || totalQuestions <= 0) return null
+        if (!ItalianCurriculum.isUnlocked(lessonId, italianCourseProgress())) return null
         val root = readRoot()
         val records = root.optJSONObject("italianCourseProgress") ?: JSONObject()
         val previous = records.optJSONObject(lessonId) ?: JSONObject()
