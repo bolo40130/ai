@@ -6273,6 +6273,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
         }
+        val exampleContext = TextView(this).apply {
+            text = "语境例句 · ESEMPIO\\n${card.example}"
+            textSize = 14f
+            setTextColor(0xFF557064.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
         val answer = EditText(this).apply {
             hint = "输入意大利语"
             textSize = 18f
@@ -6300,6 +6311,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(progress)
         panel.addView(bar)
         panel.addView(prompt)
+        if (card.example.isNotBlank()) panel.addView(exampleContext)
         panel.addView(answer)
         panel.addView(feedback)
         val dialog = AlertDialog.Builder(this)
