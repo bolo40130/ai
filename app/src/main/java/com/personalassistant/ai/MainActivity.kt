@@ -4666,8 +4666,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
         runMemoryTask(
-            operation = { memoryStore.italianLessonStageProgress(lesson.id) },
-            onSuccess = { completed -> renderItalianLessonSession(lesson, completed) }
+            operation = { memoryStore.italianLessonStageProgress(lesson.id) to memoryStore.italianLessonStageStarted(lesson.id) },
+            onSuccess = { (completed, started) -> renderItalianLessonSession(lesson, completed, started) }
         )
     }
 
@@ -4677,7 +4677,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      */
     private fun renderItalianLessonSession(
         lesson: ItalianCurriculumLesson,
-        completed: Set<ItalianLessonStage>
+        completed: Set<ItalianLessonStage>,
+        started: Set<ItalianLessonStage>
     ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val stages = ItalianLessonStage.values()
@@ -4782,7 +4783,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 isEnabled = isDone || isAvailable
                 setOnClickListener {
                     runMemoryTask(
-                        operation = { memoryStore.ensureLessonVocabulary(lesson) },
+                        operation = {
+                            val count = memoryStore.ensureLessonVocabulary(lesson)
+                            memoryStore.startItalianLessonStage(lesson.id, stage)
+                            count
+                        },
                         onSuccess = { count ->
                             navigateToChatTab()
                             input.setText(ItalianLessonTeachingPlan.prompt(lesson, stage))
@@ -4801,14 +4806,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             if (!isDone && isAvailable) {
                 tile.addView(android.widget.Button(this).apply {
-                    text = "我已完成此环节"
+                    text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
                     isAllCaps = false
+                    isEnabled = stage in started
                     setOnClickListener {
                         runMemoryTask(
                             operation = { memoryStore.completeItalianLessonStage(lesson.id, stage) },
                             onSuccess = { updated ->
                                 sessionDialog.dismiss()
-                                renderItalianLessonSession(lesson, updated)
+                                val updatedStarted = memoryStore.italianLessonStageStarted(lesson.id)
+                                renderItalianLessonSession(lesson, updated, updatedStarted)
                             }
                         )
                     }
