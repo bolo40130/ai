@@ -1,9 +1,10 @@
 package com.personalassistant.ai
 
 /**
- * Curated starter set of high-frequency Italian words for the A1-B2 ladder.
- * The list is intentionally compact for v1.0; entries are reviewed locally and
- * the catalog can grow without changing the learner's encrypted review history.
+ * Curriculum-driven Italian vocabulary for the A1-B2 ladder.
+ * There is no fixed entry target: the catalog grows only when lesson objectives,
+ * useful expressions and review activities require additional learner-ready items.
+ * Catalog growth preserves existing learner review history.
  */
 object VocabularyCatalog {
     val entries: List<VocabularyCard> = buildList {
