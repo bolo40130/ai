@@ -1449,8 +1449,13 @@ class LocalMemoryStore(context: Context) {
             if (existingIndex != null) {
                 val current = cards.optJSONObject(existingIndex) ?: return@forEach
                 // Once a catalog card becomes a personal course card, its learner-owned
-                // definition must not be overwritten by a later catalog refresh.
-                if (!current.optBoolean("isCatalogEntry", false)) return@forEach
+                // definition must not be overwritten by a later catalog refresh. The old
+                // bundled tempo entry is a narrowly-scoped exception: split its combined
+                // legacy meaning while retaining the same card ID and review history.
+                val legacyCombinedTempo = entry.id == "cefr_A1_tempo" &&
+                    current.optString("italian") == "tempo" &&
+                    current.optString("chinese") == "时间；天气"
+                if (!current.optBoolean("isCatalogEntry", false) && !legacyCombinedTempo) return@forEach
                 val updates = listOf(
                     "italian" to entry.italian,
                     "chinese" to entry.chinese,
