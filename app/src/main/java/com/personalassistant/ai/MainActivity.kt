@@ -141,6 +141,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tutorImageCropButton: Button
     private var tutorImagePreviewBitmap: Bitmap? = null
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    @Volatile private var tutorOcrImage: PreparedTutorImage? = null
+    @Volatile private var tutorOcrText: String = ""
+    @Volatile private var tutorOcrInProgress = false
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
@@ -3052,6 +3055,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
         pendingTutorImage?.clear()
         pendingTutorImage = null
+        tutorOcrImage = null
+        tutorOcrText = ""
+        tutorOcrInProgress = false
         clearTutorImagePreview()
         tutorImageButton.isEnabled = false
         tutorImageButton.text = "正在处理图片…"
@@ -3190,12 +3196,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val selectedTutorImage = pendingTutorImage
+        if (selectedTutorImage != null && tutorOcrImage !== selectedTutorImage) {
+            if (tutorOcrInProgress) {
+                engineStatus.text = "正在进行本地离线文字识别，请稍候…"
+                return
+            }
+            tutorOcrInProgress = true
+            engineStatus.text = "正在本机识别图片文字（离线 OCR）…"
+            try {
+                tutorImageExecutor.execute {
+                    val recognized = runCatching {
+                        TutorOfflineOcr.recognize(applicationContext, selectedTutorImage.bytes)
+                    }.getOrElse { error ->
+                        android.util.Log.w("TutorOfflineOcr", "On-device OCR failed; continuing with visual tutor.", error)
+                        ""
+                    }
+                    mainHandler.post {
+                        tutorOcrImage = selectedTutorImage
+                        tutorOcrText = recognized
+                        tutorOcrInProgress = false
+                        if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
+                            engineStatus.text = if (recognized.isBlank()) {
+                                "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                            } else {
+                                "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                            }
+                            sendMessage()
+                        }
+                    }
+                }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                tutorOcrInProgress = false
+                tutorOcrImage = selectedTutorImage
+                tutorOcrText = ""
+                engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
+            }
+            if (tutorOcrImage !== selectedTutorImage) return
+        }
         val typedMessage = queuedChatMessage?.also { queuedChatMessage = null }
             ?: input.text.toString().trim()
         val message = if (typedMessage.isBlank() && selectedTutorImage != null) {
             "请分析这张图片：先识别可见文字并忠实翻译，再解释它在当前场景中的含义；指出模糊或不确定处，整理关键词、重要语法和可直接使用的意大利语表达。若图片不是文字类，请说明可观察到的信息及判断限制。"
         } else typedMessage
-        if (message.isEmpty()) {
+        val messageWithOcr = if (selectedTutorImage != null && tutorOcrImage === selectedTutorImage &&
+            tutorOcrText.isNotBlank()
+        ) {
+            "$message\n\n[设备端离线 OCR 识别结果，仅作参考；请结合原图校正识别错误，并明确标出不确定内容]\n$tutorOcrText"
+        } else message
+        if (messageWithOcr.isEmpty()) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -3205,7 +3253,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val chatLease = queuedChatLease.also { queuedChatLease = null }
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
         if (chatLease == null) {
-            queuedChatMessage = message
+            queuedChatMessage = messageWithOcr
             engineStatus.text = "正在等待设备资源，获得资源后会自动发送…"
             pendingChatRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.CHAT,
@@ -3408,7 +3456,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
-                    message, "", replyBubble, requestStartedAt,
+                    messageWithOcr, "", replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
                     pendingLessonStage
                 )
@@ -3524,6 +3572,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val releaseTutorImage = {
             deepSeekImage?.clear()
             if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
+            if (tutorOcrImage === deepSeekImage) { tutorOcrImage = null; tutorOcrText = "" }
             mainHandler.post {
                 if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                     clearTutorImagePreview()
