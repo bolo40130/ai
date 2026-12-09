@@ -14,6 +14,10 @@ enum class ItalianLessonStage(val title: String, val instruction: String) {
 }
 
 object ItalianLessonTeachingPlan {
+    /** Compare the saved lesson draft with the trimmed composer message. */
+    fun matchesPrompt(expected: String?, actual: String): Boolean =
+        !expected.isNullOrBlank() && expected.trim() == actual.trim()
+
     fun prompt(lesson: ItalianCurriculumLesson, stage: ItalianLessonStage): String = buildString {
         appendLine("你是我的意大利语私人教师。现在进行课程 ${lesson.level} 第 ${lesson.unit} 单元：${lesson.title}。")
         appendLine("课程主题：${lesson.theme}。")
