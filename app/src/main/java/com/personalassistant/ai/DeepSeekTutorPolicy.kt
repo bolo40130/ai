@@ -26,7 +26,7 @@ object DeepSeekTutorPolicy {
     ): TutorPrompt {
         require(userMessage.isNotBlank()) { "请输入要学习或查询的内容。" }
         require(userMessage.length <= MAX_USER_CHARS) { "输入内容过长，请分段发送。" }
-        val level = learnerLevel.takeIf { it in CEFR_LEVELS } ?: "A1"
+        val level = ItalianLearningLevel.normalize(learnerLevel)
         val safeFocus = focus.trim().take(MAX_FOCUS_CHARS).ifBlank { "日常意大利语" }
 
         val system = """
