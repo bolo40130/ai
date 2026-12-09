@@ -750,6 +750,78 @@ class LocalMemoryStore(context: Context) {
         return true
     }
 
+    /**
+     * Promote the current lesson's vocabulary into the learner's spaced-review queue.
+     * Existing catalog cards keep their review history; unseen lesson items are stored
+     * as personal course cards and become due immediately.
+     */
+    @Synchronized
+    fun ensureLessonVocabulary(
+        lesson: ItalianCurriculumLesson,
+        now: Long = System.currentTimeMillis()
+    ): Int {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        var changed = false
+        var addedOrActivated = 0
+        val catalogByWord = VocabularyCatalog.entries.associateBy {
+            VocabularyAnswer.normalize(it.italian)
+        }
+        lesson.vocabulary.forEach { raw ->
+            val parts = raw.split(Regex("\\s*[—–→|：:]\\s*"), limit = 2)
+            if (parts.size != 2) return@forEach
+            val italian = parts[0].trim()
+            val chinese = parts[1].trim()
+            if (italian.length < 2 || chinese.isBlank()) return@forEach
+            val normalized = VocabularyAnswer.normalize(italian)
+            val existingIndex = (0 until cards.length()).firstOrNull { index ->
+                val card = cards.optJSONObject(index) ?: return@firstOrNull false
+                VocabularyAnswer.normalize(card.optString("italian")) == normalized
+            }
+            if (existingIndex != null) {
+                val card = cards.optJSONObject(existingIndex) ?: return@forEach
+                if (card.optBoolean("isCatalogEntry", false)) {
+                    card.put("isCatalogEntry", false)
+                    card.put("dueAt", minOf(card.optLong("dueAt", now).takeIf { it > 0L } ?: now, now))
+                    if (card.optString("example").isBlank()) {
+                        catalogByWord[normalized]?.example?.takeIf { it.isNotBlank() }?.let {
+                            card.put("example", it)
+                        }
+                    }
+                    cards.put(existingIndex, card)
+                    changed = true
+                    addedOrActivated++
+                }
+                return@forEach
+            }
+            if (cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
+            val catalog = catalogByWord[normalized]
+            val category = catalog?.category ?: VocabularyCategory.DAILY.name
+            cards.put(vocabularyJson(VocabularyCard(
+                id = UUID.randomUUID().toString(),
+                italian = italian.take(MAX_VOCAB_WORD_CHARS),
+                chinese = chinese.take(MAX_VOCAB_MEANING_CHARS),
+                example = catalog?.example.orEmpty().take(MAX_VOCAB_EXAMPLE_CHARS),
+                createdAt = now,
+                dueAt = now,
+                intervalDays = 0,
+                repetitions = 0,
+                lapses = 0,
+                easeFactor = 2.5,
+                level = lesson.level,
+                category = category,
+                partOfSpeech = catalog?.partOfSpeech ?: "课程词汇"
+            )))
+            changed = true
+            addedOrActivated++
+        }
+        if (changed) {
+            root.put("vocabulary", cards)
+            writeRoot(root)
+        }
+        return addedOrActivated
+    }
+
     /** Merge built-in catalog entries without resetting a learner's existing progress. */
     @Synchronized
     fun ensureVocabularyCatalog(entries: List<VocabularyCard>) {
