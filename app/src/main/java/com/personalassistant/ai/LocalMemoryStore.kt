@@ -1456,6 +1456,7 @@ class LocalMemoryStore(context: Context) {
             "cefr_A2_ricordare" to "记得；提醒",
             "cefr_A1_piatto" to "盘子；菜肴",
             "cefr_A2_resto" to "找零；剩余",
+            "cefr_A2_consegna" to "交付；截止时间",
             "cefr_A2_visita" to "访问；就诊",
             "cefr_A2_mancare" to "缺少；想念",
             "cefr_B2_sostenere" to "支持；主张",
