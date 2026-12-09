@@ -1353,8 +1353,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage("这会删除本机对话历史、长期记忆和阶段总结；保留词汇本及复习记录、课程进度与阶段记录、课程测验错题、学习计划、语法纠错、声音档案和已下载模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress) {
-                            engineStatus.text = "请等待当前记忆操作或回复完成后，再清除记忆。"
+                        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                            memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                        ) {
+                            engineStatus.text = "请等待当前 AI 回复、备份恢复或记忆操作完成后，再清除记忆。"
                             return@setPositiveButton
                         }
                         engineStatus.text = "正在安全清除本机记忆…"
@@ -1371,7 +1374,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                                 conversation.removeAllViews()
                                 lastAssistantReply = ""
-                                addViewMessage("本机记忆已清除。", false)
+                                addViewMessage("对话历史、长期记忆和阶段总结已清除；词汇与学习进度均已保留。", false)
                             }
                         )
                     }
