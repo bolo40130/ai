@@ -387,22 +387,17 @@ class LocalMemoryStore(context: Context) {
             } else {
                 val currentDate = current.optString("dateKey")
                 val importedDate = imported.optString("dateKey")
-                val selectedDate = maxOf(currentDate, importedDate)
+                val selectedDate = ItalianLearningBackupMergePolicy.selectedStudyDate(currentDate, importedDate)
                 val selectedTasks = when {
                     currentDate == importedDate -> {
-                        val ids = LinkedHashSet<String>()
-                        listOfNotNull(current.optJSONArray("completedTaskIds"), imported.optJSONArray("completedTaskIds"))
-                            .forEach { array -> for (i in 0 until array.length()) ids.add(array.optString(i)) }
-                        ids
-                    }
-                    selectedDate == currentDate -> (0 until (current.optJSONArray("completedTaskIds")?.length() ?: 0))
-                        .mapNotNull { current.optJSONArray("completedTaskIds")?.optString(it) }.toSet()
-                    else -> (0 until (imported.optJSONArray("completedTaskIds")?.length() ?: 0))
-                        .mapNotNull { imported.optJSONArray("completedTaskIds")?.optString(it) }.toSet()
+                        else -> ItalianLearningBackupMergePolicy.mergeCompletedTaskIds(
+                        currentDate, current.optJSONArray("completedTaskIds").toStringSet(),
+                        importedDate, imported.optJSONArray("completedTaskIds").toStringSet()
+                    )
                 }
                 val currentLast = current.optString("lastCompletedDate")
                 val importedLast = imported.optString("lastCompletedDate")
-                val useImportedStreak = importedLast > currentLast
+                val useImportedStreak = ItalianLearningBackupMergePolicy.useImportedStreak(currentLast, importedLast)
                 val mergedPlan = JSONObject(current.toString())
                     // Daily target is a local preference; importing another device must not change it.
                     .put("dateKey", selectedDate)
@@ -457,7 +452,7 @@ class LocalMemoryStore(context: Context) {
                         val keepIncoming = incoming.optLong("timestamp", 0L) >= current.optLong("timestamp", 0L)
                         val combined = JSONObject(if (keepIncoming) incoming.toString() else current.toString())
                         // Once a learner resolves an item, an older backup cannot reopen it.
-                        combined.put("resolved", current.optBoolean("resolved", false) || incoming.optBoolean("resolved", false))
+                        combined.put("resolved", ItalianLearningBackupMergePolicy.mergeResolved(current.optBoolean("resolved", false), incoming.optBoolean("resolved", false)))
                         merged[id] = combined
                     }
                 }
@@ -489,8 +484,8 @@ class LocalMemoryStore(context: Context) {
                 val mastered = current.optBoolean("mastered", false) || incoming.optBoolean("mastered", false)
                 val masteredTimes = listOf(current.optLong("masteredAt", 0L), incoming.optLong("masteredAt", 0L)).filter { it > 0L }
                 existing.put(id, JSONObject()
-                    .put("attempts", maxOf(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
-                    .put("bestScore", maxOf(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
+                    .put("attempts", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
+                    .put("bestScore", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
                     .put("mastered", mastered)
                     .put("masteredAt", masteredTimes.minOrNull() ?: 0L)
                     .put("lastAttemptAt", maxOf(current.optLong("lastAttemptAt", 0L), incoming.optLong("lastAttemptAt", 0L))))
@@ -498,6 +493,11 @@ class LocalMemoryStore(context: Context) {
             root.put("italianCourseProgress", existing)
         }
         writeRoot(validateRoot(root))
+    }
+
+    private fun JSONArray?.toStringSet(): Set<String> {
+        val array = this ?: return emptySet()
+        return (0 until array.length()).map { array.optString(it) }.toSet()
     }
 
     /** Validate a portable or recovery snapshot without mutating the encrypted local store. */
