@@ -360,6 +360,14 @@ class LocalMemoryStore(context: Context) {
                 if (item.has("mastered")) {
                     require(item.get("mastered") is Boolean) { "课程掌握状态格式无效。" }
                 }
+                listOf("masteredAt", "lastAttemptAt").forEach { key ->
+                    if (item.has(key)) {
+                        val value = item.get(key)
+                        require(value is Number && value.toDouble() == value.toLong().toDouble() && value.toLong() >= 0L) {
+                            "课程测验时间格式无效。"
+                        }
+                    }
+                }
                 require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
                     "课程测验时间无效。"
                 }
