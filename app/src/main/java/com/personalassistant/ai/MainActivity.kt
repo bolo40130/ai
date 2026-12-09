@@ -6451,6 +6451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppStorageCoordinator.asrModelInstallInProgress -> "运行状态：离线模型正在安装或校验…"
                     !installed -> "运行状态：模型尚未安装"
                     asrRecorder.isRecording() -> "运行状态：正在本机录音"
+                    asrRecorder.isCaptureActive() -> "运行状态：正在结束录音并释放麦克风…"
                     asrBusy -> "运行状态：正在准备或执行本机识别任务…"
                     asrEngine != null -> "运行状态：模型已加载到内存；空闲约 60 秒后自动释放"
                     else -> "运行状态：模型已安装，当前未加载；开始识别时按需加载"
