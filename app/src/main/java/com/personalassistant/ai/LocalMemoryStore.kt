@@ -201,8 +201,11 @@ class LocalMemoryStore(context: Context) {
                 require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段进度包含未知课程。" }
                 val stages = records.optJSONArray(id) ?: throw IllegalArgumentException("课程阶段进度格式无效。")
                 require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段进度数量无效。" }
+                val seen = mutableSetOf<String>()
                 for (index in 0 until stages.length()) {
-                    require(ItalianLessonStage.values().any { it.name == stages.optString(index) }) { "课程阶段标识无效。" }
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复。" }
+                    require(ItalianLessonStage.values().take(index).all { it.name in seen }) { "课程阶段不能跳过前置环节。" }
                 }
             }
         }
@@ -1511,6 +1514,7 @@ class LocalMemoryStore(context: Context) {
                 for (index in 0 until stages.length()) {
                     val stage = stages.optString(index)
                     require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复" }
+                    require(ItalianLessonStage.values().take(index).all { it.name in seen }) { "课程阶段不能跳过前置环节" }
                 }
             }
         }
