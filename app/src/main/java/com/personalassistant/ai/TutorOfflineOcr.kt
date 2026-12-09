@@ -1,7 +1,5 @@
 package com.personalassistant.ai
 
-import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -17,7 +15,7 @@ object TutorOfflineOcr {
     private const val MAX_DECODE_SIDE = 2560
     private const val OCR_TIMEOUT_SECONDS = 20L
 
-    fun recognize(context: Context, jpegBytes: ByteArray): String {
+    fun recognize(jpegBytes: ByteArray): String {
         require(jpegBytes.isNotEmpty()) { "图片数据为空。" }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, bounds)
