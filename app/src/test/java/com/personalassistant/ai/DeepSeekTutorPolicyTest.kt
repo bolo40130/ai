@@ -16,6 +16,13 @@ class DeepSeekTutorPolicyTest {
         assertTrue(fast.system.contains("A1"))
     }
 
+    @Test fun selectedLevelIsNormalizedBeforeItEntersTheTutorPrompt() {
+        val prompt = DeepSeekTutorPolicy.build(
+            "Spiegami il congiuntivo", TutorDepth.FAST, learnerLevel = " b2 "
+        )
+        assertTrue(prompt.system.contains("水平约为 B2"))
+    }
+
     @Test fun invalidLevelFallsBackToA1AndImageTaskAddsUncertaintyGuidance() {
         val prompt = DeepSeekTutorPolicy.build(
             "解释这张告示", TutorDepth.DEEP, learnerLevel = "C2", imageTask = true

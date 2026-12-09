@@ -38,6 +38,23 @@ class ItalianStudyPlannerTest {
         assertEquals(0,ItalianStudyPlanner.effectiveStreakDays(6,"",now))
     }
 
+    @Test fun dailyTaskPromptsFollowSelectedCefrLevelWithoutChangingTaskProgress() {
+        val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
+        val a1 = ItalianStudyPlanner.withLearnerLevel(
+            ItalianStudyPlanState(20, "2026-12-09", setOf("vocabulary"), 2, 4, base), "A1"
+        )
+        val b2 = ItalianStudyPlanner.withLearnerLevel(
+            ItalianStudyPlanState(20, "2026-12-09", setOf("vocabulary"), 2, 4, base), "b2"
+        )
+        assertTrue(a1.tasks.first { it.id == "roleplay" }.starterPrompt.contains("A1 入门"))
+        assertTrue(b2.tasks.first { it.id == "roleplay" }.starterPrompt.contains("B2 中高级"))
+        assertTrue(b2.tasks.first { it.id == "grammar" }.starterPrompt.contains("不要默认我是 A1 初学者"))
+        assertTrue(b2.tasks.first { it.id == "vocabulary" }.starterPrompt.contains("符合该等级"))
+        assertEquals(a1.completedTaskIds, b2.completedTaskIds)
+        assertEquals(base.map { it.id }, b2.tasks.map { it.id })
+        assertEquals(base.map { it.minutes }, b2.tasks.map { it.minutes })
+    }
+
     @Test fun dailyGoalIsBoundedAndDatesAdvanceWithoutAccumulatedMissedTasks() {
         assertEquals(10,ItalianStudyPlanner.normalizeDailyMinutes(5))
         assertEquals(20,ItalianStudyPlanner.normalizeDailyMinutes(20))

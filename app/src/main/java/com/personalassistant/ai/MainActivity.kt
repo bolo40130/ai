@@ -65,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var learningModeButton: Button
     private lateinit var learningFocusButton: Button
+    private lateinit var learningLevelButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
@@ -85,6 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
+    private var learningLevel = "A1"
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
@@ -473,8 +475,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
         asrMode = runCatching { SpeechRecognitionMode.valueOf(asrPrefs.getString("mode", SpeechRecognitionMode.AUTO_MIXED.name) ?: SpeechRecognitionMode.AUTO_MIXED.name) }.getOrDefault(SpeechRecognitionMode.AUTO_MIXED)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
+        learningLevel = ItalianLearningLevel.normalize(learningPrefs.getString("level", "A1"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
-        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -851,11 +854,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     operation = { memoryStore.contextForModel() },
                     onSuccess = { context ->
                         localEngine.configureLearningMode(
-                            learningModeEnabled, learningFocus, context
+                            learningModeEnabled, learningFocus, context, level = learningLevel
                         ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                     },
                     onFailure = {
-                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
                     }
                 )
             }
@@ -880,11 +883,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 operation = { memoryStore.contextForModel() },
                                 onSuccess = { context ->
                                     localEngine.configureLearningMode(
-                                        true, learningFocus, context
+                                        true, learningFocus, context, level = learningLevel
                                     ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                                 },
                                 onFailure = {
-                                    localEngine.configureLearningMode(true, learningFocus, "") { }
+                                    localEngine.configureLearningMode(true, learningFocus, "", level = learningLevel) { }
                                 }
                             )
                         }
@@ -905,7 +908,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        learningLevelButton = Button(this).apply {
+            text = "等级：$learningLevel"
+            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            setOnClickListener {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                    (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                    memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                ) {
+                    engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
+                    return@setOnClickListener
+                }
+                val levels = ItalianLearningLevel.ALL.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习等级")
+                    .setItems(levels) { _, which ->
+                        learningLevel = ItalianLearningLevel.normalize(levels[which])
+                        learningPrefs.edit().putString("level", learningLevel).apply()
+                        text = "等级：$learningLevel"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                learningModeEnabled, learningFocus, level = learningLevel
+                            ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                        } else {
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        // Keep the level selector on its own row so Chinese labels remain readable
+        // on narrow phones instead of squeezing three controls into one line.
         toolsContent.addView(learningControls)
+        toolsContent.addView(learningLevelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+        })
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
@@ -3687,7 +3727,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
-                learnerLevel = "A1",
+                learnerLevel = learningLevel,
                 focus = learningFocus,
                 memoryContext = memoryContext,
                 imageTask = imageAttached
@@ -4489,7 +4529,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
 
-    private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
+    private fun renderItalianStudyPlan(rawPlan: ItalianStudyPlanState) {
+        // Daily exercises must use the same persisted CEFR level as the tutor.
+        val plan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
@@ -4639,13 +4681,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this).setView(scroll)
             .setNeutralButton(if (done) "已完成" else "开始练习") { _, _ ->
                 if (!done) {
-                    if (task.id == "vocabulary") {
-                        showVocabularyNotebook()
-                    } else {
-                        navigateToChatTab()
-                        input.setText(task.starterPrompt)
-                        input.setSelection(input.text.length)
-                        engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
+                    when {
+                        task.id == "vocabulary" && task.title.contains("复习到期词汇") -> {
+                            showDueVocabulary()
+                        }
+                        task.id == "vocabulary" -> {
+                            showVocabularyNotebook()
+                        }
+                        task.id == "grammar" && task.title.contains("已确认的语法纠错") -> {
+                            // Load the actual saved correction into the tutor prompt instead
+                            // of asking the learner to review a record that was never supplied.
+                            runMemoryTask(
+                                operation = { memoryStore.italianGrammarCorrections(1) },
+                                onSuccess = { corrections ->
+                                    val correction = corrections.firstOrNull()
+                                    val prompt = if (correction == null) task.starterPrompt else {
+                                        "请带我复习这条我已确认保存的意大利语纠错。先让我解释原句的问题，再让我自己重新表达，最后比较正确表达并用中文解释。\n" +
+                                            "原句：${correction.original}\n" +
+                                            "正确表达：${correction.corrected}\n" +
+                                            "说明：${correction.explanation.ifBlank { "暂无说明" }}"
+                                    }
+                                    navigateToChatTab()
+                                    input.setText(prompt)
+                                    input.setSelection(input.text.length)
+                                    engineStatus.text = "已载入最近一条已确认的语法纠错，发送后开始复习。"
+                                }
+                            )
+                        }
+                        else -> {
+                            navigateToChatTab()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
+                        }
                     }
                 }
             }
@@ -8761,7 +8829,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
-                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context, level = learningLevel) { status ->
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
                 }
                 if (savedHistory.isEmpty()) {
