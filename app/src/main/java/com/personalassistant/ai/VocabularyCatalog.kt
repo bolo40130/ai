@@ -489,7 +489,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"fintantoché","只要；在……期间","Fintantoché resta valido l'accordo, il servizio continua.","连词",95)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"in assenza di","在缺乏……的情况下","In assenza di documenti, la pratica non può procedere.","固定表达",96)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a discapito di","以牺牲……为代价","La velocità non deve essere raggiunta a discapito della qualità.","固定表达",97)
-        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a seguito di"," בעקבות；由于","A seguito della riunione, invieremo un riepilogo.","固定表达",98)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"a seguito di","随后；由于","A seguito della riunione, invieremo un riepilogo.","固定表达",98)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"tenuto conto di","考虑到","Tenuto conto dei tempi, proponiamo una soluzione alternativa.","固定表达",99)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"in via preliminare","初步地；作为第一步","In via preliminare, occorre verificare i dati.","固定表达",100)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"con riferimento a","关于；就……而言","Con riferimento alla sua richiesta, alleghiamo i dettagli.","固定表达",101)
