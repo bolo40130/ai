@@ -173,7 +173,7 @@ object ItalianCurriculum {
         lesson("a2_u6", "A2", 6, "工作沟通与任务安排", "说明工作任务、请求帮助并确认安排",
             listOf("描述正在进行的工作", "请求同事协助", "确认任务和截止时间"),
             "stare + gerundio、dovere/potere、时间与顺序表达",
-            listOf("mansione — 工作职责", "consegna — 交付；截止", "urgente — 紧急的", "aiutare — 帮助", "riunione — 会议"),
+            listOf("mansione — 工作职责", "consegna — 提交；交付", "urgente — 紧急的", "aiutare — 帮助", "riunione — 会议"),
             listOf("Di cosa ti occupi? — 你负责什么？", "Puoi darmi una mano? — 你能帮我一下吗？", "Devo finirlo entro oggi. — 我必须今天之内完成它。"),
             "请按 A2 教授工作沟通。通过同事交接任务练习职责、请求帮助、说明紧急程度和截止时间；让我复述任务并确认下一步。", listOf(
                 q("“紧急的”是？", listOf("urgente", "comodo", "lontano"), 0, "urgente 表示紧急的。"),
@@ -233,7 +233,7 @@ object ItalianCurriculum {
         lesson("b1_u4", "B1", 4, "媒体信息与事实核查", "概括新闻内容并区分事实和观点",
             listOf("概括一段新闻或通知", "转述他人说法", "区分事实、推测和个人评价"),
             "间接引语基础、si impersonale、报道动词和信息来源表达",
-            listOf("notizia — 新闻", "fonte — 来源", "confermare — 确认", "secondo — 根据/按照", "sembrare — 似乎"),
+            listOf("notizia — 新闻", "fonte — 来源", "confermare — 确认", "secondo — 根据；按照", "sembrare — 似乎"),
             listOf("Secondo la fonte… — 根据该来源……", "È stato confermato che… — 已确认……", "L'articolo sostiene che… — 文章认为……"),
             "请按 B1 教授媒体信息与事实核查。用虚构的日常公告练习概括、转述和标注信息来源，提醒我区分已确认事实与推测，不把未经证实的内容当事实。", listOf(
                 q("“根据这个来源”是？", listOf("Secondo questa fonte", "A causa questa fonte", "Sotto questa fonte"), 0, "secondo + 名词表示根据……。"),
