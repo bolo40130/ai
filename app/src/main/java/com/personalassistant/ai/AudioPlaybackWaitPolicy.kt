@@ -18,6 +18,22 @@ internal object AudioPlaybackWaitPolicy {
         playbackEpoch == currentEpoch &&
             isPlaying &&
             playbackHeadPosition < targetHeadPosition
+
+    /** True when the wait deadline expired while this epoch still has audible PCM queued. */
+    fun shouldStopAfterDeadline(
+        deadlineReached: Boolean,
+        playbackEpoch: Long,
+        currentEpoch: Long,
+        isPlaying: Boolean,
+        playbackHeadPosition: Long,
+        targetHeadPosition: Long
+    ): Boolean = deadlineReached && shouldWait(
+        playbackEpoch,
+        currentEpoch,
+        isPlaying,
+        playbackHeadPosition,
+        targetHeadPosition
+    )
 }
 
 /** Prevent a backgrounded or explicitly cancelled ASR capture from reaching JNI. */
