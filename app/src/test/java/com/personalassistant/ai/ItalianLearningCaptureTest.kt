@@ -11,12 +11,14 @@ class ItalianLearningCaptureTest {
             """
             今天重点词汇：
             - prenotare — 预订
+            例句：Vorrei prenotare un tavolo.
             - Mi serve una mano — 我需要帮个忙
             """.trimIndent()
         )
         assertEquals(2, found.size)
         assertEquals("prenotare", found[0].italian)
         assertEquals(VocabularyCategory.DAILY.name, found[0].category)
+        assertEquals("Vorrei prenotare un tavolo.", found[0].example)
         assertEquals("Mi serve una mano", found[1].italian)
         assertEquals(VocabularyCategory.EXPRESSIONS.name, found[1].category)
     }
