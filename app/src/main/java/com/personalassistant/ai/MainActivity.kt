@@ -477,7 +477,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
         learningLevel = ItalianLearningLevel.normalize(learningPrefs.getString("level", "A1"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
-        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
@@ -854,11 +854,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     operation = { memoryStore.contextForModel() },
                     onSuccess = { context ->
                         localEngine.configureLearningMode(
-                            learningModeEnabled, learningFocus, context
+                            learningModeEnabled, learningFocus, context, level = learningLevel
                         ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                     },
                     onFailure = {
-                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
                     }
                 )
             }
@@ -883,11 +883,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 operation = { memoryStore.contextForModel() },
                                 onSuccess = { context ->
                                     localEngine.configureLearningMode(
-                                        true, learningFocus, context
+                                        true, learningFocus, context, level = learningLevel
                                     ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                                 },
                                 onFailure = {
-                                    localEngine.configureLearningMode(true, learningFocus, "") { }
+                                    localEngine.configureLearningMode(true, learningFocus, "", level = learningLevel) { }
                                 }
                             )
                         }
@@ -8791,7 +8791,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
-                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context, level = learningLevel) { status ->
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
                 }
                 if (savedHistory.isEmpty()) {
