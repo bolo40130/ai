@@ -362,9 +362,16 @@ object ItalianCurriculum {
             )),
     )
 
+    /** Count only the mastered prefix; later lessons cannot count past a missing prerequisite. */
+    fun masteredPrefixLength(progress: Map<String, ItalianCourseProgress>): Int =
+        lessons.takeWhile { progress[it.id]?.mastered == true }.size
+
+    fun hasConsistentMasteryProgress(progress: Map<String, ItalianCourseProgress>): Boolean =
+        masteredPrefixLength(progress) == lessons.count { progress[it.id]?.mastered == true }
+
     fun progressPercent(progress: Map<String, ItalianCourseProgress>): Int {
         if (lessons.isEmpty()) return 0
-        return (lessons.count { progress[it.id]?.mastered == true } * 100) / lessons.size
+        return (masteredPrefixLength(progress) * 100) / lessons.size
     }
 
     fun isUnlocked(lessonId: String, progress: Map<String, ItalianCourseProgress>): Boolean {
