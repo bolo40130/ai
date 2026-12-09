@@ -378,7 +378,7 @@ class LocalMemoryStore(context: Context) {
                 val imported = JSONObject(card.toString())
                 val idCollision = mergedCards.any { existing ->
                     ItalianLearningBackupMergePolicy.hasVocabularyIdCollision(
-                        existing.optString("id"), id, sameIdentity = false
+                        existing.optString("id"), id
                     )
                 }
                 if (idCollision) imported.put("id", UUID.randomUUID().toString())
