@@ -1362,8 +1362,8 @@ class LocalMemoryStore(context: Context) {
         val cards = root.optJSONArray("vocabulary") ?: JSONArray()
         var changed = false
         var addedOrActivated = 0
-        val catalogByWord = VocabularyCatalog.entries.associateBy {
-            VocabularyAnswer.normalize(it.italian)
+        val catalogByIdentity = VocabularyCatalog.entries.associateBy {
+            ItalianLessonVocabularyIdentity.key(it.italian, it.chinese)
         }
         lesson.vocabulary.forEach { raw ->
             val parts = raw.split(Regex("\\s*[—–→|：:]\\s*"), limit = 2)
@@ -1371,10 +1371,13 @@ class LocalMemoryStore(context: Context) {
             val italian = parts[0].trim()
             val chinese = parts[1].trim()
             if (italian.length < 2 || chinese.isBlank()) return@forEach
+            val identity = ItalianLessonVocabularyIdentity.key(italian, chinese)
             val normalized = VocabularyAnswer.normalize(italian)
             val existingIndex = (0 until cards.length()).firstOrNull { index ->
                 val card = cards.optJSONObject(index) ?: return@firstOrNull false
-                VocabularyAnswer.normalize(card.optString("italian")) == normalized
+                ItalianLessonVocabularyIdentity.matches(
+                    card.optString("italian"), card.optString("chinese"), italian, chinese
+                )
             }
             if (existingIndex != null) {
                 val card = cards.optJSONObject(existingIndex) ?: return@forEach
@@ -1382,7 +1385,7 @@ class LocalMemoryStore(context: Context) {
                     card.put("isCatalogEntry", false)
                     card.put("dueAt", minOf(card.optLong("dueAt", now).takeIf { it > 0L } ?: now, now))
                     if (card.optString("example").isBlank()) {
-                        catalogByWord[normalized]?.example?.takeIf { it.isNotBlank() }?.let {
+                        catalogByIdentity[identity]?.example?.takeIf { it.isNotBlank() }?.let {
                             card.put("example", it)
                         }
                     }
@@ -1393,7 +1396,7 @@ class LocalMemoryStore(context: Context) {
                 return@forEach
             }
             if (cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
-            val catalog = catalogByWord[normalized]
+            val catalog = catalogByIdentity[identity]
             val lessonExample = lesson.patterns
                 .firstOrNull { it.substringBefore(" — ").contains(italian, ignoreCase = true) }
                 ?.substringBefore(" — ")?.trim()
