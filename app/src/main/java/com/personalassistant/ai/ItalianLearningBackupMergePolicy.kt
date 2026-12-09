@@ -34,8 +34,16 @@ object ItalianLearningBackupMergePolicy {
         else -> importedIds
     }
 
-    fun useImportedStreak(currentLastCompletedDate: String, importedLastCompletedDate: String): Boolean =
-        importedLastCompletedDate > currentLastCompletedDate
+    fun useImportedStreak(
+        currentLastCompletedDate: String,
+        importedLastCompletedDate: String,
+        currentStreak: Int = 0,
+        importedStreak: Int = 0
+    ): Boolean = when {
+        importedLastCompletedDate > currentLastCompletedDate -> true
+        importedLastCompletedDate < currentLastCompletedDate -> false
+        else -> importedStreak > currentStreak
+    }
 
     fun mergeResolved(currentResolved: Boolean, importedResolved: Boolean): Boolean =
         currentResolved || importedResolved
