@@ -18,11 +18,19 @@ class ItalianCurriculumTest {
     }
 
     @Test fun masteringLessonsUnlocksTheNextLessonInSequence() {
-        val progress = mapOf("a1_u1" to ItalianCourseProgress("a1_u1", attempts = 1, bestScore = 100, mastered = true))
-        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", progress))
-        assertFalse(ItalianCurriculum.isUnlocked("a2_u1", progress))
-        val next = progress + ("a1_u2" to ItalianCourseProgress("a1_u2", mastered = true))
-        assertTrue(ItalianCurriculum.isUnlocked("a2_u1", next))
+        val firstTwo = mapOf(
+            "a1_u1" to ItalianCourseProgress("a1_u1", attempts = 1, bestScore = 100, mastered = true),
+            "a1_u2" to ItalianCourseProgress("a1_u2", attempts = 1, bestScore = 100, mastered = true)
+        )
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u3", firstTwo))
+        assertFalse(ItalianCurriculum.isUnlocked("a1_u4", firstTwo))
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u1", firstTwo))
+
+        val completeA1 = firstTwo +
+            ("a1_u3" to ItalianCourseProgress("a1_u3", mastered = true)) +
+            ("a1_u4" to ItalianCourseProgress("a1_u4", mastered = true))
+        assertTrue(ItalianCurriculum.isUnlocked("a2_u1", completeA1))
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u2", completeA1))
     }
 
     @Test fun progressPercentCountsOnlyMasteredLessons() {
