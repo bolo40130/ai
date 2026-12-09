@@ -796,12 +796,17 @@ class LocalMemoryStore(context: Context) {
             }
             if (cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
             val catalog = catalogByWord[normalized]
+            val lessonExample = lesson.patterns.firstNotNullOfOrNull { pattern ->
+                val sentence = pattern.substringBefore(" — ").trim()
+                sentence.takeIf { it.contains(italian, ignoreCase = true) }
+            }
             val category = catalog?.category ?: VocabularyCategory.DAILY.name
             cards.put(vocabularyJson(VocabularyCard(
                 id = UUID.randomUUID().toString(),
                 italian = italian.take(MAX_VOCAB_WORD_CHARS),
                 chinese = chinese.take(MAX_VOCAB_MEANING_CHARS),
-                example = catalog?.example.orEmpty().take(MAX_VOCAB_EXAMPLE_CHARS),
+                example = (catalog?.example?.takeIf { it.isNotBlank() } ?: lessonExample.orEmpty())
+                    .take(MAX_VOCAB_EXAMPLE_CHARS),
                 createdAt = now,
                 dueAt = now,
                 intervalDays = 0,
