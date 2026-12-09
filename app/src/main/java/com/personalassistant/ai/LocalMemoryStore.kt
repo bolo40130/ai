@@ -298,6 +298,20 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        val startedByLesson = payload.optJSONObject("italianLessonStageStarted")
+        val completedByLesson = payload.optJSONObject("italianLessonStageProgress")
+        (ItalianCurriculum.lessons.map { it.id }).forEach { lessonId ->
+            fun readStages(records: JSONObject?): Set<ItalianLessonStage> {
+                val array = records?.optJSONArray(lessonId) ?: return emptySet()
+                return (0 until array.length()).mapNotNull { index ->
+                    ItalianLessonStage.values().firstOrNull { it.name == array.optString(index) }
+                }.toSet()
+            }
+            require(ItalianLessonStageProgress.isConsistent(
+                readStages(completedByLesson),
+                readStages(startedByLesson)
+            )) { "课程阶段开始记录与完成记录不一致，请检查备份后重试。" }
+        }
         payload.optJSONObject("italianCourseProgress")?.let { records ->
             val keys = records.keys()
             while (keys.hasNext()) {
