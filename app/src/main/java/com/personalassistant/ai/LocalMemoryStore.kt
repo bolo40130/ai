@@ -1468,7 +1468,15 @@ class LocalMemoryStore(context: Context) {
             "cefr_A1_perch_" to "因为；为什么",
             "cefr_A1_prendere" to "拿；乘坐；点（餐）",
             "cefr_A2_servire" to "需要；服务",
-            "cefr_B1_comune" to "常见的；共同的"
+            "cefr_B1_comune" to "常见的；共同的",
+            "cefr_B2_assumere" to "承担；采取；假定",
+            "cefr_A2_disponibile" to "有空的；可用的",
+            "cefr_A2_libero" to "有空的；自由的",
+            "cefr_B1_condizione" to "条件；状况",
+            "cefr_B1_disponibilit_" to "可用性；意愿",
+            "cefr_B1_confronto" to "比较；讨论",
+            "cefr_B1_occasione" to "机会；场合",
+            "cefr_B1_ragione" to "理由；道理"
         )
         entries.forEach { entry ->
             if (!entry.isCatalogEntry) return@forEach
