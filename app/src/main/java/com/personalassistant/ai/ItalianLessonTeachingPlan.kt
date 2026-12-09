@@ -60,4 +60,11 @@ object ItalianLessonStageProgress {
 
     fun next(completed: Set<ItalianLessonStage>): ItalianLessonStage? =
         ItalianLessonStage.values().firstOrNull { it !in completed && canStart(completed, it) }
+
+    /** Completed stages must have been started; started stages require all earlier stages completed. */
+    fun isConsistent(
+        completed: Set<ItalianLessonStage>,
+        started: Set<ItalianLessonStage>
+    ): Boolean = completed.all { it in started } &&
+        started.all { stage -> canStart(completed, stage) }
 }
