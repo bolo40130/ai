@@ -316,7 +316,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"elaborare","制定；加工；构思","Dobbiamo elaborare una nuova strategia.","动词",62)
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"stabilire","确定；建立","È difficile stabilire una regola generale.","动词",63)
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"prevedere","规定","Il contratto prevede alcune condizioni.","动词",64)
-        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"prevedere","预料/计划","Le previsioni prevedono pioggia domani.","动词",64,idSuffix = "_forecast")
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"prevedere","预料/计划","Gli esperti prevedono un aumento dei prezzi.","动词",64,idSuffix = "_forecast")
         word(VocabularyLevel.B2,VocabularyCategory.VERBS,"verificare","核实；验证","Prima di partire, verifica i documenti.","动词",65)
         word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"buona notte","晚安","Buona notte, ci vediamo domani!","告别语",81)
         word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"buona giornata","祝你今天愉快","Grazie e buona giornata!","固定表达",82)
