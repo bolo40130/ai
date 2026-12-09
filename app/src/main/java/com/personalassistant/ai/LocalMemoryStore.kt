@@ -401,7 +401,7 @@ class LocalMemoryStore(context: Context) {
                     }
                 }
             }
-            require(merged.size <= MAX_ITALIAN_COURSE_QUIZ_MISTAKES) { "恢复后的课程错题数量超过上限；本次恢复已取消。" }
+            require(merged.size <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "恢复后的课程错题数量超过上限；本次恢复已取消。" }
             root.put("italianCourseQuizMistakes", JSONArray().also { array -> merged.values.forEach(array::put) })
         }
         payload.optJSONObject("italianCourseProgress")?.let { imported ->
@@ -899,7 +899,7 @@ class LocalMemoryStore(context: Context) {
         wrongAnswers.forEach { (questionIndex, selectedIndex) ->
             val question = lesson.questions.getOrNull(questionIndex) ?: return@forEach
             if (!ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) return@forEach
-            if (mistakes.length() >= MAX_ITALIAN_COURSE_QUIZ_MISTAKES) return@forEach
+            if (mistakes.length() >= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) return@forEach
             mistakes.put(JSONObject()
                 .put("id", UUID.randomUUID().toString())
                 .put("lessonId", lessonId)
@@ -1750,7 +1750,7 @@ class LocalMemoryStore(context: Context) {
             throw IllegalStateException("课程错题本格式无效")
         }
         val courseQuizMistakes = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
-        require(courseQuizMistakes.length() <= MAX_ITALIAN_COURSE_QUIZ_MISTAKES) { "课程错题数量超出安全上限" }
+        require(courseQuizMistakes.length() <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "课程错题数量超出安全上限" }
         val courseQuizMistakeIds = mutableSetOf<String>()
         for (index in 0 until courseQuizMistakes.length()) {
             val item = courseQuizMistakes.optJSONObject(index) ?: throw IllegalStateException("课程错题第 $index 项格式无效")
@@ -1990,7 +1990,6 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_STAGE_SUMMARY_TAGS = 8
         private const val MAX_STAGE_SUMMARY_TAG_CHARS = 40
         private const val MAX_ITALIAN_ERRORS = 100
-        private const val MAX_ITALIAN_COURSE_QUIZ_MISTAKES = 500
         private const val MAX_ITALIAN_CORRECTIONS = 100
         private const val MAX_ITALIAN_EXPLANATION_CHARS = 300
         private const val MAX_LEARNING_SESSIONS = 1_000_000
