@@ -50,4 +50,44 @@ object ItalianStudyPlanner {
             ItalianStudyTask("roleplay","情景对话 · $topic",mins[3],"你扮演真实场景中的意大利语对话对象。我来回答。语速和句子难度适合初学者；不要一次给出多轮台词，必要时再用中文解释。","请和我进行“$topic”的意大利语角色扮演。你先说第一句，使用简单、自然、日常的意大利语。一次只进行一轮对话，并温和纠正我的错误。")
         )
     }
+
+    /**
+     * Apply the learner's persisted CEFR level to the daily plan's actual exercises.
+     * The plan state remains level-agnostic in encrypted storage; prompts are derived
+     * at presentation time so changing level never rewrites completion history.
+     */
+    fun withLearnerLevel(
+        plan: ItalianStudyPlanState,
+        learnerLevel: String
+    ): ItalianStudyPlanState {
+        val level = ItalianLearningLevel.normalize(learnerLevel)
+        val levelLabel = when (level) {
+            "A1" -> "A1 入门"
+            "A2" -> "A2 初级"
+            "B1" -> "B1 中级"
+            else -> "B2 中高级"
+        }
+        val tasks = plan.tasks.map { task ->
+            when (task.id) {
+                "vocabulary" -> task.copy(
+                    description = task.description + " 当前难度：$levelLabel。",
+                    starterPrompt = "请按 $levelLabel 水平完成今天的意大利语词汇学习。围绕今天的主题给出 3 个符合该等级的高频词或短语，附中文释义、词性和自然短例句；不要降级成 A1 内容。"
+                )
+                "shadowing" -> task.copy(
+                    description = "围绕今天的主题写出 2–3 个符合 $levelLabel 水平的意大利语句子；先自己表达，再让老师帮你改成自然的意大利语。",
+                    starterPrompt = "请围绕今天的主题给我一个 $levelLabel 难度的日常表达练习。让我先用意大利语写 2–3 个符合该等级的句子，再温和地修改最重要的一处，并用中文简短解释。"
+                )
+                "grammar" -> task.copy(
+                    description = "按 $levelLabel 水平练习语法和句型；一次只做一道题，回答后再纠正。",
+                    starterPrompt = "请按 $levelLabel 水平进行意大利语语法练习。选择符合该等级的语法点和例句，一次只出一道题，等我回答后再温和纠正，并用中文解释。不要默认我是 A1 初学者。"
+                )
+                "roleplay" -> task.copy(
+                    description = "进行真实场景对话，难度按 $levelLabel 调整；每次一轮，必要时用中文解释。",
+                    starterPrompt = "请和我进行 $levelLabel 难度的意大利语情景角色扮演。根据该等级调整词汇、句长和语法复杂度，不要默认使用 A1 简单句。你先说第一句，每次只进行一轮对话，等我回答后再继续，并温和纠正错误。"
+                )
+                else -> task
+            }
+        }
+        return plan.copy(tasks = tasks)
+    }
 }
