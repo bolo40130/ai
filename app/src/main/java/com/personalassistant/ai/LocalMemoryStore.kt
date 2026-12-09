@@ -326,6 +326,9 @@ class LocalMemoryStore(context: Context) {
                 val item = records.optJSONObject(id) ?: throw IllegalArgumentException("课程进度格式无效。")
                 require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效。" }
                 require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效。" }
+                if (item.has("mastered")) {
+                    require(item.get("mastered") is Boolean) { "课程掌握状态格式无效。" }
+                }
                 require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
                     "课程测验时间无效。"
                 }
@@ -1957,6 +1960,9 @@ class LocalMemoryStore(context: Context) {
                 val item = records.optJSONObject(id) ?: throw IllegalStateException("课程进度记录格式无效")
                 require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效" }
                 require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效" }
+                if (item.has("mastered")) {
+                    require(item.get("mastered") is Boolean) { "课程掌握状态格式无效" }
+                }
                 require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
                     "课程测验时间无效"
                 }
