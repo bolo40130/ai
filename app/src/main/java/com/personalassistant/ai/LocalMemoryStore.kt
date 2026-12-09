@@ -787,11 +787,11 @@ class LocalMemoryStore(context: Context) {
             val value = stages.optString(index)
             if (ItalianLessonStage.values().any { it.name == value }) completed.add(value)
         }
-        val stageIndex = ItalianLessonStage.values().indexOf(stage)
-        val prerequisitesMet = ItalianLessonStage.values().take(stageIndex).all { it.name in completed }
-        if (!prerequisitesMet) {
-            return completed.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
-        }
+        val currentStages = completed.mapNotNull { value ->
+            ItalianLessonStage.values().firstOrNull { it.name == value }
+        }.toSet()
+        val updatedStages = ItalianLessonStageProgress.complete(currentStages, stage)
+        if (stage !in updatedStages) return currentStages
         completed.add(stage.name)
         records.put(lessonId, JSONArray().also { array -> completed.forEach(array::put) })
         root.put("italianLessonStageProgress", records)
