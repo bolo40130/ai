@@ -724,4 +724,10 @@ class LocalMemoryStoreInstrumentedTest {
         }
     }
 
+    @Test
+    fun lockedCourseLessonsCannotRecordQuizAttempts() {
+        assertNull(store.recordItalianCourseAttempt("a2_u1", 3, 3))
+        assertTrue(store.italianCourseProgress().isEmpty())
+    }
+
 }
