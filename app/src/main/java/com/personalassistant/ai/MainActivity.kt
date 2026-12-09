@@ -84,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
+    private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
     private var learningLevel = "A1"
@@ -1486,6 +1487,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), 0xFFDCE8E0.toInt())
             }
+        }
+        lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
+            if (input.text.isNullOrBlank()) input.setText(pendingPrompt)
+            engineStatus.text = "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
         }
         input.setOnEditorActionListener { _, actionId, event ->
             val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
@@ -3293,6 +3298,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) input.text.clear()
+        val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
+        if (pendingLessonPrompt == message) {
+            val lessonId = lessonSessionPrefs.getString("lesson_id", null)
+            val stage = lessonSessionPrefs.getString("stage", null)
+                ?.let { name -> ItalianLessonStage.values().firstOrNull { it.name == name } }
+            lessonSessionPrefs.edit().clear().apply()
+            if (lessonId != null && stage != null) {
+                runMemoryTask(
+                    operation = { memoryStore.startItalianLessonStage(lessonId, stage) },
+                    onSuccess = { engineStatus.text = "已记录“${stage.title}”学习开始；完成进度仍需你确认。" },
+                    onFailure = { engineStatus.text = "教学消息已发送，但学习开始记录失败；请稍后检查课程进度。" }
+                )
+            }
+        }
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
@@ -4802,13 +4821,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener {
                     runMemoryTask(
                         operation = {
-                            val count = memoryStore.ensureLessonVocabulary(lesson)
-                            memoryStore.startItalianLessonStage(lesson.id, stage)
-                            count
+                            memoryStore.ensureLessonVocabulary(lesson)
                         },
                         onSuccess = { count ->
+                            val prompt = ItalianLessonTeachingPlan.prompt(lesson, stage)
+                            lessonSessionPrefs.edit()
+                                .putString("lesson_id", lesson.id)
+                                .putString("stage", stage.name)
+                                .putString("pending_prompt", prompt)
+                                .apply()
                             navigateToChatTab()
-                            input.setText(ItalianLessonTeachingPlan.prompt(lesson, stage))
+                            input.setText(prompt)
                             input.setSelection(input.text.length)
                             engineStatus.text = if (count > 0) {
                                 "已加入/激活 $count 个本课词汇复习卡片。点击发送开始“${stage.title}”。"
