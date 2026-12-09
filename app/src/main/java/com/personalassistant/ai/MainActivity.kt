@@ -8412,6 +8412,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         "下载离线识别模型"
                     }
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrStatus.text = "已取消等待设备资源的安装请求。"
                 }
             }
