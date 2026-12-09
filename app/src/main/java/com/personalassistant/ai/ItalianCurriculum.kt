@@ -356,7 +356,8 @@ object ItalianCurriculum {
                 q("“不平等”是？", listOf("disuguaglianza", "attendibilità", "concessione"), 0, "disuguaglianza 表示不平等。"),
                 q("“保护、维护”是？", listOf("preservare", "rispettare", "ripetere"), 0, "preservare 表示保护、保存或维护。"),
                 q("“不能排除……”可以说？", listOf("Non si può escludere che…", "Non si può allegare che…", "Non si può partire che…"), 0, "escludere 表示排除；该结构常用于审慎表达可能性。")
-            )),    )
+            )),
+    )
 
     fun progressPercent(progress: Map<String, ItalianCourseProgress>): Int {
         if (lessons.isEmpty()) return 0
