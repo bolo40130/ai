@@ -5,7 +5,6 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.util.concurrent.TimeUnit
 
 /**
  * Bundled Latin-script OCR. The recognizer model is packaged with the app,
@@ -13,7 +12,6 @@ import java.util.concurrent.TimeUnit
  */
 object TutorOfflineOcr {
     private const val MAX_DECODE_SIDE = 2560
-    private const val OCR_TIMEOUT_SECONDS = 20L
 
     fun recognize(jpegBytes: ByteArray): String {
         require(jpegBytes.isNotEmpty()) { "图片数据为空。" }
@@ -32,14 +30,29 @@ object TutorOfflineOcr {
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
         ) ?: throw IllegalArgumentException("图片解码失败。")
 
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val recognizer = try {
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        } catch (error: Throwable) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            throw error
+        }
+        var interrupted = false
         try {
-            val result = Tasks.await(
-                recognizer.process(InputImage.fromBitmap(bitmap, 0)),
-                OCR_TIMEOUT_SECONDS,
-                TimeUnit.SECONDS
-            )
-            return result.textBlocks
+            val task = recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            var result: com.google.mlkit.vision.text.Text? = null
+            var completed = false
+            // Do not recycle the bitmap while ML Kit may still be reading it.
+            // If Activity teardown interrupts this worker, wait for task completion,
+            // release native resources, then restore the interrupt flag.
+            while (!completed) {
+                try {
+                    result = Tasks.await(task)
+                    completed = true
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+            return requireNotNull(result).textBlocks
                 .map { block -> block.text.trim() }
                 .filter { it.isNotEmpty() }
                 .joinToString("\n")
@@ -47,6 +60,7 @@ object TutorOfflineOcr {
         } finally {
             recognizer.close()
             if (!bitmap.isRecycled) bitmap.recycle()
+            if (interrupted) Thread.currentThread().interrupt()
         }
     }
 }
