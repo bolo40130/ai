@@ -2474,7 +2474,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Triple(backboneValid to decoderValid, requiredBytes, availableBytes)
                 }
                 runOnUiThread {
-                    if (activityDestroyed) {
+                    if (activityDestroyed || !asrActivityForeground) {
+                        // Do not continue model validation/loading after the Activity backgrounds.
+                        // A complete local pair can be retried automatically from onResume.
+                        if (!activityDestroyed && bothAssetsPresent) {
+                            voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                        }
                         checkLease.close()
                         return@runOnUiThread
                     }
