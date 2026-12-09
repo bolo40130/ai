@@ -58,9 +58,9 @@ class ItalianLearningBackupMergePolicyTest {
 
     @Test
     fun sameIdWithDifferentVocabularyMustBeTreatedAsCollision() {
-        assertTrue(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("shared-id", "shared-id", sameIdentity = false))
-        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("shared-id", "shared-id", sameIdentity = true))
-        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("local-id", "backup-id", sameIdentity = false))
+        assertTrue(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("shared-id", "shared-id"))
+        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("local-id", "backup-id"))
+        assertFalse(ItalianLearningBackupMergePolicy.hasVocabularyIdCollision("", ""))
     }
 
     @Test
