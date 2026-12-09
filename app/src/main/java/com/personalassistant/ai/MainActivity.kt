@@ -5059,11 +5059,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val total = lesson.questions.size
                             runMemoryTask(
                                 operation = {
-                                    val progress = memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total)
-                                    val mistakesSaved = if (progress == null) 0 else {
-                                        memoryStore.recordItalianCourseQuizMistakes(lesson.id, nextWrongAnswers)
-                                    }
-                                    progress to mistakesSaved
+                                    memoryStore.recordItalianCourseQuizResult(
+                                        lesson.id, nextCorrect, total, nextWrongAnswers
+                                    )
                                 },
                                 onSuccess = { (result, mistakesSaved) ->
                                     val percent = (nextCorrect * 100 + total / 2) / total
