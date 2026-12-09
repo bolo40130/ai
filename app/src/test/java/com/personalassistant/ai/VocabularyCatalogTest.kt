@@ -15,7 +15,7 @@ class VocabularyCatalogTest {
         }
         assertEquals(146, entries.count { it.level == VocabularyLevel.A1.name })
         assertEquals(128, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(115, entries.count { it.level == VocabularyLevel.B1.name })
+        assertEquals(116, entries.count { it.level == VocabularyLevel.B1.name })
         assertEquals(117, entries.count { it.level == VocabularyLevel.B2.name })
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
