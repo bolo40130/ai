@@ -3609,14 +3609,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
-                val richText = android.text.SpannableString(displayComplete)
-                android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
-                replyBubble.text = richText
-                replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                val emptyLessonReply = complete.isBlank() && pendingLessonStage != null
+                if (emptyLessonReply) {
+                    // An empty completion is not a successful lesson response. Keep
+                    // the saved stage draft and restore it to the composer for retry.
+                    if (input.text.isNullOrBlank()) input.setText(message)
+                    replyBubble.text = "AI 本次没有返回有效内容。课程环节尚未开始，请检查模型状态后重新发送。"
+                } else {
+                    val richText = android.text.SpannableString(displayComplete)
+                    android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
+                    replyBubble.text = richText
+                    replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                }
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
-                engineStatus.text = when {
+                engineStatus.text = if (emptyLessonReply) {
+                    "教学回复为空，已保留课程草稿；重新发送即可重试。"
+                } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
