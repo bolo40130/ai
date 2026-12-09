@@ -897,6 +897,7 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val mistakes = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
         var saved = 0
+        var changed = false
         wrongAnswers.forEach { (questionIndex, selectedIndex) ->
             val question = lesson.questions.getOrNull(questionIndex) ?: return@forEach
             if (!ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) return@forEach
@@ -910,6 +911,7 @@ class LocalMemoryStore(context: Context) {
             }
             if (existingIndex != null) {
                 mistakes.optJSONObject(existingIndex)?.put("timestamp", now.coerceAtLeast(0L))
+                changed = true
                 return@forEach
             }
             if (mistakes.length() >= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) return@forEach
@@ -924,8 +926,9 @@ class LocalMemoryStore(context: Context) {
                 .put("timestamp", now.coerceAtLeast(0L))
                 .put("resolved", false))
             saved++
+            changed = true
         }
-        if (saved > 0) {
+        if (changed) {
             root.put("italianCourseQuizMistakes", mistakes)
             writeRoot(root)
         }
