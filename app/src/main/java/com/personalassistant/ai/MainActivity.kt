@@ -1202,6 +1202,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (pending != null && pending.isPending) {
                     pending.cancel()
                     pendingAsrInstallRequest = null
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "继续下载"
                     asrStatus.text = "已取消等待设备资源。"
@@ -6576,6 +6579,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrDownloadButton.isEnabled = false
             asrDownloadButton.text = "等待设备资源…"
             asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+            asrCancelButton.visibility = View.VISIBLE
+            asrCancelButton.isEnabled = true
+            asrCancelButton.text = "取消等待"
             pendingAsrInstallRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.EXCLUSIVE,
                 onGranted = { grantedLease ->
@@ -6590,7 +6596,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingAsrInstallRequest = null
                         if (!activityDestroyed) {
                             asrDownloadButton.isEnabled = true
-                            asrDownloadButton.text = "下载离线识别模型"
+                            asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                                "继续下载 / 安装离线模型"
+                            } else {
+                                "下载离线识别模型"
+                            }
+                            asrCancelButton.visibility = View.GONE
+                            asrCancelButton.isEnabled = true
+                            asrCancelButton.text = "取消下载"
                             asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
                         }
                     }
@@ -6645,6 +6658,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
