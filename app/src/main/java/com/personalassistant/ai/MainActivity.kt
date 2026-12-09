@@ -5347,22 +5347,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showItalianLearningDashboard() {
         runMemoryTask(
             operation = {
-                memoryStore.vocabulary() to memoryStore.italianGrammarCorrections(10)
+                val cards = memoryStore.vocabulary()
+                val corrections = memoryStore.italianGrammarCorrections(10)
+                val courseProgress = memoryStore.italianCourseProgress()
+                val stageProgress = memoryStore.italianLessonStageProgress()
+                val courseMistakes = memoryStore.italianCourseQuizMistakes().size
+                ItalianLearningDashboardSnapshot(
+                    cards = cards,
+                    correctionsCount = corrections.size,
+                    courseStats = ItalianCourseDashboard.calculate(
+                        courseProgress, courseMistakes, stageProgress
+                    )
+                )
             },
-            onSuccess = { (cards, corrections) ->
-                val due = cards.count { VocabularyReview.isDueForReview(it, System.currentTimeMillis()) }
-                val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
-                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
-                    "已保存语法纠错：${corrections.size} 条最近记录"
+            onSuccess = { snapshot ->
+                val now = System.currentTimeMillis()
+                val due = snapshot.cards.count { VocabularyReview.isDueForReview(it, now) }
+                val mastered = snapshot.cards.count { it.repetitions >= 3 && it.lapses == 0 }
+                val course = snapshot.courseStats
+                val report = "词汇卡片：${snapshot.cards.size} 张 · 今日待复习：${due} 张\\n" +
+                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\\n" +
+                    "课程掌握：${course.masteredLessons}/${course.totalLessons} 课（${course.progressPercent}%）\\n" +
+                    "课程测验：${course.totalAttempts} 次 · 参与课程：${course.attemptedLessons} 课 · 平均最佳成绩：${course.averageBestScore}%\\n" +
+                    "教学环节：${course.completedStages}/${course.totalStages} 已完成\\n" +
+                    "待复习课程错题：${course.unresolvedMistakes} 道\\n" +
+                    "已保存语法纠错：${snapshot.correctionsCount} 条最近记录"
                 AlertDialog.Builder(this)
                     .setTitle("意大利语学习进度")
                     .setMessage(report)
-                    .setItems(arrayOf("查看语法纠错历史", "记录一条已确认的语法纠错", "打开今日词汇复习")) { _, which ->
+                    .setItems(arrayOf(
+                        "查看 A1–B2 课程地图",
+                        "复习课程测验错题",
+                        "打开学习计划",
+                        "查看语法纠错历史",
+                        "记录一条已确认的语法纠错",
+                        "打开今日词汇复习"
+                    )) { _, which ->
                         when (which) {
-                            0 -> showGrammarCorrectionHistory()
-                            1 -> showGrammarCorrectionDialog()
-                            2 -> showDueVocabulary()
+                            0 -> showItalianCurriculum()
+                            1 -> showItalianCourseQuizMistakes()
+                            2 -> showItalianStudyPlan()
+                            3 -> showGrammarCorrectionHistory()
+                            4 -> showGrammarCorrectionDialog()
+                            5 -> showDueVocabulary()
                         }
                     }
                     .setNegativeButton("关闭", null)
