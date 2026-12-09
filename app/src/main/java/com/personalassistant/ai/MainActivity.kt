@@ -4677,6 +4677,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val stages = ItalianLessonStage.values()
         val doneCount = stages.count { it in completed }
+        lateinit var sessionDialog: AlertDialog
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4711,6 +4712,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(progressLabel)
         stages.forEachIndexed { index, stage ->
             val isDone = stage in completed
+            val isAvailable = stages.take(index).all { it in completed }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -4721,7 +4723,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             tile.addView(TextView(this).apply {
-                text = "${index + 1}. ${stage.title}  ${if (isDone) "✓ 已完成" else "待学习"}"
+                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
                 textSize = 15f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                 setTextColor(0xFF244C39.toInt())
@@ -4740,8 +4742,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(0, dp(4), 0, dp(8))
             })
             tile.addView(android.widget.Button(this).apply {
-                text = if (isDone) "重新学习此环节" else "进入此环节"
+                text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
                 isAllCaps = false
+                isEnabled = isDone || isAvailable
                 setOnClickListener {
                     runMemoryTask(
                         operation = { memoryStore.ensureLessonVocabulary(lesson) },
@@ -4761,14 +4764,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 }
             })
-            if (!isDone) {
+            if (!isDone && isAvailable) {
                 tile.addView(android.widget.Button(this).apply {
                     text = "我已完成此环节"
                     isAllCaps = false
                     setOnClickListener {
                         runMemoryTask(
                             operation = { memoryStore.completeItalianLessonStage(lesson.id, stage) },
-                            onSuccess = { updated -> renderItalianLessonSession(lesson, updated) }
+                            onSuccess = { updated ->
+                                sessionDialog.dismiss()
+                                renderItalianLessonSession(lesson, updated)
+                            }
                         )
                     }
                 })
@@ -4790,11 +4796,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(6), 0, dp(4))
         })
         scroll.addView(content)
-        AlertDialog.Builder(this)
+        sessionDialog = AlertDialog.Builder(this)
             .setTitle("${lesson.level} · ${lesson.title}")
             .setView(scroll)
             .setNegativeButton("返回课程", null)
-            .show()
+            .create()
+        sessionDialog.show()
     }
 
     private fun showItalianCurriculumQuestion(
