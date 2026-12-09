@@ -57,7 +57,8 @@ object ItalianLearningCapture {
             val wordCount = italian.split(Regex("\\s+")).size
             if (italian.length !in 2..100 || wordCount > 8 || chinese.isBlank()) continue
             if (italian.any { it.isDigit() } || italian.startsWith("http", ignoreCase = true)) continue
-            val key = italian.lowercase(java.util.Locale.ITALIAN).replace(Regex("\\s+"), " ")
+            // Keep homonyms with different Chinese meanings as separate learning cards.
+            val key = ItalianLessonVocabularyIdentity.key(italian, chinese)
             val phrase = wordCount > 1
             found.putIfAbsent(
                 key,
