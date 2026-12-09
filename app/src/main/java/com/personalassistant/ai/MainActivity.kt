@@ -687,6 +687,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
             showVocabularyNotebook()
         }
+        addLearningAction("循序渐进课程", "按 A1–B2 单元学习；完成课程和小测后解锁下一课") {
+            showItalianCurriculum()
+        }
         addLearningAction("今日到期复习", "根据实际记忆计划列出已经学过且到期的词汇") {
             showDueVocabulary()
         }
@@ -4545,6 +4548,171 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         engineStatus.text = "阶段总结保存失败；原有加密记忆已保留。"
                     }
                 )
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showItalianCurriculum() {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseProgress() },
+            onSuccess = { renderItalianCurriculum(it) }
+        )
+    }
+
+    private fun renderItalianCurriculum(progress: Map<String, ItalianCourseProgress>) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        val mastered = ItalianCurriculum.lessons.count { progress[it.id]?.mastered == true }
+        content.addView(TextView(this).apply {
+            text = "已掌握 $mastered / ${ItalianCurriculum.lessons.size} 课 · 总进度 ${ItalianCurriculum.progressPercent(progress)}%"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        listOf("A1", "A2", "B1", "B2").forEach { level ->
+            content.addView(TextView(this).apply {
+                text = when (level) {
+                    "A1" -> "A1 · 入门基础"
+                    "A2" -> "A2 · 日常交流"
+                    "B1" -> "B1 · 独立表达"
+                    else -> "B2 · 深入沟通"
+                }
+                textSize = 17f
+                setTextColor(0xFF20533D.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(0, dp(14), 0, dp(6))
+            })
+            ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
+                val state = progress[lesson.id]
+                val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
+                val status = when {
+                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
+                    !unlocked -> "未解锁 · 请先掌握上一课"
+                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
+                    else -> "可开始"
+                }
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(13), dp(12), dp(13), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (!unlocked) 0xFFF0F2F0.toInt() else 0xFFFFFFFF.toInt())
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), if (state?.mastered == true) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                    }
+                    isClickable = unlocked
+                    isFocusable = unlocked
+                    alpha = if (unlocked) 1f else 0.62f
+                    setOnClickListener {
+                        if (unlocked) showItalianCurriculumLesson(lesson, progress)
+                    }
+                }
+                tile.addView(TextView(this).apply {
+                    text = "第 ${lesson.unit} 单元 · ${lesson.title}"
+                    textSize = 15f
+                    setTextColor(0xFF244C39.toInt())
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                })
+                tile.addView(TextView(this).apply {
+                    text = "${lesson.theme}  ·  $status"
+                    textSize = 12f
+                    setTextColor(0xFF718078.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                })
+                content.addView(tile, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) })
+            }
+        }
+        scroll.addView(content)
+        AlertDialog.Builder(this)
+            .setTitle("意大利语课程地图")
+            .setView(scroll)
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showItalianCurriculumLesson(
+        lesson: ItalianCurriculumLesson,
+        progress: Map<String, ItalianCourseProgress>
+    ) {
+        val message = buildString {
+            append("学习目标：\n")
+            lesson.objectives.forEach { append("• $it\n") }
+            append("\n语法重点：\n${lesson.grammarFocus}\n")
+            append("\n核心词汇：\n${lesson.vocabulary.joinToString("；")}\n")
+            append("\n实用句型：\n${lesson.patterns.joinToString("\n")}")
+            progress[lesson.id]?.let { append("\n\n测验记录：${it.attempts} 次，最佳 ${it.bestScore}%") }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
+            .setMessage(message)
+            .setPositiveButton("开始本课") { _, _ ->
+                chatTabButton.performClick()
+                input.setText("${lesson.lessonPrompt}\n我的当前学习设置为 ${lesson.level}，请按这个等级教学。")
+                input.setSelection(input.text.length)
+                engineStatus.text = "课程内容已准备好。点击发送开始学习；课程完成后可返回课程地图进行小测。"
+            }
+            .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
+            .setNegativeButton("返回课程", null)
+            .show()
+    }
+
+    private fun showItalianCurriculumQuestion(
+        lesson: ItalianCurriculumLesson,
+        questionIndex: Int,
+        correctAnswers: Int
+    ) {
+        val question = lesson.questions.getOrNull(questionIndex) ?: return
+        var selected = -1
+        val builder = AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}（${questionIndex + 1}/${lesson.questions.size}）")
+            .setSingleChoiceItems(question.options.toTypedArray(), -1) { _, which -> selected = which }
+            .setPositiveButton("确认答案", null)
+            .setNegativeButton("退出测验", null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected < 0) {
+                    engineStatus.text = "请先选择一个答案。"
+                    return@setOnClickListener
+                }
+                val isCorrect = selected == question.correctIndex
+                val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
+                val resultText = (if (isCorrect) "回答正确。" else "这题还不正确。") + "\n${question.explanation}"
+                dialog.dismiss()
+                AlertDialog.Builder(this)
+                    .setTitle(if (isCorrect) "答对了" else "再记一下")
+                    .setMessage(resultText)
+                    .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
+                        if (questionIndex + 1 < lesson.questions.size) {
+                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect)
+                        } else {
+                            val total = lesson.questions.size
+                            runMemoryTask(
+                                operation = { memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total) },
+                                onSuccess = { result ->
+                                    val percent = (nextCorrect * 100.0 / total).toInt()
+                                    val passed = result?.mastered == true
+                                    AlertDialog.Builder(this)
+                                        .setTitle(if (passed) "本课已掌握" else "继续巩固")
+                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result?.bestScore ?: percent}%")
+                                        .setPositiveButton("查看课程进度") { _, _ ->
+                                            runMemoryTask(
+                                                operation = { memoryStore.italianCourseProgress() },
+                                                onSuccess = { renderItalianCurriculum(it) }
+                                            )
+                                        }
+                                        .show()
+                                }
+                            )
+                        }
+                    }
+                    .show()
             }
         }
         dialog.show()
