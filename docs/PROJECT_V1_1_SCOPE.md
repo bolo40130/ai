@@ -91,6 +91,19 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Keep release-scope assertions separate from data-integrity tests: for 1.1, report and verify A1–B2 coverage; future C1/C2 vocabulary belongs to 1.2+ and must not be required for 1.1 acceptance.
 - When the catalog or curriculum grows, existing data-driven tests should automatically cover the new entries/lessons. Update tests only when the product rules or data schema intentionally change, not merely because counts increase.
 
+
+### 4.2 Development-first batching and serialized validation
+
+- The default priority during the 1.1 implementation cycle is to complete and integrate coherent product functionality before launching broad validation runs. Do not trigger a new full Android CI build after every small content or code change.
+- Work should proceed in coherent batches by feature area (curriculum, vocabulary, capture/review, AI tutoring, camera/OCR, speech, settings/device diagnostics and persistence). Within a batch, complete the implementation, wiring, error handling, user-facing states and documentation before its planned validation gate.
+- Lightweight checks needed to prevent obvious breakage may be used during development. Full Android build/test validation is deferred to planned stage gates, unless a change affects security, data integrity, a critical interface, or an active blocker that must be diagnosed immediately.
+- Run resource-intensive Android CI/build jobs serially by default: one Android build/test job at a time across the project branches. Do not launch parallel retries against Maven Central or other shared dependency repositories. Wait for the active job to finish before starting the next branch's validation.
+- Reuse Gradle dependency/build caches where safely available. Preserve successful results for unchanged modules; do not rebuild or retest unaffected code merely to refresh a status badge.
+- If a run fails due to external repository throttling (for example HTTP 429), do not classify it as a product-code failure. Wait for the active job and cooldown, then retry only the failed job once the serialized queue is clear. Avoid repeated rapid retries.
+- Validation order follows the integration dependency chain: validate the earliest prerequisite/base branch first, then its dependent feature branches in order, and finally the integrated release candidate. Do not validate multiple dependent branches simultaneously.
+- Development-first does not mean shipping unverified code. Before merging the integrated release candidate or delivering an APK, complete the required unit, integration, release-build, signing and real-device acceptance gates in Section 3.
+- Keep a visible implementation checklist and distinguish implemented, integrated, CI-validated, release-built and real-device-verified states. Never label work complete based only on code being committed or a screen being present.
+
 ## 5. Explicitly out of scope for 1.1
 
 - Teaching additional languages.
