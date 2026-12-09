@@ -536,5 +536,7 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"valutazione","评估；评价","La valutazione tiene conto di diversi elementi.","名词",113)
         word(VocabularyLevel.B2,VocabularyCategory.ADJECTIVES,"equilibrato","平衡的；稳妥的","È necessario trovare un compromesso equilibrato.","形容词",114)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"da un lato… dall'altro…","一方面……另一方面……","Da un lato capisco le ragioni, dall'altro vedo alcuni rischi.","固定表达",115)
+        word(VocabularyLevel.B1,VocabularyCategory.CONNECTORS,"secondo","根据；按照","Secondo il programma, la riunione inizierà alle nove.","介词",116)
+
     }
 }
