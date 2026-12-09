@@ -6618,8 +6618,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingAsrInstallRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else installOfflineAsrModel(grantedLease)
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // A resource grant may race with onStop() after the
+                            // request leaves the pending queue but before this
+                            // main-thread handoff runs. Never start a model transfer
+                            // from a backgrounded or destroyed Activity.
+                            grantedLease.close()
+                        } else {
+                            installOfflineAsrModel(grantedLease)
+                        }
                     }
                 },
                 onRejected = {
@@ -9508,6 +9515,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voiceConversationTurnActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
+        // Do not let a queued model installation acquire the exclusive device
+        // lease after the Activity moves to the background. The grant callback
+        // also checks foreground state for the grant-to-main-thread race.
+        pendingAsrInstallRequest?.let { request ->
+            if (request.isPending) request.cancel()
+        }
+        pendingAsrInstallRequest = null
         // A queued request must not acquire the microphone after the Activity
         // moves to the background. Handle both still-pending requests and the
         // narrow grant-to-main-thread handoff window.
