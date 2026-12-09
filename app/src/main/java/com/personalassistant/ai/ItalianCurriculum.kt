@@ -176,7 +176,7 @@ object ItalianCurriculum {
                 q("“一方面……另一方面……”是？", listOf("Da un lato… dall'altro…", "A poco a poco", "Di solito"), 0, "用于组织对比论证。"),
                 q("更正式地说“这样做比较妥当”是？", listOf("Sarebbe opportuno procedere così.", "È bello così.", "Facciamo così subito!"), 0, "Sarebbe opportuno 是较正式、委婉的建议。"),
                 q("“评估”是？", listOf("valutare", "abitare", "svegliarsi"), 0, "valutare 表示评估或衡量。")
-            ))
+            )),
         lesson("b2_u3", "B2", 3, "行政事务与正式书面沟通", "理解通知、提交材料并撰写正式请求",
             listOf("理解正式通知中的要求", "说明材料和办理进度", "撰写礼貌、结构清晰的正式请求"),
             "正式语域、被动结构、条件式礼貌请求、因果与目的从句",
