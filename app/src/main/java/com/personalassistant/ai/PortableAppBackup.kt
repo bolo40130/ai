@@ -84,8 +84,9 @@ class PortableAppBackup(
     }
 
     /**
-     * Restore only vocabulary and study-plan progress. Destination conversations,
-     * private facts and voice profiles are intentionally preserved.
+     * Restore learning progress (vocabulary, course progress, stages, quiz mistakes,
+     * and study plan) without replacing destination conversations, private facts,
+     * corrections or device-local voice profiles.
      */
     fun restoreEncryptedBackup(source: File, password: CharArray) {
         val work = File(cacheDirectory, "portable-backup-restore").apply {
