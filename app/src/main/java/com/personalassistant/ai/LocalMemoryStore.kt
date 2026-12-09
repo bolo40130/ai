@@ -357,22 +357,33 @@ class LocalMemoryStore(context: Context) {
             val id = card.optString("id")
             val italian = card.optString("italian").trim()
             val chinese = card.optString("chinese").trim()
+            // The learner-visible word + meaning define identity. A matching UUID by
+            // itself is not enough: never attach one card's review history to another word.
             val existingIndex = mergedCards.indexOfFirst { existing ->
-                existing.optString("id") == id ||
-                    (existing.optString("italian").equals(italian, ignoreCase = true) &&
-                        existing.optString("chinese").equals(chinese, ignoreCase = true))
+                ItalianLearningBackupMergePolicy.sameVocabularyIdentity(
+                    existing.optString("italian"), existing.optString("chinese"), italian, chinese
+                )
             }
             if (existingIndex >= 0) {
                 val current = mergedCards[existingIndex]
                 val combined = JSONObject(card.toString())
                 // Imported content may refresh definitions, but local spaced-repetition
-                // state is device progress and must never move backwards on old backups.
+                // state and the card's origin marker remain device-local.
                 listOf("id", "createdAt", "dueAt", "intervalDays", "repetitions", "lapses",
-                    "easeFactor", "mistakeActive", "correctStreak").forEach { key ->
+                    "easeFactor", "mistakeActive", "correctStreak", "isCatalogEntry").forEach { key ->
                     if (current.has(key)) combined.put(key, current.get(key))
                 }
                 mergedCards[existingIndex] = combined
-            } else mergedCards.add(JSONObject(card.toString()))
+            } else {
+                val imported = JSONObject(card.toString())
+                val idCollision = mergedCards.any { existing ->
+                    ItalianLearningBackupMergePolicy.hasVocabularyIdCollision(
+                        existing.optString("id"), id, sameIdentity = false
+                    )
+                }
+                if (idCollision) imported.put("id", UUID.randomUUID().toString())
+                mergedCards.add(imported)
+            }
         }
 
         for (index in 0 until destinationCards.length()) {
