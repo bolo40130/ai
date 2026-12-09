@@ -32,4 +32,13 @@ class ItalianCurriculumTest {
         )
         assertEquals(25, ItalianCurriculum.progressPercent(progress))
     }
+    @Test fun laterLessonCannotUnlockWhenAnEarlierPrerequisiteIsMissing() {
+        val inconsistent = mapOf(
+            "a1_u1" to ItalianCourseProgress("a1_u1", mastered = false),
+            "a1_u2" to ItalianCourseProgress("a1_u2", mastered = true),
+            "a2_u1" to ItalianCourseProgress("a2_u1", mastered = true)
+        )
+        assertFalse(ItalianCurriculum.isUnlocked("a2_u2", inconsistent))
+    }
+
 }
