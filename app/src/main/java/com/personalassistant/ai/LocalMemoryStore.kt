@@ -1443,19 +1443,37 @@ class LocalMemoryStore(context: Context) {
         }
         var changed = false
         val now = System.currentTimeMillis()
+        // Exact pre-split definitions are migrated in place, even if a learner has
+        // already activated the catalog card in a course. User-edited definitions
+        // do not match these legacy values and remain untouched.
+        val legacyCombinedMeanings = mapOf(
+            "cefr_A1_tempo" to "时间；天气",
+            "cefr_A1_cucina" to "厨房；烹饪",
+            "cefr_A1_macchina" to "汽车；机器",
+            "cefr_A1_paese" to "国家；城镇",
+            "cefr_A2_ricetta" to "处方；食谱",
+            "cefr_A2_binario" to "站台；轨道",
+            "cefr_A2_ricordare" to "记得；提醒",
+            "cefr_A1_piatto" to "盘子；菜肴",
+            "cefr_A2_resto" to "找零；剩余",
+            "cefr_A2_visita" to "访问；就诊",
+            "cefr_A2_mancare" to "缺少；想念",
+            "cefr_B2_sostenere" to "支持；主张",
+            "cefr_B2_riconoscere" to "承认；认出",
+            "cefr_B2_prevedere" to "预见；预计；规定"
+        )
         entries.forEach { entry ->
             if (!entry.isCatalogEntry) return@forEach
             val existingIndex = indexById[entry.id]
             if (existingIndex != null) {
                 val current = cards.optJSONObject(existingIndex) ?: return@forEach
-                // Once a catalog card becomes a personal course card, its learner-owned
-                // definition must not be overwritten by a later catalog refresh. The old
-                // bundled tempo entry is a narrowly-scoped exception: split its combined
-                // legacy meaning while retaining the same card ID and review history.
-                val legacyCombinedTempo = entry.id == "cefr_A1_tempo" &&
-                    current.optString("italian") == "tempo" &&
-                    current.optString("chinese") == "时间；天气"
-                if (!current.optBoolean("isCatalogEntry", false) && !legacyCombinedTempo) return@forEach
+                // Preserve learner-owned definitions except for exact legacy combined
+                // catalog meanings that this release deliberately separates.
+                val legacyCombinedMeaning = legacyCombinedMeanings[entry.id]
+                val isLegacyCombinedCard = legacyCombinedMeaning != null &&
+                    current.optString("italian") == entry.italian &&
+                    current.optString("chinese") == legacyCombinedMeaning
+                if (!current.optBoolean("isCatalogEntry", false) && !isLegacyCombinedCard) return@forEach
                 val updates = listOf(
                     "italian" to entry.italian,
                     "chinese" to entry.chinese,
