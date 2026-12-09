@@ -388,13 +388,10 @@ class LocalMemoryStore(context: Context) {
                 val currentDate = current.optString("dateKey")
                 val importedDate = imported.optString("dateKey")
                 val selectedDate = ItalianLearningBackupMergePolicy.selectedStudyDate(currentDate, importedDate)
-                val selectedTasks = when {
-                    currentDate == importedDate -> {
-                        else -> ItalianLearningBackupMergePolicy.mergeCompletedTaskIds(
-                        currentDate, current.optJSONArray("completedTaskIds").toStringSet(),
-                        importedDate, imported.optJSONArray("completedTaskIds").toStringSet()
-                    )
-                }
+                val selectedTasks = ItalianLearningBackupMergePolicy.mergeCompletedTaskIds(
+                    currentDate, current.optJSONArray("completedTaskIds").toStringSet(),
+                    importedDate, imported.optJSONArray("completedTaskIds").toStringSet()
+                )
                 val currentLast = current.optString("lastCompletedDate")
                 val importedLast = imported.optString("lastCompletedDate")
                 val useImportedStreak = ItalianLearningBackupMergePolicy.useImportedStreak(currentLast, importedLast)
