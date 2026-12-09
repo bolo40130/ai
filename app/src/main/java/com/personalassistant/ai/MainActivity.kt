@@ -5352,26 +5352,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val courseProgress = memoryStore.italianCourseProgress()
                 val stageProgress = memoryStore.italianLessonStageProgress()
                 val courseMistakes = memoryStore.italianCourseQuizMistakes().size
-                ItalianLearningDashboardSnapshot(
-                    cards = cards,
-                    correctionsCount = corrections.size,
-                    courseStats = ItalianCourseDashboard.calculate(
-                        courseProgress, courseMistakes, stageProgress
-                    )
+                Triple(
+                    cards,
+                    corrections.size,
+                    ItalianCourseDashboard.calculate(courseProgress, courseMistakes, stageProgress)
                 )
             },
-            onSuccess = { snapshot ->
+            onSuccess = { (cards, correctionsCount, course) ->
                 val now = System.currentTimeMillis()
-                val due = snapshot.cards.count { VocabularyReview.isDueForReview(it, now) }
-                val mastered = snapshot.cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val course = snapshot.courseStats
-                val report = "词汇卡片：${snapshot.cards.size} 张 · 今日待复习：${due} 张\\n" +
-                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\\n" +
-                    "课程掌握：${course.masteredLessons}/${course.totalLessons} 课（${course.progressPercent}%）\\n" +
-                    "课程测验：${course.totalAttempts} 次 · 参与课程：${course.attemptedLessons} 课 · 平均最佳成绩：${course.averageBestScore}%\\n" +
-                    "教学环节：${course.completedStages}/${course.totalStages} 已完成\\n" +
-                    "待复习课程错题：${course.unresolvedMistakes} 道\\n" +
-                    "已保存语法纠错：${snapshot.correctionsCount} 条最近记录"
+                val due = cards.count { VocabularyReview.isDueForReview(it, now) }
+                val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
+                val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
+                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
+                    "课程掌握：${course.masteredLessons}/${course.totalLessons} 课（${course.progressPercent}%）\n" +
+                    "课程测验：${course.totalAttempts} 次 · 参与课程：${course.attemptedLessons} 课 · 平均最佳成绩：${course.averageBestScore}%\n" +
+                    "教学环节：${course.completedStages}/${course.totalStages} 已完成\n" +
+                    "待复习课程错题：${course.unresolvedMistakes} 道\n" +
+                    "已保存语法纠错：${correctionsCount} 条最近记录"
                 AlertDialog.Builder(this)
                     .setTitle("意大利语学习进度")
                     .setMessage(report)
