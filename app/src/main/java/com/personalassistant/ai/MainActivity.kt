@@ -8046,6 +8046,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ) {
                             Thread.sleep(8L)
                         }
+                        val playbackTimedOut = AudioPlaybackWaitPolicy.shouldStopAfterDeadline(
+                            deadlineReached = SystemClock.elapsedRealtime() >= deadline,
+                            playbackEpoch = playbackEpoch,
+                            currentEpoch = streamEpoch,
+                            isPlaying = track.playState == AudioTrack.PLAYSTATE_PLAYING,
+                            playbackHeadPosition = track.playbackHeadPosition.toLong(),
+                            targetHeadPosition = targetHead
+                        )
+                        if (playbackTimedOut) {
+                            // Do not open the next microphone turn while this track
+                            // may still contain PCM from the previous response.
+                            runCatching { track.pause() }
+                            runCatching { track.flush() }
+                            throw IllegalStateException("语音播放超时，已停止剩余音频。")
+                        }
                     }
                 }
             } finally {
