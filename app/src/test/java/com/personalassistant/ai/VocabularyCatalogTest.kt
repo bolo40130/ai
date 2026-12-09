@@ -71,7 +71,7 @@ class VocabularyCatalogTest {
             "macchina" to mapOf("汽车" to "in macchina", "机器" to "produce caffè"),
             "paese" to mapOf("城镇；小镇" to "piccolo paese", "国家" to "paese europeo"),
             "ricetta" to mapOf("处方" to "Il medico", "食谱；做法" to "facile da preparare"),
-            "binario" to mapOf("站台（乘车站台）" to "parte dal binario", "铁轨；轨道" to "binario principale"),
+            "binario" to mapOf("站台" to "parte dal binario", "铁轨；轨道" to "binario principale"),
             "ricordare" to mapOf("记得" to "Ricordo bene", "提醒" to "Ricordami di"),
             "piatto" to mapOf("盘子" to "Metti il piatto", "菜肴；一道菜" to "Questo piatto"),
             "resto" to mapOf("找零" to "Ecco il suo resto", "剩余部分" to "resto del lavoro"),
@@ -79,7 +79,7 @@ class VocabularyCatalogTest {
             "mancare" to mapOf("缺少" to "manca un documento", "想念" to "manca la mia famiglia"),
             "sostenere" to mapOf("支持" to "Sostengo questa proposta", "主张；认为" to "sostiene che"),
             "riconoscere" to mapOf("承认" to "Riconosco di aver", "认出；辨认" to "Riconosco la sua voce"),
-            "prevedere" to mapOf("规定" to "Il contratto prevede", "预见；预计" to "prevedono pioggia")
+            "prevedere" to mapOf("规定" to "Il contratto prevede", "预料/计划" to "prevedono pioggia")
         )
         expected.forEach { (italian, senses) ->
             val cards = VocabularyCatalog.entries.filter {
@@ -92,6 +92,23 @@ class VocabularyCatalogTest {
                     card.example.contains(exampleFragment, ignoreCase = true))
                 assertTrue("$italian / $meaning needs a distinct stable ID", card.id.isNotBlank())
             }
+        }
+    }
+
+    @Test
+    fun curriculumUsesTheIntendedSenseForSplitCatalogWords() {
+        val expected = mapOf(
+            "binario" to "站台",
+            "visita" to "就诊；体检",
+            "prevedere" to "预料/计划"
+        )
+        expected.forEach { (italian, chinese) ->
+            assertTrue(
+                "Course term $italian should resolve to its exact catalog sense",
+                VocabularyCatalog.entries.any {
+                    VocabularyAnswer.normalize(it.italian) == italian && it.chinese == chinese
+                }
+            )
         }
     }
 
