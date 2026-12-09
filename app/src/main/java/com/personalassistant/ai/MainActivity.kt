@@ -3278,7 +3278,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 requestedImage = selectedTutorImage,
                                 activeRequestImage = tutorOcrRequestImage,
                                 pendingImage = pendingTutorImage,
-                                activityDestroyed = activityDestroyed
+                                activityDestroyed = activityDestroyed,
+                                activityForeground = asrActivityForeground
                             )) return@post
                         tutorOcrRequestImage = null
                         tutorOcrInProgress = false
