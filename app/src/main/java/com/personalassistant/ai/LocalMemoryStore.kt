@@ -608,6 +608,67 @@ class LocalMemoryStore(context: Context) {
         writeRoot(root)
     }
 
+    /** Read CEFR course mastery records from the encrypted local memory store. */
+    @Synchronized
+    fun italianCourseProgress(): Map<String, ItalianCourseProgress> {
+        val records = readRoot().optJSONObject("italianCourseProgress") ?: return emptyMap()
+        val result = LinkedHashMap<String, ItalianCourseProgress>()
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val item = records.optJSONObject(id) ?: continue
+            if (ItalianCurriculum.lessons.none { it.id == id }) continue
+            result[id] = ItalianCourseProgress(
+                lessonId = id,
+                attempts = item.optInt("attempts", 0).coerceAtLeast(0),
+                bestScore = item.optInt("bestScore", 0).coerceIn(0, 100),
+                mastered = item.optBoolean("mastered", false),
+                masteredAt = item.optLong("masteredAt", 0L).coerceAtLeast(0L),
+                lastAttemptAt = item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L)
+            )
+        }
+        return result
+    }
+
+    /**
+     * Persist a local lesson quiz result. A lesson is mastered at 70% or above;
+     * later failed attempts never revoke previously earned mastery.
+     */
+    @Synchronized
+    fun recordItalianCourseAttempt(
+        lessonId: String,
+        correctAnswers: Int,
+        totalQuestions: Int,
+        now: Long = System.currentTimeMillis()
+    ): ItalianCourseProgress? {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId } || totalQuestions <= 0) return null
+        val root = readRoot()
+        val records = root.optJSONObject("italianCourseProgress") ?: JSONObject()
+        val previous = records.optJSONObject(lessonId) ?: JSONObject()
+        val correct = correctAnswers.coerceIn(0, totalQuestions)
+        val score = (correct * 100) / totalQuestions
+        val wasMastered = previous.optBoolean("mastered", false)
+        val mastered = wasMastered || score >= 70
+        val masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L
+        val updated = ItalianCourseProgress(
+            lessonId = lessonId,
+            attempts = (previous.optInt("attempts", 0) + 1).coerceAtMost(100000),
+            bestScore = maxOf(previous.optInt("bestScore", 0), score).coerceIn(0, 100),
+            mastered = mastered,
+            masteredAt = masteredAt,
+            lastAttemptAt = now
+        )
+        records.put(lessonId, JSONObject()
+            .put("attempts", updated.attempts)
+            .put("bestScore", updated.bestScore)
+            .put("mastered", updated.mastered)
+            .put("masteredAt", updated.masteredAt)
+            .put("lastAttemptAt", updated.lastAttemptAt))
+        root.put("italianCourseProgress", records)
+        writeRoot(root)
+        return updated
+    }
+
     /** Save a learner-confirmed word with optional CEFR metadata. */
     @Synchronized
     fun addVocabulary(
