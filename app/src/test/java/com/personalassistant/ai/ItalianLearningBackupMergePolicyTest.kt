@@ -51,8 +51,14 @@ class ItalianLearningBackupMergePolicyTest {
 
     @Test
     fun streakComesFromTheMostRecentlyCompletedDay() {
-        assertTrue(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-07", "2026-12-08"))
-        assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-07"))
-        assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-08"))
+        assertTrue(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-07", "2026-12-08", 12, 3))
+        assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-07", 3, 12))
+        assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-08", 8, 8))
+    }
+
+    @Test
+    fun higherStreakWinsWhenBothBackupsEndOnTheSameDay() {
+        assertTrue(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-08", 4, 9))
+        assertFalse(ItalianLearningBackupMergePolicy.useImportedStreak("2026-12-08", "2026-12-08", 9, 4))
     }
 }
