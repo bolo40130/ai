@@ -1350,7 +1350,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("清除本机记忆？")
-                    .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
+                    .setMessage("这会删除本机对话历史、长期记忆和阶段总结；保留词汇本及复习记录、课程进度与阶段记录、课程测验错题、学习计划、语法纠错、声音档案和已下载模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
                         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress) {
@@ -1360,7 +1360,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         engineStatus.text = "正在安全清除本机记忆…"
                         runMemoryTask(
                             operation = {
-                                memoryStore.clear()
+                                // Clear only conversation/facts/summaries. Keep all learning
+                                // records in the same encrypted store.
+                                memoryStore.forget("")
                                 memoryStore.contextForModel()
                             },
                             onSuccess = { context ->
