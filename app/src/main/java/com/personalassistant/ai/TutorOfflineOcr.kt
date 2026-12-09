@@ -39,24 +39,25 @@ object TutorOfflineOcr {
         var interrupted = false
         try {
             val task = recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            var result: com.google.mlkit.vision.text.Text? = null
+            var extractedText = ""
             var completed = false
             // Do not recycle the bitmap while ML Kit may still be reading it.
             // If Activity teardown interrupts this worker, wait for task completion,
             // release native resources, then restore the interrupt flag.
             while (!completed) {
                 try {
-                    result = Tasks.await(task)
+                    val result = Tasks.await(task)
+                    extractedText = result.textBlocks
+                        .map { block -> block.text.trim() }
+                        .filter { it.isNotEmpty() }
+                        .joinToString("\n")
+                        .take(12_000)
                     completed = true
                 } catch (_: InterruptedException) {
                     interrupted = true
                 }
             }
-            return requireNotNull(result).textBlocks
-                .map { block -> block.text.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString("\n")
-                .take(12_000)
+            return extractedText
         } finally {
             recognizer.close()
             if (!bitmap.isRecycled) bitmap.recycle()
