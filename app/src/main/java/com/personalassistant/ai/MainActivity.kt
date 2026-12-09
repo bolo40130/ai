@@ -82,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
+    private val voiceSettingsPrefs by lazy { getSharedPreferences("voice_settings", Context.MODE_PRIVATE) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
@@ -462,6 +463,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         cleanupInterruptedVoiceWorkFilesOnce()
         streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
+        italianMode = voiceSettingsPrefs.getBoolean("italian_mode", true)
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
@@ -836,10 +838,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
-            text = "语音输入 / 朗读：意大利语"
+            text = if (italianMode) "语音输入 / 朗读：意大利语" else "语音输入 / 朗读：中文辅助"
             contentDescription = "切换语音输入和朗读语言；中文仅作为辅助解释语言"
             setOnClickListener {
                 italianMode = !italianMode
+                voiceSettingsPrefs.edit().putBoolean("italian_mode", italianMode).apply()
                 text = if (italianMode) "语音输入 / 朗读：意大利语" else "语音输入 / 朗读：中文辅助"
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
