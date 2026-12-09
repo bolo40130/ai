@@ -127,7 +127,7 @@ object ItalianCurriculum {
     fun isUnlocked(lessonId: String, progress: Map<String, ItalianCourseProgress>): Boolean {
         val index = lessons.indexOfFirst { it.id == lessonId }
         if (index < 0) return false
-        return index == 0 || progress[lessons[index - 1].id]?.mastered == true
+        return lessons.take(index).all { progress[it.id]?.mastered == true }
     }
 
     fun isMastered(lessonId: String, progress: Map<String, ItalianCourseProgress>): Boolean =
