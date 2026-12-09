@@ -17,6 +17,8 @@ class ItalianLearningPolicyTest {
         val prompt = ItalianLearningPolicy.systemInstruction(false, "餐厅工作")
         assertTrue(prompt.contains("持续多轮对话"))
         assertTrue(prompt.contains("默认使用简体中文"))
+        assertTrue(prompt.contains("可积累表达"))
+        assertTrue(prompt.contains("意大利语 — 中文释义"))
         assertTrue(prompt.contains("不要把普通聊天强行变成语言课程"))
         assertFalse(prompt.contains("意大利语实用学习模式：已开启"))
     }
