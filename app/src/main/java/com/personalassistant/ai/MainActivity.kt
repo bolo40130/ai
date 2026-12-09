@@ -9507,6 +9507,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // Do not let an OCR completion callback auto-send an AI request after the
+        // user has left the screen. The worker may finish, but its ownership is
+        // invalidated and the next foreground send can safely retry OCR.
+        if (tutorOcrInProgress) invalidateTutorOcrState()
         asrCancelled = true
         // A queued ZONOS3 load must not occupy the process-wide gate while the
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
