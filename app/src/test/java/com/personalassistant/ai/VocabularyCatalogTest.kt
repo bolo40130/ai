@@ -82,7 +82,11 @@ class VocabularyCatalogTest {
             "prevedere" to mapOf("规定" to "Il contratto prevede", "预料/计划" to "prevedono un aumento"),
             "provare" to mapOf("试穿" to "provare questa giacca", "尝试" to "provare un metodo"),
             "esperienza" to mapOf("经历" to "bella esperienza", "经验" to "molta esperienza"),
-            "raggiungere" to mapOf("达成" to "raggiungere il mio obiettivo", "到达" to "raggiunge Roma")
+            "raggiungere" to mapOf("达成" to "raggiungere il mio obiettivo", "到达" to "raggiunge Roma"),
+            "perché" to mapOf("因为" to "Studio perché", "为什么" to "Perché studi"),
+            "prendere" to mapOf("点（餐）" to "Prendo un caffè", "拿；取" to "Prendo il libro", "乘坐" to "Prendo l'autobus"),
+            "servire" to mapOf("需要" to "Mi serve una penna", "服务" to "serve i clienti"),
+            "comune" to mapOf("常见的" to "problema abbastanza comune", "共同的" to "interesse comune")
         )
         expected.forEach { (italian, senses) ->
             val cards = VocabularyCatalog.entries.filter {
@@ -103,7 +107,12 @@ class VocabularyCatalogTest {
         val expected = mapOf(
             "binario" to "站台",
             "visita" to "就诊；体检",
-            "prevedere" to "预料/计划"
+            "prevedere" to "预料/计划",
+            "provare" to "试穿",
+            "esperienza" to "经历",
+            "raggiungere" to "达成",
+            "consegna" to "提交；交付",
+            "secondo" to "根据；按照"
         )
         expected.forEach { (italian, chinese) ->
             assertTrue(
