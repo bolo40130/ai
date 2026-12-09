@@ -7,16 +7,21 @@ import org.junit.Test
 
 class VocabularyCatalogTest {
     @Test
-    fun expandedCatalogCoversAllCefrLevelsAndUsefulHighFrequencyCategories() {
+    fun catalogCoversTheCompleteV11CefrRangeAndUsefulCategories() {
         val entries = VocabularyCatalog.entries
-        assertTrue(entries.isNotEmpty())
-        VocabularyLevel.values().forEach { level ->
-            assertTrue("Missing ${level.name}", entries.any { it.level == level.name })
+        assertTrue("Vocabulary catalog must not be empty", entries.isNotEmpty())
+
+        // 1.1 acceptance is A1-B2. Future enum additions (C1/C2) do not
+        // become mandatory until the later-version curriculum/catalog is added.
+        val v11Levels = setOf("A1", "A2", "B1", "B2")
+        v11Levels.forEach { level ->
+            assertTrue("Missing 1.1 vocabulary level $level", entries.any { it.level == level })
         }
-        assertEquals(135, entries.count { it.level == VocabularyLevel.A1.name })
-        assertEquals(121, entries.count { it.level == VocabularyLevel.A2.name })
-        assertEquals(107, entries.count { it.level == VocabularyLevel.B1.name })
-        assertEquals(107, entries.count { it.level == VocabularyLevel.B2.name })
+        val supportedLevels = VocabularyLevel.values().map { it.name }.toSet()
+        entries.forEach { entry ->
+            assertTrue("Unknown CEFR level ${entry.level}: ${entry.italian}", entry.level in supportedLevels)
+        }
+
         assertTrue(entries.any { it.level == "A1" && it.category == "VERBS" })
         assertTrue(entries.any { it.level == "A2" && it.category == "PREPOSITIONS" })
         assertTrue(entries.any { it.level == "B1" && it.category == "CONNECTORS" })
@@ -24,27 +29,26 @@ class VocabularyCatalogTest {
     }
 
     @Test
-    fun expandedCatalogIdsAreUniqueAndEveryEntryHasChineseMeaningAndExample() {
+    fun everyCatalogEntryHasUniqueIdentityAndCompleteLearningContent() {
         val entries = VocabularyCatalog.entries
+        assertTrue("Vocabulary catalog must not be empty", entries.isNotEmpty())
         assertEquals(entries.size, entries.map { it.id }.toSet().size)
         assertEquals(entries.size, entries.map { VocabularyAnswer.normalize(it.italian) }.toSet().size)
-        entries.forEach {
-            assertTrue(it.italian.isNotBlank())
-            assertTrue(it.chinese.isNotBlank())
-            assertTrue(it.example.isNotBlank())
-            assertTrue(it.frequencyRank > 0)
-            assertTrue(it.isCatalogEntry)
+
+        val knownLevels = VocabularyLevel.values().map { it.name }.toSet()
+        val knownCategories = VocabularyCategory.values().map { it.name }.toSet()
+        entries.forEach { entry ->
+            assertTrue("Blank Italian headword: ${entry.id}", entry.italian.isNotBlank())
+            assertTrue("Blank Chinese meaning: ${entry.italian}", entry.chinese.isNotBlank())
+            assertTrue("Blank Italian example: ${entry.italian}", entry.example.isNotBlank())
+            assertTrue("Invalid level: ${entry.level}", entry.level in knownLevels)
+            assertTrue("Invalid category: ${entry.category}", entry.category in knownCategories)
+            assertTrue("Blank part of speech: ${entry.italian}", entry.partOfSpeech.isNotBlank())
+            assertTrue("Invalid frequency rank: ${entry.italian}", entry.frequencyRank > 0)
+            assertTrue("Entry is not marked as catalog data: ${entry.italian}", entry.isCatalogEntry)
         }
     }
 
-    @Test
-    fun levelsAndCategoriesAreRestrictedToKnownValues() {
-        VocabularyCatalog.entries.forEach {
-            assertTrue(VocabularyLevel.values().any { level -> level.name == it.level })
-            assertTrue(VocabularyCategory.values().any { category -> category.name == it.category })
-            assertFalse(it.partOfSpeech.isBlank())
-        }
-    }
     @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
@@ -52,4 +56,28 @@ class VocabularyCatalogTest {
         assertEquals("连接副词", entry.partOfSpeech)
     }
 
+    @Test
+    fun vocabularyUsedAcrossTheCurrentCurriculumResolvesToCatalogEntries() {
+        val catalog = VocabularyCatalog.entries.map { VocabularyAnswer.normalize(it.italian) }.toSet()
+        val courseTerms = ItalianCurriculum.lessons.flatMap { lesson ->
+            lesson.vocabulary.mapNotNull { item ->
+                item.substringBefore(" —").trim().takeIf { it.isNotBlank() }
+            }
+        }
+        assertTrue("Curriculum should expose vocabulary for catalog alignment", courseTerms.isNotEmpty())
+
+        // The lesson may show a conjugated form while the catalog stores its lemma.
+        // Keep this small linguistic alias layer separate from catalog counts.
+        val aliases = mapOf(
+            "sono" to "essere",
+            "abito" to "abitare",
+            "ho comprato" to "comprare"
+        )
+        val missing = courseTerms.filter { term ->
+            val normalized = VocabularyAnswer.normalize(term)
+            normalized !in catalog &&
+                aliases[normalized]?.let { VocabularyAnswer.normalize(it) in catalog } != true
+        }
+        assertTrue("Course terms missing from vocabulary catalog: $missing", missing.isEmpty())
+    }
 }

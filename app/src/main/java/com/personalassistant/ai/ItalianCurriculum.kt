@@ -31,11 +31,14 @@ data class ItalianCourseProgress(
 )
 
 /**
- * Original CEFR-aligned curriculum scaffold. It follows a textbook-like progression
+ * Original CEFR-aligned curriculum. It follows a textbook-like progression
  * (input, language focus, controlled practice, real-life transfer) without copying
  * protected lesson text from any commercial textbook.
  */
 object ItalianCurriculum {
+    /** Minimum rounded quiz percentage required to master a lesson (2/3 = 67%). */
+    const val MASTERY_THRESHOLD_PERCENT = 67
+
     val lessons: List<ItalianCurriculumLesson> = listOf(
         lesson("a1_u1", "A1", 1, "打招呼与自我介绍", "认识新朋友",
             listOf("问候和告别", "介绍姓名、国籍与居住地", "用 essere 和 chiamarsi 做简单陈述"),
@@ -53,7 +56,7 @@ object ItalianCurriculum {
             listOf("un caffè — 一杯咖啡", "acqua — 水", "il conto — 账单", "quanto costa — 多少钱", "vorrei — 我想要"),
             listOf("Vorrei un caffè. — 我想要一杯咖啡。", "Quanto costa? — 多少钱？", "Il conto, per favore. — 请结账。"),
             "请按 A1 教授咖啡馆点餐。模拟顾客与店员对话，讲解 vorrei 的礼貌用法和冠词；每次只推进一个问题，并让我自己完成点单。", listOf(
-                q("礼貌地说“我想要一杯咖啡”是？", listOf("Voglio caffè subito.", "Vorrei un caffè.", "Sono un caffè."), 1, "Vorrei 是 vorere 的条件式礼貌表达，点单常用。"),
+                q("礼貌地说“我想要一杯咖啡”是？", listOf("Voglio caffè subito.", "Vorrei un caffè.", "Sono un caffè."), 1, "Vorrei 是 volere 的条件式礼貌表达，点单常用。"),
                 q("“请问多少钱？”是？", listOf("Quanto costa?", "Dove abiti?", "Come ti chiami?"), 0, "Quanto costa? 用于询问单价。"),
                 q("“账单，谢谢”是？", listOf("Il tavolo, grazie.", "Il conto, per favore.", "La casa, grazie."), 1, "il conto 是账单；per favore 表示请。")
             )),
@@ -76,6 +79,46 @@ object ItalianCurriculum {
                 q("“车站在哪里？”是？", listOf("Dov'è la stazione?", "Quando è la stazione?", "Chi è la stazione?"), 0, "Dov'è 是 dove è 的缩合，询问地点。"),
                 q("“向左转”是？", listOf("Giri a destra.", "Giri a sinistra.", "Vada dritto."), 1, "a sinistra 表示向左；a destra 表示向右。"),
                 q("“一直直走”是？", listOf("Sempre dritto.", "Sempre dietro.", "A destra."), 0, "sempre dritto 表示一直直走。")
+            )),
+        lesson("a1_u5", "A1", 5, "超市购物与数量", "在超市寻找商品、询问数量和价格",
+            listOf("识别常见食品和日用品", "询问数量与价格", "使用简单数量表达完成购物"),
+            "部分冠词、数量表达、quanto/quanta、礼貌请求",
+            listOf("latte — 牛奶", "uova — 鸡蛋", "frutta — 水果", "chilo — 公斤", "prezzo — 价格"),
+            listOf("Vorrei mezzo chilo di… — 我想要半公斤……", "Quanto viene in tutto? — 一共多少钱？", "Ne prendo due. — 我要两个。"),
+            "请按 A1 教授超市购物。用货架和商品价格模拟购物，讲解数量表达、部分冠词和 ne 的初步用法；让我独立完成购物清单和结账对话。", listOf(
+                q("“半公斤苹果”是？", listOf("mezzo chilo di mele", "mezza mele", "mezzo mele"), 0, "mezzo chilo di + 名词表示半公斤……。"),
+                q("“一共多少钱？”是？", listOf("Quanto viene in tutto?", "Dove viene?", "Quanti anni hai?"), 0, "Quanto viene in tutto? 用于询问总价。"),
+                q("“我想要一些面包”更自然的是？", listOf("Vorrei del pane.", "Vorrei pane del.", "Sono pane."), 0, "del 是阳性单数部分冠词，表示一些。")
+            )),
+        lesson("a1_u6", "A1", 6, "饮食与餐桌", "描述食物偏好并在餐厅点餐",
+            listOf("说出常见食物和饮品", "表达喜欢、不喜欢和过敏", "理解简单菜单并提出点餐请求"),
+            "piacere 的基本结构、定冠词、否定句和礼貌点餐",
+            listOf("colazione — 早餐", "pranzo — 午餐", "cena — 晚餐", "verdura — 蔬菜", "allergia — 过敏"),
+            listOf("Mi piace la pasta. — 我喜欢意大利面。", "Non mangio… — 我不吃……", "Sono allergico/a a… — 我对……过敏。"),
+            "请按 A1 教授饮食与餐桌。围绕早餐、午餐和餐厅菜单练习，解释 mi piace/mi piacciono 的区别，并练习清楚说明不吃的食物或过敏情况。", listOf(
+                q("“我喜欢蔬菜”是？", listOf("Mi piace la verdura.", "Mi piacciono la verdura.", "Sono piace verdura."), 0, "verdura 在这里作单数集合名词，使用 mi piace。"),
+                q("“晚餐”是？", listOf("colazione", "cena", "pranzo"), 1, "cena 表示晚餐。"),
+                q("“我对坚果过敏”可以说？", listOf("Sono allergico/a alla frutta secca.", "Mi piace la frutta secca.", "Ho una cena secca."), 0, "essere allergico/a a 表示对……过敏。")
+            )),
+        lesson("a1_u7", "A1", 7, "工作与每日安排", "介绍职业、工作地点和简单日程",
+            listOf("介绍职业和工作地点", "说出工作时间", "描述简单的每日安排"),
+            "冠词与职业名词、现在时规则动词、时间表达",
+            listOf("cameriere/a — 服务员", "collega — 同事", "turno — 班次", "iniziare — 开始", "finire — 结束"),
+            listOf("Lavoro come… — 我从事……工作。", "Inizio alle nove. — 我九点开始。", "Oggi faccio il turno di sera. — 今天我上晚班。"),
+            "请按 A1 教授工作与每日安排。用餐厅、商店和办公室等场景介绍职业，练习工作时间和班次表达；让我介绍自己的工作日。", listOf(
+                q("“同事”是？", listOf("collega", "colazione", "biglietto"), 0, "collega 可以指男同事或女同事。"),
+                q("“我九点开始工作”是？", listOf("Inizio alle nove.", "Finisco alle nove.", "Sono nove inizio."), 0, "iniziare 的第一人称是 inizio；alle nove 表示九点。"),
+                q("“我从事服务员工作”是？", listOf("Lavoro come cameriere/a.", "Sono lavoro cameriere.", "Lavoro a cameriere."), 0, "lavorare come + 职业表示从事某种工作。")
+            )),
+        lesson("a1_u8", "A1", 8, "住房与日常服务", "描述住所并处理简单生活需求",
+            listOf("描述住所和基本家具", "说明物品位置", "询问水电网络等基本服务"),
+            "c'è/ci sono 复习、位置介词、avere bisogno di",
+            listOf("affitto — 租金；租赁", "bolletta — 账单", "riscaldamento — 暖气", "ascensore — 电梯", "guasto — 故障"),
+            listOf("L'appartamento è al secondo piano. — 公寓在二楼。", "Ho un problema con… — 我的……出了问题。", "C'è l'ascensore? — 有电梯吗？"),
+            "请按 A1 教授住房与日常服务。通过看房和报修对话练习房间、楼层、家具及基本设施；让我询问房屋条件并报告一个简单故障。", listOf(
+                q("“电梯”是？", listOf("ascensore", "riscaldamento", "affitto"), 0, "ascensore 表示电梯。"),
+                q("“我的暖气出了问题”可以说？", listOf("Ho un problema con il riscaldamento.", "Sono un riscaldamento.", "Il problema ha caldo."), 0, "avere un problema con 表示……有问题。"),
+                q("“公寓在二楼”是？", listOf("L'appartamento è al secondo piano.", "L'appartamento ha secondo.", "Sono appartamento piano."), 0, "al secondo piano 表示在二楼。")
             )),
         lesson("a2_u1", "A2", 1, "日常安排与约时间", "安排一天、约定时间",
             listOf("描述日常作息", "询问和确认时间", "使用频率副词"),
@@ -117,6 +160,46 @@ object ItalianCurriculum {
                 q("“包含早餐吗？”是？", listOf("La colazione è inclusa?", "La camera è partita?", "Il conto è lontano?"), 0, "inclusa 与阴性 colazione 配合，表示包含在内。"),
                 q("“钥匙”是？", listOf("chiave", "partenza", "soggiorno"), 0, "chiave 是钥匙。")
             )),
+        lesson("a2_u5", "A2", 5, "公共交通与出行", "购买车票、理解班次并处理出行变化",
+            listOf("询问班次、站台和车票", "说明出发与到达时间", "理解延误并询问替代方案"),
+            "直接/间接宾语代词初步、时间介词、近过去时",
+            listOf("biglietto — 车票", "binario — 站台", "ritardo — 延误", "coincidenza — 换乘", "partire — 出发"),
+            listOf("A che binario parte? — 在几号站台出发？", "Il treno è in ritardo. — 火车晚点了。", "Devo cambiare a… — 我需要在……换乘。"),
+            "请按 A2 教授公共交通。模拟在车站购票、查站台和处理晚点，练习询问替代路线；最后让我解释一次出行安排。", listOf(
+                q("“站台”是？", listOf("binario", "biglietto", "ritardo"), 0, "binario 在火车站语境中表示站台/股道。"),
+                q("“火车晚点了”是？", listOf("Il treno è in ritardo.", "Il treno ha binario.", "Il treno parte ieri."), 0, "essere in ritardo 表示晚点。"),
+                q("“我需要在佛罗伦萨换乘”是？", listOf("Devo cambiare a Firenze.", "Cambio Firenze ieri.", "Sono cambiare a Firenze."), 0, "dovere + 动词原形表达必须；cambiare a + 城市表示在某地换乘。")
+            )),
+        lesson("a2_u6", "A2", 6, "工作沟通与任务安排", "说明工作任务、请求帮助并确认安排",
+            listOf("描述正在进行的工作", "请求同事协助", "确认任务和截止时间"),
+            "stare + gerundio、dovere/potere、时间与顺序表达",
+            listOf("mansione — 工作职责", "consegna — 交付；截止", "urgente — 紧急的", "aiutare — 帮助", "riunione — 会议"),
+            listOf("Di cosa ti occupi? — 你负责什么？", "Puoi darmi una mano? — 你能帮我一下吗？", "Devo finirlo entro oggi. — 我必须今天之内完成它。"),
+            "请按 A2 教授工作沟通。通过同事交接任务练习职责、请求帮助、说明紧急程度和截止时间；让我复述任务并确认下一步。", listOf(
+                q("“紧急的”是？", listOf("urgente", "comodo", "lontano"), 0, "urgente 表示紧急的。"),
+                q("“你能帮我一下吗？”是？", listOf("Puoi darmi una mano?", "Mi dai una riunione?", "Devo una mano."), 0, "dare una mano 是“帮忙”的常用表达。"),
+                q("stare + gerundio 通常表示？", listOf("正在进行的动作", "过去完成的动作", "命令"), 0, "stare + gerundio 用于强调动作正在进行。")
+            )),
+        lesson("a2_u7", "A2", 7, "天气、休闲与计划", "谈论天气、兴趣和周末活动",
+            listOf("描述天气和季节", "表达兴趣与偏好", "邀请他人并回应邀请"),
+            "天气无人称表达、piacere 复习、近未来计划",
+            listOf("nuvoloso — 多云的", "temporale — 雷雨", "passeggiata — 散步", "libero — 有空的", "invitare — 邀请"),
+            listOf("Che tempo fa? — 天气怎么样？", "Ti va di…? — 你想不想……？", "Mi piacerebbe venire. — 我很想来。"),
+            "请按 A2 教授天气与休闲计划。结合天气预报安排周末活动，练习邀请、接受和婉拒；让我和朋友商量一个备用计划。", listOf(
+                q("“雷雨”是？", listOf("temporale", "passeggiata", "nuvoloso"), 0, "temporale 表示雷雨或雷暴。"),
+                q("“你想去散步吗？”可以说？", listOf("Ti va di fare una passeggiata?", "Sei una passeggiata?", "Vai tempo passeggiata?"), 0, "Ti va di + 动词原形是自然的邀请表达。"),
+                q("“我很想来”是？", listOf("Mi piacerebbe venire.", "Mi piaceva venire ieri.", "Sono piacere venire."), 0, "mi piacerebbe 是 piacere 的条件式，表达愿望。")
+            )),
+        lesson("a2_u8", "A2", 8, "电话、消息与日常沟通", "打电话、留言并确认信息",
+            listOf("开始和结束电话交流", "请求重复或放慢语速", "留下简短消息并确认信息"),
+            "直接/间接宾语代词、礼貌命令式、间接疑问句初步",
+            listOf("chiamata — 电话；来电", "messaggio — 消息", "richiamare — 回电话", "ripetere — 重复", "lentamente — 慢慢地"),
+            listOf("Può ripetere, per favore? — 您能重复一下吗？", "Le lascio un messaggio. — 我给您留个消息。", "La richiamo più tardi. — 我晚些时候给您回电话。"),
+            "请按 A2 教授电话与消息沟通。模拟预约电话、未接来电和留言，练习礼貌请求重复与确认姓名、时间和号码；让我完成一通电话。", listOf(
+                q("“您能重复一下吗？”是？", listOf("Può ripetere, per favore?", "Puoi ripetuto?", "Ripete io?"), 0, "Può + 动词原形是对陌生人或正式场合的礼貌请求。"),
+                q("“回电话”是？", listOf("richiamare", "ripetere", "invitare"), 0, "richiamare 表示回电话。"),
+                q("“我晚些时候给您回电话”是？", listOf("La richiamo più tardi.", "Le chiamo ieri.", "Sono richiamo tardi."), 0, "La richiamo 是礼貌形式“我给您回电话”。")
+            )),
         lesson("b1_u1", "B1", 1, "讲述经历与表达观点", "描述一次经历并说明感受",
             listOf("连贯讲述过去经历", "区分背景与完成事件", "表达个人看法并给出理由"),
             "imperfetto 与 passato prossimo 对比、连接词、观点表达",
@@ -157,6 +240,46 @@ object ItalianCurriculum {
                 q("“确认”是？", listOf("confermare", "sembrare", "raggiungere"), 0, "confermare 表示确认。"),
                 q("si impersonale 常用于？", listOf("泛指一般人或不特定主体", "只表示第一人称复数", "只表示过去时"), 0, "si impersonale 可表达一般性行为或观点。")
             )),
+        lesson("b1_u5", "B1", 5, "人际沟通与表达感受", "描述人际关系、误会并进行得体沟通",
+            listOf("表达赞同、疑虑和感受", "解释误会的原因", "提出澄清和解决办法"),
+            "反身动词复习、间接引语基础、情绪与原因表达",
+            listOf("rapporto — 关系", "malinteso — 误会", "chiarire — 澄清", "fidarsi — 信任", "reazione — 反应"),
+            listOf("Non volevo dire questo. — 我不是这个意思。", "Forse c'è stato un malinteso. — 可能发生了误会。", "Vorrei chiarire una cosa. — 我想澄清一件事。"),
+            "请按 B1 教授人际沟通与误会处理。用同事或朋友之间的原创对话练习解释意图、表达感受和澄清误会；让我用平和语气解决一个沟通问题。", listOf(
+                q("“误会”是？", listOf("malinteso", "rapporto", "reazione"), 0, "malinteso 表示误会或误解。"),
+                q("“我想澄清一件事”是？", listOf("Vorrei chiarire una cosa.", "Vorrei chiudere una cosa.", "Sono chiaro una cosa."), 0, "chiarire 表示澄清、说明清楚。"),
+                q("“信任某人”是？", listOf("fidarsi di qualcuno", "dipendere qualcuno", "sembrare qualcuno"), 0, "fidarsi di 是“信任……”的固定结构。")
+            )),
+        lesson("b1_u6", "B1", 6, "学习方法与个人发展", "讨论学习经验、困难和改进策略",
+            listOf("描述学习习惯和学习困难", "比较不同学习方法", "提出可执行的改进计划"),
+            "比较级复习、目的表达、stare per 与 riuscire a",
+            listOf("abitudine — 习惯", "miglioramento — 改进", "concentrarsi — 集中注意力", "riuscire — 能够做到", "obiettivo — 目标"),
+            listOf("Faccio fatica a… — 我做……有困难。", "Mi sono reso/a conto che… — 我意识到……", "Per migliorare, cerco di… — 为了进步，我尽量……"),
+            "请按 B1 教授学习方法与个人发展。比较听、说、读、写的练习方式，讲解 riuscire a、fare fatica a 和目的表达；让我制定一个现实的学习计划。", listOf(
+                q("“我做听力有困难”是？", listOf("Faccio fatica ad ascoltare.", "Sono fatica ascoltare.", "Faccio difficile ascolto."), 0, "fare fatica a + 动词原形表示做某事有困难。"),
+                q("“集中注意力”是？", listOf("concentrarsi", "chiarire", "fidarsi"), 0, "concentrarsi 表示集中注意力。"),
+                q("riuscire a + 动词原形表示？", listOf("成功做到某事", "开始某事", "禁止某事"), 0, "riuscire a 表示有能力并成功做到某事。")
+            )),
+        lesson("b1_u7", "B1", 7, "环境、社区与公共生活", "讨论社区问题并提出实际建议",
+            listOf("描述社区设施和公共问题", "说明环境影响", "提出可行的个人或社区行动"),
+            "si impersonale 复习、义务表达、因果连接词",
+            listOf("quartiere — 街区", "raccolta differenziata — 垃圾分类", "inquinamento — 污染", "risorsa — 资源", "partecipare — 参与"),
+            listOf("Nel mio quartiere… — 在我居住的街区……", "Sarebbe utile… — ……会很有帮助。", "Dipende anche da noi. — 这也取决于我们自己。"),
+            "请按 B1 教授环境与社区生活。围绕垃圾分类、公共交通和社区设施讨论问题及原因；让我提出两项具体且可执行的建议。", listOf(
+                q("“污染”是？", listOf("inquinamento", "miglioramento", "malinteso"), 0, "inquinamento 表示污染。"),
+                q("“参与”是？", listOf("partecipare", "prevedere", "ripetere"), 0, "partecipare 表示参与，常与 a 连用。"),
+                q("“垃圾分类”是？", listOf("raccolta differenziata", "raccolta urgente", "risorsa pubblica"), 0, "raccolta differenziata 是垃圾分类回收。")
+            )),
+        lesson("b1_u8", "B1", 8, "文化活动与观点交流", "介绍文化体验并比较不同观点",
+            listOf("介绍电影、展览和活动体验", "概括作品主题", "比较观点并给出理由"),
+            "关系代词 che/cui、观点表达、过去时叙述复习",
+            listOf("spettacolo — 演出", "mostra — 展览", "recensione — 评论；影评", "trama — 情节", "consigliare — 推荐"),
+            listOf("Vale la pena di… — 值得……", "Mi ha colpito soprattutto… — 尤其让我印象深刻的是……", "Lo consiglierei a chi… — 我会把它推荐给……的人。"),
+            "请按 B1 教授文化活动与观点交流。用原创电影或展览评论练习概括主题、表达感受和推荐理由；让我介绍一次文化体验并回应不同意见。", listOf(
+                q("“展览”是？", listOf("mostra", "trama", "quartiere"), 0, "mostra 表示展览。"),
+                q("“值得一看”可以说？", listOf("Vale la pena di vederlo.", "Costa la pena vedere.", "È pena di vedere."), 0, "valere la pena di + 动词原形表示值得做某事。"),
+                q("“影评/评论”是？", listOf("recensione", "reazione", "risorsa"), 0, "recensione 可指书评、影评或产品评论。")
+            )),
         lesson("b2_u1", "B2", 1, "深入讨论与论证", "围绕社会或工作议题表达有依据的观点",
             listOf("组织清晰论点", "表达让步和限制条件", "区分事实、推测与评价"),
             "congiuntivo presente/passato、让步结构、论证连接词",
@@ -196,6 +319,46 @@ object ItalianCurriculum {
                 q("“尽管承认……”可用？", listOf("Pur riconoscendo che…", "A causa di…", "In seguito a…"), 0, "pur + gerundio 可用于让步表达。"),
                 q("“反对意见”是？", listOf("obiezione", "prospettiva", "scadenza"), 0, "obiezione 表示反对意见。"),
                 q("“除非……”常见表达是？", listOf("A meno che non…", "A titolo di…", "In termini di…"), 0, "a meno che non 引导例外条件，后接虚拟式。")
+            )),
+        lesson("b2_u5", "B2", 5, "专业沟通与项目协作", "汇报进展、处理分歧并协调工作",
+            listOf("结构化汇报项目进展", "解释风险和资源限制", "协商责任分工与下一步"),
+            "被动语态复习、正式条件句、名词化表达",
+            listOf("avanzamento — 进展", "scadenziario — 时间节点表", "rispettare — 遵守；按时完成", "risorsa — 资源", "criticità — 关键问题"),
+            listOf("Per quanto riguarda lo stato dei lavori… — 关于工作进展……", "Occorre tenere conto di… — 需要考虑……", "Propongo di rivedere le priorità. — 我建议重新审视优先级。"),
+            "请按 B2 教授专业沟通与项目协作。模拟项目进度会议，练习汇报、风险说明、责任分工和有依据的建议；让我完成一段正式进度汇报。", listOf(
+                q("“进展”是？", listOf("avanzamento", "obiezione", "trama"), 0, "avanzamento 表示进展或推进情况。"),
+                q("“需要考虑时间限制”可以说？", listOf("Occorre tenere conto dei tempi.", "Occorre fare conto i tempi.", "I tempi sono tenere."), 0, "tenere conto di 表示考虑到。"),
+                q("“关键问题/薄弱点”是？", listOf("criticità", "vantaggio", "mostra"), 0, "criticità 表示关键问题、风险点或困难。")
+            )),
+        lesson("b2_u6", "B2", 6, "谈判、妥协与冲突解决", "在利益不同的情况下寻找可接受方案",
+            listOf("阐明各方立场和底线", "提出让步与替代方案", "总结协议条件并确认共识"),
+            "条件式过去时、让步从句、协商语域",
+            listOf("negoziato — 谈判", "concessione — 让步", "compromesso — 妥协", "vincolo — 约束", "controproposta — 反提案"),
+            listOf("Siamo disposti a… — 我们愿意……", "A patto che… — 条件是……", "Potremmo trovare un compromesso. — 我们或许能找到折中方案。"),
+            "请按 B2 教授谈判与冲突解决。使用原创服务协商或工作排班案例，练习表达底线、让步、提出替代方案并总结协议；让我完成一次双向协商。", listOf(
+                q("“妥协方案”是？", listOf("compromesso", "conseguenza", "avanzamento"), 0, "compromesso 表示妥协或折中方案。"),
+                q("“条件是……”可以说？", listOf("A patto che…", "A seguito di…", "In quanto tale…"), 0, "a patto che 引导条件从句，后接虚拟式。"),
+                q("“反提案”是？", listOf("controproposta", "concessione", "vincolo"), 0, "controproposta 表示反提案或替代提议。")
+            )),
+        lesson("b2_u7", "B2", 7, "数字信息与批判性阅读", "评估网络信息、数据和论证的可靠性",
+            listOf("区分论据、证据和结论", "识别夸大或误导性表述", "审慎引用数据和来源"),
+            "间接引语进阶、假设语气、让步与限定表达",
+            listOf("attendibilità — 可信度", "affermazione — 说法；主张", "evidenza — 证据", "dato — 数据", "fuorviante — 误导性的"),
+            listOf("I dati non bastano a dimostrare che… — 这些数据不足以证明……", "La fonte non specifica… — 该来源没有明确说明……", "Occorre verificare se… — 有必要核实是否……"),
+            "请按 B2 教授数字信息与批判性阅读。用原创的网页声明和数据摘要练习核对来源、证据和推论，识别相关性不等于因果关系；让我写出审慎的结论。", listOf(
+                q("“可信度”是？", listOf("attendibilità", "affermazione", "concessione"), 0, "attendibilità 表示可信度或可靠性。"),
+                q("“误导性的”是？", listOf("fuorviante", "equilibrato", "urgente"), 0, "fuorviante 表示容易造成错误理解的、误导性的。"),
+                q("“证据”是？", listOf("evidenza", "conseguenza", "risorsa"), 0, "evidenza 表示证据或明显事实。")
+            )),
+        lesson("b2_u8", "B2", 8, "社会议题与多角度论述", "比较复杂议题中的不同立场并形成审慎结论",
+            listOf("概括不同利益相关方的观点", "分析政策或社会选择的影响", "用限定语表达有条件的结论"),
+            "congiuntivo 复习、虚拟条件句、限定与强调结构",
+            listOf("interlocutore — 交谈对象；对话者", "parte interessata — 利益相关方", "ripercussione — 影响；后果", "preservare — 保护；维护", "disuguaglianza — 不平等"),
+            listOf("Da una parte…, dall'altra… — 一方面……另一方面……", "Non si può escludere che… — 不能排除……", "La questione è più complessa di quanto sembri. — 问题比看起来更复杂。"),
+            "请按 B2 教授社会议题与多角度论述。选取原创的城市生活或公共服务议题，分析不同群体的利益、可能影响和限制条件；让我提出平衡且有证据支持的结论。", listOf(
+                q("“不平等”是？", listOf("disuguaglianza", "attendibilità", "concessione"), 0, "disuguaglianza 表示不平等。"),
+                q("“保护、维护”是？", listOf("preservare", "rispettare", "ripetere"), 0, "preservare 表示保护、保存或维护。"),
+                q("“不能排除……”可以说？", listOf("Non si può escludere che…", "Non si può allegare che…", "Non si può partire che…"), 0, "escludere 表示排除；该结构常用于审慎表达可能性。")
             )),
     )
 

@@ -36,6 +36,18 @@ data class ItalianLearningSnapshot(
     val errors: List<ItalianLearningError>
 )
 
+data class ItalianCourseQuizMistake(
+    val id: String,
+    val lessonId: String,
+    val questionIndex: Int,
+    val prompt: String,
+    val selectedAnswer: String,
+    val correctAnswer: String,
+    val explanation: String,
+    val timestamp: Long,
+    val resolved: Boolean = false
+)
+
 data class ItalianGrammarCorrection(
     val original: String,
     val corrected: String,
@@ -102,6 +114,61 @@ class LocalMemoryStore(context: Context) {
         val snapshot = JSONObject()
             .put("format", 1)
             .put("vocabulary", safeCards)
+        root.optJSONArray("italianCourseQuizMistakes")?.let { mistakes ->
+            val safeMistakes = JSONArray()
+            for (index in 0 until mistakes.length()) {
+                val item = mistakes.optJSONObject(index) ?: continue
+                val lessonId = item.optString("lessonId")
+                val questionIndex = item.optInt("questionIndex", -1)
+                val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId } ?: continue
+                val question = lesson.questions.getOrNull(questionIndex) ?: continue
+                safeMistakes.put(JSONObject()
+                    .put("id", item.optString("id"))
+                    .put("lessonId", lessonId)
+                    .put("questionIndex", questionIndex)
+                    .put("prompt", question.prompt)
+                    .put("selectedAnswer", item.optString("selectedAnswer"))
+                    .put("correctAnswer", question.options.getOrNull(question.correctIndex).orEmpty())
+                    .put("explanation", question.explanation)
+                    .put("timestamp", item.optLong("timestamp", 0L))
+                    .put("resolved", item.optBoolean("resolved", false)))
+            }
+            snapshot.put("italianCourseQuizMistakes", safeMistakes)
+        }
+        root.optJSONObject("italianLessonStageProgress")?.let { records ->
+            val safeRecords = JSONObject()
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                if (ItalianCurriculum.lessons.none { it.id == id }) continue
+                val stages = records.optJSONArray(id) ?: continue
+                val safeStages = JSONArray()
+                val seenStages = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    if (ItalianLessonStage.values().any { it.name == stage } && seenStages.add(stage)) safeStages.put(stage)
+                }
+                safeRecords.put(id, safeStages)
+            }
+            snapshot.put("italianLessonStageProgress", safeRecords)
+        }
+        root.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val safeRecords = JSONObject()
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                if (ItalianCurriculum.lessons.none { it.id == id }) continue
+                val stages = records.optJSONArray(id) ?: continue
+                val safeStages = JSONArray()
+                val seenStages = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    if (ItalianLessonStage.values().any { it.name == stage } && seenStages.add(stage)) safeStages.put(stage)
+                }
+                safeRecords.put(id, safeStages)
+            }
+            snapshot.put("italianLessonStageStarted", safeRecords)
+        }
         root.optJSONObject("italianCourseProgress")?.let { records ->
             val safeRecords = JSONObject()
             val keys = records.keys()
@@ -143,7 +210,7 @@ class LocalMemoryStore(context: Context) {
         require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
         val keys = payload.keys()
         while (keys.hasNext()) {
-            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress")) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress", "italianLessonStageProgress", "italianLessonStageStarted", "italianCourseQuizMistakes")) {
                 "学习备份包含不允许的数据字段。"
             }
         }
@@ -177,6 +244,80 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        payload.optJSONObject("italianStudyPlan")?.let(::validateStudyPlanSnapshot)
+        if (payload.has("italianCourseQuizMistakes") && payload.optJSONArray("italianCourseQuizMistakes") == null) {
+            throw IllegalArgumentException("课程错题备份格式无效。")
+        }
+        payload.optJSONArray("italianCourseQuizMistakes")?.let { mistakes ->
+            require(mistakes.length() <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "课程错题数量超出上限。" }
+            val ids = mutableSetOf<String>()
+            for (index in 0 until mistakes.length()) {
+                val item = mistakes.optJSONObject(index) ?: throw IllegalArgumentException("课程错题格式无效。")
+                val id = item.optString("id")
+                val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == item.optString("lessonId") }
+                    ?: throw IllegalArgumentException("课程错题引用了未知课程。")
+                val questionIndex = item.optInt("questionIndex", -1)
+                val question = lesson.questions.getOrNull(questionIndex)
+                    ?: throw IllegalArgumentException("课程错题题目编号无效。")
+                require(id.isNotBlank() && ids.add(id)) { "课程错题 ID 无效或重复。" }
+                val selectedAnswer = item.optString("selectedAnswer")
+                val selectedIndex = question.options.indexOf(selectedAnswer)
+                require(selectedIndex >= 0 && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) {
+                    "课程错题必须引用该题的有效错误选项。"
+                }
+                require(item.optLong("timestamp", -1L) >= 0L)
+            }
+        }
+        if (payload.has("italianLessonStageStarted") && payload.optJSONObject("italianLessonStageStarted") == null) {
+            throw IllegalArgumentException("课程阶段开始记录格式无效。")
+        }
+        payload.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段开始记录包含未知课程。" }
+                val stages = records.optJSONArray(id) ?: throw IllegalArgumentException("课程阶段开始记录格式无效。")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段开始记录数量无效。" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复。" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段开始记录不能跳过前置环节。" }
+                }
+            }
+        }
+        if (payload.has("italianLessonStageProgress") && payload.optJSONObject("italianLessonStageProgress") == null) {
+            throw IllegalArgumentException("课程阶段进度格式无效。")
+        }
+        payload.optJSONObject("italianLessonStageProgress")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段进度包含未知课程。" }
+                val stages = records.optJSONArray(id) ?: throw IllegalArgumentException("课程阶段进度格式无效。")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段进度数量无效。" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复。" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段不能跳过前置环节。" }
+                }
+            }
+        }
+        val startedByLesson = payload.optJSONObject("italianLessonStageStarted")
+        val completedByLesson = payload.optJSONObject("italianLessonStageProgress")
+        (ItalianCurriculum.lessons.map { it.id }).forEach { lessonId ->
+            fun readStages(records: JSONObject?): Set<ItalianLessonStage> {
+                val array = records?.optJSONArray(lessonId) ?: return emptySet()
+                return (0 until array.length()).mapNotNull { index ->
+                    ItalianLessonStage.values().firstOrNull { it.name == array.optString(index) }
+                }.toSet()
+            }
+            require(ItalianLessonStageProgress.isConsistent(
+                readStages(completedByLesson),
+                readStages(startedByLesson)
+            )) { "课程阶段开始记录与完成记录不一致，请检查备份后重试。" }
+        }
         payload.optJSONObject("italianCourseProgress")?.let { records ->
             val keys = records.keys()
             while (keys.hasNext()) {
@@ -185,6 +326,9 @@ class LocalMemoryStore(context: Context) {
                 val item = records.optJSONObject(id) ?: throw IllegalArgumentException("课程进度格式无效。")
                 require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效。" }
                 require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效。" }
+                if (item.has("mastered")) {
+                    require(item.get("mastered") is Boolean) { "课程掌握状态格式无效。" }
+                }
                 require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
                     "课程测验时间无效。"
                 }
@@ -218,8 +362,17 @@ class LocalMemoryStore(context: Context) {
                     (existing.optString("italian").equals(italian, ignoreCase = true) &&
                         existing.optString("chinese").equals(chinese, ignoreCase = true))
             }
-            if (existingIndex >= 0) mergedCards[existingIndex] = JSONObject(card.toString())
-            else mergedCards.add(JSONObject(card.toString()))
+            if (existingIndex >= 0) {
+                val current = mergedCards[existingIndex]
+                val combined = JSONObject(card.toString())
+                // Imported content may refresh definitions, but local spaced-repetition
+                // state is device progress and must never move backwards on old backups.
+                listOf("id", "createdAt", "dueAt", "intervalDays", "repetitions", "lapses",
+                    "easeFactor", "mistakeActive", "correctStreak").forEach { key ->
+                    if (current.has(key)) combined.put(key, current.get(key))
+                }
+                mergedCards[existingIndex] = combined
+            } else mergedCards.add(JSONObject(card.toString()))
         }
 
         for (index in 0 until destinationCards.length()) {
@@ -236,7 +389,97 @@ class LocalMemoryStore(context: Context) {
         val boundedCards = JSONArray()
         mergedCards.forEach { boundedCards.put(it) }
         root.put("vocabulary", boundedCards)
-        payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        payload.optJSONObject("italianStudyPlan")?.let { imported ->
+            val current = root.optJSONObject("italianStudyPlan")
+            if (current == null) {
+                root.put("italianStudyPlan", JSONObject(imported.toString()))
+            } else {
+                val currentDate = current.optString("dateKey")
+                val importedDate = imported.optString("dateKey")
+                val selectedDate = ItalianLearningBackupMergePolicy.selectedStudyDate(currentDate, importedDate)
+                val selectedTasks = ItalianLearningBackupMergePolicy.mergeCompletedTaskIds(
+                    currentDate, current.optJSONArray("completedTaskIds").toStringSet(),
+                    importedDate, imported.optJSONArray("completedTaskIds").toStringSet()
+                )
+                val currentLast = current.optString("lastCompletedDate")
+                val importedLast = imported.optString("lastCompletedDate")
+                val useImportedStreak = ItalianLearningBackupMergePolicy.useImportedStreak(currentLast, importedLast)
+                val mergedPlan = JSONObject(current.toString())
+                    // Daily target is a local preference; importing another device must not change it.
+                    .put("dateKey", selectedDate)
+                    .put("completedTaskIds", JSONArray().also { array -> selectedTasks.forEach(array::put) })
+                    .put("totalCompletedDays", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("totalCompletedDays", 0), imported.optInt("totalCompletedDays", 0)))
+                    .put("lastCompletedDate", maxOf(currentLast, importedLast))
+                    .put("streakDays", if (useImportedStreak) imported.optInt("streakDays", 0) else current.optInt("streakDays", 0))
+                root.put("italianStudyPlan", mergedPlan)
+            }
+        }
+        payload.optJSONObject("italianLessonStageStarted")?.let { imported ->
+            val existing = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+            val keys = imported.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val combined = LinkedHashSet<String>()
+                listOfNotNull(existing.optJSONArray(id), imported.optJSONArray(id)).forEach { array ->
+                    for (index in 0 until array.length()) combined.add(array.optString(index))
+                }
+                existing.put(id, JSONArray().also { array -> combined.forEach(array::put) })
+            }
+            root.put("italianLessonStageStarted", existing)
+        }
+        payload.optJSONObject("italianLessonStageProgress")?.let { imported ->
+            val existing = root.optJSONObject("italianLessonStageProgress") ?: JSONObject()
+            val keys = imported.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val combined = LinkedHashSet<String>()
+                val current = existing.optJSONArray(id)
+                val incoming = imported.optJSONArray(id)
+                listOfNotNull(current, incoming).forEach { array ->
+                    for (index in 0 until array.length()) combined.add(array.optString(index))
+                }
+                existing.put(id, JSONArray().also { array -> combined.forEach(array::put) })
+            }
+            root.put("italianLessonStageProgress", existing)
+        }
+        payload.optJSONArray("italianCourseQuizMistakes")?.let { imported ->
+            val existing = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (index in 0 until existing.length()) {
+                existing.optJSONObject(index)?.let { merged[it.optString("id")] = JSONObject(it.toString()) }
+            }
+            for (index in 0 until imported.length()) {
+                imported.optJSONObject(index)?.let { incoming ->
+                    val id = incoming.optString("id")
+                    val current = merged[id]
+                    if (current == null) {
+                        merged[id] = JSONObject(incoming.toString())
+                    } else {
+                        val keepIncoming = incoming.optLong("timestamp", 0L) >= current.optLong("timestamp", 0L)
+                        val combined = JSONObject(if (keepIncoming) incoming.toString() else current.toString())
+                        // Once a learner resolves an item, an older backup cannot reopen it.
+                        combined.put("resolved", ItalianLearningBackupMergePolicy.mergeResolved(current.optBoolean("resolved", false), incoming.optBoolean("resolved", false)))
+                        merged[id] = combined
+                    }
+                }
+            }
+            require(merged.size <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "恢复后的课程错题数量超过上限；本次恢复已取消。" }
+            root.put("italianCourseQuizMistakes", JSONArray().also { array -> merged.values.forEach(array::put) })
+        }
+        // Validate the union, not only each incoming snapshot: two individually valid
+        // backups can still produce an invalid cross-device stage history.
+        ItalianCurriculum.lessons.forEach { lesson ->
+            fun stages(records: JSONObject?): Set<ItalianLessonStage> {
+                val array = records?.optJSONArray(lesson.id) ?: return emptySet()
+                return (0 until array.length()).mapNotNull { index ->
+                    ItalianLessonStage.values().firstOrNull { it.name == array.optString(index) }
+                }.toSet()
+            }
+            require(ItalianLessonStageProgress.isConsistent(
+                stages(root.optJSONObject("italianLessonStageProgress")),
+                stages(root.optJSONObject("italianLessonStageStarted"))
+            )) { "合并后的课程阶段记录不一致；本次恢复已取消，原有学习数据未更改。" }
+        }
         payload.optJSONObject("italianCourseProgress")?.let { imported ->
             val existing = root.optJSONObject("italianCourseProgress") ?: JSONObject()
             val keys = imported.keys()
@@ -247,8 +490,8 @@ class LocalMemoryStore(context: Context) {
                 val mastered = current.optBoolean("mastered", false) || incoming.optBoolean("mastered", false)
                 val masteredTimes = listOf(current.optLong("masteredAt", 0L), incoming.optLong("masteredAt", 0L)).filter { it > 0L }
                 existing.put(id, JSONObject()
-                    .put("attempts", maxOf(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
-                    .put("bestScore", maxOf(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
+                    .put("attempts", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
+                    .put("bestScore", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
                     .put("mastered", mastered)
                     .put("masteredAt", masteredTimes.minOrNull() ?: 0L)
                     .put("lastAttemptAt", maxOf(current.optLong("lastAttemptAt", 0L), incoming.optLong("lastAttemptAt", 0L))))
@@ -256,6 +499,51 @@ class LocalMemoryStore(context: Context) {
             root.put("italianCourseProgress", existing)
         }
         writeRoot(validateRoot(root))
+    }
+
+    /** Reject malformed portable or local daily-plan state before any merge/write. */
+    private fun validateStudyPlanSnapshot(plan: JSONObject) {
+        if (plan.has("dailyMinutes")) {
+            val value = plan.get("dailyMinutes")
+            require(value is Number && value.toDouble() == value.toInt().toDouble() && value.toInt() in setOf(10, 20, 30)) {
+                "每日学习目标必须是 10、20 或 30 分钟。"
+            }
+        }
+        fun validateDate(key: String) {
+            if (!plan.has(key)) return
+            val value = plan.get(key)
+            require(value is String && ItalianLearningBackupMergePolicy.isValidDateKey(value)) {
+                "学习计划日期无效，必须是实际存在的 yyyy-MM-dd 日期。"
+            }
+        }
+        validateDate("dateKey")
+        validateDate("lastCompletedDate")
+        listOf("streakDays", "totalCompletedDays").forEach { key ->
+            if (plan.has(key)) {
+                val value = plan.get(key)
+                require(value is Number && value.toDouble() == value.toLong().toDouble() && value.toLong() in 0L..1_000_000L) {
+                    "学习计划累计数据无效。"
+                }
+            }
+        }
+        if (plan.has("completedTaskIds")) {
+            val tasks = plan.optJSONArray("completedTaskIds")
+                ?: throw IllegalArgumentException("每日学习任务记录格式无效。")
+            val allowed = setOf("vocabulary", "shadowing", "grammar", "roleplay")
+            require(tasks.length() <= allowed.size) { "每日学习任务数量无效。" }
+            val seen = mutableSetOf<String>()
+            for (index in 0 until tasks.length()) {
+                val value = tasks.get(index)
+                require(value is String && value in allowed && seen.add(value)) {
+                    "每日学习任务标识无效或重复。"
+                }
+            }
+        }
+    }
+
+    private fun JSONArray?.toStringSet(): Set<String> {
+        val array = this ?: return emptySet()
+        return (0 until array.length()).map { array.optString(it) }.toSet()
     }
 
     /** Validate a portable or recovery snapshot without mutating the encrypted local store. */
@@ -678,7 +966,7 @@ class LocalMemoryStore(context: Context) {
     }
 
     /**
-     * Persist a local lesson quiz result. A lesson is mastered at 70% or above;
+     * Persist a local lesson quiz result. A lesson is mastered at the curriculum threshold;
      * later failed attempts never revoke previously earned mastery.
      */
     @Synchronized
@@ -688,7 +976,8 @@ class LocalMemoryStore(context: Context) {
         totalQuestions: Int,
         now: Long = System.currentTimeMillis()
     ): ItalianCourseProgress? {
-        if (ItalianCurriculum.lessons.none { it.id == lessonId } || totalQuestions <= 0) return null
+        val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId } ?: return null
+        if (totalQuestions != lesson.questions.size || totalQuestions <= 0) return null
         if (!ItalianCurriculum.isUnlocked(lessonId, italianCourseProgress())) return null
         val root = readRoot()
         val records = root.optJSONObject("italianCourseProgress") ?: JSONObject()
@@ -696,7 +985,7 @@ class LocalMemoryStore(context: Context) {
         val correct = correctAnswers.coerceIn(0, totalQuestions)
         val score = (correct * 100 + totalQuestions / 2) / totalQuestions
         val wasMastered = previous.optBoolean("mastered", false)
-        val mastered = wasMastered || score >= 67
+        val mastered = wasMastered || score >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT
         val masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L
         val updated = ItalianCourseProgress(
             lessonId = lessonId,
@@ -715,6 +1004,185 @@ class LocalMemoryStore(context: Context) {
         root.put("italianCourseProgress", records)
         writeRoot(root)
         return updated
+    }
+
+    /** Save wrong answers from a finished unit quiz for later targeted review. */
+    @Synchronized
+    fun recordItalianCourseQuizMistakes(
+        lessonId: String,
+        wrongAnswers: List<Pair<Int, Int>>,
+        now: Long = System.currentTimeMillis()
+    ): Int {
+        val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId } ?: return 0
+        if (wrongAnswers.isEmpty()) return 0
+        val root = readRoot()
+        val mistakes = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
+        var saved = 0
+        var changed = false
+        wrongAnswers.forEach { (questionIndex, selectedIndex) ->
+            val question = lesson.questions.getOrNull(questionIndex) ?: return@forEach
+            if (!ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) return@forEach
+            val selectedAnswer = question.options[selectedIndex]
+            val existingIndex = (0 until mistakes.length()).firstOrNull { index ->
+                val item = mistakes.optJSONObject(index) ?: return@firstOrNull false
+                item.optString("lessonId") == lessonId &&
+                    item.optInt("questionIndex", -1) == questionIndex &&
+                    item.optString("selectedAnswer") == selectedAnswer &&
+                    !item.optBoolean("resolved", false)
+            }
+            if (existingIndex != null) {
+                mistakes.optJSONObject(existingIndex)?.put("timestamp", now.coerceAtLeast(0L))
+                changed = true
+                return@forEach
+            }
+            if (mistakes.length() >= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) return@forEach
+            mistakes.put(JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("lessonId", lessonId)
+                .put("questionIndex", questionIndex)
+                .put("prompt", question.prompt.take(MAX_ITALIAN_TEXT_CHARS))
+                .put("selectedAnswer", selectedAnswer.take(MAX_ITALIAN_TEXT_CHARS))
+                .put("correctAnswer", question.options[question.correctIndex].take(MAX_ITALIAN_TEXT_CHARS))
+                .put("explanation", question.explanation.take(MAX_ITALIAN_EXPLANATION_CHARS))
+                .put("timestamp", now.coerceAtLeast(0L))
+                .put("resolved", false))
+            saved++
+            changed = true
+        }
+        if (changed) {
+            root.put("italianCourseQuizMistakes", mistakes)
+            writeRoot(root)
+        }
+        return saved
+    }
+
+    /** Return unresolved unit-quiz mistakes, newest first. */
+    @Synchronized
+    fun italianCourseQuizMistakes(): List<ItalianCourseQuizMistake> {
+        val mistakes = readRoot().optJSONArray("italianCourseQuizMistakes") ?: return emptyList()
+        return (0 until mistakes.length()).mapNotNull { index ->
+            val item = mistakes.optJSONObject(index) ?: return@mapNotNull null
+            val lessonId = item.optString("lessonId")
+            val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId } ?: return@mapNotNull null
+            val questionIndex = item.optInt("questionIndex", -1)
+            val question = lesson.questions.getOrNull(questionIndex) ?: return@mapNotNull null
+            ItalianCourseQuizMistake(
+                id = item.optString("id"),
+                lessonId = lessonId,
+                questionIndex = questionIndex,
+                prompt = question.prompt,
+                selectedAnswer = item.optString("selectedAnswer"),
+                correctAnswer = question.options.getOrNull(question.correctIndex).orEmpty(),
+                explanation = question.explanation,
+                timestamp = item.optLong("timestamp", 0L),
+                resolved = item.optBoolean("resolved", false)
+            )
+        }.filterNot { it.resolved }.sortedByDescending { it.timestamp }
+    }
+
+    /** Mark a course quiz mistake as understood without deleting its history. */
+    @Synchronized
+    fun resolveItalianCourseQuizMistake(id: String): Boolean {
+        if (id.isBlank()) return false
+        val root = readRoot()
+        val mistakes = root.optJSONArray("italianCourseQuizMistakes") ?: return false
+        for (index in 0 until mistakes.length()) {
+            val item = mistakes.optJSONObject(index) ?: continue
+            if (item.optString("id") != id || item.optBoolean("resolved", false)) continue
+            item.put("resolved", true)
+            mistakes.put(index, item)
+            root.put("italianCourseQuizMistakes", mistakes)
+            writeRoot(root)
+            return true
+        }
+        return false
+    }
+
+    /** Read explicitly completed teaching stages for one curriculum lesson. */
+    @Synchronized
+    fun italianLessonStageProgress(lessonId: String): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val stages = readRoot().optJSONObject("italianLessonStageProgress")?.optJSONArray(lessonId)
+            ?: return emptySet()
+        return (0 until stages.length()).mapNotNull { index ->
+            ItalianLessonStage.values().firstOrNull { it.name == stages.optString(index) }
+        }.toSet()
+    }
+
+    /** Read stages the learner has actually opened for a lesson. */
+    @Synchronized
+    fun italianLessonStageStarted(lessonId: String): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val stages = readRoot().optJSONObject("italianLessonStageStarted")?.optJSONArray(lessonId)
+            ?: return emptySet()
+        return (0 until stages.length()).mapNotNull { index ->
+            ItalianLessonStage.values().firstOrNull { it.name == stages.optString(index) }
+        }.toSet()
+    }
+
+    /** Persist stage entry only when its prerequisites are complete. */
+    @Synchronized
+    fun startItalianLessonStage(lessonId: String, stage: ItalianLessonStage): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val root = readRoot()
+        val completed = italianLessonStageProgress(lessonId)
+        if (!ItalianLessonStageProgress.canStart(completed, stage)) return italianLessonStageStarted(lessonId)
+        val records = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+        val stages = records.optJSONArray(lessonId) ?: JSONArray()
+        val started = (0 until stages.length()).map { stages.optString(it) }.toMutableSet()
+        started.add(stage.name)
+        records.put(lessonId, JSONArray().also { array -> started.forEach(array::put) })
+        root.put("italianLessonStageStarted", records)
+        writeRoot(root)
+        return started.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
+    }
+
+    /** Read completed stages for every known lesson without exposing raw storage data. */
+    @Synchronized
+    fun italianLessonStageProgress(): Map<String, Set<ItalianLessonStage>> {
+        val records = readRoot().optJSONObject("italianLessonStageProgress") ?: return emptyMap()
+        val result = LinkedHashMap<String, Set<ItalianLessonStage>>()
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val lessonId = keys.next()
+            if (ItalianCurriculum.lessons.none { it.id == lessonId }) continue
+            val stages = records.optJSONArray(lessonId) ?: continue
+            result[lessonId] = (0 until stages.length()).mapNotNull { index ->
+                ItalianLessonStage.values().firstOrNull { it.name == stages.optString(index) }
+            }.toSet()
+        }
+        return result
+    }
+
+    /**
+     * Persist a stage only after the learner explicitly confirms completion.
+     * Repeated taps are idempotent and do not alter quiz mastery.
+     */
+    @Synchronized
+    fun completeItalianLessonStage(lessonId: String, stage: ItalianLessonStage): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val root = readRoot()
+        val records = root.optJSONObject("italianLessonStageProgress") ?: JSONObject()
+        val stages = records.optJSONArray(lessonId) ?: JSONArray()
+        val completed = LinkedHashSet<String>()
+        for (index in 0 until stages.length()) {
+            val value = stages.optString(index)
+            if (ItalianLessonStage.values().any { it.name == value }) completed.add(value)
+        }
+        val currentStages = completed.mapNotNull { value ->
+            ItalianLessonStage.values().firstOrNull { it.name == value }
+        }.toSet()
+        val startedArray = root.optJSONObject("italianLessonStageStarted")?.optJSONArray(lessonId) ?: JSONArray()
+        val startedStages = (0 until startedArray.length()).mapNotNull { index ->
+            ItalianLessonStage.values().firstOrNull { it.name == startedArray.optString(index) }
+        }.toSet()
+        val updatedStages = ItalianLessonStageProgress.complete(currentStages, startedStages, stage)
+        if (stage !in updatedStages) return currentStages
+        completed.add(stage.name)
+        records.put(lessonId, JSONArray().also { array -> completed.forEach(array::put) })
+        root.put("italianLessonStageProgress", records)
+        writeRoot(root)
+        return completed.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
     }
 
     /** Save a learner-confirmed word with optional CEFR metadata. */
@@ -748,6 +1216,82 @@ class LocalMemoryStore(context: Context) {
         root.put("vocabulary", cards)
         writeRoot(root)
         return true
+    }
+
+    /**
+     * Promote the current lesson's vocabulary into the learner's spaced-review queue.
+     * Existing catalog cards keep their review history; unseen lesson items are stored
+     * as personal course cards and become due immediately.
+     */
+    @Synchronized
+    fun ensureLessonVocabulary(
+        lesson: ItalianCurriculumLesson,
+        now: Long = System.currentTimeMillis()
+    ): Int {
+        val root = readRoot()
+        val cards = root.optJSONArray("vocabulary") ?: JSONArray()
+        var changed = false
+        var addedOrActivated = 0
+        val catalogByWord = VocabularyCatalog.entries.associateBy {
+            VocabularyAnswer.normalize(it.italian)
+        }
+        lesson.vocabulary.forEach { raw ->
+            val parts = raw.split(Regex("\\s*[—–→|：:]\\s*"), limit = 2)
+            if (parts.size != 2) return@forEach
+            val italian = parts[0].trim()
+            val chinese = parts[1].trim()
+            if (italian.length < 2 || chinese.isBlank()) return@forEach
+            val normalized = VocabularyAnswer.normalize(italian)
+            val existingIndex = (0 until cards.length()).firstOrNull { index ->
+                val card = cards.optJSONObject(index) ?: return@firstOrNull false
+                VocabularyAnswer.normalize(card.optString("italian")) == normalized
+            }
+            if (existingIndex != null) {
+                val card = cards.optJSONObject(existingIndex) ?: return@forEach
+                if (card.optBoolean("isCatalogEntry", false)) {
+                    card.put("isCatalogEntry", false)
+                    card.put("dueAt", minOf(card.optLong("dueAt", now).takeIf { it > 0L } ?: now, now))
+                    if (card.optString("example").isBlank()) {
+                        catalogByWord[normalized]?.example?.takeIf { it.isNotBlank() }?.let {
+                            card.put("example", it)
+                        }
+                    }
+                    cards.put(existingIndex, card)
+                    changed = true
+                    addedOrActivated++
+                }
+                return@forEach
+            }
+            if (cards.length() >= MAX_VOCABULARY_CARDS) return@forEach
+            val catalog = catalogByWord[normalized]
+            val lessonExample = lesson.patterns
+                .firstOrNull { it.substringBefore(" — ").contains(italian, ignoreCase = true) }
+                ?.substringBefore(" — ")?.trim()
+            val category = catalog?.category ?: VocabularyCategory.DAILY.name
+            cards.put(vocabularyJson(VocabularyCard(
+                id = UUID.randomUUID().toString(),
+                italian = italian.take(MAX_VOCAB_WORD_CHARS),
+                chinese = chinese.take(MAX_VOCAB_MEANING_CHARS),
+                example = (catalog?.example?.takeIf { it.isNotBlank() } ?: lessonExample.orEmpty())
+                    .take(MAX_VOCAB_EXAMPLE_CHARS),
+                createdAt = now,
+                dueAt = now,
+                intervalDays = 0,
+                repetitions = 0,
+                lapses = 0,
+                easeFactor = 2.5,
+                level = lesson.level,
+                category = category,
+                partOfSpeech = catalog?.partOfSpeech ?: "课程词汇"
+            )))
+            changed = true
+            addedOrActivated++
+        }
+        if (changed) {
+            root.put("vocabulary", cards)
+            writeRoot(root)
+        }
+        return addedOrActivated
     }
 
     /** Merge built-in catalog entries without resetting a learner's existing progress. */
@@ -1339,6 +1883,72 @@ class LocalMemoryStore(context: Context) {
         if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
             throw IllegalStateException("意大利语主动学习计划格式无效")
         }
+        if (root.has("italianCourseQuizMistakes") && root.optJSONArray("italianCourseQuizMistakes") == null) {
+            throw IllegalStateException("课程错题本格式无效")
+        }
+        val courseQuizMistakes = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
+        require(courseQuizMistakes.length() <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "课程错题数量超出安全上限" }
+        val courseQuizMistakeIds = mutableSetOf<String>()
+        for (index in 0 until courseQuizMistakes.length()) {
+            val item = courseQuizMistakes.optJSONObject(index) ?: throw IllegalStateException("课程错题第 $index 项格式无效")
+            val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == item.optString("lessonId") }
+                ?: throw IllegalStateException("课程错题引用了未知课程")
+            val question = lesson.questions.getOrNull(item.optInt("questionIndex", -1))
+                ?: throw IllegalStateException("课程错题题目编号无效")
+            require(item.optString("id").isNotBlank() && courseQuizMistakeIds.add(item.optString("id"))) { "课程错题 ID 无效或重复" }
+            require(item.optString("selectedAnswer").isNotBlank() && item.optString("selectedAnswer").length <= MAX_ITALIAN_TEXT_CHARS)
+            require(item.optLong("timestamp", -1L) >= 0L)
+            require(item.optString("selectedAnswer") in question.options && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.options.indexOf(item.optString("selectedAnswer"))))
+        }
+        if (root.has("italianLessonStageStarted") && root.optJSONObject("italianLessonStageStarted") == null) {
+            throw IllegalStateException("课程阶段开始记录格式无效")
+        }
+        root.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段开始记录包含未知课程" }
+                val stages = records.optJSONArray(id) ?: throw IllegalStateException("课程阶段开始记录格式无效")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段开始记录数量超出上限" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段开始记录不能跳过前置环节" }
+                }
+            }
+        }
+        if (root.has("italianLessonStageProgress") && root.optJSONObject("italianLessonStageProgress") == null) {
+            throw IllegalStateException("课程阶段进度格式无效")
+        }
+        root.optJSONObject("italianLessonStageProgress")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段进度包含未知课程" }
+                val stages = records.optJSONArray(id) ?: throw IllegalStateException("课程阶段记录格式无效")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段数量超出上限" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段标识无效或重复" }
+                    require(ItalianLessonStage.values().take(ItalianLessonStage.values().indexOfFirst { it.name == stage }).all { it.name in seen }) { "课程阶段不能跳过前置环节" }
+                }
+            }
+        }
+        root.optJSONObject("italianLessonStageProgress")?.let { completedRecords ->
+            val startedRecords = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+            val keys = completedRecords.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val completed = completedRecords.optJSONArray(id) ?: JSONArray()
+                val started = startedRecords.optJSONArray(id) ?: JSONArray()
+                val startedNames = (0 until started.length()).map { started.optString(it) }.toSet()
+                for (index in 0 until completed.length()) {
+                    require(completed.optString(index) in startedNames) { "未开始的课程环节不能标记为已完成" }
+                }
+            }
+        }
         if (root.has("italianCourseProgress") && root.optJSONObject("italianCourseProgress") == null) {
             throw IllegalStateException("意大利语课程进度格式无效")
         }
@@ -1350,16 +1960,15 @@ class LocalMemoryStore(context: Context) {
                 val item = records.optJSONObject(id) ?: throw IllegalStateException("课程进度记录格式无效")
                 require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效" }
                 require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效" }
+                if (item.has("mastered")) {
+                    require(item.get("mastered") is Boolean) { "课程掌握状态格式无效" }
+                }
                 require(item.optLong("masteredAt", 0L) >= 0L && item.optLong("lastAttemptAt", 0L) >= 0L) {
                     "课程测验时间无效"
                 }
             }
         }
-        root.optJSONObject("italianStudyPlan")?.let { plan ->
-            if (plan.has("completedTaskIds") && plan.optJSONArray("completedTaskIds") == null) {
-                throw IllegalStateException("每日学习任务记录格式无效")
-            }
-        }
+        root.optJSONObject("italianStudyPlan")?.let(::validateStudyPlanSnapshot)
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }

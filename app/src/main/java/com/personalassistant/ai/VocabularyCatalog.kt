@@ -1,9 +1,10 @@
 package com.personalassistant.ai
 
 /**
- * Curated starter set of high-frequency Italian words for the A1-B2 ladder.
- * The list is intentionally compact for v1.0; entries are reviewed locally and
- * the catalog can grow without changing the learner's encrypted review history.
+ * Curriculum-driven Italian vocabulary for the A1-B2 ladder.
+ * There is no fixed entry target: the catalog grows only when lesson objectives,
+ * useful expressions and review activities require additional learner-ready items.
+ * Catalog growth preserves existing learner review history.
  */
 object VocabularyCatalog {
     val entries: List<VocabularyCard> = buildList {
@@ -499,5 +500,101 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"in via eccezionale","作为例外","In via eccezionale, possiamo accettare la richiesta.","固定表达",105)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"in termini di","在……方面；就……而言","La proposta è vantaggiosa in termini di costi.","固定表达",106)
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"avere luogo","举行；发生","La conferenza avrà luogo la prossima settimana.","固定表达",107)
+
+
+        // Course-alignment additions: original learner-focused entries and examples.
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"camera","房间；照相机","La camera è luminosa e ha una grande finestra.","名词",136)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"stazione","车站","La stazione è vicino al centro.","名词",137)
+        word(VocabularyLevel.A1,VocabularyCategory.ADJECTIVES,"vicino","附近的；邻近的","Abito vicino alla stazione.","形容词/副词",138)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"destra","右边","La farmacia è a destra.","名词/方位词",139)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"sinistra","左边","Gira a sinistra alla prima strada.","名词/方位词",140)
+        word(VocabularyLevel.A1,VocabularyCategory.ADVERBS,"dritto","直行；笔直地","Vai sempre dritto fino alla piazza.","副词",141)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"abitare","居住","Abito in centro, vicino al lavoro.","动词",142)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"ciao","你好；再见（非正式）","Ciao, ci vediamo domani!","问候语",143)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"il conto","账单","Possiamo avere il conto, per favore?","固定表达",144)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"vorrei","我想要……（礼貌表达）","Vorrei un tavolo per due, per favore.","固定表达",145)
+        word(VocabularyLevel.A1,VocabularyCategory.EXPRESSIONS,"un caffè","一杯咖啡","Per me, un caffè macchiato, grazie.","固定表达",146)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"svegliarsi","醒来；起床","Mi sveglio alle sette nei giorni feriali.","反身动词",122)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"provare","尝试；试穿","Posso provare questa giacca?","动词",123)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"visita","访问；就诊","Vorrei fissare una visita per lunedì.","名词",124)
+        word(VocabularyLevel.A2,VocabularyCategory.EXPRESSIONS,"camera singola","单人间","Avete una camera singola per due notti?","固定表达",125)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"soggiornare","停留；住宿","Soggiorniamo a Firenze per tre giorni.","动词",126)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"chiave","钥匙","Ho lasciato la chiave alla reception.","名词",127)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"partenza","出发；离开","L'orario di partenza è indicato sul biglietto.","名词",128)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"secondo me","在我看来","Secondo me, questa soluzione è più semplice.","固定表达",108)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"problema","问题","Dobbiamo capire da dove nasce il problema.","名词",109)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"impegno","投入；承诺；任务","Per raggiungere l'obiettivo serve impegno.","名词",110)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"notizia","消息；新闻","Ho letto una notizia interessante stamattina.","名词",111)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"fonte","来源","È importante verificare la fonte dell'informazione.","名词",112)
+        word(VocabularyLevel.B1,VocabularyCategory.VERBS,"sembrare","似乎；看起来","Mi sembra una proposta ragionevole.","动词",113)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"svantaggio","劣势；不利之处","Uno svantaggio di questa scelta è il costo.","名词",114)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"secondo la fonte","根据该来源","Secondo la fonte ufficiale, il servizio riaprirà lunedì.","固定表达",115)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"documentazione","文件材料；证明文件","La documentazione richiesta deve essere completa.","名词",108)
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"allegare","附上；随附","Ricordati di allegare una copia del documento.","动词",109)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"istanza","正式申请；请求","L'istanza deve essere presentata per iscritto.","名词",110)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"procedura","程序；手续","La procedura prevede una verifica dei documenti.","名词",111)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"obiezione","反对意见；异议","Ha sollevato un'obiezione pertinente.","名词",112)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"valutazione","评估；评价","La valutazione tiene conto di diversi elementi.","名词",113)
+        word(VocabularyLevel.B2,VocabularyCategory.ADJECTIVES,"equilibrato","平衡的；稳妥的","È necessario trovare un compromesso equilibrato.","形容词",114)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"da un lato… dall'altro…","一方面……另一方面……","Da un lato capisco le ragioni, dall'altro vedo alcuni rischi.","固定表达",115)
+        word(VocabularyLevel.B1,VocabularyCategory.CONNECTORS,"secondo","根据；按照","Secondo il programma, la riunione inizierà alle nove.","介词",116)
+
+
+        // Vocabulary required by the expanded A1-A2 practical lessons.
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"uova","鸡蛋（复数）","Compro sei uova al supermercato.","名词，复数形式",147)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"chilo","公斤","Vorrei un chilo di pomodori.","名词",148)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"allergia","过敏","Ho un'allergia alle nocciole.","名词",149)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"iniziare","开始","Il mio turno inizia alle otto.","动词",150)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"finire","结束","Finisco di lavorare alle cinque.","动词",151)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"riscaldamento","暖气；供暖","In inverno accendiamo il riscaldamento.","名词",152)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"ascensore","电梯","L'edificio ha un ascensore.","名词",153)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"partire","出发","Il treno parte alle sette e venti.","动词",129)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"mansione","工作职责","La mia mansione principale è accogliere i clienti.","名词",130)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"consegna","交付；截止时间","La consegna del progetto è venerdì.","名词",131)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"urgente","紧急的","È una richiesta urgente.","形容词",132)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"aiutare","帮助","Puoi aiutarmi con questa attività?","动词",133)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"riunione","会议","La riunione comincia alle dieci.","名词",134)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"nuvoloso","多云的","Domani il cielo sarà nuvoloso.","形容词",135)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"temporale","雷雨；雷暴","Durante il temporale restiamo a casa.","名词",136)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"passeggiata","散步","Dopo cena facciamo una passeggiata.","名词",137)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"libero","有空的；自由的","Sei libero sabato pomeriggio?","形容词",138)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"chiamata","电话；来电","Ho ricevuto una chiamata dal collega.","名词",139)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"richiamare","回电话","La richiamo nel pomeriggio.","动词",140)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"ripetere","重复","Può ripetere il numero, per favore?","动词",141)
+        word(VocabularyLevel.A2,VocabularyCategory.ADVERBS,"lentamente","慢慢地","Può parlare più lentamente?","副词",142)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"cameriere/a","服务员","Il cameriere porta il menù al tavolo.","名词",154)
+
+        // Vocabulary required by the expanded B1-B2 lessons.
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"malinteso","误会；误解","Preferisco chiarire subito ogni malinteso.","名词",117)
+        word(VocabularyLevel.B1,VocabularyCategory.VERBS,"chiarire","澄清；说明清楚","Vorrei chiarire un punto importante.","动词",118)
+        word(VocabularyLevel.B1,VocabularyCategory.VERBS,"fidarsi","信任","È importante fidarsi delle persone affidabili.","反身动词",119)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"reazione","反应","La sua reazione è stata molto calma.","名词",120)
+        word(VocabularyLevel.B1,VocabularyCategory.VERBS,"concentrarsi","集中注意力","Devo concentrarmi durante la lezione.","反身动词",121)
+        word(VocabularyLevel.B1,VocabularyCategory.EXPRESSIONS,"raccolta differenziata","垃圾分类回收","La raccolta differenziata è obbligatoria in questa zona.","固定表达",122)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"inquinamento","污染","L'inquinamento dell'aria è un problema serio.","名词",123)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"spettacolo","演出；表演","Lo spettacolo inizia alle nove.","名词",124)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"mostra","展览","La mostra presenta opere di artisti italiani.","名词",125)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"recensione","评论；书评；影评","Ho letto una recensione del film.","名词",126)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"trama","情节","La trama del romanzo è interessante.","名词",127)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"avanzamento","进展；推进","L'avanzamento del progetto è regolare.","名词",116)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"scadenziario","时间节点表；期限清单","Abbiamo aggiornato lo scadenziario del progetto.","名词",117)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"criticità","关键问题；风险点","La relazione evidenzia alcune criticità.","名词",118)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"negoziato","谈判","Il negoziato è durato diverse settimane.","名词",119)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"concessione","让步；特许","Ogni concessione deve essere valutata attentamente.","名词",120)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"compromesso","妥协；折中方案","Le parti hanno raggiunto un compromesso.","名词",121)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"vincolo","约束；限制条件","Il budget rappresenta un vincolo importante.","名词",122)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"controproposta","反提案；替代提议","Abbiamo presentato una controproposta.","名词",123)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"attendibilità","可信度；可靠性","Dobbiamo verificare l'attendibilità della fonte.","名词",124)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"affermazione","说法；主张","L'affermazione deve essere supportata da prove.","名词",125)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"evidenza","证据；明显事实","Non abbiamo ancora evidenza sufficiente.","名词",126)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"dato","数据","Ogni dato deve essere interpretato nel suo contesto.","名词",127)
+        word(VocabularyLevel.B2,VocabularyCategory.ADJECTIVES,"fuorviante","误导性的","Il titolo è fuorviante rispetto al contenuto.","形容词",128)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"interlocutore","对话方；交谈对象","È importante ascoltare l'interlocutore.","名词",129)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"ripercussione","影响；后果","La decisione avrà ripercussioni sul servizio.","名词",130)
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"preservare","保护；维护","Dobbiamo preservare le risorse naturali.","动词",131)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"incentivo","激励措施；奖励","L'incentivo sostiene l'uso dei mezzi pubblici.","名词",132)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"disuguaglianza","不平等","La disuguaglianza economica è un tema complesso.","名词",133)
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"rispettare","遵守；尊重","È importante rispettare gli accordi e le scadenze.","动词",134)
+        word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"parte interessata","利益相关方","Ogni parte interessata può presentare osservazioni sulla proposta.","固定表达",135)
     }
 }
