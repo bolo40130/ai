@@ -7,6 +7,19 @@ import org.junit.Test
 
 class ItalianLessonTeachingPlanTest {
     @Test
+    fun savedLessonPromptMatchesTrimmedComposerMessage() {
+        val prompt = ItalianLessonTeachingPlan.prompt(
+            ItalianCurriculum.lessons.first(),
+            ItalianLessonStage.ORIENTATION
+        )
+        assertTrue(ItalianLessonTeachingPlan.matchesPrompt(prompt, prompt.trim()))
+        assertTrue(ItalianLessonTeachingPlan.matchesPrompt("  lesson prompt\n", "lesson prompt"))
+        assertFalse(ItalianLessonTeachingPlan.matchesPrompt(null, "lesson prompt"))
+        assertFalse(ItalianLessonTeachingPlan.matchesPrompt(" ", "lesson prompt"))
+        assertFalse(ItalianLessonTeachingPlan.matchesPrompt("different prompt", "lesson prompt"))
+    }
+
+    @Test
     fun everyStageProducesLevelBoundedBilingualInteractivePrompt() {
         ItalianCurriculum.lessons.forEach { lesson ->
             ItalianLessonStage.values().forEach { stage ->
