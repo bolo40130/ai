@@ -10,8 +10,9 @@ internal object TutorOcrRequestPolicy {
         requestedImage: PreparedTutorImage,
         activeRequestImage: PreparedTutorImage?,
         pendingImage: PreparedTutorImage?,
-        activityDestroyed: Boolean
-    ): Boolean = !activityDestroyed &&
+        activityDestroyed: Boolean,
+        activityForeground: Boolean = true
+    ): Boolean = !activityDestroyed && activityForeground &&
         activeRequestImage === requestedImage &&
         pendingImage === requestedImage
 }
