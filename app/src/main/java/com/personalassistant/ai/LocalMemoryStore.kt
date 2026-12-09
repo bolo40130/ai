@@ -353,8 +353,17 @@ class LocalMemoryStore(context: Context) {
                     (existing.optString("italian").equals(italian, ignoreCase = true) &&
                         existing.optString("chinese").equals(chinese, ignoreCase = true))
             }
-            if (existingIndex >= 0) mergedCards[existingIndex] = JSONObject(card.toString())
-            else mergedCards.add(JSONObject(card.toString()))
+            if (existingIndex >= 0) {
+                val current = mergedCards[existingIndex]
+                val combined = JSONObject(card.toString())
+                // Imported content may refresh definitions, but local spaced-repetition
+                // state is device progress and must never move backwards on old backups.
+                listOf("id", "createdAt", "dueAt", "intervalDays", "repetitions", "lapses",
+                    "easeFactor", "mistakeActive", "correctStreak").forEach { key ->
+                    if (current.has(key)) combined.put(key, current.get(key))
+                }
+                mergedCards[existingIndex] = combined
+            } else mergedCards.add(JSONObject(card.toString()))
         }
 
         for (index in 0 until destinationCards.length()) {
@@ -371,7 +380,39 @@ class LocalMemoryStore(context: Context) {
         val boundedCards = JSONArray()
         mergedCards.forEach { boundedCards.put(it) }
         root.put("vocabulary", boundedCards)
-        payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        payload.optJSONObject("italianStudyPlan")?.let { imported ->
+            val current = root.optJSONObject("italianStudyPlan")
+            if (current == null) {
+                root.put("italianStudyPlan", JSONObject(imported.toString()))
+            } else {
+                val currentDate = current.optString("dateKey")
+                val importedDate = imported.optString("dateKey")
+                val selectedDate = maxOf(currentDate, importedDate)
+                val selectedTasks = when {
+                    currentDate == importedDate -> {
+                        val ids = LinkedHashSet<String>()
+                        listOfNotNull(current.optJSONArray("completedTaskIds"), imported.optJSONArray("completedTaskIds"))
+                            .forEach { array -> for (i in 0 until array.length()) ids.add(array.optString(i)) }
+                        ids
+                    }
+                    selectedDate == currentDate -> (0 until (current.optJSONArray("completedTaskIds")?.length() ?: 0))
+                        .mapNotNull { current.optJSONArray("completedTaskIds")?.optString(it) }.toSet()
+                    else -> (0 until (imported.optJSONArray("completedTaskIds")?.length() ?: 0))
+                        .mapNotNull { imported.optJSONArray("completedTaskIds")?.optString(it) }.toSet()
+                }
+                val currentLast = current.optString("lastCompletedDate")
+                val importedLast = imported.optString("lastCompletedDate")
+                val useImportedStreak = importedLast > currentLast
+                val mergedPlan = JSONObject(current.toString())
+                    // Daily target is a local preference; importing another device must not change it.
+                    .put("dateKey", selectedDate)
+                    .put("completedTaskIds", JSONArray().also { array -> selectedTasks.forEach(array::put) })
+                    .put("totalCompletedDays", maxOf(current.optInt("totalCompletedDays", 0), imported.optInt("totalCompletedDays", 0)))
+                    .put("lastCompletedDate", maxOf(currentLast, importedLast))
+                    .put("streakDays", if (useImportedStreak) imported.optInt("streakDays", 0) else current.optInt("streakDays", 0))
+                root.put("italianStudyPlan", mergedPlan)
+            }
+        }
         payload.optJSONObject("italianLessonStageStarted")?.let { imported ->
             val existing = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
             val keys = imported.keys()
@@ -410,13 +451,33 @@ class LocalMemoryStore(context: Context) {
                 imported.optJSONObject(index)?.let { incoming ->
                     val id = incoming.optString("id")
                     val current = merged[id]
-                    if (current == null || incoming.optLong("timestamp", 0L) >= current.optLong("timestamp", 0L)) {
+                    if (current == null) {
                         merged[id] = JSONObject(incoming.toString())
+                    } else {
+                        val keepIncoming = incoming.optLong("timestamp", 0L) >= current.optLong("timestamp", 0L)
+                        val combined = JSONObject(if (keepIncoming) incoming.toString() else current.toString())
+                        // Once a learner resolves an item, an older backup cannot reopen it.
+                        combined.put("resolved", current.optBoolean("resolved", false) || incoming.optBoolean("resolved", false))
+                        merged[id] = combined
                     }
                 }
             }
             require(merged.size <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "恢复后的课程错题数量超过上限；本次恢复已取消。" }
             root.put("italianCourseQuizMistakes", JSONArray().also { array -> merged.values.forEach(array::put) })
+        }
+        // Validate the union, not only each incoming snapshot: two individually valid
+        // backups can still produce an invalid cross-device stage history.
+        ItalianCurriculum.lessons.forEach { lesson ->
+            fun stages(records: JSONObject?): Set<ItalianLessonStage> {
+                val array = records?.optJSONArray(lesson.id) ?: return emptySet()
+                return (0 until array.length()).mapNotNull { index ->
+                    ItalianLessonStage.values().firstOrNull { it.name == array.optString(index) }
+                }.toSet()
+            }
+            require(ItalianLessonStageProgress.isConsistent(
+                stages(root.optJSONObject("italianLessonStageProgress")),
+                stages(root.optJSONObject("italianLessonStageStarted"))
+            )) { "合并后的课程阶段记录不一致；本次恢复已取消，原有学习数据未更改。" }
         }
         payload.optJSONObject("italianCourseProgress")?.let { imported ->
             val existing = root.optJSONObject("italianCourseProgress") ?: JSONObject()
