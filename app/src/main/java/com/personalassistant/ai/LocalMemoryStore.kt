@@ -1636,6 +1636,19 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        root.optJSONObject("italianLessonStageProgress")?.let { completedRecords ->
+            val startedRecords = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+            val keys = completedRecords.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val completed = completedRecords.optJSONArray(id) ?: JSONArray()
+                val started = startedRecords.optJSONArray(id) ?: JSONArray()
+                val startedNames = (0 until started.length()).map { started.optString(it) }.toSet()
+                for (index in 0 until completed.length()) {
+                    require(completed.optString(index) in startedNames) { "未开始的课程环节不能标记为已完成" }
+                }
+            }
+        }
         if (root.has("italianCourseProgress") && root.optJSONObject("italianCourseProgress") == null) {
             throw IllegalStateException("意大利语课程进度格式无效")
         }
