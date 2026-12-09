@@ -3311,6 +3311,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onFailure = { engineStatus.text = "教学消息已发送，但学习开始记录失败；请稍后检查课程进度。" }
                 )
             }
+        } else if (pendingLessonPrompt != null) {
+            lessonSessionPrefs.edit().clear().apply()
         }
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
