@@ -778,6 +778,34 @@ class LocalMemoryStore(context: Context) {
         }.toSet()
     }
 
+    /** Read stages the learner has actually opened for a lesson. */
+    @Synchronized
+    fun italianLessonStageStarted(lessonId: String): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val stages = readRoot().optJSONObject("italianLessonStageStarted")?.optJSONArray(lessonId)
+            ?: return emptySet()
+        return (0 until stages.length()).mapNotNull { index ->
+            ItalianLessonStage.values().firstOrNull { it.name == stages.optString(index) }
+        }.toSet()
+    }
+
+    /** Persist stage entry only when its prerequisites are complete. */
+    @Synchronized
+    fun startItalianLessonStage(lessonId: String, stage: ItalianLessonStage): Set<ItalianLessonStage> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptySet()
+        val root = readRoot()
+        val completed = italianLessonStageProgress(lessonId)
+        if (!ItalianLessonStageProgress.canStart(completed, stage)) return italianLessonStageStarted(lessonId)
+        val records = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+        val stages = records.optJSONArray(lessonId) ?: JSONArray()
+        val started = (0 until stages.length()).map { stages.optString(it) }.toMutableSet()
+        started.add(stage.name)
+        records.put(lessonId, JSONArray().also { array -> started.forEach(array::put) })
+        root.put("italianLessonStageStarted", records)
+        writeRoot(root)
+        return started.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
+    }
+
     /** Read completed stages for every known lesson without exposing raw storage data. */
     @Synchronized
     fun italianLessonStageProgress(): Map<String, Set<ItalianLessonStage>> {
@@ -813,7 +841,11 @@ class LocalMemoryStore(context: Context) {
         val currentStages = completed.mapNotNull { value ->
             ItalianLessonStage.values().firstOrNull { it.name == value }
         }.toSet()
-        val updatedStages = ItalianLessonStageProgress.complete(currentStages, stage)
+        val startedArray = root.optJSONObject("italianLessonStageStarted")?.optJSONArray(lessonId) ?: JSONArray()
+        val startedStages = (0 until startedArray.length()).mapNotNull { index ->
+            ItalianLessonStage.values().firstOrNull { it.name == startedArray.optString(index) }
+        }.toSet()
+        val updatedStages = ItalianLessonStageProgress.complete(currentStages, startedStages, stage)
         if (stage !in updatedStages) return currentStages
         completed.add(stage.name)
         records.put(lessonId, JSONArray().also { array -> completed.forEach(array::put) })
