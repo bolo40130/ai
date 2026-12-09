@@ -669,4 +669,59 @@ class LocalMemoryStoreInstrumentedTest {
         assertEquals(listOf("长期偏好：只使用中文和意大利语"), store.facts())
     }
 
+    @Test
+    fun cefrCourseAttemptsPersistMasteryAndUnlockLessons() {
+        val firstAttempt = store.recordItalianCourseAttempt("a1_u1", 1, 3, 1_800_000_000_000L)!!
+        assertFalse(firstAttempt.mastered)
+        assertEquals(33, firstAttempt.bestScore)
+        assertFalse(ItalianCurriculum.isUnlocked("a1_u2", store.italianCourseProgress()))
+
+        val passed = store.recordItalianCourseAttempt("a1_u1", 2, 3, 1_800_000_100_000L)!!
+        assertTrue(passed.mastered)
+        assertEquals(67, passed.bestScore)
+        assertEquals(2, passed.attempts)
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", store.italianCourseProgress()))
+
+        val reopened = LocalMemoryStore(context)
+        val persisted = reopened.italianCourseProgress().getValue("a1_u1")
+        assertTrue(persisted.mastered)
+        assertEquals(2, persisted.attempts)
+        assertEquals(67, persisted.bestScore)
+        assertEquals(1_800_000_100_000L, persisted.masteredAt)
+        assertNull(reopened.recordItalianCourseAttempt("unknown_lesson", 3, 3))
+    }
+
+    @Test
+    fun courseMasteryIsIncludedInLearningOnlyBackupAndRestoredWithoutChatHistory() {
+        store.add("user", "private chat must not be in learning backup")
+        store.recordItalianCourseAttempt("a1_u1", 3, 3, 1_800_000_000_000L)
+        val snapshot = store.exportLearningSnapshotForBackup()
+        assertTrue(snapshot.contains("italianCourseProgress"))
+        assertFalse(snapshot.contains("private chat must not be in learning backup"))
+
+        resetMemoryFilesAndKey()
+        val restored = LocalMemoryStore(context)
+        restored.restoreLearningSnapshotFromBackup(snapshot)
+
+        assertTrue(restored.italianCourseProgress().getValue("a1_u1").mastered)
+        assertTrue(restored.history().isEmpty())
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", restored.italianCourseProgress()))
+    }
+
+    @Test
+    fun learningBackupRejectsUnknownCurriculumLessonIds() {
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray())
+            .put("italianCourseProgress", JSONObject().put("fake_lesson", JSONObject()
+                .put("attempts", 1).put("bestScore", 100).put("mastered", true)))
+            .toString()
+        try {
+            store.validateLearningSnapshotForBackup(snapshot)
+            throw AssertionError("Unknown lesson IDs must not be restored")
+        } catch (_: IllegalArgumentException) {
+            // Expected: only the app's known curriculum IDs can be restored.
+        }
+    }
+
 }
