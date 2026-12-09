@@ -244,6 +244,7 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        payload.optJSONObject("italianStudyPlan")?.let(::validateStudyPlanSnapshot)
         if (payload.has("italianCourseQuizMistakes") && payload.optJSONArray("italianCourseQuizMistakes") == null) {
             throw IllegalArgumentException("课程错题备份格式无效。")
         }
@@ -495,6 +496,46 @@ class LocalMemoryStore(context: Context) {
             root.put("italianCourseProgress", existing)
         }
         writeRoot(validateRoot(root))
+    }
+
+    /** Reject malformed portable or local daily-plan state before any merge/write. */
+    private fun validateStudyPlanSnapshot(plan: JSONObject) {
+        if (plan.has("dailyMinutes")) {
+            val value = plan.get("dailyMinutes")
+            require(value is Number && value.toDouble() == value.toInt().toDouble() && value.toInt() in setOf(10, 20, 30)) {
+                "每日学习目标必须是 10、20 或 30 分钟。"
+            }
+        }
+        fun validateDate(key: String) {
+            if (!plan.has(key)) return
+            val value = plan.get(key)
+            require(value is String && (value.isEmpty() || value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) ) {
+                "学习计划日期格式无效。"
+            }
+        }
+        validateDate("dateKey")
+        validateDate("lastCompletedDate")
+        listOf("streakDays", "totalCompletedDays").forEach { key ->
+            if (plan.has(key)) {
+                val value = plan.get(key)
+                require(value is Number && value.toDouble() == value.toLong().toDouble() && value.toLong() in 0L..1_000_000L) {
+                    "学习计划累计数据无效。"
+                }
+            }
+        }
+        if (plan.has("completedTaskIds")) {
+            val tasks = plan.optJSONArray("completedTaskIds")
+                ?: throw IllegalArgumentException("每日学习任务记录格式无效。")
+            val allowed = setOf("vocabulary", "shadowing", "grammar", "roleplay")
+            require(tasks.length() <= allowed.size) { "每日学习任务数量无效。" }
+            val seen = mutableSetOf<String>()
+            for (index in 0 until tasks.length()) {
+                val value = tasks.get(index)
+                require(value is String && value in allowed && seen.add(value)) {
+                    "每日学习任务标识无效或重复。"
+                }
+            }
+        }
     }
 
     private fun JSONArray?.toStringSet(): Set<String> {
@@ -1921,11 +1962,7 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
-        root.optJSONObject("italianStudyPlan")?.let { plan ->
-            if (plan.has("completedTaskIds") && plan.optJSONArray("completedTaskIds") == null) {
-                throw IllegalStateException("每日学习任务记录格式无效")
-            }
-        }
+        root.optJSONObject("italianStudyPlan")?.let(::validateStudyPlanSnapshot)
         // Iteration 28 could legitimately persist either collection before the other
         // existed. Normalize absent arrays while preserving compatibility with v1 files.
         val messages = root.optJSONArray("messages") ?: JSONArray().also { root.put("messages", it) }
