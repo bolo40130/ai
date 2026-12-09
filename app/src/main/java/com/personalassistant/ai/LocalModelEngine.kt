@@ -46,6 +46,7 @@ class LocalModelEngine(context: Context) {
 
     @Volatile private var learningModeEnabled = false
     @Volatile private var learningFocus = "餐厅工作"
+    @Volatile private var learningLevel = "A1"
 
     @Volatile var isReady: Boolean = false
         private set
@@ -64,10 +65,12 @@ class LocalModelEngine(context: Context) {
         enabled: Boolean,
         focus: String,
         memoryContext: String = "",
+        level: String = "A1",
         onStatus: (String) -> Unit = {}
     ) {
         learningModeEnabled = enabled
         learningFocus = ItalianLearningPolicy.normalizeTopic(focus)
+        learningLevel = ItalianLearningLevel.normalize(level)
         try {
             worker.execute {
             if (closeRequested.get()) {
@@ -198,7 +201,7 @@ class LocalModelEngine(context: Context) {
             ConversationConfig(
                 systemInstruction = Contents.of(
                     ItalianLearningPolicy.systemInstruction(
-                        learningModeEnabled, learningFocus
+                        learningModeEnabled, learningFocus, learningLevel
                     )
                 )
             )
