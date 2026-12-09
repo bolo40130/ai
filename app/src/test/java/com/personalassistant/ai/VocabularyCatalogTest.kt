@@ -79,7 +79,10 @@ class VocabularyCatalogTest {
             "mancare" to mapOf("缺少" to "manca un documento", "想念" to "manca la mia famiglia"),
             "sostenere" to mapOf("支持" to "Sostengo questa proposta", "主张；认为" to "sostiene che"),
             "riconoscere" to mapOf("承认" to "Riconosco di aver", "认出；辨认" to "Riconosco la sua voce"),
-            "prevedere" to mapOf("规定" to "Il contratto prevede", "预料/计划" to "prevedono pioggia")
+            "prevedere" to mapOf("规定" to "Il contratto prevede", "预料/计划" to "prevedono un aumento"),
+            "provare" to mapOf("试穿" to "provare questa giacca", "尝试" to "provare un metodo"),
+            "esperienza" to mapOf("经历" to "bella esperienza", "经验" to "molta esperienza"),
+            "raggiungere" to mapOf("达成" to "raggiungere il mio obiettivo", "到达" to "raggiunge Roma")
         )
         expected.forEach { (italian, senses) ->
             val cards = VocabularyCatalog.entries.filter {
