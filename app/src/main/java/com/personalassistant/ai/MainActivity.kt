@@ -4696,7 +4696,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runMemoryTask(
                                 operation = { memoryStore.recordItalianCourseAttempt(lesson.id, nextCorrect, total) },
                                 onSuccess = { result ->
-                                    val percent = (nextCorrect * 100.0 / total).toInt()
+                                    val percent = (nextCorrect * 100 + total / 2) / total
                                     val passed = result?.mastered == true
                                     AlertDialog.Builder(this)
                                         .setTitle(if (passed) "本课已掌握" else "继续巩固")
