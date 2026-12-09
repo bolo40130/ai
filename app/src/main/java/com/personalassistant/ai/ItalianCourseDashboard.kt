@@ -27,7 +27,7 @@ object ItalianCourseDashboard {
             stageProgress[lesson.id].orEmpty().size.coerceAtMost(ItalianLessonStage.values().size)
         }
         return ItalianCourseDashboardStats(
-            masteredLessons = lessons.count { progress[it.id]?.mastered == true },
+            masteredLessons = ItalianCurriculum.masteredPrefixLength(progress),
             totalLessons = lessons.size,
             attemptedLessons = attempted.size,
             totalAttempts = validProgress.sumOf { it.attempts.coerceAtLeast(0) },
