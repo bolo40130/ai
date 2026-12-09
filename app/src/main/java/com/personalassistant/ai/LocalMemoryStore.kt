@@ -119,6 +119,23 @@ class LocalMemoryStore(context: Context) {
             }
             snapshot.put("italianLessonStageProgress", safeRecords)
         }
+        root.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val safeRecords = JSONObject()
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                if (ItalianCurriculum.lessons.none { it.id == id }) continue
+                val stages = records.optJSONArray(id) ?: continue
+                val safeStages = JSONArray()
+                val seenStages = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    if (ItalianLessonStage.values().any { it.name == stage } && seenStages.add(stage)) safeStages.put(stage)
+                }
+                safeRecords.put(id, safeStages)
+            }
+            snapshot.put("italianLessonStageStarted", safeRecords)
+        }
         root.optJSONObject("italianCourseProgress")?.let { records ->
             val safeRecords = JSONObject()
             val keys = records.keys()
@@ -160,7 +177,7 @@ class LocalMemoryStore(context: Context) {
         require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
         val keys = payload.keys()
         while (keys.hasNext()) {
-            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress", "italianLessonStageProgress")) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress", "italianLessonStageProgress", "italianLessonStageStarted")) {
                 "学习备份包含不允许的数据字段。"
             }
         }
@@ -191,6 +208,24 @@ class LocalMemoryStore(context: Context) {
             while (planKeys.hasNext()) {
                 require(planKeys.next() in allowedPlanKeys) {
                     "学习计划包含不允许的备份字段。"
+                }
+            }
+        }
+        if (payload.has("italianLessonStageStarted") && payload.optJSONObject("italianLessonStageStarted") == null) {
+            throw IllegalArgumentException("课程阶段开始记录格式无效。")
+        }
+        payload.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段开始记录包含未知课程。" }
+                val stages = records.optJSONArray(id) ?: throw IllegalArgumentException("课程阶段开始记录格式无效。")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段开始记录数量无效。" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复。" }
+                    require(ItalianLessonStage.values().take(index).all { it.name in seen } || stage == ItalianLessonStage.ORIENTATION.name) { "课程阶段开始记录不能跳过前置环节。" }
                 }
             }
         }
@@ -272,6 +307,19 @@ class LocalMemoryStore(context: Context) {
         mergedCards.forEach { boundedCards.put(it) }
         root.put("vocabulary", boundedCards)
         payload.optJSONObject("italianStudyPlan")?.let { root.put("italianStudyPlan", it) }
+        payload.optJSONObject("italianLessonStageStarted")?.let { imported ->
+            val existing = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+            val keys = imported.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val combined = LinkedHashSet<String>()
+                listOfNotNull(existing.optJSONArray(id), imported.optJSONArray(id)).forEach { array ->
+                    for (index in 0 until array.length()) combined.add(array.optString(index))
+                }
+                existing.put(id, JSONArray().also { array -> combined.forEach(array::put) })
+            }
+            root.put("italianLessonStageStarted", existing)
+        }
         payload.optJSONObject("italianLessonStageProgress")?.let { imported ->
             val existing = root.optJSONObject("italianLessonStageProgress") ?: JSONObject()
             val keys = imported.keys()
@@ -1551,6 +1599,24 @@ class LocalMemoryStore(context: Context) {
         }
         if (root.has("italianStudyPlan") && root.optJSONObject("italianStudyPlan") == null) {
             throw IllegalStateException("意大利语主动学习计划格式无效")
+        }
+        if (root.has("italianLessonStageStarted") && root.optJSONObject("italianLessonStageStarted") == null) {
+            throw IllegalStateException("课程阶段开始记录格式无效")
+        }
+        root.optJSONObject("italianLessonStageStarted")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "阶段开始记录包含未知课程" }
+                val stages = records.optJSONArray(id) ?: throw IllegalStateException("课程阶段开始记录格式无效")
+                require(stages.length() <= ItalianLessonStage.values().size) { "课程阶段开始记录数量超出上限" }
+                val seen = mutableSetOf<String>()
+                for (index in 0 until stages.length()) {
+                    val stage = stages.optString(index)
+                    require(ItalianLessonStage.values().any { it.name == stage } && seen.add(stage)) { "课程阶段开始标识无效或重复" }
+                    require(ItalianLessonStage.values().take(index).all { it.name in seen } || stage == ItalianLessonStage.ORIENTATION.name) { "课程阶段开始记录不能跳过前置环节" }
+                }
+            }
         }
         if (root.has("italianLessonStageProgress") && root.optJSONObject("italianLessonStageProgress") == null) {
             throw IllegalStateException("课程阶段进度格式无效")
