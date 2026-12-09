@@ -4652,7 +4652,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
             .setMessage(message)
             .setPositiveButton("开始本课") { _, _ ->
-                chatTabButton.performClick()
+                navigateToChatTab()
                 input.setText("${lesson.lessonPrompt}\n我的当前学习设置为 ${lesson.level}，请按这个等级教学。")
                 input.setSelection(input.text.length)
                 engineStatus.text = "课程内容已准备好。点击发送开始学习；课程完成后可返回课程地图进行小测。"
@@ -4895,7 +4895,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             showDueVocabulary()
                         }
                         task.id == "vocabulary" -> {
-                            chatTabButton.performClick()
+                            navigateToChatTab()
                             input.setText(task.starterPrompt)
                             input.setSelection(input.text.length)
                             engineStatus.text = "已载入当前课程的词汇练习。点击发送开始学习，学到的表达会自动进入词库。"
