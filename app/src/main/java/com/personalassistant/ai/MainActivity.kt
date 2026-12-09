@@ -6274,7 +6274,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val exampleContext = TextView(this).apply {
-            text = "语境例句 · ESEMPIO\\n${card.example}"
+            text = "语境例句 · ESEMPIO\n${card.example}"
             textSize = 14f
             setTextColor(0xFF557064.toInt())
             gravity = Gravity.CENTER
