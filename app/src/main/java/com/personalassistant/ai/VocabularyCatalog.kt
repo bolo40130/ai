@@ -538,5 +538,29 @@ object VocabularyCatalog {
         word(VocabularyLevel.B2,VocabularyCategory.EXPRESSIONS,"da un lato… dall'altro…","一方面……另一方面……","Da un lato capisco le ragioni, dall'altro vedo alcuni rischi.","固定表达",115)
         word(VocabularyLevel.B1,VocabularyCategory.CONNECTORS,"secondo","根据；按照","Secondo il programma, la riunione inizierà alle nove.","介词",116)
 
+
+        // Vocabulary required by the expanded A1-A2 practical lessons.
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"uova","鸡蛋（复数）","Compro sei uova al supermercato.","名词，复数形式",147)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"chilo","公斤","Vorrei un chilo di pomodori.","名词",148)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"allergia","过敏","Ho un'allergia alle nocciole.","名词",149)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"iniziare","开始","Il mio turno inizia alle otto.","动词",150)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"finire","结束","Finisco di lavorare alle cinque.","动词",151)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"riscaldamento","暖气；供暖","In inverno accendiamo il riscaldamento.","名词",152)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"ascensore","电梯","L'edificio ha un ascensore.","名词",153)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"partire","出发","Il treno parte alle sette e venti.","动词",129)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"mansione","工作职责","La mia mansione principale è accogliere i clienti.","名词",130)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"consegna","交付；截止时间","La consegna del progetto è venerdì.","名词",131)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"urgente","紧急的","È una richiesta urgente.","形容词",132)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"aiutare","帮助","Puoi aiutarmi con questa attività?","动词",133)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"riunione","会议","La riunione comincia alle dieci.","名词",134)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"nuvoloso","多云的","Domani il cielo sarà nuvoloso.","形容词",135)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"temporale","雷雨；雷暴","Durante il temporale restiamo a casa.","名词",136)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"passeggiata","散步","Dopo cena facciamo una passeggiata.","名词",137)
+        word(VocabularyLevel.A2,VocabularyCategory.ADJECTIVES,"libero","有空的；自由的","Sei libero sabato pomeriggio?","形容词",138)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"chiamata","电话；来电","Ho ricevuto una chiamata dal collega.","名词",139)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"richiamare","回电话","La richiamo nel pomeriggio.","动词",140)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"ripetere","重复","Può ripetere il numero, per favore?","动词",141)
+        word(VocabularyLevel.A2,VocabularyCategory.ADVERBS,"lentamente","慢慢地","Può parlare più lentamente?","副词",142)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"cameriere/a","服务员","Il cameriere porta il menù al tavolo.","名词",154)
     }
 }
