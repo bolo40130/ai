@@ -9,9 +9,9 @@ package com.personalassistant.ai
 object VocabularyCatalog {
     val entries: List<VocabularyCard> = buildList {
         fun word(level: VocabularyLevel, category: VocabularyCategory, italian: String, chinese: String,
-                 example: String, part: String, rank: Int) {
+                 example: String, part: String, rank: Int, idSuffix: String = "") {
             add(VocabularyCard(
-                id = "cefr_${level.name}_${italian.lowercase().replace(Regex("[^a-z0-9]+"), "_")}",
+                id = "cefr_${level.name}_${italian.lowercase().replace(Regex("[^a-z0-9]+"), "_")}${idSuffix}",
                 italian = italian, chinese = chinese, example = example,
                 createdAt = 0L, dueAt = 0L, intervalDays = 0, repetitions = 0,
                 lapses = 0, easeFactor = 2.5, level = level.name, category = category.name,
@@ -23,7 +23,10 @@ object VocabularyCatalog {
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"scuola","学校","La scuola è vicina a casa.","名词",2)
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"lavoro","工作","Oggi vado al lavoro.","名词",3)
         word(VocabularyLevel.A1,VocabularyCategory.DAILY,"acqua","水","Vorrei un bicchiere d'acqua.","名词",4)
-        word(VocabularyLevel.A1,VocabularyCategory.DAILY,"tempo","时间；天气","Non ho molto tempo.","名词",5)
+        // Keep the two common senses separate: the example supplies the context.
+        // Preserve the original time-sense ID so existing review history migrates in place.
+        word(VocabularyLevel.A1,VocabularyCategory.DAILY,"tempo","时间","Non ho molto tempo.","名词",5)
+        word(VocabularyLevel.A1,VocabularyCategory.DAILY,"tempo","天气","Che tempo fa oggi? Oggi c'è il sole.","名词",5,idSuffix = "_weather")
         word(VocabularyLevel.A1,VocabularyCategory.VERBS,"essere","是；处于","Sono italiano.","动词",6)
         word(VocabularyLevel.A1,VocabularyCategory.VERBS,"avere","有","Ho venticinque anni.","动词",7)
         word(VocabularyLevel.A1,VocabularyCategory.VERBS,"fare","做；制作","Che cosa fai oggi?","动词",8)
