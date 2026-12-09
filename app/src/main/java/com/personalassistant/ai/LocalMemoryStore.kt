@@ -778,6 +778,23 @@ class LocalMemoryStore(context: Context) {
         }.toSet()
     }
 
+    /** Read completed stages for every known lesson without exposing raw storage data. */
+    @Synchronized
+    fun italianLessonStageProgress(): Map<String, Set<ItalianLessonStage>> {
+        val records = readRoot().optJSONObject("italianLessonStageProgress") ?: return emptyMap()
+        val result = LinkedHashMap<String, Set<ItalianLessonStage>>()
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val lessonId = keys.next()
+            if (ItalianCurriculum.lessons.none { it.id == lessonId }) continue
+            val stages = records.optJSONArray(lessonId) ?: continue
+            result[lessonId] = (0 until stages.length()).mapNotNull { index ->
+                ItalianLessonStage.values().firstOrNull { it.name == stages.optString(index) }
+            }.toSet()
+        }
+        return result
+    }
+
     /**
      * Persist a stage only after the learner explicitly confirms completion.
      * Repeated taps are idempotent and do not alter quiz mastery.
