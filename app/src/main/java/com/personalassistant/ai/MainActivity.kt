@@ -7043,6 +7043,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
                             updateVoiceStatusFromAsr()
                         }
+                    },
+                    onCaptureReleased = {
+                        // This callback runs only after AudioRecord, effects and focus
+                        // are released and captureActive has been cleared.
+                        mainHandler.post {
+                            if (!activityDestroyed) {
+                                restoreAsrInputButtonIfIdle()
+                                refreshAsrRuntimeStatus()
+                                scheduleOfflineAsrIdleEviction()
+                            }
+                        }
                     }
                 )
                 refreshAsrRuntimeStatus()
