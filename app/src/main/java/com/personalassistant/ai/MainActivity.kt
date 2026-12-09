@@ -2428,8 +2428,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingTtsModelLoadRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else installTtsModels(grantedLease)
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // Keep the auto-load flag set; onResume will request the lease again.
+                            grantedLease.close()
+                        } else installTtsModels(grantedLease)
                     }
                 },
                 onRejected = {
@@ -2673,7 +2675,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingTtsModelLoadRequest = null
-                        if (activityDestroyed) {
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // Keep the auto-load flag set; onResume will request the lease again.
                             grantedLease.close()
                         } else {
                             loadNativeTtsModels(backbone, decoder, grantedLease)
@@ -2711,7 +2714,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.TTS,
             onReady = {
-                if (activityDestroyed) {
+                if (activityDestroyed || !asrActivityForeground) {
+                    // Runtime preparation may finish after onStop; defer native loading until onResume.
                     nativeTtsLoadInProgress = false
                     loadLease.close()
                 } else if (!ModelPerformanceAdvisor.canStartTtsLoad(captureModelDeviceSnapshot())) {
@@ -2765,9 +2769,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             // Publish readiness before releasing the gate so queued TTS
                             // work cannot observe a stale runtime state.
                             nativeTtsReady = result
-                            if (activityDestroyed && result) {
+                            if ((activityDestroyed || !asrActivityForeground) && result) {
+                                // Do not keep a newly loaded runtime resident if the Activity
+                                // went to background while native loading was in progress.
                                 val released = runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }.isSuccess
                                 nativeTtsReady = !released
+                                if (!activityDestroyed) {
+                                    voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                                }
+                            } else if (activityDestroyed || !asrActivityForeground) {
+                                if (!activityDestroyed) {
+                                    voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                                }
                             } else {
                                 voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             }
