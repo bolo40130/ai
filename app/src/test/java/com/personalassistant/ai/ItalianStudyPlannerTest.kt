@@ -63,4 +63,16 @@ class ItalianStudyPlannerTest {
         val next=Calendar.getInstance().apply { timeInMillis=now; add(Calendar.DAY_OF_YEAR,1) }.timeInMillis
         assertTrue(ItalianStudyPlanner.dateKey(now)!=ItalianStudyPlanner.dateKey(next))
     }
+    @Test fun dailyTasksFollowTheNextUnlockedCourseLesson() {
+        val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
+        val lesson = ItalianCurriculum.lessons.first()
+        val linked = ItalianStudyPlanner.withCurriculumLesson(base, lesson)
+        assertTrue(linked.tasks.first { it.id == "vocabulary" }.starterPrompt.contains(lesson.title))
+        assertTrue(linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains(lesson.patterns.first()))
+        assertTrue(linked.tasks.first { it.id == "grammar" }.starterPrompt.contains(lesson.grammarFocus))
+        assertTrue(linked.tasks.first { it.id == "roleplay" }.starterPrompt.contains(lesson.theme))
+        assertEquals(base.map { it.id }, linked.tasks.map { it.id })
+        assertEquals(base.map { it.minutes }, linked.tasks.map { it.minutes })
+    }
+
 }
