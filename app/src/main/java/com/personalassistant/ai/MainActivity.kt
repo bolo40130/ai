@@ -938,10 +938,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         }
-        learningControls.addView(learningLevelButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
+        // Keep the level selector on its own row so Chinese labels remain readable
+        // on narrow phones instead of squeezing three controls into one line.
         toolsContent.addView(learningControls)
+        toolsContent.addView(learningLevelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+        })
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
