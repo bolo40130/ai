@@ -65,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var learningModeButton: Button
     private lateinit var learningFocusButton: Button
+    private lateinit var learningLevelButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
@@ -85,6 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
+    private var learningLevel = "A1"
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
@@ -473,6 +475,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
         asrMode = runCatching { SpeechRecognitionMode.valueOf(asrPrefs.getString("mode", SpeechRecognitionMode.AUTO_MIXED.name) ?: SpeechRecognitionMode.AUTO_MIXED.name) }.getOrDefault(SpeechRecognitionMode.AUTO_MIXED)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
+        learningLevel = ItalianLearningLevel.normalize(learningPrefs.getString("level", "A1"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
         localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
@@ -903,6 +906,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        learningLevelButton = Button(this).apply {
+            text = "等级：$learningLevel"
+            contentDescription = "选择意大利语教师教学等级 A1、A2、B1 或 B2"
+            setOnClickListener {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                    (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                    memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                ) {
+                    engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
+                    return@setOnClickListener
+                }
+                val levels = ItalianLearningLevel.ALL.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习等级")
+                    .setItems(levels) { _, which ->
+                        learningLevel = ItalianLearningLevel.normalize(levels[which])
+                        learningPrefs.edit().putString("level", learningLevel).apply()
+                        text = "等级：$learningLevel"
+                        engineStatus.text = "已保存学习等级 $learningLevel；后续 AI 教学将按该等级调整解释和练习难度。"
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        learningControls.addView(learningLevelButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         toolsContent.addView(learningControls)
@@ -3687,7 +3717,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
-                learnerLevel = "A1",
+                learnerLevel = learningLevel,
                 focus = learningFocus,
                 memoryContext = memoryContext,
                 imageTask = imageAttached
