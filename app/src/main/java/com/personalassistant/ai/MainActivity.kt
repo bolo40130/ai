@@ -4529,7 +4529,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
 
-    private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
+    private fun renderItalianStudyPlan(rawPlan: ItalianStudyPlanState) {
+        // Daily exercises must use the same persisted CEFR level as the tutor.
+        val plan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
