@@ -3299,20 +3299,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) input.text.clear()
         val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
-        if (pendingLessonPrompt == message) {
+        val pendingLessonStage = if (pendingLessonPrompt == message) {
             val lessonId = lessonSessionPrefs.getString("lesson_id", null)
             val stage = lessonSessionPrefs.getString("stage", null)
                 ?.let { name -> ItalianLessonStage.values().firstOrNull { it.name == name } }
-            lessonSessionPrefs.edit().clear().apply()
-            if (lessonId != null && stage != null) {
-                runMemoryTask(
-                    operation = { memoryStore.startItalianLessonStage(lessonId, stage) },
-                    onSuccess = { engineStatus.text = "已记录“${stage.title}”学习开始；完成进度仍需你确认。" },
-                    onFailure = { engineStatus.text = "教学消息已发送，但学习开始记录失败；请稍后检查课程进度。" }
-                )
-            }
-        } else if (pendingLessonPrompt != null) {
-            lessonSessionPrefs.edit().clear().apply()
+            if (lessonId != null && stage != null) lessonId to stage else null
+        } else {
+            if (pendingLessonPrompt != null) lessonSessionPrefs.edit().clear().apply()
+            null
         }
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
@@ -3566,6 +3560,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val captureLevel = learningLevel
                 runMemoryTask(
                     operation = {
+                        // A lesson stage is considered started only after the tutor has
+                        // produced a complete, non-empty answer. Failed/cancelled requests
+                        // keep their draft and cannot unlock a false completion path.
+                        pendingLessonStage?.let { (lessonId, stage) ->
+                            memoryStore.startItalianLessonStage(lessonId, stage)
+                        }
                         memoryStore.add("assistant", complete)
                         ItalianLearningCapture.extract(complete).count { candidate ->
                             memoryStore.addVocabulary(
@@ -3579,6 +3579,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     },
                     onSuccess = { captured ->
+                        if (pendingLessonStage != null) {
+                            lessonSessionPrefs.edit().clear().apply()
+                            val stage = pendingLessonStage.second
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "AI 已完成“${stage.title}”教学回复，并记录了学习开始；环节完成仍需你确认。"
+                                }
+                            }
+                        }
                         scheduleAutomaticSummary()
                         if (captured > 0) {
                             runOnUiThread {
@@ -3702,6 +3711,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
                     else -> "联网教学请求失败：${error.message ?: "未知错误"}"
                 }
+                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                    input.setText(message)
+                }
                 replyBubble.text = if (partial.isBlank()) failureMessage else partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
@@ -3734,6 +3746,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
+                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                    input.setText(message)
+                }
                 if (partial.isNotBlank()) replyBubble.text = partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
