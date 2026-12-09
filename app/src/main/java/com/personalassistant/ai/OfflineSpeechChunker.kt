@@ -90,8 +90,11 @@ object OfflineSpeechChunker {
                 val proposedEnd = minOf(spanEnd, startFrame + maxFrames)
                 var endFrame = proposedEnd
                 if (proposedEnd < spanEnd) {
-                    val searchStart = maxOf(startFrame + maxFrames - 50, startFrame + minFrames)
-                    val searchEnd = minOf(spanEnd - 1, startFrame + maxFrames + 50)
+                    // Search only inside the current maximum-length window.
+                    // Looking beyond proposedEnd could select a later quiet frame
+                    // and silently create a chunk longer than MAX_CHUNK_MS.
+                    val searchStart = maxOf(proposedEnd - 50, startFrame + minFrames)
+                    val searchEnd = proposedEnd - 1
                     var lowest = Float.MAX_VALUE
                     for (candidate in searchStart..searchEnd) {
                         if (energy[candidate] < lowest) {
