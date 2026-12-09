@@ -65,6 +65,37 @@ class VocabularyCatalogTest {
     }
 
     @Test
+    fun commonPolysemousEntriesHaveSeparateContextualCards() {
+        val expected = mapOf(
+            "cucina" to mapOf("厨房" to "La cucina è", "烹饪；菜系" to "cucina italiana"),
+            "macchina" to mapOf("汽车" to "in macchina", "机器" to "produce caffè"),
+            "paese" to mapOf("城镇；小镇" to "piccolo paese", "国家" to "paese europeo"),
+            "ricetta" to mapOf("处方" to "Il medico", "食谱；做法" to "facile da preparare"),
+            "binario" to mapOf("站台（乘车站台）" to "parte dal binario", "铁轨；轨道" to "binario principale"),
+            "ricordare" to mapOf("记得" to "Ricordo bene", "提醒" to "Ricordami di"),
+            "piatto" to mapOf("盘子" to "Metti il piatto", "菜肴；一道菜" to "Questo piatto"),
+            "resto" to mapOf("找零" to "Ecco il suo resto", "剩余部分" to "resto del lavoro"),
+            "visita" to mapOf("就诊；体检" to "fissare una visita", "参观；拜访" to "visita al museo"),
+            "mancare" to mapOf("缺少" to "manca un documento", "想念" to "manca la mia famiglia"),
+            "sostenere" to mapOf("支持" to "Sostengo questa proposta", "主张；认为" to "sostiene che"),
+            "riconoscere" to mapOf("承认" to "Riconosco di aver", "认出；辨认" to "Riconosco la sua voce"),
+            "prevedere" to mapOf("规定" to "Il contratto prevede", "预见；预计" to "prevedono pioggia")
+        )
+        expected.forEach { (italian, senses) ->
+            val cards = VocabularyCatalog.entries.filter {
+                VocabularyAnswer.normalize(it.italian) == italian
+            }
+            assertEquals("$italian should have one card per distinct sense", senses.size, cards.size)
+            senses.forEach { (meaning, exampleFragment) ->
+                val card = cards.single { it.chinese == meaning }
+                assertTrue("$italian / $meaning has the wrong context example",
+                    card.example.contains(exampleFragment, ignoreCase = true))
+                assertTrue("$italian / $meaning needs a distinct stable ID", card.id.isNotBlank())
+            }
+        }
+    }
+
+    @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
         assertEquals("ciononostante", entry.italian)
