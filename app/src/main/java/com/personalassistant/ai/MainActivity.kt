@@ -6651,6 +6651,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toggleOfflineAsrRecording()
     }
 
+    private fun restoreAsrInputButtonIfIdle() {
+        if (activityDestroyed || !::speechInputButton.isInitialized) return
+        if (!voiceConversationTurnActive && !asrBusy && !asrRecorder.isCaptureActive() && pendingAsrRequest == null) {
+            speechInputButton.isEnabled = true
+            speechInputButton.text = "🎙 语音对话"
+        }
+    }
+
     private fun updateVoiceStatusFromAsr() {
         if (voiceConversationTurnActive && ::asrStatus.isInitialized && ::engineStatus.isInitialized) {
             engineStatus.text = asrStatus.text
@@ -6904,6 +6912,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 asrFocusLost = false
                             }
                             finishVoiceConversationTurn()
+                            restoreAsrInputButtonIfIdle()
+                            refreshAsrRuntimeStatus()
                         }
                     }
                     return@start
@@ -7023,6 +7033,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                                 updateVoiceStatusFromAsr()
                                 finishVoiceConversationTurn()
+                                restoreAsrInputButtonIfIdle()
+                                refreshAsrRuntimeStatus()
                             }
                         }
                     },
