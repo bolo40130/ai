@@ -1,5 +1,7 @@
 package com.personalassistant.ai
 
+import java.io.File
+
 /**
  * Process-wide guards for file operations that must not overlap Activity recreation.
  * Actual work remains serialized on the memory / verification executors.
@@ -20,6 +22,17 @@ internal object AppStorageCoordinator {
     @Volatile var nativeTtsLoadInProgress: Boolean = false
     @Volatile var asrModelInstallInProgress: Boolean = false
     @Volatile var asrModelInstallStatus: String = ""
+
+    // Keep the manager process-scoped: an Activity recreation must retain the
+    // same cancellation registry as the worker performing the active download.
+    @Volatile private var sharedAsrModelManager: OfflineAsrModelManager? = null
+
+    @Synchronized
+    fun asrModelManager(modelDirectory: File): OfflineAsrModelManager {
+        return sharedAsrModelManager ?: OfflineAsrModelManager(modelDirectory).also {
+            sharedAsrModelManager = it
+        }
+    }
 
     @Synchronized
     fun beginRestoreRecovery(): Boolean {
