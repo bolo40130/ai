@@ -19,10 +19,10 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 
 ### B. Vocabulary and fixed-expression library
 - Curated high-frequency Italian words and multi-word expressions, organized by CEFR level and useful categories. The 1.1 delivery catalog covers A1, A2, B1 and B2 only.
-- Target: approximately 700 quality-checked A1–B2 entries for the 1.1 delivery scope. This is a target, not a claim about the current catalog count.
+- There is no fixed vocabulary-count target or upper limit for 1.1. The required catalog size is determined by the actual vocabulary and fixed expressions needed to teach the complete A1–B2 curriculum effectively. Add as many entries as the lessons genuinely require; do not stop at 700, and do not pad the catalog with unrelated or low-value entries merely to reach a number.
 - C1/C2 vocabulary expansion is reserved for 1.2+. The vocabulary data model and validation should avoid unnecessary assumptions that B2 is the permanent maximum, so future C1/C2 entries can be added without redesign. Do not add C1/C2 vocabulary as a 1.1 scope requirement.
 - Entries should include Chinese meanings and natural Italian example sentences; retain part-of-speech/category and level information.
-- Avoid duplicates, incorrect translations and padding entries merely to reach the target.
+- Every lesson's required vocabulary and teachable fixed expressions must be represented in the catalog or resolved through an explicit, reliable lemma/inflection alias. Course coverage—not an arbitrary total—is the acceptance criterion. Avoid duplicates, incorrect translations, irrelevant expansion and gaps between lesson content and reviewable vocabulary.
 
 ### C. Automatic learning capture
 - During relevant Italian learning, translation, practical lookup and conversation, identify useful Italian words and fixed expressions and offer/record them in the appropriate level/category.
@@ -84,9 +84,9 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Tests for vocabulary and curriculum content must derive their inputs from the actual catalog/curriculum data, not hard-coded totals, fixed lesson counts, or manually maintained lists of every entry.
 - Vocabulary tests must dynamically validate every entry's required fields, allowed CEFR level, normalized-headword uniqueness, valid category/part of speech, non-empty Chinese meaning and natural Italian example, and any rank/identifier constraints that the data model requires.
 - Per-level totals and overall totals must be calculated from the current data. Do not assert that the catalog must contain exactly 470, 505, 700, or any other fixed number. Growth beyond the target must not fail functional tests.
-- The approximately 700-entry 1.1 target is a separate progress/acceptance metric, not a brittle exact-count unit test. Report current totals and A1/A2/B1/B2 distribution from the catalog at validation time.
+- There is no 700-entry target, minimum or maximum. Report current totals and A1/A2/B1/B2 distribution as descriptive progress information only; acceptance depends on complete, high-quality coverage of actual course vocabulary and expressions.
 - Curriculum tests must enumerate the actual lesson collection to validate lesson identity/order, supported levels, required learning content, prerequisite/unlock behavior and vocabulary references. Adding lessons must not require rewriting a test's fixed lesson-count expectation.
-- Course-to-catalog coverage tests must derive vocabulary references from all current lessons and verify that each reference resolves to a catalog entry or an explicitly declared lemma/inflection alias. Do not maintain a second hard-coded copy of the course vocabulary list in tests.
+- Course-to-catalog coverage checks must derive vocabulary and expression references from all current lessons and verify that each required item resolves to a catalog entry or an explicitly declared lemma/inflection alias. Every item introduced as required learning content must be reviewable/capturable. Do not maintain a second hard-coded copy of the course vocabulary list in tests.
 - Cross-feature tests should validate behavior and invariants (capture → deduplicate/preserve progress → save → schedule/review → persist after restart), not the current number of words or lessons.
 - Keep release-scope assertions separate from data-integrity tests: for 1.1, report and verify A1–B2 coverage; future C1/C2 vocabulary belongs to 1.2+ and must not be required for 1.1 acceptance.
 - When the catalog or curriculum grows, existing data-driven tests should automatically cover the new entries/lessons. Update tests only when the product rules or data schema intentionally change, not merely because counts increase.
@@ -118,4 +118,4 @@ This scope is frozen for the 1.1 delivery cycle. New ideas are recorded for a la
 
 ## 7. Current implementation snapshot (not acceptance claims)
 
-The current development line contains work for CEFR selection, an initial curriculum, vocabulary capture, spaced review integration and vocabulary expansion. A later vocabulary feature branch has reported 505 entries, with a 1.1 target of approximately 700 A1–B2 entries; that branch is not automatically equivalent to an integrated/released catalog. The 16-lesson curriculum is an initial scaffold. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
+The current development line contains work for CEFR selection, an initial curriculum, vocabulary capture, spaced review integration and vocabulary expansion. A vocabulary feature branch has reported 505 entries; this is only a branch-level snapshot, not an integrated/released count or a target. The 16-lesson curriculum is an initial scaffold. Vocabulary growth must follow the actual complete A1–B2 course requirements, not a preset count. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
