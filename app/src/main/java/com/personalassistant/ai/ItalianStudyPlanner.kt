@@ -70,7 +70,7 @@ object ItalianStudyPlanner {
         val tasks = plan.tasks.map { task ->
             when (task.id) {
                 "vocabulary" -> task.copy(
-                    description = task.description + " 当前难度：$levelLabel。",
+                    description = "按 $levelLabel 水平学习今天主题中的高频词，理解词义、词性和实际用法。",
                     starterPrompt = "请按 $levelLabel 水平完成今天的意大利语词汇学习。围绕今天的主题给出 3 个符合该等级的高频词或短语，附中文释义、词性和自然短例句；不要降级成 A1 内容。"
                 )
                 "shadowing" -> task.copy(
