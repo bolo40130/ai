@@ -3299,7 +3299,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) input.text.clear()
         val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
-        val pendingLessonStage = if (pendingLessonPrompt == message) {
+        val pendingLessonStage = if (ItalianLessonTeachingPlan.matchesPrompt(pendingLessonPrompt, message)) {
             val lessonId = lessonSessionPrefs.getString("lesson_id", null)
             val stage = lessonSessionPrefs.getString("stage", null)
                 ?.let { name -> ItalianLessonStage.values().firstOrNull { it.name == name } }
@@ -3397,7 +3397,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             },
             onFailure = {
@@ -3405,7 +3406,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             }
         )
@@ -3426,7 +3428,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
         deepSeekEnabled: Boolean = false,
-        deepSeekImage: PreparedTutorImage? = null
+        deepSeekImage: PreparedTutorImage? = null,
+        pendingLessonStage: Pair<String, ItalianLessonStage>? = null
     ) {
         engineStatus.text = when {
             deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
