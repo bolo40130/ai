@@ -37,7 +37,8 @@ class OfflineAsrRecorder(
     fun start(
         onComplete: (FloatArray) -> Unit,
         onError: (String) -> Unit,
-        onAutoStop: () -> Unit = {}
+        onAutoStop: () -> Unit = {},
+        onCaptureReleased: () -> Unit = {}
     ) {
         if (!captureActive.compareAndSet(false, true)) {
             onError("上一段录音仍在结束，请稍候再试。")
@@ -188,6 +189,7 @@ class OfflineAsrRecorder(
                 } finally {
                     captureActive.set(false)
                     if (worker === Thread.currentThread()) worker = null
+                    runCatching { onCaptureReleased() }
                 }
             }.apply {
                 name = "PersonalAI-OfflineASR-Capture"
@@ -203,6 +205,7 @@ class OfflineAsrRecorder(
             audioRecord = null
             captureActive.set(false)
             onError(error.message ?: "无法启动录音")
+            runCatching { onCaptureReleased() }
         }
     }
 
