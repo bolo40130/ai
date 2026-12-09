@@ -4655,7 +4655,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 navigateToChatTab()
                 input.setText("${lesson.lessonPrompt}\n我的当前学习设置为 ${lesson.level}，请按这个等级教学。")
                 input.setSelection(input.text.length)
-                engineStatus.text = "课程内容已准备好。点击发送开始学习；课程完成后可返回课程地图进行小测。"
+                engineStatus.text = "正在准备本课词汇复习卡片……"
+                runMemoryTask(
+                    operation = { memoryStore.ensureLessonVocabulary(lesson) },
+                    onSuccess = { count ->
+                        engineStatus.text = if (count > 0) {
+                            "本课已加入/激活 $count 个词汇复习卡片。点击发送开始学习，之后可在学习页复习。"
+                        } else {
+                            "本课词汇已在复习库中，无需重复添加。点击发送开始学习。"
+                        }
+                    },
+                    onFailure = {
+                        engineStatus.text = "课程已打开，但词汇同步失败；可以稍后在课程页重试。"
+                    }
+                )
             }
             .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
             .setNegativeButton("返回课程", null)
