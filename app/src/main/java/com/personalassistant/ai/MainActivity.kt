@@ -3206,7 +3206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 tutorImageExecutor.execute {
                     val recognized = runCatching {
-                        TutorOfflineOcr.recognize(applicationContext, selectedTutorImage.bytes)
+                        TutorOfflineOcr.recognize(selectedTutorImage.bytes)
                     }.getOrElse { error ->
                         android.util.Log.w("TutorOfflineOcr", "On-device OCR failed; continuing with visual tutor.", error)
                         ""
