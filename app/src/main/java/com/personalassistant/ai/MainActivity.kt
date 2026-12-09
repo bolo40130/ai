@@ -4558,14 +4558,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showItalianCurriculum() {
         runMemoryTask(
-            operation = { memoryStore.italianCourseProgress() to memoryStore.italianLessonStageProgress() },
-            onSuccess = { (progress, stageProgress) -> renderItalianCurriculum(progress, stageProgress) }
+            operation = {
+                val progress = memoryStore.italianCourseProgress()
+                val stageProgress = memoryStore.italianLessonStageProgress()
+                val unresolvedMistakes = memoryStore.italianCourseQuizMistakes().size
+                Triple(progress, stageProgress, ItalianCourseDashboard.calculate(progress, unresolvedMistakes, stageProgress))
+            },
+            onSuccess = { (progress, stageProgress, dashboard) -> renderItalianCurriculum(progress, stageProgress, dashboard) }
         )
     }
 
     private fun renderItalianCurriculum(
         progress: Map<String, ItalianCourseProgress>,
-        stageProgress: Map<String, Set<ItalianLessonStage>>
+        stageProgress: Map<String, Set<ItalianLessonStage>>,
+        dashboard: ItalianCourseDashboardStats
     ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val scroll = ScrollView(this)
@@ -4573,21 +4579,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(12))
         }
-        val mastered = ItalianCurriculum.lessons.count { progress[it.id]?.mastered == true }
+        val mastered = dashboard.masteredLessons
         content.addView(TextView(this).apply {
-            text = "已掌握 $mastered / ${ItalianCurriculum.lessons.size} 课 · 总进度 ${ItalianCurriculum.progressPercent(progress)}%"
+            text = "已掌握 $mastered / ${dashboard.totalLessons} 课 · 总进度 ${dashboard.progressPercent}%"
             textSize = 14f
             setTextColor(0xFF246A51.toInt())
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "测验 ${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课 · 平均最佳成绩 ${dashboard.averageBestScore}%"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "待复习课程错题 ${dashboard.unresolvedMistakes} 道 · 教学环节 ${dashboard.completedStages}/${dashboard.totalStages}"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(12))
         })
         listOf("A1", "A2", "B1", "B2").forEach { level ->
+            val levelLessons = ItalianCurriculum.lessons.filter { it.level == level }
+            val levelMastered = levelLessons.count { progress[it.id]?.mastered == true }
             content.addView(TextView(this).apply {
-                text = when (level) {
-                    "A1" -> "A1 · 入门基础"
-                    "A2" -> "A2 · 日常交流"
-                    "B1" -> "B1 · 独立表达"
-                    else -> "B2 · 深入沟通"
-                }
+                text = "$level · 已掌握 $levelMastered/${levelLessons.size}"
                 textSize = 17f
                 setTextColor(0xFF20533D.toInt())
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
