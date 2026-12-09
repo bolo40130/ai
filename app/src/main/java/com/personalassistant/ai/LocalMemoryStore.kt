@@ -232,6 +232,12 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        if (payload.has("italianStudyPlan") && payload.optJSONObject("italianStudyPlan") == null) {
+            throw IllegalArgumentException("学习计划备份格式无效。")
+        }
+        if (payload.has("italianCourseProgress") && payload.optJSONObject("italianCourseProgress") == null) {
+            throw IllegalArgumentException("课程进度备份格式无效。")
+        }
         payload.optJSONObject("italianStudyPlan")?.let { plan ->
             val allowedPlanKeys = setOf(
                 "dailyMinutes", "dateKey", "completedTaskIds",
@@ -250,9 +256,25 @@ class LocalMemoryStore(context: Context) {
         }
         payload.optJSONArray("italianCourseQuizMistakes")?.let { mistakes ->
             require(mistakes.length() <= ItalianCourseQuizMistakePolicy.MAX_RETAINED_MISTAKES) { "课程错题数量超出上限。" }
+            val allowedMistakeKeys = setOf("id", "lessonId", "questionIndex", "prompt", "selectedAnswer", "correctAnswer", "explanation", "timestamp", "resolved")
             val ids = mutableSetOf<String>()
             for (index in 0 until mistakes.length()) {
                 val item = mistakes.optJSONObject(index) ?: throw IllegalArgumentException("课程错题格式无效。")
+                val mistakeKeys = item.keys()
+                while (mistakeKeys.hasNext()) {
+                    require(mistakeKeys.next() in allowedMistakeKeys) { "课程错题包含不允许的字段。" }
+                }
+                require(item.opt("id") is String && item.opt("lessonId") is String &&
+                    item.opt("selectedAnswer") is String) { "课程错题关键字段类型无效。" }
+                if (item.has("questionIndex")) {
+                    val value = item.get("questionIndex")
+                    require(value is Number && value.toDouble() == value.toInt().toDouble()) { "课程错题题目编号格式无效。" }
+                }
+                if (item.has("timestamp")) {
+                    val value = item.get("timestamp")
+                    require(value is Number && value.toDouble() == value.toLong().toDouble() && value.toLong() >= 0L) { "课程错题时间格式无效。" }
+                }
+                if (item.has("resolved")) require(item.get("resolved") is Boolean) { "课程错题掌握状态格式无效。" }
                 val id = item.optString("id")
                 val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == item.optString("lessonId") }
                     ?: throw IllegalArgumentException("课程错题引用了未知课程。")
@@ -319,11 +341,20 @@ class LocalMemoryStore(context: Context) {
             )) { "课程阶段开始记录与完成记录不一致，请检查备份后重试。" }
         }
         payload.optJSONObject("italianCourseProgress")?.let { records ->
+            val allowedProgressKeys = setOf("attempts", "bestScore", "mastered", "masteredAt", "lastAttemptAt")
             val keys = records.keys()
             while (keys.hasNext()) {
                 val id = keys.next()
                 require(ItalianCurriculum.lessons.any { it.id == id }) { "课程进度包含未知课程。" }
                 val item = records.optJSONObject(id) ?: throw IllegalArgumentException("课程进度格式无效。")
+                val itemKeys = item.keys()
+                while (itemKeys.hasNext()) {
+                    require(itemKeys.next() in allowedProgressKeys) { "课程进度包含不允许的字段。" }
+                }
+                listOf("attempts", "bestScore").forEach { key ->
+                    val value = item.opt(key)
+                    require(value is Number && value.toDouble() == value.toInt().toDouble()) { "课程测验数值格式无效。" }
+                }
                 require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效。" }
                 require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效。" }
                 if (item.has("mastered")) {
