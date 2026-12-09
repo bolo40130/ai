@@ -77,6 +77,46 @@ object ItalianCurriculum {
                 q("“向左转”是？", listOf("Giri a destra.", "Giri a sinistra.", "Vada dritto."), 1, "a sinistra 表示向左；a destra 表示向右。"),
                 q("“一直直走”是？", listOf("Sempre dritto.", "Sempre dietro.", "A destra."), 0, "sempre dritto 表示一直直走。")
             )),
+        lesson("a1_u5", "A1", 5, "超市购物与数量", "在超市寻找商品、询问数量和价格",
+            listOf("识别常见食品和日用品", "询问数量与价格", "使用简单数量表达完成购物"),
+            "部分冠词、数量表达、quanto/quanta、礼貌请求",
+            listOf("latte — 牛奶", "uova — 鸡蛋", "frutta — 水果", "chilo — 公斤", "prezzo — 价格"),
+            listOf("Vorrei mezzo chilo di… — 我想要半公斤……", "Quanto viene in tutto? — 一共多少钱？", "Ne prendo due. — 我要两个。"),
+            "请按 A1 教授超市购物。用货架和商品价格模拟购物，讲解数量表达、部分冠词和 ne 的初步用法；让我独立完成购物清单和结账对话。", listOf(
+                q("“半公斤苹果”是？", listOf("mezzo chilo di mele", "mezza mele", "mezzo mele"), 0, "mezzo chilo di + 名词表示半公斤……。"),
+                q("“一共多少钱？”是？", listOf("Quanto viene in tutto?", "Dove viene?", "Quanti anni hai?"), 0, "Quanto viene in tutto? 用于询问总价。"),
+                q("“我想要一些面包”更自然的是？", listOf("Vorrei del pane.", "Vorrei pane del.", "Sono pane."), 0, "del 是阳性单数部分冠词，表示一些。")
+            )),
+        lesson("a1_u6", "A1", 6, "饮食与餐桌", "描述食物偏好并在餐厅点餐",
+            listOf("说出常见食物和饮品", "表达喜欢、不喜欢和过敏", "理解简单菜单并提出点餐请求"),
+            "piacere 的基本结构、定冠词、否定句和礼貌点餐",
+            listOf("colazione — 早餐", "pranzo — 午餐", "cena — 晚餐", "verdura — 蔬菜", "allergia — 过敏"),
+            listOf("Mi piace la pasta. — 我喜欢意大利面。", "Non mangio… — 我不吃……", "Sono allergico/a a… — 我对……过敏。"),
+            "请按 A1 教授饮食与餐桌。围绕早餐、午餐和餐厅菜单练习，解释 mi piace/mi piacciono 的区别，并练习清楚说明不吃的食物或过敏情况。", listOf(
+                q("“我喜欢蔬菜”是？", listOf("Mi piace la verdura.", "Mi piacciono la verdura.", "Sono piace verdura."), 0, "verdura 在这里作单数集合名词，使用 mi piace。"),
+                q("“晚餐”是？", listOf("colazione", "cena", "pranzo"), 1, "cena 表示晚餐。"),
+                q("“我对坚果过敏”可以说？", listOf("Sono allergico/a alla frutta secca.", "Mi piace la frutta secca.", "Ho una cena secca."), 0, "essere allergico/a a 表示对……过敏。")
+            )),
+        lesson("a1_u7", "A1", 7, "工作与每日安排", "介绍职业、工作地点和简单日程",
+            listOf("介绍职业和工作地点", "说出工作时间", "描述简单的每日安排"),
+            "冠词与职业名词、现在时规则动词、时间表达",
+            listOf("cameriere/a — 服务员", "collega — 同事", "turno — 班次", "iniziare — 开始", "finire — 结束"),
+            listOf("Lavoro come… — 我从事……工作。", "Inizio alle nove. — 我九点开始。", "Oggi faccio il turno di sera. — 今天我上晚班。"),
+            "请按 A1 教授工作与每日安排。用餐厅、商店和办公室等场景介绍职业，练习工作时间和班次表达；让我介绍自己的工作日。", listOf(
+                q("“同事”是？", listOf("collega", "colazione", "biglietto"), 0, "collega 可以指男同事或女同事。"),
+                q("“我九点开始工作”是？", listOf("Inizio alle nove.", "Finisco alle nove.", "Sono nove inizio."), 0, "iniziare 的第一人称是 inizio；alle nove 表示九点。"),
+                q("“我从事服务员工作”是？", listOf("Lavoro come cameriere/a.", "Sono lavoro cameriere.", "Lavoro a cameriere."), 0, "lavorare come + 职业表示从事某种工作。")
+            )),
+        lesson("a1_u8", "A1", 8, "住房与日常服务", "描述住所并处理简单生活需求",
+            listOf("描述住所和基本家具", "说明物品位置", "询问水电网络等基本服务"),
+            "c'è/ci sono 复习、位置介词、avere bisogno di",
+            listOf("affitto — 租金；租赁", "bolletta — 账单", "riscaldamento — 暖气", "ascensore — 电梯", "guasto — 故障"),
+            listOf("L'appartamento è al secondo piano. — 公寓在二楼。", "Ho un problema con… — 我的……出了问题。", "C'è l'ascensore? — 有电梯吗？"),
+            "请按 A1 教授住房与日常服务。通过看房和报修对话练习房间、楼层、家具及基本设施；让我询问房屋条件并报告一个简单故障。", listOf(
+                q("“电梯”是？", listOf("ascensore", "riscaldamento", "affitto"), 0, "ascensore 表示电梯。"),
+                q("“我的暖气出了问题”可以说？", listOf("Ho un problema con il riscaldamento.", "Sono un riscaldamento.", "Il problema ha caldo."), 0, "avere un problema con 表示……有问题。"),
+                q("“公寓在二楼”是？", listOf("L'appartamento è al secondo piano.", "L'appartamento ha secondo.", "Sono appartamento piano."), 0, "al secondo piano 表示在二楼。")
+            )),
         lesson("a2_u1", "A2", 1, "日常安排与约时间", "安排一天、约定时间",
             listOf("描述日常作息", "询问和确认时间", "使用频率副词"),
             "反身动词现在时、时间表达、sempre/spesso/mai",
@@ -116,6 +156,46 @@ object ItalianCurriculum {
                 q("“我有一个预订”是？", listOf("Ho una prenotazione.", "Sono una prenotazione.", "Faccio prenotazione ieri."), 0, "avere una prenotazione 表示有预订。"),
                 q("“包含早餐吗？”是？", listOf("La colazione è inclusa?", "La camera è partita?", "Il conto è lontano?"), 0, "inclusa 与阴性 colazione 配合，表示包含在内。"),
                 q("“钥匙”是？", listOf("chiave", "partenza", "soggiorno"), 0, "chiave 是钥匙。")
+            )),
+        lesson("a2_u5", "A2", 5, "公共交通与出行", "购买车票、理解班次并处理出行变化",
+            listOf("询问班次、站台和车票", "说明出发与到达时间", "理解延误并询问替代方案"),
+            "直接/间接宾语代词初步、时间介词、近过去时",
+            listOf("biglietto — 车票", "binario — 站台", "ritardo — 延误", " coincidenza — 换乘", "partire — 出发"),
+            listOf("A che binario parte? — 在几号站台出发？", "Il treno è in ritardo. — 火车晚点了。", "Devo cambiare a… — 我需要在……换乘。"),
+            "请按 A2 教授公共交通。模拟在车站购票、查站台和处理晚点，练习询问替代路线；最后让我解释一次出行安排。", listOf(
+                q("“站台”是？", listOf("binario", "biglietto", "ritardo"), 0, "binario 在火车站语境中表示站台/股道。"),
+                q("“火车晚点了”是？", listOf("Il treno è in ritardo.", "Il treno ha binario.", "Il treno parte ieri."), 0, "essere in ritardo 表示晚点。"),
+                q("“我需要在佛罗伦萨换乘”是？", listOf("Devo cambiare a Firenze.", "Cambio Firenze ieri.", "Sono cambiare a Firenze."), 0, "dovere + 动词原形表达必须；cambiare a + 城市表示在某地换乘。")
+            )),
+        lesson("a2_u6", "A2", 6, "工作沟通与任务安排", "说明工作任务、请求帮助并确认安排",
+            listOf("描述正在进行的工作", "请求同事协助", "确认任务和截止时间"),
+            "stare + gerundio、dovere/potere、时间与顺序表达",
+            listOf("mansione — 工作职责", "consegna — 交付；截止", "urgente — 紧急的", "aiutare — 帮助", "riunione — 会议"),
+            listOf("Di cosa ti occupi? — 你负责什么？", "Puoi darmi una mano? — 你能帮我一下吗？", "Devo finirlo entro oggi. — 我必须今天之内完成它。"),
+            "请按 A2 教授工作沟通。通过同事交接任务练习职责、请求帮助、说明紧急程度和截止时间；让我复述任务并确认下一步。", listOf(
+                q("“紧急的”是？", listOf("urgente", "comodo", "lontano"), 0, "urgente 表示紧急的。"),
+                q("“你能帮我一下吗？”是？", listOf("Puoi darmi una mano?", "Mi dai una riunione?", "Devo una mano."), 0, "dare una mano 是“帮忙”的常用表达。"),
+                q("stare + gerundio 通常表示？", listOf("正在进行的动作", "过去完成的动作", "命令"), 0, "stare + gerundio 用于强调动作正在进行。")
+            )),
+        lesson("a2_u7", "A2", 7, "天气、休闲与计划", "谈论天气、兴趣和周末活动",
+            listOf("描述天气和季节", "表达兴趣与偏好", "邀请他人并回应邀请"),
+            "天气无人称表达、piacere 复习、近未来计划",
+            listOf("nuvoloso — 多云的", "temporale — 雷雨", "passeggiata — 散步", "libero — 有空的", "invitare — 邀请"),
+            listOf("Che tempo fa? — 天气怎么样？", "Ti va di…? — 你想不想……？", "Mi piacerebbe venire. — 我很想来。"),
+            "请按 A2 教授天气与休闲计划。结合天气预报安排周末活动，练习邀请、接受和婉拒；让我和朋友商量一个备用计划。", listOf(
+                q("“雷雨”是？", listOf("temporale", "passeggiata", "nuvoloso"), 0, "temporale 表示雷雨或雷暴。"),
+                q("“你想去散步吗？”可以说？", listOf("Ti va di fare una passeggiata?", "Sei una passeggiata?", "Vai tempo passeggiata?"), 0, "Ti va di + 动词原形是自然的邀请表达。"),
+                q("“我很想来”是？", listOf("Mi piacerebbe venire.", "Mi piaceva venire ieri.", "Sono piacere venire."), 0, "mi piacerebbe 是 piacere 的条件式，表达愿望。")
+            )),
+        lesson("a2_u8", "A2", 8, "电话、消息与日常沟通", "打电话、留言并确认信息",
+            listOf("开始和结束电话交流", "请求重复或放慢语速", "留下简短消息并确认信息"),
+            "直接/间接宾语代词、礼貌命令式、间接疑问句初步",
+            listOf("chiamata — 电话；来电", "messaggio — 消息", "richiamare — 回电话", "ripetere — 重复", "lentamente — 慢慢地"),
+            listOf("Può ripetere, per favore? — 您能重复一下吗？", "Le lascio un messaggio. — 我给您留个消息。", "La richiamo più tardi. — 我晚些时候给您回电话。"),
+            "请按 A2 教授电话与消息沟通。模拟预约电话、未接来电和留言，练习礼貌请求重复与确认姓名、时间和号码；让我完成一通电话。", listOf(
+                q("“您能重复一下吗？”是？", listOf("Può ripetere, per favore?", "Puoi ripetuto?", "Ripete io?"), 0, "Può + 动词原形是对陌生人或正式场合的礼貌请求。"),
+                q("“回电话”是？", listOf("richiamare", "ripetere", "invitare"), 0, "richiamare 表示回电话。"),
+                q("“我晚些时候给您回电话”是？", listOf("La richiamo più tardi.", "Le chiamo ieri.", "Sono richiamo tardi."), 0, "La richiamo 是礼貌形式“我给您回电话”。")
             )),
         lesson("b1_u1", "B1", 1, "讲述经历与表达观点", "描述一次经历并说明感受",
             listOf("连贯讲述过去经历", "区分背景与完成事件", "表达个人看法并给出理由"),
