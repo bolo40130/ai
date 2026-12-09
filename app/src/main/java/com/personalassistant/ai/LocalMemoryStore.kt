@@ -256,9 +256,14 @@ class LocalMemoryStore(context: Context) {
                 val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == item.optString("lessonId") }
                     ?: throw IllegalArgumentException("课程错题引用了未知课程。")
                 val questionIndex = item.optInt("questionIndex", -1)
-                require(lesson.questions.getOrNull(questionIndex) != null) { "课程错题题目编号无效。" }
+                val question = lesson.questions.getOrNull(questionIndex)
+                    ?: throw IllegalArgumentException("课程错题题目编号无效。")
                 require(id.isNotBlank() && ids.add(id)) { "课程错题 ID 无效或重复。" }
-                require(item.optString("selectedAnswer") in question.options && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.options.indexOf(item.optString("selectedAnswer"))))
+                val selectedAnswer = item.optString("selectedAnswer")
+                val selectedIndex = question.options.indexOf(selectedAnswer)
+                require(selectedIndex >= 0 && ItalianCourseQuizMistakePolicy.isWrongAnswer(question, selectedIndex)) {
+                    "课程错题必须引用该题的有效错误选项。"
+                }
                 require(item.optLong("timestamp", -1L) >= 0L)
             }
         }
