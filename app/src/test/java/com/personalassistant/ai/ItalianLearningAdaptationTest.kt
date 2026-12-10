@@ -15,7 +15,8 @@ class ItalianLearningAdaptationTest {
         intervalDays = 0,
         repetitions = 0,
         lapses = lapses,
-        easeFactor = 2.5
+        easeFactor = 2.5,
+        mistakeActive = lapses >= 2
     )
 
     @Test
@@ -30,6 +31,13 @@ class ItalianLearningAdaptationTest {
         assertTrue(context.contains("tempo — 时间"))
         assertTrue(context.contains("Non ho molto tempo."))
         assertTrue(context.contains("至少出现过两次"))
+    }
+
+    @Test
+    fun clearedHistoricalLapsesDoNotRemainAnActiveWeakness() {
+        val mastered = card(4).copy(mistakeActive = false, correctStreak = VocabularyReview.CORRECT_STREAK_TO_CLEAR_MISTAKE)
+        val context = ItalianLearningAdaptation.buildContext(listOf(mastered), emptyList())
+        assertEquals("", context)
     }
 
     @Test
