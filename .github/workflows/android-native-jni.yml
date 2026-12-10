@@ -64,7 +64,8 @@ jobs:
         run: |
           set -euxo pipefail
           NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" >> "$GITHUB_ENV"
           cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
             --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
             --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
