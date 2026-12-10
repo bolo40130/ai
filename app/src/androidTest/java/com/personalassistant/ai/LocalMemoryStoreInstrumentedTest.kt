@@ -98,6 +98,17 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun retryingRememberAndForgetCommandsDoesNotDuplicateUnansweredTurns() {
+        store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
+        store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
+        assertEquals(1, store.history().count { it.role == "user" })
+
+        store.forgetAndAdd("不存在的记忆", "忘记：不存在的记忆")
+        store.forgetAndAdd("不存在的记忆", "忘记：不存在的记忆")
+        assertEquals(2, store.history().count { it.role == "user" })
+    }
+
+    @Test
     fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
         store.add("user", "最近聊天上下文标记")
         store.add("assistant", "这是上一轮对话的回答")
