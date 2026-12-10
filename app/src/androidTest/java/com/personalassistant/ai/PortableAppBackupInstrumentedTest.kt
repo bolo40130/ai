@@ -292,4 +292,38 @@ class PortableAppBackupInstrumentedTest {
         assertEquals("Grazie", store.vocabulary().single().italian)
         Log.i("BackupInstrumentedTest", "wrong-password: complete")
     }
+
+    @Test
+    fun restoringOlderLessonBackupPreservesNewerDestinationStageProgressIdempotently() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val backupFile = File(cache, "older-stage-progress.paib")
+        val password = "stage progress merge password".toCharArray()
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+
+        // The imported device has completed orientation and begun dialogue.
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+        backup.createEncryptedBackup(backupFile, password)
+
+        // The destination has progressed further since that backup was created.
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.GRAMMAR)
+        val expectedCompleted = setOf(
+            ItalianLessonStage.ORIENTATION,
+            ItalianLessonStage.DIALOGUE
+        )
+        val expectedStarted = expectedCompleted + ItalianLessonStage.GRAMMAR
+
+        backup.restoreEncryptedBackup(backupFile, password)
+        assertEquals(expectedCompleted, store.italianLessonStageProgress(lesson.id))
+        assertEquals(expectedStarted, store.italianLessonStageStarted(lesson.id))
+
+        // Importing the same older backup again must not regress or duplicate progress.
+        backup.restoreEncryptedBackup(backupFile, password)
+        assertEquals(expectedCompleted, store.italianLessonStageProgress(lesson.id))
+        assertEquals(expectedStarted, store.italianLessonStageStarted(lesson.id))
+        password.fill('\\u0000')
+    }
+
 }
