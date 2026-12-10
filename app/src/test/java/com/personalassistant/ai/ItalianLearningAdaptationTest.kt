@@ -47,7 +47,7 @@ class ItalianLearningAdaptationTest {
         val context = ItalianLearningAdaptation.buildContext(emptyList(), listOf(mistake))
         assertTrue(context.contains("只作为短暂回顾线索"))
         assertTrue(context.contains("Buongiorno"))
-        assertTrue(!context.contains("长期薄弱"))
+        assertTrue(context.contains("不要据此认定我长期薄弱"))
     }
 
     @Test
