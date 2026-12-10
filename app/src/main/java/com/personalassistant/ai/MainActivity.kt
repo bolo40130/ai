@@ -8219,13 +8219,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         try {
             check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
-            require(audio.isNotEmpty()) { "ZONOS3 返回了空音频。" }
-            require(audio.all { it.isFinite() }) { "生成的 PCM 包含非有限数值。" }
-            require(audio.any { it != 0f }) { "生成的 PCM 全部为静音。" }
+            val pcmMetrics = NativeTtsPcmDiagnostics.validate(audio, sampleRateHz = 44_100)
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-            val durationMs = audio.size * 1_000L / 44_100L
-            require(durationMs > 0L) { "生成的 PCM 时长无效。" }
-            return elapsedMs to durationMs
+            return elapsedMs to pcmMetrics.durationMs
         } finally {
             audio.fill(0f)
         }
