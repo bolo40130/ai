@@ -147,8 +147,9 @@ jobs:
   build-native-apk:
     needs: prepare-native
     concurrency:
-      # Serialize native packaging independently; wait for standard CI before Gradle.
-      group: native-build-${{ github.ref }}
+      # Lock only duplicate attempts for the same commit. A stale commit waiting on
+      # standard CI must not block a newer commit's native APK packaging.
+      group: native-build-${{ github.sha }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
