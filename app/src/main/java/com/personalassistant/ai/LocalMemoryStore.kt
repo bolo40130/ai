@@ -959,6 +959,7 @@ class LocalMemoryStore(context: Context) {
             ItalianStudyPlanner.tasks(dailyMinutes,due,corrections.length(),now))
     }
 
+    @Synchronized
     fun recordItalianGrammarCorrection(
         original: String,
         corrected: String,
