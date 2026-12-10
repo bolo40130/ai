@@ -1532,7 +1532,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 4, 0, 0)
         }
         input = EditText(this).apply {
-            hint = "用意大利语练习，也可以用中文提问…"
+            hint = "输入消息…"
             minLines = 1
             maxLines = 4
             minHeight = dp(48)
