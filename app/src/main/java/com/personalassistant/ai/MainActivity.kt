@@ -9836,6 +9836,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // The lightweight Android SpeechRecognizer path owns a separate microphone
+        // session from OfflineAsrRecorder. Stop and destroy it as soon as this
+        // Activity leaves the foreground; otherwise it can keep listening behind
+        // another screen even though the offline recorder was correctly stopped.
+        activeRecognizer?.let { recognizer ->
+            runCatching { recognizer.cancel() }
+            runCatching { recognizer.destroy() }
+        }
+        activeRecognizer = null
         // Do not let an OCR completion callback auto-send an AI request after the
         // user has left the screen. The worker may finish, but its ownership is
         // invalidated and the next foreground send can safely retry OCR.
