@@ -133,6 +133,31 @@ class VocabularyCatalogTest {
     }
 
     @Test
+    fun additionalPolysemousEntriesHaveSeparateSenseCardsAndExamples() {
+        val expected = mapOf(
+            "appena" to mapOf("刚刚" to "Sono appena arrivato", "一……就" to "Appena arrivo a casa"),
+            "ancora" to mapOf("还；仍然" to "Aspetto ancora", "再；又" to "ripetere ancora una volta"),
+            "spostare" to mapOf("移动" to "spostare la sedia", "改期" to "spostare l'appuntamento"),
+            "concludere" to mapOf("结束" to "concludere il lavoro", "得出结论" to "concludere che")
+        )
+        expected.forEach { (italian, senses) ->
+            val cards = VocabularyCatalog.entries.filter {
+                VocabularyAnswer.normalize(it.italian) == italian
+            }
+            assertEquals("$italian should have distinct cards", senses.size, cards.size)
+            senses.forEach { (meaning, fragment) ->
+                val card = cards.single { it.chinese == meaning }
+                assertTrue("$italian / $meaning has the wrong example",
+                    card.example.contains(fragment, ignoreCase = true))
+            }
+        }
+        val camera = VocabularyCatalog.entries.single {
+            VocabularyAnswer.normalize(it.italian) == "camera"
+        }
+        assertEquals("房间", camera.chinese)
+    }
+
+    @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
         assertEquals("ciononostante", entry.italian)
