@@ -134,6 +134,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
+    private lateinit var dictationButton: Button
+    private var systemSpeechSessionId = 0
     private lateinit var stopVoiceConversationButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
