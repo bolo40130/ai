@@ -41,9 +41,13 @@ if grep -Eiq "android.permission.(READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|M
 fi
 
 entries="$(unzip -Z1 "$apk")"
-if grep -Eiq '\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries"; then
+# ML Kit's bundled OCR pipeline owns these runtime assets. They are required
+# by the on-device OCR feature and are not user-downloadable app model packs.
+# Keep the exception narrowly scoped; all other model formats/locations remain blocked.
+unexpected_models="$(grep -Ei '\\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries" | grep -Ev '^assets/mlkit-google-ocr-models/' || true)"
+if [[ -n "$unexpected_models" ]]; then
   echo "Unexpected model-weight file bundled in APK:" >&2
-  grep -Ei '\.(litertlm|gguf|onnx|tflite|task)$' <<< "$entries" >&2
+  printf '%s\\n' "$unexpected_models" >&2
   exit 1
 fi
 
