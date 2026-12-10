@@ -342,7 +342,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         return nullptr;
     }
     for (float & sample : audio) {
-        if (!std::isfinite(sample)) sample = 0.0f;
+        if (!std::isfinite(sample)) {
+            TTS_LOGE("Decoded PCM contains a non-finite sample; rejecting the utterance");
+            return nullptr;
+        }
         sample = std::max(-1.0f, std::min(1.0f, sample));
     }
 
