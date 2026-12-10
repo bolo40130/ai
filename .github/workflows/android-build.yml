@@ -13,13 +13,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  # Share a non-cancelling queue with the native voice gate so final CI stays serial.
-  group: android-v1.1-final-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
+    # Serialize only Gradle build jobs. Do not let a long emulator run block the
+    # next commit's APK validation or the native workflow's same-commit gate.
+    concurrency:
+      group: android-v1.1-final-build-${{ github.ref }}
+      cancel-in-progress: false
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
