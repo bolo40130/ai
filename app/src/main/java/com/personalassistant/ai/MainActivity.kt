@@ -597,6 +597,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 marginEnd = dp(3)
             })
         }
+        navigation.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) }
+        root.addView(navigation)
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
             textSize = 12f
@@ -827,14 +831,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(contentFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        // Persistent bottom navigation keeps the conversation unobstructed and
-        // gives Tools a predictable destination instead of a top-page toggle.
-        navigation.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) }
+        // The primary destinations remain visible above the content as a compact workspace switcher.
         chatTabButton.gravity = Gravity.CENTER
         chatTabButton.textSize = 13f
-        root.addView(navigation)
 
         fun updateNavigation(selectedTab: String) {
             chatTabButton.text = "对话"
