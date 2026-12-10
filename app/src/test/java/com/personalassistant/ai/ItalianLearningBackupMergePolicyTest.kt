@@ -50,8 +50,16 @@ class ItalianLearningBackupMergePolicyTest {
     }
 
     @Test
-    fun vocabularyIdentityUsesWordAndMeaningRatherThanIdAlone() {
+    fun vocabularyIdentityUsesNormalizedWordAndMeaningRatherThanIdAlone() {
         assertTrue(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("  Ciao ", "你好", "ciao", "你好"))
+        assertTrue(
+            ItalianLearningBackupMergePolicy.sameVocabularyIdentity(
+                "andare   a casa",
+                "回家",
+                "ANDARE a casa",
+                "回家"
+            )
+        )
         assertFalse(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("ciao", "你好", "ciao", "再见"))
         assertFalse(ItalianLearningBackupMergePolicy.sameVocabularyIdentity("casa", "房子", "caso", "房子"))
     }
