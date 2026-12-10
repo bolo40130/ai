@@ -726,11 +726,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showItalianStudyPlan()
         }
         fun prepareLearningPrompt(prompt: String) {
-            // Learning actions enter the real chat workflow; they do not open mock lesson pages.
-            chatTabButton.performClick()
-            input.setText(prompt)
-            input.setSelection(input.text.length)
-            engineStatus.text = "练习内容已准备好。检查后点击发送，即可开始意大利语练习。"
+            // Build a small, evidence-based learner profile from encrypted local practice history.
+            // One isolated mistake is not enough to label a topic as a weakness.
+            runMemoryTask(
+                operation = {
+                    ItalianLearningAdaptation.buildContext(
+                        memoryStore.vocabulary(),
+                        memoryStore.italianCourseQuizMistakes()
+                    )
+                },
+                onSuccess = { adaptation ->
+                    chatTabButton.performClick()
+                    input.setText(ItalianLearningAdaptation.appendContext(prompt, adaptation))
+                    input.setSelection(input.text.length)
+                    engineStatus.text = if (adaptation.isBlank()) {
+                        "练习内容已准备好。检查后点击发送，即可开始意大利语练习。"
+                    } else {
+                        "已结合本机学习记录调整练习重点。检查内容后点击发送即可开始。"
+                    }
+                }
+            )
         }
         addLearningAction("情景角色扮演", "在餐厅、商店、交通和日常生活中进行逐轮意大利语对话") {
             prepareLearningPrompt("请和我进行意大利语情景角色扮演。根据 A1–B2 学习者水平逐步调整难度。你先扮演真实场景中的对话对象，每次只说一句自然的意大利语，等我回答后再继续；发现错误时先给出自然表达，再用中文简短解释。")
@@ -4993,10 +5008,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener {
                     runMemoryTask(
                         operation = {
-                            memoryStore.ensureLessonVocabulary(lesson)
+                            val added = memoryStore.ensureLessonVocabulary(lesson)
+                            Triple(added, memoryStore.vocabulary(), memoryStore.italianCourseQuizMistakes())
                         },
-                        onSuccess = { count ->
-                            val prompt = ItalianLessonTeachingPlan.prompt(lesson, stage)
+                        onSuccess = { (count, learningCards, courseMistakes) ->
+                            val adaptation = ItalianLearningAdaptation.buildContext(learningCards, courseMistakes)
+                            val prompt = ItalianLearningAdaptation.appendContext(
+                                ItalianLessonTeachingPlan.prompt(lesson, stage),
+                                adaptation
+                            )
                             lessonSessionPrefs.edit()
                                 .putString("lesson_id", lesson.id)
                                 .putString("stage", stage.name)
