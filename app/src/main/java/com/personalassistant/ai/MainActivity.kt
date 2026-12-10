@@ -126,9 +126,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         get() = AppStorageCoordinator.nativeTtsInProgress
         set(value) { AppStorageCoordinator.nativeTtsInProgress = value }
     private var lastSeenRestoreGeneration = 0L
+    private var lastSeenConversationRevision = 0L
     private var initialMemoryLoaded = false
     private var initialMemoryLoadQueued = false
+    private var conversationRefreshQueued = false
+    private var pendingConversationRefresh = false
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
+    private val conversationListener: () -> Unit = {
+        runOnUiThread { onConversationHistoryChanged() }
+    }
     private lateinit var asrStatus: TextView
     private lateinit var asrRuntimeStatus: TextView
     private lateinit var asrProgressBar: ProgressBar
@@ -1822,6 +1828,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         AppStorageCoordinator.addRestoreListener(restoreListener)
+        AppStorageCoordinator.addConversationListener(conversationListener)
         refreshRestoredConversationIfNeeded()
         refreshVoiceSampleStatus()
         if (speakerEncoderFile.exists()) {
@@ -3706,6 +3713,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (requestGeneration != chatRequestGeneration || activityDestroyed) {
                     memorySendInProgress = false
                     if (!activityDestroyed) {
+                        drainPendingConversationRefresh()
                         if (input.text.isNullOrBlank()) input.setText(message)
                         replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
                         refreshCancelButtonState()
@@ -3731,6 +3739,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (requestGeneration != chatRequestGeneration || activityDestroyed) {
                     memorySendInProgress = false
                     if (!activityDestroyed) {
+                        drainPendingConversationRefresh()
                         if (input.text.isNullOrBlank()) input.setText(message)
                         replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
                         refreshCancelButtonState()
@@ -3991,6 +4000,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
+                drainPendingConversationRefresh()
                 engineStatus.text = if (emptyReply) {
                     if (emptyLessonReply) "教学回复为空，已保留课程草稿；重新发送即可重试。"
                     else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
@@ -4074,7 +4084,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             releaseChatLeaseWhenSpeechIdle()
             if (partial.isNotBlank() && responseEpoch == streamEpoch) {
                 runMemoryTask(
-                    operation = { memoryStore.add("assistant", partial); Unit },
+                    operation = {
+                        memoryStore.completeChatTurn(
+                            assistantContent = partial,
+                            expectedUserMessage = message,
+                            clearPendingDraft = false
+                        )
+                        Unit
+                    },
                     onSuccess = { scheduleAutomaticSummary() },
                     onFailure = {}
                 )
@@ -4083,6 +4100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
+                drainPendingConversationRefresh()
                 val failureMessage = when {
                     !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
                     localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
@@ -4119,7 +4137,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val partial = synchronized(answer) { answer.toString().trim() }
             if (partial.isNotBlank()) {
                 runMemoryTask(
-                    operation = { memoryStore.add("assistant", partial); Unit },
+                    operation = {
+                        memoryStore.completeChatTurn(
+                            assistantContent = partial,
+                            expectedUserMessage = message,
+                            clearPendingDraft = false
+                        )
+                        Unit
+                    },
                     onSuccess = { scheduleAutomaticSummary() },
                     onFailure = {}
                 )
@@ -4128,6 +4153,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
+                drainPendingConversationRefresh()
                 if (input.text.isNullOrBlank()) {
                     input.setText(message)
                     input.setSelection(input.text.length)
@@ -10202,6 +10228,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             mainHandler.post(downloadStatusRunnable)
         }
         refreshRestoredConversationIfNeeded()
+        if (initialMemoryLoaded && AppStorageCoordinator.conversationGeneration > lastSeenConversationRevision) {
+            pendingConversationRefresh = true
+            refreshConversationHistoryIfNeeded()
+        }
         if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
             verifyDownloadedSpeakerEncoder()
         }
@@ -10280,6 +10310,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun onConversationHistoryChanged() {
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed) return
+        if (!initialMemoryLoaded) {
+            loadInitialMemoryContext()
+            return
+        }
+        if (AppStorageCoordinator.conversationGeneration <= lastSeenConversationRevision) return
+        pendingConversationRefresh = true
+        refreshConversationHistoryIfNeeded()
+    }
+
+    private fun refreshConversationHistoryIfNeeded() {
+        if (!pendingConversationRefresh || conversationRefreshQueued || !initialMemoryLoaded ||
+            backupBusy || AppStorageCoordinator.backupRecoveryFailed || activityDestroyed
+        ) return
+        if (memorySendInProgress || chatContextPreparationInProgress) return
+        conversationRefreshQueued = true
+        runMemoryTask(
+            operation = {
+                memoryStore.history() to AppStorageCoordinator.conversationGeneration
+            },
+            onSuccess = { (savedHistory, revision) ->
+                conversationRefreshQueued = false
+                if (revision > lastSeenConversationRevision && ::conversation.isInitialized) {
+                    conversation.removeAllViews()
+                    lastAssistantReply = ""
+                    savedHistory.takeLast(80).forEach { saved ->
+                        addViewMessage(saved.content, saved.role == "user")
+                        if (saved.role == "assistant") lastAssistantReply = saved.content
+                    }
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    lastSeenConversationRevision = revision
+                }
+                pendingConversationRefresh =
+                    AppStorageCoordinator.conversationGeneration > lastSeenConversationRevision
+                if (pendingConversationRefresh) refreshConversationHistoryIfNeeded()
+            },
+            onFailure = {
+                conversationRefreshQueued = false
+                pendingConversationRefresh = true
+            }
+        )
+    }
+
+    private fun drainPendingConversationRefresh() {
+        if (pendingConversationRefresh) refreshConversationHistoryIfNeeded()
+    }
+
     private fun loadInitialMemoryContext() {
         if (initialMemoryLoaded || initialMemoryLoadQueued || backupBusy ||
             AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized
@@ -10289,12 +10367,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             operation = {
                 val history = memoryStore.history()
                 val context = memoryStore.contextForModel()
-                Triple(history, context, memoryStore.pendingChatDraft())
+                val pendingDraft = memoryStore.pendingChatDraft()
+                Triple(history, context, pendingDraft to AppStorageCoordinator.conversationGeneration)
             },
-            onSuccess = { (savedHistory, context, pendingDraft) ->
+            onSuccess = { (savedHistory, context, draftState) ->
+                val (pendingDraft, historyRevision) = draftState
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
+                lastSeenConversationRevision = historyRevision
                 if (input.text.isNullOrBlank()) {
                     val draft = pendingDraft.ifBlank {
                         lessonSessionPrefs.getString("pending_prompt", null).orEmpty()
@@ -10327,6 +10408,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (saved.role == "assistant") lastAssistantReply = saved.content
                     }
                 }
+                if (AppStorageCoordinator.conversationGeneration > historyRevision) {
+                    pendingConversationRefresh = true
+                    refreshConversationHistoryIfNeeded()
+                }
             },
             onFailure = {
                 initialMemoryLoadQueued = false
@@ -10337,6 +10422,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
+        AppStorageCoordinator.removeConversationListener(conversationListener)
         activityDestroyed = true
         pendingChatRequest?.cancel()
         pendingChatRequest = null
