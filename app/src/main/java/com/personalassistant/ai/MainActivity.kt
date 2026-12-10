@@ -1622,12 +1622,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        actionRow.addView(tutorImageButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
+        // The image action is now grouped under the composer's plus button.
+        tutorImageButton.visibility = View.GONE
         speechInputButton = Button(this).apply {
-            text = "🎙 语音对话"
-            contentDescription = "开始连续本地语音对话；静音后自动识别并发送，AI 回复播报后继续监听"
+            text = "◉ 语音聊天"
+            contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
@@ -7129,7 +7128,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activityDestroyed || !::speechInputButton.isInitialized) return
         if (!voiceConversationTurnActive && !asrBusy && !asrRecorder.isCaptureActive() && pendingAsrRequest == null) {
             speechInputButton.isEnabled = true
-            speechInputButton.text = "🎙 语音对话"
+            speechInputButton.text = "◉ 语音聊天"
         }
     }
 
