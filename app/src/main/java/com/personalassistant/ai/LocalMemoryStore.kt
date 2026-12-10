@@ -222,6 +222,8 @@ class LocalMemoryStore(context: Context) {
             "level", "category", "partOfSpeech", "frequencyRank",
             "isCatalogEntry", "mistakeActive", "correctStreak"
         )
+        val vocabularyIds = mutableSetOf<String>()
+        val vocabularyIdentities = mutableSetOf<String>()
         for (index in 0 until vocabulary.length()) {
             val card = vocabulary.optJSONObject(index)
                 ?: throw IllegalArgumentException("学习备份中的词汇卡片格式无效。")
@@ -231,6 +233,56 @@ class LocalMemoryStore(context: Context) {
                     "词汇卡片包含不允许的备份字段。"
                 }
             }
+            fun requireString(key: String, min: Int, max: Int, optional: Boolean = false): String {
+                if (!card.has(key) && optional) return ""
+                val value = card.opt(key)
+                require(value is String && value.length in min..max) {
+                    "词汇卡片的 $key 字段格式无效。"
+                }
+                return value
+            }
+            fun requireInteger(key: String, min: Long, max: Long, optional: Boolean = false): Long {
+                if (!card.has(key) && optional) return 0L
+                val value = card.opt(key)
+                require(value is Number && value.toDouble().isFinite() &&
+                    value.toDouble() == value.toLong().toDouble() && value.toLong() in min..max) {
+                    "词汇卡片的 $key 字段格式无效。"
+                }
+                return (value as Number).toLong()
+            }
+            val id = requireString("id", 1, 128)
+            val italian = requireString("italian", 2, MAX_VOCAB_WORD_CHARS)
+            val chinese = requireString("chinese", 1, MAX_VOCAB_MEANING_CHARS)
+            requireString("example", 0, MAX_VOCAB_EXAMPLE_CHARS, optional = true)
+            requireInteger("createdAt", 0L, Long.MAX_VALUE)
+            requireInteger("dueAt", 0L, Long.MAX_VALUE)
+            requireInteger("intervalDays", 0L, 1_000_000L)
+            requireInteger("repetitions", 0L, 1_000_000L)
+            requireInteger("lapses", 0L, 1_000_000L)
+            requireInteger("frequencyRank", 0L, 1_000_000L, optional = true)
+            val ease = card.opt("easeFactor")
+            require(ease is Number && ease.toDouble().isFinite() && ease.toDouble() in 1.3..3.0) {
+                "词汇卡片的 easeFactor 字段格式无效。"
+            }
+            val level = requireString("level", 2, 2, optional = true)
+            require(level.isEmpty() || VocabularyLevel.values().any { it.name == level }) {
+                "词汇卡片的 CEFR 等级无效。"
+            }
+            val category = requireString("category", 1, 24, optional = true)
+            require(category.isEmpty() || VocabularyCategory.values().any { it.name == category }) {
+                "词汇卡片的分类无效。"
+            }
+            requireString("partOfSpeech", 0, 40, optional = true)
+            listOf("isCatalogEntry", "mistakeActive").forEach { key ->
+                if (card.has(key)) require(card.get(key) is Boolean) { "词汇卡片的 $key 字段格式无效。" }
+            }
+            val correctStreak = requireInteger("correctStreak", 0L, VocabularyReview.CORRECT_STREAK_TO_CLEAR_MISTAKE.toLong(), optional = true)
+            require(correctStreak <= requireInteger("repetitions", 0L, 1_000_000L)) {
+                "词汇卡片的连续答对次数不能超过复习次数。"
+            }
+            require(vocabularyIds.add(id)) { "学习备份中的词汇卡片 ID 重复。" }
+            val identity = ItalianLessonVocabularyIdentity.key(italian, chinese)
+            require(vocabularyIdentities.add(identity)) { "学习备份包含重复的意大利语词汇义项。" }
         }
         if (payload.has("italianStudyPlan") && payload.optJSONObject("italianStudyPlan") == null) {
             throw IllegalArgumentException("学习计划备份格式无效。")
