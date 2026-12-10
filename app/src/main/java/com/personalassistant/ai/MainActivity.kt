@@ -7731,6 +7731,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dictationButton.text = "■"
                 engineStatus.text = "正在监听；识别结束后只填入输入框，不会自动发送。"
             } else {
+                dictationButton.isEnabled = false
                 dictationButton.text = "…"
                 startActivityForResult(intent, SPEECH_REQUEST)
                 addViewMessage("设备没有可用的本机识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
