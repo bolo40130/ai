@@ -866,4 +866,69 @@ class LocalMemoryStoreInstrumentedTest {
         assertTrue(retained.any { it.original == "原句 0" && it.corrected == "修正句 0" })
     }
 
+
+    @Test
+    fun learningBackupRejectsMalformedVocabularyReviewStateAndDuplicateIdentity() {
+        fun card(id: String = "card-1", italian: String = "ciao", chinese: String = "你好") =
+            JSONObject()
+                .put("id", id)
+                .put("italian", italian)
+                .put("chinese", chinese)
+                .put("example", "Ciao, come stai?")
+                .put("createdAt", 1_900_000_000_000L)
+                .put("dueAt", 1_900_000_000_000L)
+                .put("intervalDays", 3)
+                .put("repetitions", 2)
+                .put("lapses", 1)
+                .put("easeFactor", 2.3)
+                .put("level", "A1")
+                .put("category", "DAILY")
+                .put("partOfSpeech", "interiezione")
+                .put("frequencyRank", 1)
+                .put("isCatalogEntry", false)
+                .put("mistakeActive", true)
+                .put("correctStreak", 1)
+
+        fun snapshot(vararg cards: JSONObject) = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray().also { array -> cards.forEach(array::put) })
+            .toString()
+
+        store.validateLearningSnapshotForBackup(snapshot(card()))
+
+        val malformedCards = listOf(
+            card().put("lapses", -1),
+            card().put("dueAt", -1L),
+            card().put("easeFactor", 9.0),
+            card().put("level", "C1"),
+            card().put("category", "UNKNOWN"),
+            card().put("mistakeActive", "true"),
+            card().put("correctStreak", 4),
+            card().put("italian", ""),
+            card().put("createdAt", "1900000000000"),
+            card().put("privateNote", "not allowed")
+        )
+        malformedCards.forEach { malformed ->
+            try {
+                store.validateLearningSnapshotForBackup(snapshot(malformed))
+                throw AssertionError("Malformed vocabulary review state must be rejected: $malformed")
+            } catch (_: IllegalArgumentException) {
+                // Expected: reject before any learning data is merged or written.
+            }
+        }
+
+        try {
+            store.validateLearningSnapshotForBackup(snapshot(card(), card(id = "card-2")))
+            throw AssertionError("Duplicate bilingual vocabulary identity must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+        try {
+            store.validateLearningSnapshotForBackup(snapshot(card(), card(id = "card-1", italian = "grazie", chinese = "谢谢")))
+            throw AssertionError("Duplicate vocabulary IDs must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
 }
