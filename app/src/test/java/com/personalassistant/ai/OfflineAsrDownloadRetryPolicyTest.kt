@@ -11,12 +11,12 @@ import org.junit.Test
 class OfflineAsrDownloadRetryPolicyTest {
     @Test
     fun retriesTransientNetworkAndServerFailures() {
-        assertTrue(OfflineAsrModelManager.shouldRetryArchiveDownload(SocketTimeoutException("read timed out")))
-        assertTrue(OfflineAsrModelManager.shouldRetryArchiveDownload(SocketException("connection reset")))
-        assertTrue(OfflineAsrModelManager.shouldRetryArchiveDownload(IOException("HTTP 429")))
-        assertTrue(OfflineAsrModelManager.shouldRetryArchiveDownload(IOException("HTTP 503")))
+        assertTrue(OfflineAsrModelManager.shouldRetryTransientDownload(SocketTimeoutException("read timed out")))
+        assertTrue(OfflineAsrModelManager.shouldRetryTransientDownload(SocketException("connection reset")))
+        assertTrue(OfflineAsrModelManager.shouldRetryTransientDownload(IOException("HTTP 429")))
+        assertTrue(OfflineAsrModelManager.shouldRetryTransientDownload(IOException("HTTP 503")))
         assertTrue(
-            OfflineAsrModelManager.shouldRetryArchiveDownload(
+            OfflineAsrModelManager.shouldRetryTransientDownload(
                 IOException("Whisper archive download was incomplete")
             )
         )
@@ -24,15 +24,15 @@ class OfflineAsrDownloadRetryPolicyTest {
 
     @Test
     fun doesNotRetryPermanentOrSecurityFailures() {
-        assertFalse(OfflineAsrModelManager.shouldRetryArchiveDownload(IOException("HTTP 404")))
-        assertFalse(OfflineAsrModelManager.shouldRetryArchiveDownload(IOException("HTTP 403")))
+        assertFalse(OfflineAsrModelManager.shouldRetryTransientDownload(IOException("HTTP 404")))
+        assertFalse(OfflineAsrModelManager.shouldRetryTransientDownload(IOException("HTTP 403")))
         assertFalse(
-            OfflineAsrModelManager.shouldRetryArchiveDownload(
+            OfflineAsrModelManager.shouldRetryTransientDownload(
                 SSLHandshakeException("certificate validation failed")
             )
         )
         assertFalse(
-            OfflineAsrModelManager.shouldRetryArchiveDownload(
+            OfflineAsrModelManager.shouldRetryTransientDownload(
                 InterruptedException("user cancelled")
             )
         )
