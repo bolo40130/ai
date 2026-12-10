@@ -75,7 +75,7 @@ jobs:
             "$("$NDK_BIN/clang" --version | head -n1)")"
 
           if [[ -s "$ARCHIVE" && -f "$STAMP" && "$(cat "$STAMP")" == "$FINGERPRINT" ]] \
-            && "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\\.o$'; then
+            && "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\.o$'; then
             echo "Verified ARM64 text-normalizer cache hit; skipping Rust compilation."
           else
             echo "No matching validated ARM64 archive; compiling pinned text normalizer."
@@ -83,8 +83,8 @@ jobs:
               --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
               --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
             test -s "$ARCHIVE"
-            "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\\.o$'
-            printf '%s\\n' "$FINGERPRINT" > "$STAMP"
+            "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\.o$'
+            printf '%s\n' "$FINGERPRINT" > "$STAMP"
           fi
           test -s "$ARCHIVE"
 
