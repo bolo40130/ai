@@ -2323,7 +2323,7 @@ class LocalMemoryStore(context: Context) {
         private const val MAX_STAGE_SUMMARY_TAGS = 8
         private const val MAX_STAGE_SUMMARY_TAG_CHARS = 40
         private const val MAX_ITALIAN_ERRORS = 100
-        private const val MAX_ITALIAN_CORRECTIONS = 100
+        const val MAX_ITALIAN_CORRECTIONS = 100
         private const val MAX_ITALIAN_EXPLANATION_CHARS = 300
         private const val MAX_LEARNING_SESSIONS = 1_000_000
         private const val MAX_ITALIAN_TEXT_CHARS = 200
