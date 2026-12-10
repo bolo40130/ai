@@ -323,13 +323,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
         try {
             checkNotCancelled()
-            downloadArchiveWithRetries(archive, onProgress)
-            onProgress(AsrInstallProgress("Verifying downloaded model"))
-            val actualSha = sha256(archive)
-            if (!actualSha.equals(expectedArchiveSha, ignoreCase = true)) {
-                archive.delete()
-                throw IllegalStateException("Whisper archive SHA-256 mismatch. The downloaded file was rejected.")
-            }
+            downloadAndVerifyArchive(archive, expectedArchiveSha, onProgress)
 
             staging.deleteRecursively()
             if (!staging.mkdirs()) throw IllegalStateException("Cannot create ASR staging directory")
@@ -559,6 +553,28 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
     }
 
+    private fun downloadAndVerifyArchive(
+        archive: File,
+        expectedSha256: String,
+        onProgress: (AsrInstallProgress) -> Unit
+    ) {
+        repeat(ARCHIVE_INTEGRITY_ATTEMPTS) { attempt ->
+            downloadArchiveWithRetries(archive, onProgress)
+            onProgress(AsrInstallProgress("Verifying downloaded model"))
+            val actualSha = sha256(archive)
+            if (actualSha.equals(expectedSha256, ignoreCase = true)) return
+            if (archive.exists() && !archive.delete()) {
+                throw java.io.IOException("Cannot remove an unverified Whisper archive")
+            }
+            if (attempt == ARCHIVE_INTEGRITY_ATTEMPTS - 1) {
+                throw IllegalStateException(
+                    "Whisper archive SHA-256 mismatch after a clean redownload. The file was rejected."
+                )
+            }
+            onProgress(AsrInstallProgress("下载文件校验未通过，正在清除缓存并重新下载"))
+        }
+    }
+
     private fun downloadArchiveWithRetries(
         destination: File,
         onProgress: (AsrInstallProgress) -> Unit
@@ -737,6 +753,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19"
         private const val ARCHIVE_DOWNLOAD_ATTEMPTS = 3
         private const val ARCHIVE_RETRY_BASE_DELAY_MS = 1_500L
+        private const val ARCHIVE_INTEGRITY_ATTEMPTS = 2
         private const val MANIFEST_DOWNLOAD_ATTEMPTS = 3
         private const val MANIFEST_RETRY_BASE_DELAY_MS = 1_000L
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
