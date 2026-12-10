@@ -1722,6 +1722,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         styleButtonsRecursively(root)
+        // Keep the composer controls visually distinct: attachment and dictation
+        // are quiet icon actions, Send is primary, and continuous voice is separate.
+        attachmentButton.apply {
+            textSize = 25f
+            setTextColor(0xFF315C4C.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        dictationButton.apply {
+            textSize = 18f
+            setTextColor(0xFF315C4C.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        speechInputButton.apply {
+            textSize = 14f
+            setTextColor(0xFF245B45.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xFFD4E5DA.toInt())
+            }
+        }
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
             try {
@@ -9864,9 +9891,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (requestCode == SPEECH_REQUEST && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) input.setText(spoken)
+        if (requestCode == SPEECH_REQUEST) {
+            dictationButton.isEnabled = true
+            dictationButton.text = "🎙"
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    input.setText(spoken)
+                    input.setSelection(input.text.length)
+                    engineStatus.text = "语音已转为文字，请检查后点击发送。"
+                }
+            }
         }
     }
 
@@ -9928,6 +9963,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
         systemSpeechSessionId += 1
+        if (::dictationButton.isInitialized) {
+            dictationButton.isEnabled = true
+            dictationButton.text = "🎙"
+        }
         // The lightweight Android SpeechRecognizer path owns a separate microphone
         // session from OfflineAsrRecorder. Stop and destroy it as soon as this
         // Activity leaves the foreground; otherwise it can keep listening behind
