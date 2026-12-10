@@ -6,6 +6,7 @@ package com.personalassistant.ai
  */
 object ItalianLearningAdaptation {
     const val MIN_LAPSES_FOR_WEAKNESS = 2
+    const val GRAMMAR_HISTORY_LIMIT = 100
     private const val MAX_WEAK_WORDS = 5
     private const val MAX_RECHECK_ITEMS = 3
     private const val MAX_REPEATED_GRAMMAR_ITEMS = 3
