@@ -13,16 +13,90 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  # Share a non-cancelling queue with the standard Android gate so final CI stays serial.
-  group: android-v1.1-final-${{ github.ref }}
-  cancel-in-progress: false
-
+# Native toolchain preparation is intentionally outside the build queue. It can
+# overlap the standard APK build; only the Gradle packaging job takes the shared
+# non-cancelling lock used by android-build.yml.
 jobs:
-  build-native-apk:
+  prepare-native:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.base.ref == 'feature/v1.1-deepseek-vision-teaching') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    env:
+      UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools ndk;27.2.12479018
+
+      - name: Install Rust with Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Check out pinned ZONOS3 sources
+        shell: bash
+        run: |
+          git clone https://github.com/Zyphra/ZONOS3-Mini.git upstream
+          git -C upstream checkout "${UPSTREAM_COMMIT}"
+          test "$(git -C upstream rev-parse HEAD)" = "${UPSTREAM_COMMIT}"
+          git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
+          test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
+          test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
+          sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
+
+      - name: Restore Rust and native text-normalizer build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/textnorm-android
+          key: ${{ runner.os }}-zonos3-textnorm-aarch64-a50e14117d99181ba7f28047b451ba03ba1a09a9-${{ hashFiles('upstream/third_party/zyphra-textnorm/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-zonos3-textnorm-aarch64-a50e14117d99181ba7f28047b451ba03ba1a09a9-
+
+      - name: Cross-compile ZONOS3 text normalizer for Android arm64
+        shell: bash
+        run: |
+          set -euxo pipefail
+          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+          test -f "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+
+      - name: Package pinned native build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p native-prepared
+          cp -a upstream/servers/ggml native-prepared/ggml
+          cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
+          printf '%s\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
+          test -f native-prepared/ggml/CMakeLists.txt
+          test -s native-prepared/libzyphra_textnorm.a
+
+      - name: Upload prepared ARM64 native inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-native-apk:
+    needs: prepare-native
+    concurrency:
+      # Serialize Gradle packaging with the standard Android build workflow.
+      group: android-v1.1-final-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
       ANDROID_NDK_VERSION: 27.2.12479018
@@ -43,38 +117,27 @@ jobs:
       - name: Install CMake
         run: sdkmanager "cmake;3.22.1"
 
-      - name: Install Rust with Android target
-        uses: dtolnay/rust-toolchain@stable
+      - name: Download prepared ARM64 native inputs
+        uses: actions/download-artifact@v4
         with:
-          targets: aarch64-linux-android
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared
 
-      - name: Check out pinned ZONOS3 sources
+      - name: Verify pinned native inputs
         shell: bash
         run: |
-          git clone https://github.com/Zyphra/ZONOS3-Mini.git upstream
-          git -C upstream checkout "${UPSTREAM_COMMIT}"
-          test "$(git -C upstream rev-parse HEAD)" = "${UPSTREAM_COMMIT}"
-          git -C upstream submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
-          test "$(git -C upstream rev-parse HEAD:servers/ggml/ggml)" = "a05c9922613c6a2230dbb1d0de679519ecafb4f0"
-          test "$(git -C upstream rev-parse HEAD:third_party/zyphra-textnorm)" = "170c571e75034c9a9f3bece9885c36d8dae77df2"
-          sed -i '/add_dependencies(zyphra-textnorm zyphra-textnorm-build)/d' upstream/servers/ggml/CMakeLists.txt
-
-      - name: Cross-compile ZONOS3 text normalizer for Android arm64
-        shell: bash
-        run: |
-          set -euxo pipefail
-          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
-          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
-            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
-            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
-          test -f "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+          set -euo pipefail
+          test "$(cat native-prepared/UPSTREAM_COMMIT.txt)" = "$UPSTREAM_COMMIT"
+          test -f native-prepared/ggml/CMakeLists.txt
+          test -s native-prepared/libzyphra_textnorm.a
 
       - name: Build native-enabled ARM64 Debug APK
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: testDebugUnitTest assembleDebug -Pzonos3Source=${{ github.workspace }}/upstream/servers/ggml -PtextnormAndroidLib=${{ runner.temp }}/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a --no-daemon
+          # Unit tests run once in the standard Android gate. This job only packages
+          # the native-enabled variant from the same commit, avoiding duplicate tests.
+          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
 
       - name: Verify APK metadata, native ARM64 library and checksum
         shell: bash
