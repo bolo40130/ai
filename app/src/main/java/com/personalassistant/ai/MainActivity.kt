@@ -3054,8 +3054,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else if (!deepSeekSettingsStore.isPreferred()) {
                     engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
                 } else {
-                    val cameraSelected = if (hasImage) which == 0 else which == 0
-                    if (cameraSelected) captureTutorImage() else chooseTutorGalleryImage()
+                    if (which == 0) captureTutorImage() else chooseTutorGalleryImage()
                 }
             }
             .setNegativeButton("取消", null)
@@ -7210,7 +7209,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         streamingVoiceEnabled = voiceConversationPreviousStreaming
         if (::speechInputButton.isInitialized) {
             speechInputButton.isEnabled = true
-            speechInputButton.text = "🎙 语音对话"
+            speechInputButton.text = "◉ 语音聊天"
         }
         if (::stopVoiceConversationButton.isInitialized) {
             stopVoiceConversationButton.visibility = View.GONE
@@ -7538,7 +7537,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             voiceConversationTurnActive -> finishVoiceConversationTurn()
                             else -> {
-                                speechInputButton.text = "🎙 语音对话"
+                                speechInputButton.text = "◉ 语音聊天"
                                 speechInputButton.isEnabled = true
                             }
                         }
@@ -10053,7 +10052,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         asrActivityForeground = true
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
-            speechInputButton.text = "🎙 语音对话"
+            speechInputButton.text = "◉ 语音聊天"
         }
         if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
         if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
