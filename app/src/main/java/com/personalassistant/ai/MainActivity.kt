@@ -5652,13 +5652,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
-                        val practiceCards = cards.filter { it.isCatalogEntry && it.example.isNotBlank() && it.chinese.isNotBlank() }
-                        showVocabularySenseQuiz(practiceCards, 0, 0, cards)
+                        val catalogCards = cards.filter { it.isCatalogEntry }
+                        val practiceCards = VocabularySenseQuiz.polysemousCards(catalogCards)
+                            .filter { it.example.isNotBlank() }
+                        showVocabularySenseQuiz(practiceCards, 0, 0, catalogCards)
                     }
                 }
                 senseAction.addView(makeText("义项理解练习  ·  看例句选词义", 15f, 0xFF244B39.toInt(), true))
                 senseAction.addView(makeText(
-                    "通过意大利语真实语境区分同一个词的不同意思，例如 tempo 的“时间”和“天气”。",
+                    "只练习真正存在多个义项的词，优先用同一词形的其他意思作干扰项。",
                     12f, 0xFF718078.toInt()
                 ).apply { setPadding(0, dp(4), 0, 0) })
                 content.addView(senseAction, LinearLayout.LayoutParams(
