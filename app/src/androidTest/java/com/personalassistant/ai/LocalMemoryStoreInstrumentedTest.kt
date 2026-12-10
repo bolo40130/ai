@@ -731,4 +731,34 @@ class LocalMemoryStoreInstrumentedTest {
         assertTrue(store.italianCourseProgress().isEmpty())
     }
 
+    @Test
+    fun finishedCourseQuizPersistsProgressAndItsWrongAnswersTogether() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+
+        val outcome = store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = lesson.questions.size - 1,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to wrongIndex),
+            now = now
+        )
+
+        assertNotNull(outcome)
+        val (progress, savedMistakes) = outcome!!
+        assertEquals(1, savedMistakes)
+        assertEquals(1, progress.attempts)
+        assertEquals(lesson.questions.size - 1, progress.bestScore * lesson.questions.size / 100)
+        assertEquals(progress, store.italianCourseProgress()[lesson.id])
+
+        val mistake = store.italianCourseQuizMistakes().single()
+        assertEquals(lesson.id, mistake.lessonId)
+        assertEquals(0, mistake.questionIndex)
+        assertEquals(question.options[wrongIndex], mistake.selectedAnswer)
+        assertEquals(question.options[question.correctIndex], mistake.correctAnswer)
+        assertEquals(now, mistake.timestamp)
+    }
+
 }
