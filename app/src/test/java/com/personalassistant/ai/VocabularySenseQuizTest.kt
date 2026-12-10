@@ -1,0 +1,42 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class VocabularySenseQuizTest {
+    @Test
+    fun tempoWeatherQuestionIncludesTimeAsSameWordDistractor() {
+        val weather = VocabularyCatalog.entries.single { it.italian == "tempo" && it.chinese == "天气" }
+        val question = VocabularySenseQuiz.question(weather, VocabularyCatalog.entries)
+
+        assertNotNull(question)
+        assertEquals(weather.id, question!!.cardId)
+        assertEquals(weather.example, question.example)
+        assertEquals("天气", question.correctMeaning)
+        assertTrue(question.options.contains("时间"))
+        assertEquals(4, question.options.size)
+        assertEquals(4, question.options.distinct().size)
+        assertEquals(1, question.options.count { it == question.correctMeaning })
+    }
+
+    @Test
+    fun eachDistinctSenseGetsItsOwnQuestionIdentityAndMeaning() {
+        val time = VocabularyCatalog.entries.single { it.italian == "tempo" && it.chinese == "时间" }
+        val weather = VocabularyCatalog.entries.single { it.italian == "tempo" && it.chinese == "天气" }
+
+        val timeQuestion = VocabularySenseQuiz.question(time, VocabularyCatalog.entries)
+        val weatherQuestion = VocabularySenseQuiz.question(weather, VocabularyCatalog.entries)
+
+        assertNotNull(timeQuestion)
+        assertNotNull(weatherQuestion)
+        assertNotEquals(timeQuestion!!.cardId, weatherQuestion!!.cardId)
+        assertNotEquals(timeQuestion.correctMeaning, weatherQuestion.correctMeaning)
+    }
+
+    @Test
+    fun questionRequiresAnExampleAndEnoughDistinctMeanings() {
+        val card = VocabularyCatalog.entries.first()
+        assertNull(VocabularySenseQuiz.question(card.copy(example = ""), VocabularyCatalog.entries))
+        assertNull(VocabularySenseQuiz.question(card, listOf(card, card.copy(id = "duplicate"))))
+    }
+}
