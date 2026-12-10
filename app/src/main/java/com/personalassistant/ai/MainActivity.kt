@@ -10120,7 +10120,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (chatDraftWritePending && ::input.isInitialized && ::memoryStore.isInitialized) {
             mainHandler.removeCallbacks(chatDraftPersistRunnable)
             chatDraftWritePending = false
-            runCatching { memoryStore.setPendingChatDraft(input.text.toString()) }
+            val draft = input.text.toString()
+            // Keep lifecycle callbacks non-blocking; the process-wide serial worker
+            // orders this flush before the next Activity's initial history read.
+            runCatching { memoryExecutor.execute({ memoryStore.setPendingChatDraft(draft) }) { } }
         }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         mainHandler.removeCallbacks(progressCheck)
