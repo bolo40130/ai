@@ -3657,7 +3657,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     removed to memoryStore.contextForModel()
                 },
                 onSuccess = { (removed, context) ->
-                    clearPersistedChatDraftIfMatches(message)
                     localEngine.resetConversation(context) { status ->
                         runOnUiThread {
                             memorySendInProgress = false
