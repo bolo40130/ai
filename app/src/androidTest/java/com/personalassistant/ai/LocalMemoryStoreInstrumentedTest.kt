@@ -98,6 +98,20 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun encryptedPendingChatDraftSurvivesUntilItsMatchingAssistantTurnCompletes() {
+        store.setPendingChatDraft("请解释一下 ancora。")
+        assertEquals("请解释一下 ancora。", store.pendingChatDraft())
+
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        store.setPendingChatDraft("下一条尚未发送的草稿")
+        store.completeChatTurn("ancora 表示仍然，也可以表示再一次。", "请解释一下 ancora。")
+
+        assertEquals("下一条尚未发送的草稿", store.pendingChatDraft())
+        assertEquals(2, store.history().size)
+        assertEquals("assistant", store.history().last().role)
+    }
+
+    @Test
     fun retryingRememberAndForgetCommandsDoesNotDuplicateUnansweredTurns() {
         store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
         store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
