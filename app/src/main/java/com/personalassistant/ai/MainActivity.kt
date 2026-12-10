@@ -1513,16 +1513,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 4, 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         input = EditText(this).apply {
             hint = "输入消息…"
             minLines = 1
             maxLines = 4
             minHeight = dp(48)
+            setHorizontallyScrolling(false)
+            includeFontPadding = false
             gravity = Gravity.TOP or Gravity.START
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
