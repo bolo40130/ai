@@ -171,6 +171,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
     @Volatile private var activeChatLease: AppWorkGate.Lease? = null
+    @Volatile private var chatRequestGeneration = 0L
     private var pendingChatRequest: AppWorkGate.Request? = null
     private var queuedChatLease: AppWorkGate.Lease? = null
     private var queuedChatMessage: String? = null
@@ -3653,6 +3654,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        val requestGeneration = chatRequestGeneration
         memorySendInProgress = true
         refreshCancelButtonState()
         engineStatus.text = "正在安全读取本机记忆…"
@@ -3676,6 +3678,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memoryContext to adaptation
             },
             onSuccess = { (memoryContext, adaptation) ->
+                if (requestGeneration != chatRequestGeneration || activityDestroyed) {
+                    memorySendInProgress = false
+                    if (!activityDestroyed) {
+                        if (input.text.isNullOrBlank()) input.setText(message)
+                        replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
+                        refreshCancelButtonState()
+                    }
+                    closeChatLease(chatLease)
+                    return@runMemoryTask
+                }
                 val tutorContext = ItalianLearningAdaptation.mergeWithMemoryContext(
                     memoryContext,
                     messageWithOcr,
@@ -3690,6 +3702,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             },
             onFailure = {
+                if (requestGeneration != chatRequestGeneration || activityDestroyed) {
+                    memorySendInProgress = false
+                    if (!activityDestroyed) {
+                        if (input.text.isNullOrBlank()) input.setText(message)
+                        replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
+                        refreshCancelButtonState()
+                    }
+                    closeChatLease(chatLease)
+                    return@runMemoryTask
+                }
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
@@ -4162,8 +4184,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
-        val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad || engineGenerating ||
-            (activeChatLease != null && !memorySendInProgress)
+        val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
+            engineGenerating || activeChatLease != null
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
             pendingManualTtsCompletions.isNotEmpty()
         cancelButton.isEnabled = chatActive || speechActive
@@ -4171,7 +4193,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun cancelCurrentResponse() {
-        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null || pendingUserSendAfterModelLoad
+        // Also invalidate a chat still preparing its memory context. Its completion
+        // callback will release the lease instead of starting inference after Stop.
+        chatRequestGeneration += 1L
+        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null ||
+            pendingUserSendAfterModelLoad || activeChatLease != null
         val modelCancelled = localEngine.cancelGeneration()
         val cloudCancelled = cloudflareWorkersAiClient.isGenerating
         cloudflareWorkersAiClient.cancelActive()
@@ -10026,9 +10052,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
-        // Ordinary text chat may finish while this Activity is temporarily stopped.
-        // Keep provider behavior consistent: voice turns are cancelled below, while
-        // all active chat providers are closed if the Activity is actually destroyed.
+        // Chat streams and memory preparation share one lifecycle. Cancel all active
+        // providers on backgrounding so no provider continues after speech epochs
+        // are invalidated, and so partial replies follow the same persistence path.
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
@@ -10057,7 +10083,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
-        if (voiceConversationTurnActive) cancelCurrentResponse()
+        val chatWorkActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
+            activeChatLease != null || localEngine.isGenerating ||
+            cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
         // Do not let a queued model installation acquire the exclusive device
