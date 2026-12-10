@@ -2926,6 +2926,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setTitle("是否启用联网 AI？")
                         .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare。长期记忆与阶段总结默认不发送；可在设置中单独允许发送筛选后的相关长期记忆。")
                         .setPositiveButton("启用联网 AI") { _, _ ->
+                            // Provider preferences are mutually exclusive. Keep the setup
+                            // dialog path consistent with the existing Cloudflare mode toggle.
+                            deepSeekSettingsStore.setPreferred(false)
+                            deepSeekModeButton.text = "启用 DeepSeek 意大利语教师"
+                            deepSeekStatus.text = "已切换为 Cloudflare 联网模式；DeepSeek 教师已关闭。"
                             cloudAiSettingsStore.setCloudPreferred(true)
                             cloudModeButton.text = "聊天模式：联网 AI 优先"
                             cloudAiStatus.text = "联网 AI 已启用。请确认 Cloudflare 账户保持在 Free 方案。"
