@@ -1194,6 +1194,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         asrCard.addView(asrStatus)
+        val asrSourceLink = TextView(this).apply {
+            text = "官方模型发布页 · GitHub Releases ↗"
+            textSize = 12f
+            setTextColor(0xFF39785B.toInt())
+            setPadding(0, 0, 0, dp(5))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "打开 sherpa-onnx 官方多语言 Whisper 模型发布页"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OfflineAsrModelManager.RELEASE_PAGE_URL)))
+                } catch (_: Exception) {
+                    asrStatus.text = "无法打开浏览器。官方模型地址：" + OfflineAsrModelManager.RELEASE_PAGE_URL
+                }
+            }
+        }
+        asrCard.addView(asrSourceLink)
+        val copyAsrDirectLink = TextView(this).apply {
+            text = "复制模型下载直链"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, 0, 0, dp(7))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(
+                    "Whisper tiny multilingual model",
+                    OfflineAsrModelManager.ARCHIVE_URL
+                ))
+                asrStatus.text = "已复制官方模型下载直链。正式安装请使用下方下载按钮，以自动校验文件并完成安装。"
+            }
+        }
+        asrCard.addView(copyAsrDirectLink)
         asrRuntimeStatus = TextView(this).apply {
             textSize = 11f
             setTextColor(0xFF718078.toInt())
