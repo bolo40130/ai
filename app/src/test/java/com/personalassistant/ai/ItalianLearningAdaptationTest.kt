@@ -78,7 +78,7 @@ class ItalianLearningAdaptationTest {
             correction("io andare a casa", "io vado a casa", now)
         )
         val context = ItalianLearningAdaptation.buildContext(emptyList(), emptyList(), corrections, now)
-        assertTrue(context.contains("重复记录的句子修正"))
+        assertTrue(context.contains("最近30天内重复出现过相同原句和修正表达"))
         assertTrue(context.contains("Io vado a casa"))
         assertTrue(context.contains("重复记录：2 次"))
         assertTrue(context.contains("不要推断为固定语法缺陷"))
