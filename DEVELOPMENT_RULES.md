@@ -1,0 +1,44 @@
+# Development rules — AI Italian learning app 1.1
+
+Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM64 native-voice Debug APK; a standard non-voice APK is not a substitute.
+
+## 1. Work in small, verifiable batches
+
+- Split work by independent module and acceptance gate. Keep each batch small enough to review and test without waiting for unrelated modules.
+- Before editing, inspect the current branch head, relevant implementation, tests, workflow triggers and acceptance documents. Do not rely on an old conversation summary as proof of repository state.
+- Keep a concise record of changed files, exact commit SHA, tests actually run, test reports and remaining device-only checks.
+- Never mark a feature passed because its UI exists, its code compiles, or a mock returns a value. Distinguish implemented, source-reviewed, unit-tested, CI-built, emulator-tested and physical-device-accepted states.
+
+## 2. Parallelize preparation and independent checks
+
+- Run independent source review, test-gap analysis, documentation review and native toolchain preparation in parallel when they do not write the same files or contend for the same resource.
+- The ARM64 native workflow's `prepare-native` job may run alongside the standard Android workflow. It checks out pinned ZONOS3/GGML sources, cross-compiles the pinned Rust text normalizer for `aarch64-linux-android`, caches Cargo/native inputs and uploads a short-lived prepared-input artifact.
+- Start the standard Android workflow first. While its Gradle/unit-test/emulator pipeline is running, dispatch the native voice workflow. Its `prepare-native` job runs concurrently; its `build-native-apk` Gradle packaging job waits on the shared non-cancelling concurrency group. This overlaps independent preparation without allowing two Gradle builds to compete.
+- Keep Gradle packaging and Android build/test jobs serialized through the shared non-cancelling concurrency group. Never enable cancellation of an in-progress release validation job just to start a newer one.
+- Reuse the prepared native artifact within the same workflow run. Keep Cargo registry/git and native text-normalizer caches keyed by OS, pinned upstream revision and lockfile hash, with a pinned-revision restore prefix.
+- Run the full JVM unit suite once in the standard workflow. The native APK job packages the native-enabled variant only and must not repeat the same JVM suite.
+- Keep the focused module-validation workflow manual-only. Run it after a coherent module batch when the full standard gate is not already covering the same tests; do not launch duplicate overlapping suites.
+- Do not create artificial source changes merely to trigger CI. If manual dispatch is unavailable, report the limitation and leave the gate pending rather than changing trigger policy or claiming a pass.
+
+## 3. TTS/PCM verification rules
+
+- The Italian probe must call the real JNI method `NativeVoiceEngine.nativeGenerateSpeech` with the decrypted Italian 192-float speaker embedding and language code `it`. A system-TTS fallback, mock PCM, model-load success or APK build is not proof of native TTS generation.
+- Validate the returned float32 PCM for non-empty samples, finite values, non-silence and a positive duration at the expected 44.1 kHz sample rate. Clear temporary embeddings and generated PCM in `finally` blocks.
+- Keep PCM validation in a pure Kotlin helper with unit tests for valid audio, empty output, silence, NaN, infinity, invalid sample rate and invalid duration. These tests validate the acceptance logic, not the native model itself.
+- Native TTS acceptance has separate gates: (a) unit tests for PCM validation, (b) native ARM64 compilation and APK packaging/ELF checks, (c) real Italian profile decryption and JNI inference on the phone, (d) actual audible playback and cancellation/lifecycle checks on the ROG Phone 7. Do not collapse these into one green status.
+- A successful CI native build proves that the JNI library was compiled and packaged. It does not prove that the library loads, the model fits in memory, the Italian voice is intelligible/similar, or playback succeeds on the device.
+
+## 4. CI order and evidence
+
+- Use the standard Android workflow for the complete JVM suite, standard APK integrity checks and API 34 instrumentation tests.
+- Dispatch the native voice workflow while the standard workflow is still running so native preparation overlaps. Its APK packaging job must wait for the shared Gradle concurrency lock.
+- Confirm the native artifact is named `personal-ai-native-tts-debug-apk`; record the exact source SHA-256, APK SHA-256 and artifact run ID.
+- Inspect job summaries and test reports, not just the overall workflow badge. Retry failed jobs only after identifying whether the failure is transient or source-related.
+- Keep the ROG Phone 7 test as a separate acceptance gate: install, native library load, model asset verification, Italian PCM generation, audible playback, stop/cancel, lifecycle, RAM and thermal behavior.
+
+## 5. Safe change and delivery policy
+
+- Do not overwrite or force-push unrelated work. Fetch current file/blob SHAs before updates and write sequentially when changing the same path.
+- Keep upstream model revisions, checksums, ABI filters and toolchain versions pinned. Never weaken validation to make a build green.
+- Do not bundle large model weights in the APK. Keep voice reference and embedding data encrypted at rest and wipe temporary plaintext/buffers.
+- Debug APKs are test artifacts, not production-signed releases. Do not call a build a phone acceptance pass or a production release.
