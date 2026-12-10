@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Validation branch snapshot; no runtime behavior change.
 class ItalianLearningAdaptationTest {
     private val now = 1_800_000_000_000L
 
