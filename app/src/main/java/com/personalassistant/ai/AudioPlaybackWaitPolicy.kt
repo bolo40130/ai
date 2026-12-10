@@ -19,6 +19,15 @@ internal object AudioPlaybackWaitPolicy {
             isPlaying &&
             playbackHeadPosition < targetHeadPosition
 
+    /** True when this request was not cancelled but AudioTrack stopped before all PCM played. */
+    fun stoppedBeforeTarget(
+        playbackEpoch: Long,
+        currentEpoch: Long,
+        playbackHeadPosition: Long,
+        targetHeadPosition: Long
+    ): Boolean =
+        playbackEpoch == currentEpoch && playbackHeadPosition < targetHeadPosition
+
     /** True when the wait deadline expired while this epoch still has audible PCM queued. */
     fun shouldStopAfterDeadline(
         deadlineReached: Boolean,

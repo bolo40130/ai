@@ -8877,6 +8877,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runCatching { track.flush() }
                             throw IllegalStateException("语音播放超时，已停止剩余音频。")
                         }
+                        if (
+                            AudioPlaybackWaitPolicy.stoppedBeforeTarget(
+                                playbackEpoch = playbackEpoch,
+                                currentEpoch = streamEpoch,
+                                playbackHeadPosition = track.playbackHeadPosition.toLong(),
+                                targetHeadPosition = targetHead
+                            )
+                        ) {
+                            // An OEM AudioTrack may stop unexpectedly before consuming
+                            // all queued PCM. Do not report playback as successful.
+                            runCatching { track.pause() }
+                            runCatching { track.flush() }
+                            throw IllegalStateException("语音播放提前中断，剩余音频未播放完成。")
+                        }
                     }
                 }
             } finally {

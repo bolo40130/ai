@@ -74,4 +74,40 @@ class AudioPlaybackWaitPolicyTest {
             )
         )
     }
+    @Test
+    fun earlyTrackStopBeforeTargetIsReportedAsFailure() {
+        assertTrue(
+            AudioPlaybackWaitPolicy.stoppedBeforeTarget(
+                playbackEpoch = 4L,
+                currentEpoch = 4L,
+                playbackHeadPosition = 12_000L,
+                targetHeadPosition = 20_000L
+            )
+        )
+    }
+
+    @Test
+    fun earlyTrackStopAfterCancellationIsNotReportedAsFailure() {
+        assertFalse(
+            AudioPlaybackWaitPolicy.stoppedBeforeTarget(
+                playbackEpoch = 4L,
+                currentEpoch = 5L,
+                playbackHeadPosition = 12_000L,
+                targetHeadPosition = 20_000L
+            )
+        )
+    }
+
+    @Test
+    fun completedPlaybackIsNotReportedAsEarlyStop() {
+        assertFalse(
+            AudioPlaybackWaitPolicy.stoppedBeforeTarget(
+                playbackEpoch = 4L,
+                currentEpoch = 4L,
+                playbackHeadPosition = 20_000L,
+                targetHeadPosition = 20_000L
+            )
+        )
+    }
+
 }
