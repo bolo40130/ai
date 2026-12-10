@@ -1,17 +1,9 @@
 name: Android 1.1 module validation
 
+# Run this targeted suite manually after a batch of module changes is ready.
+# Source commits must not start repeated tests during active development.
 on:
-  push:
-    branches:
-      - integration/v1.1-final
-    paths:
-      - ".github/workflows/android-v11-module-validation.yml"
-      - "app/src/main/**"
-      - "app/src/test/**"
-      - "app/build.gradle*"
-      - "build.gradle*"
-      - "gradle/**"
-      - "settings.gradle*"
+  workflow_dispatch:
 
 permissions:
   contents: read
