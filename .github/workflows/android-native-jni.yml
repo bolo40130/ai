@@ -178,7 +178,7 @@ jobs:
               build_conclusion="$(jq -r '[.jobs[] | select(.name == "build")] | last | .conclusion // empty' <<< "$jobs")"
               if [[ "$build_status" == "completed" ]]; then
                 if [[ "$build_conclusion" == "success" ]]; then
-                  echo "Standard Android build, unit tests and APK verification passed for ${GITHUB_SHA}; proceeding without waiting for emulator instrumentation."
+                  echo "Standard Android build and APK verification passed for ${GITHUB_SHA}; proceeding without waiting for emulator instrumentation."
                   exit 0
                 fi
                 echo "Standard Android build job completed with conclusion: ${build_conclusion:-unknown}." >&2
@@ -227,8 +227,8 @@ jobs:
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          # Unit tests run once in the standard Android gate. This job only packages
-          # the native-enabled variant from the same commit, avoiding duplicate tests.
+          # The standard gate runs unit tests when application inputs changed. This job
+          # only packages the native-enabled variant from the same commit.
           arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/upstream/servers/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
 
       - name: Verify APK metadata, native ARM64 library and checksum
