@@ -191,9 +191,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
     private val asrIdleEvictionRunnable = Runnable {
-        if (!activityDestroyed && !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null) {
+        if (!activityDestroyed && asrActivityForeground &&
+            pendingAsrRequest == null && !asrBusy &&
+            !asrRecorder.isCaptureActive() && offlineAsrLease == null
+        ) {
             try {
-                asrExecutor.execute { closeAsrEngineSynchronously() }
+                asrExecutor.execute {
+                    // Re-check after queueing: an ASR request can receive its lease
+                    // between the main-thread timer firing and this worker running.
+                    // Never close Whisper underneath a newly admitted decode.
+                    if (!activityDestroyed && asrActivityForeground &&
+                        pendingAsrRequest == null && !asrBusy &&
+                        !asrRecorder.isCaptureActive() && offlineAsrLease == null
+                    ) {
+                        closeAsrEngineSynchronously()
+                    }
+                }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 // Activity teardown owns the final recognizer cleanup.
             }
