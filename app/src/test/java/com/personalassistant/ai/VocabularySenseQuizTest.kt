@@ -34,6 +34,16 @@ class VocabularySenseQuizTest {
     }
 
     @Test
+    fun practiceSetContainsOnlyGenuinelyPolysemousCatalogCards() {
+        val practice = VocabularySenseQuiz.polysemousCards(VocabularyCatalog.entries)
+
+        assertTrue(practice.any { it.italian == "tempo" && it.chinese == "时间" })
+        assertTrue(practice.any { it.italian == "tempo" && it.chinese == "天气" })
+        assertFalse(practice.any { it.italian == "casa" })
+        assertTrue(practice.all { it.isCatalogEntry })
+    }
+
+    @Test
     fun questionRequiresAnExampleAndEnoughDistinctMeanings() {
         val card = VocabularyCatalog.entries.first()
         assertNull(VocabularySenseQuiz.question(card.copy(example = ""), VocabularyCatalog.entries))
