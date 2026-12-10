@@ -129,6 +129,8 @@ See:
 
 ## Main documentation
 
+- [Development rules and accelerated validation workflow](DEVELOPMENT_RULES.md)
+
 - [Streaming, memory and latency](STREAMING_MEMORY_STAGE17.md)
 - [Voice cloning architecture](VOICE_CLONING_ARCHITECTURE.md)
 - [TEN VAD integration](STAGE21_TEN_VAD.md)
