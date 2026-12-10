@@ -8172,7 +8172,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         val embeddingFile = voiceEmbeddingFile("it")
-        require(embeddingFile.isFile) { "缺少意大利语说话人档案。" }
+        require(embeddingFile.isFile && embeddingFile.length() in 1L..2_048L) {
+            "缺少意大利语说话人档案或档案大小异常。"
+        }
         val encryptedEnvelope = embeddingFile.readBytes()
         val embeddingBytes = try {
             voiceVault.decryptBytes(encryptedEnvelope, "it", "embedding")
@@ -8183,6 +8185,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             require(embeddingBytes.size == 192 * 4) { "意大利语说话人特征长度异常。" }
             FloatArray(192).also {
                 ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
+                require(it.all { value -> value.isFinite() }) { "意大利语说话人特征包含无效数值。" }
             }
         } finally {
             embeddingBytes.fill(0)
@@ -9912,8 +9915,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (modelPerformanceTestCancelled) {
                     ttsPassed = false
                     ttsNote = "测试已取消，未继续或未完成三模型检查。"
+                    ttsGenerationNote = "用户取消，未执行真实语音生成。"
                 } else if (!asrPassed || !asrInferencePassed) {
                     ttsNote = "Whisper 推理阶段未通过，已跳过三模型测试。"
+                }
+                if (!ttsPassed && ttsGenerationNote == "未执行真实语音生成。") {
+                    ttsGenerationNote = "未执行：三模型加载/共存测试未通过或已跳过。"
                 }
                 afterAsr = captureModelDeviceSnapshot()
                 val recommendation = ModelPerformanceAdvisor.recommendation(
