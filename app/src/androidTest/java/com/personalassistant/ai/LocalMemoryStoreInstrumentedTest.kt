@@ -98,6 +98,18 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun partialAssistantTurnCanBeReloadedAfterActivityRecreation() {
+        store.addUserMessageForTurn("解释一下 ancora。")
+        store.setPendingChatDraft("解释一下 ancora。")
+        store.completeChatTurn("ancora 有仍然、再一次等意思。", "解释一下 ancora。", clearPendingDraft = false)
+
+        val restored = store.history().takeLast(2)
+        assertEquals("user", restored[0].role)
+        assertEquals("assistant", restored[1].role)
+        assertEquals("解释一下 ancora。", store.pendingChatDraft())
+    }
+
+    @Test
     fun partialAssistantTurnKeepsRetryDraftAndPublishesHistoryChange() {
         val before = AppStorageCoordinator.conversationGeneration
         store.addUserMessageForTurn("解释一下 ancora。")
