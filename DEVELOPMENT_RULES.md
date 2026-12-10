@@ -20,6 +20,16 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Keep the focused module-validation workflow manual-only. Run it after a coherent module batch when the full standard gate is not already covering the same tests; do not launch duplicate overlapping suites.
 - Do not create artificial source changes merely to trigger CI. If manual dispatch is unavailable, report the limitation and leave the gate pending rather than changing trigger policy or claiming a pass.
 
+## 2.1 Incremental test reuse and change-impact validation
+
+- Treat a test result as reusable only when its recorded source commit, relevant input files, dependency/lockfile state, toolchain and test configuration are unchanged.
+- Record reusable evidence by commit SHA, workflow run, job/test name, relevant input fingerprint, result and timestamp. Never infer a pass from a prior branch or a different commit.
+- Skip already-passed test suites when their complete impact set is unchanged. Do not rerun the full JVM suite for a documentation-only or isolated CI-script change; do rerun it when production Kotlin/Java code, resources, dependencies, Gradle configuration or test code affecting that suite changes.
+- After a CI-script or workflow-only change, rerun the affected validation gate and APK packaging/integrity checks; reuse unrelated unit-test evidence only when the built application inputs are byte-for-byte unchanged.
+- After native build-script, CMake, JNI, native source, NDK, pinned upstream revision or native artifact changes, rerun native configuration/compilation and ARM64 ELF/package verification. Reuse native preparation only if its pinned source, Rust lockfile, compiler/NDK and preparation scripts are unchanged.
+- Always rerun failed checks after a fix. Run the smallest affected checks first, then the required downstream integration gates. Keep final release acceptance as a complete, fresh gate.
+- Parallelize independent read-only inspections and tests. Serialize Gradle packaging jobs through the shared non-cancelling concurrency group; do not run competing Gradle builds concurrently.
+
 ## 3. TTS/PCM verification rules
 
 - The Italian probe must call the real JNI method `NativeVoiceEngine.nativeGenerateSpeech` with the decrypted Italian 192-float speaker embedding and language code `it`. A system-TTS fallback, mock PCM, model-load success or APK build is not proof of native TTS generation.
