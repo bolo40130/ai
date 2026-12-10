@@ -8221,6 +8221,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
             val pcmMetrics = NativeTtsPcmDiagnostics.validate(audio, sampleRateHz = 44_100)
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            val playbackEpoch = streamEpoch
+            playClonedAudio(
+                audio,
+                waitUntilPlayed = true,
+                expectedEpoch = playbackEpoch,
+                shouldCancel = {
+                    modelPerformanceTestCancelled || activityDestroyed || playbackEpoch != streamEpoch
+                }
+            )
+            check(!modelPerformanceTestCancelled && !activityDestroyed && playbackEpoch == streamEpoch) {
+                "意大利语语音播放测试已取消或中断。"
+            }
             return elapsedMs to pcmMetrics.durationMs
         } finally {
             audio.fill(0f)
@@ -8783,11 +8795,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun playClonedAudio(
         audio: FloatArray,
         waitUntilPlayed: Boolean = true,
-        expectedEpoch: Long = streamEpoch
+        expectedEpoch: Long = streamEpoch,
+        shouldCancel: () -> Boolean = { false }
     ) {
         val playbackEpoch = expectedEpoch
         try {
-            if (playbackEpoch != streamEpoch) return
+            if (playbackEpoch != streamEpoch || shouldCancel()) return
             val minBuffer = AudioTrack.getMinBufferSize(
                 44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
@@ -8823,7 +8836,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
                     var sourceOffset = 0
                     while (sourceOffset < audio.size) {
-                        if (playbackEpoch != streamEpoch) return
+                        if (playbackEpoch != streamEpoch || shouldCancel()) {
+                            runCatching { track.pause() }
+                            runCatching { track.flush() }
+                            return
+                        }
                         val chunkSize = minOf(pcmBuffer.size, audio.size - sourceOffset)
                         for (index in 0 until chunkSize) {
                             pcmBuffer[index] = (audio[sourceOffset + index]
@@ -8831,7 +8848,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         var writtenOffset = 0
                         while (writtenOffset < chunkSize) {
-                            if (playbackEpoch != streamEpoch) return
+                            if (playbackEpoch != streamEpoch || shouldCancel()) {
+                                runCatching { track.pause() }
+                                runCatching { track.flush() }
+                                return
+                            }
                             val written = track.write(
                                 pcmBuffer, writtenOffset, chunkSize - writtenOffset,
                                 AudioTrack.WRITE_BLOCKING
@@ -8852,6 +8873,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val targetHead = startHead + audio.size
                         val deadline = SystemClock.elapsedRealtime() + audio.size * 1000L / 44_100L + 5_000L
                         while (
+                            !shouldCancel() &&
                             AudioPlaybackWaitPolicy.shouldWait(
                                 playbackEpoch,
                                 streamEpoch,
@@ -8861,6 +8883,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ) && SystemClock.elapsedRealtime() < deadline
                         ) {
                             Thread.sleep(8L)
+                        }
+                        if (shouldCancel() || playbackEpoch != streamEpoch) {
+                            runCatching { track.pause() }
+                            runCatching { track.flush() }
+                            return
                         }
                         val playbackTimedOut = AudioPlaybackWaitPolicy.shouldStopAfterDeadline(
                             deadlineReached = SystemClock.elapsedRealtime() >= deadline,
@@ -9908,14 +9935,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     ttsGenerationNote = "未执行：尚未建立意大利语说话人档案；模型加载通过不等于语音生成通过。"
                                 } else {
                                     mainHandler.post {
-                                        if (!activityDestroyed) onUpdate("测试 2/2：正在使用意大利语声音档案生成真实 PCM…", false)
+                                        if (!activityDestroyed) onUpdate("测试 2/2：正在生成并播放真实意大利语 PCM…", false)
                                     }
                                     try {
                                         val metrics = runItalianTtsPcmProbe()
                                         ttsGenerationMs = metrics.first
                                         ttsPcmDurationMs = metrics.second
                                         ttsGenerationPassed = true
-                                        ttsGenerationNote = "PCM 生成成功；本次未执行 AudioTrack 播放验收。"
+                                        ttsGenerationNote = "真实 PCM 已生成，AudioTrack 播放头已到达目标帧；实际扬声器声学效果仍需实机听感检查。"
                                     } catch (error: Throwable) {
                                         ttsGenerationNote = "真实 PCM 生成未通过：" +
                                             (error.message ?: error.javaClass.simpleName)
@@ -9966,7 +9993,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
                     append("Whisper 合成信号推理耗时：").append(asrInferenceMs?.let { "$it ms" } ?: "未完成").append('\n')
                     append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append('\n')
-                    append("意大利语 TTS PCM 生成：").append(if (ttsGenerationPassed) "成功" else ttsGenerationNote).append('\n')
+                    append("意大利语 TTS 生成/播放：").append(
+                        if (ttsGenerationPassed) "成功（真实 PCM + AudioTrack 播放头完成）" else ttsGenerationNote
+                    ).append('\n')
                     append("PCM 生成耗时：").append(ttsGenerationMs?.let { "$it ms" } ?: "未完成").append('\n')
                     append("生成音频时长：").append(ttsPcmDurationMs?.let { "$it ms" } ?: "未完成").append("\n\n")
                     append("应用 PSS：").append(beforeTestSnapshot.processPssMb).append(" → ").append(afterAsr.processPssMb)
