@@ -75,7 +75,18 @@ jobs:
             "$("$NDK_BIN/clang" --version | head -n1)")"
 
           if [[ -s "$ARCHIVE" && -f "$STAMP" && "$(cat "$STAMP")" == "$FINGERPRINT" ]] \
-            && "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\.o
+            && "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\\.o$'; then
+            echo "Verified ARM64 text-normalizer cache hit; skipping Rust compilation."
+          else
+            echo "No matching validated ARM64 archive; compiling pinned text normalizer."
+            cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+              --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+              --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+            test -s "$ARCHIVE"
+            "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\\.o$'
+            printf '%s\\n' "$FINGERPRINT" > "$STAMP"
+          fi
+          test -s "$ARCHIVE"
 
       - name: Package pinned native build inputs
         shell: bash
