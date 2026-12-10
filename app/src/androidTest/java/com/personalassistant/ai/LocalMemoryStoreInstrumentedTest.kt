@@ -750,7 +750,9 @@ class LocalMemoryStoreInstrumentedTest {
         val (progress, savedMistakes) = outcome!!
         assertEquals(1, savedMistakes)
         assertEquals(1, progress.attempts)
-        assertEquals(lesson.questions.size - 1, progress.bestScore * lesson.questions.size / 100)
+        val expectedScore = ((lesson.questions.size - 1) * 100 + lesson.questions.size / 2) /
+            lesson.questions.size
+        assertEquals(expectedScore, progress.bestScore)
         assertEquals(progress, store.italianCourseProgress()[lesson.id])
 
         val mistake = store.italianCourseQuizMistakes().single()
