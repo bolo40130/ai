@@ -342,6 +342,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activityDestroyed = false
     @Volatile private var modelPerformanceTestInProgress = false
     @Volatile private var modelPerformanceTestCancelled = false
+    @Volatile private var modelPerformanceProbeGenerationId: Long? = null
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
@@ -8170,7 +8171,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun cancelModelPerformanceProbe() {
+        modelPerformanceTestCancelled = true
+        val generationId = modelPerformanceProbeGenerationId
+        if (generationId != null && nativeTtsReady) {
+            runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+        }
+    }
+
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
+        check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
         val embeddingFile = voiceEmbeddingFile("it")
         require(embeddingFile.isFile && embeddingFile.length() in 1L..2_048L) {
             "缺少意大利语说话人档案或档案大小异常。"
@@ -8190,18 +8200,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } finally {
             embeddingBytes.fill(0)
         }
+        val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+        modelPerformanceProbeGenerationId = generationId
         val startedAt = System.nanoTime()
         val audio = try {
+            check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
             NativeVoiceEngine.nativeGenerateSpeech(
                 "Ciao, questo è un test della voce italiana.",
                 embedding,
                 "it",
-                NativeVoiceEngine.nextSpeechGenerationId()
+                generationId
             ) ?: throw IllegalStateException("ZONOS3 未返回音频数据。")
         } finally {
             embedding.fill(0f)
+            if (modelPerformanceProbeGenerationId == generationId) {
+                modelPerformanceProbeGenerationId = null
+            }
         }
         try {
+            check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
             require(audio.isNotEmpty()) { "ZONOS3 返回了空音频。" }
             require(audio.all { it.isFinite() }) { "生成的 PCM 包含非有限数值。" }
             require(audio.any { it != 0f }) { "生成的 PCM 全部为静音。" }
@@ -9681,14 +9698,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         cancelButton.setOnClickListener {
             if (modelPerformanceTestInProgress) {
-                modelPerformanceTestCancelled = true
+                cancelModelPerformanceProbe()
                 cancelButton.isEnabled = false
                 cancelButton.text = "正在停止…"
                 report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
             }
         }
         dialog.setOnDismissListener {
-            if (modelPerformanceTestInProgress) modelPerformanceTestCancelled = true
+            if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         }
         dialog.show()
         dialog.window?.setLayout(
