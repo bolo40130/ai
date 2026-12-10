@@ -1570,9 +1570,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
+        val attachmentButton = Button(this).apply {
+            text = "＋"
+            contentDescription = "添加图片或拍摄学习内容"
+            textSize = 25f
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { showTutorAttachmentMenu() }
+        }
+        inputRow.addView(attachmentButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginEnd = dp(5)
+        })
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dictationButton = Button(this).apply {
+            text = "🎙"
+            contentDescription = "语音输入：识别中文或意大利语并填入文字，不自动发送"
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { startSpeechInput() }
+        }
+        inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginStart = dp(4)
+        })
         inputRow.addView(Button(this).apply {
             text = "发送"
+            contentDescription = "发送当前文字给 AI"
             setOnClickListener { sendMessage() }
         })
         cancelButton = Button(this).apply {
