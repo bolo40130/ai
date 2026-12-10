@@ -2646,11 +2646,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ttsModelButton.text = "下载语音合成模型"
                             engineStatus.text = "可用空间不足：至少需要 ${requiredBytes / (1024L * 1024L)} MB 可用空间（含 200 MB 安全余量）。请清理存储后重试。"
                         } else {
-                            if (!backboneValid) enqueueTtsAsset(TtsModelStore.backbone)
-                            if (!decoderValid) enqueueTtsAsset(TtsModelStore.decoder)
+                            val failedToStart = mutableListOf<String>()
+                            if (!backboneValid && !enqueueTtsAsset(TtsModelStore.backbone)) {
+                                failedToStart += TtsModelStore.backbone.fileName
+                            }
+                            if (!decoderValid && !enqueueTtsAsset(TtsModelStore.decoder)) {
+                                failedToStart += TtsModelStore.decoder.fileName
+                            }
+                            val hasActiveTransfer =
+                                activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L
                             ttsModelButton.isEnabled = true
-                            ttsModelButton.text = "正在下载语音合成模型…"
-                            engineStatus.text = "正在下载 ZONOS3 主模型和解码器，合计约 1.04 GiB。可在系统下载通知中查看进度。"
+                            ttsModelButton.text = when {
+                                failedToStart.isNotEmpty() && hasActiveTransfer -> "部分语音模型下载中…"
+                                failedToStart.isNotEmpty() -> "重试语音模型下载"
+                                else -> "正在下载语音合成模型…"
+                            }
+                            engineStatus.text = buildString {
+                                if (hasActiveTransfer) {
+                                    append("ZONOS3 语音模型下载任务已启动；完成后会自动校验。")
+                                } else {
+                                    append("没有语音模型下载任务成功启动。请检查系统下载服务和存储空间后重试。")
+                                }
+                                if (failedToStart.isNotEmpty()) {
+                                    append("\\n无法启动：")
+                                    append(failedToStart.joinToString("、"))
+                                }
+                                if (hasActiveTransfer) {
+                                    append(" 可在系统下载通知中查看进度。")
+                                }
+                            }
                         }
                     }
                 }
@@ -2664,14 +2688,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun enqueueTtsAsset(asset: TtsModelStore.Asset) {
+    private fun enqueueTtsAsset(asset: TtsModelStore.Asset): Boolean {
         val existingId = if (asset.id == "backbone") activeBackboneDownloadId else activeDecoderDownloadId
-        if (existingId >= 0L) return
+        if (existingId >= 0L) return true
         val destination = TtsModelStore.file(this, asset)
         verifiedTtsAssetIds.remove(asset.id)
         ModelIntegrityCache(destination, asset.sha256).invalidate()
-        if (destination.exists()) destination.delete()
         try {
+            if (destination.exists() && !destination.delete()) {
+                engineStatus.text = "无法清理旧模型文件 ${asset.fileName}；请检查存储权限和剩余空间。"
+                return false
+            }
             val request = DownloadManager.Request(Uri.parse(asset.url))
                 .setTitle("Personal AI · ${asset.fileName}")
                 .setDescription("下载 ZONOS3 本地语音模型")
@@ -2689,9 +2716,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             mainHandler.removeCallbacks(downloadStatusRunnable)
             mainHandler.post(downloadStatusRunnable)
+            return true
         } catch (error: Exception) {
-            ttsModelButton.isEnabled = true
             engineStatus.text = "无法开始下载 ${asset.fileName}：${error.message ?: "未知错误"}"
+            return false
         }
     }
 
