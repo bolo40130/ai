@@ -172,6 +172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
     @Volatile private var activeChatLease: AppWorkGate.Lease? = null
     @Volatile private var chatRequestGeneration = 0L
+    @Volatile private var chatContextPreparationInProgress = false
     private var pendingChatRequest: AppWorkGate.Request? = null
     private var queuedChatLease: AppWorkGate.Lease? = null
     private var queuedChatMessage: String? = null
@@ -3655,6 +3656,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val requestGeneration = chatRequestGeneration
+        chatContextPreparationInProgress = true
         memorySendInProgress = true
         refreshCancelButtonState()
         engineStatus.text = "正在安全读取本机记忆…"
@@ -3678,6 +3680,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memoryContext to adaptation
             },
             onSuccess = { (memoryContext, adaptation) ->
+                chatContextPreparationInProgress = false
                 if (requestGeneration != chatRequestGeneration || activityDestroyed) {
                     memorySendInProgress = false
                     if (!activityDestroyed) {
@@ -3702,6 +3705,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             },
             onFailure = {
+                chatContextPreparationInProgress = false
                 if (requestGeneration != chatRequestGeneration || activityDestroyed) {
                     memorySendInProgress = false
                     if (!activityDestroyed) {
@@ -4185,7 +4189,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
         val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
-            engineGenerating || activeChatLease != null
+            engineGenerating || chatContextPreparationInProgress ||
+            (activeChatLease != null && !memorySendInProgress)
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
             pendingManualTtsCompletions.isNotEmpty()
         cancelButton.isEnabled = chatActive || speechActive
@@ -4197,7 +4202,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // callback will release the lease instead of starting inference after Stop.
         chatRequestGeneration += 1L
         val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null ||
-            pendingUserSendAfterModelLoad || activeChatLease != null
+            pendingUserSendAfterModelLoad || chatContextPreparationInProgress ||
+            (activeChatLease != null && !memorySendInProgress)
         val modelCancelled = localEngine.cancelGeneration()
         val cloudCancelled = cloudflareWorkersAiClient.isGenerating
         cloudflareWorkersAiClient.cancelActive()
@@ -10087,7 +10093,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
         val chatWorkActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
-            activeChatLease != null || localEngine.isGenerating ||
+            chatContextPreparationInProgress ||
+            (activeChatLease != null && !memorySendInProgress) ||
+            (localEngine.isGenerating && !automaticSummaryInProgress) ||
             cloudflareWorkersAiClient.isGenerating ||
             (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
         if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
