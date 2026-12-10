@@ -79,7 +79,7 @@ jobs:
           if [[ -s "$ARCHIVE" && -f "$STAMP" ]] \
             && cmp -s "$STAMP" "$EXPECTED" \
             && "$NDK_BIN/llvm-ar" t "$ARCHIVE" > "$MEMBERS" \
-            && grep -Eq '\\.o$' "$MEMBERS"; then
+            && grep -Fq '.o' "$MEMBERS"; then
             echo "Verified ARM64 text-normalizer cache hit; skipping Rust compilation."
           else
             echo "No matching validated ARM64 archive; compiling pinned text normalizer."
@@ -88,7 +88,7 @@ jobs:
               --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
             test -s "$ARCHIVE"
             "$NDK_BIN/llvm-ar" t "$ARCHIVE" > "$MEMBERS"
-            grep -Eq '\\.o$' "$MEMBERS"
+            grep -Fq '.o' "$MEMBERS"
             cp "$EXPECTED" "$STAMP"
           fi
           test -s "$ARCHIVE"
