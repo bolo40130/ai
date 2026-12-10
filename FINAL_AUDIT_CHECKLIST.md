@@ -148,3 +148,14 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 - Source review of MainActivity settings found concrete listeners and persistence paths for Italian system speech language, learning mode/topic/CEFR level, Cloudflare/DeepSeek preferences and depth, ASR language mode, voice profile actions, model management, memory/history, and encrypted learning backup. This is static source evidence only; it does not replace interaction testing on Android.
 - Remaining acceptance gates: complete source review; final serial native and standard CI runs; review APK metadata/signature/checksum and dependency notices; install and smoke-test the native ARM64 APK on ROG Phone 7; verify real Whisper download/recognition, TTS, OCR/AI image flow, backup/restore and settings persistence on-device.
 - 1.1 remains local-only: no account login or automatic cross-device cloud sync. Encrypted manual learning backup/restore is in scope. Account binding and multi-device synchronization remain 1.2 work.
+
+
+## 2026-12-10 — Italian native TTS PCM and accelerated validation follow-up
+
+- Current `integration/v1.1-final` head: `ab436b03cb691756f70a7c85e080b6a79ba93b3b`.
+- The Italian performance probe still invokes the real JNI `nativeGenerateSpeech` call with the decrypted Italian speaker embedding and `it` language code. Its returned 44.1 kHz float32 PCM is now passed to the pure Kotlin `NativeTtsPcmDiagnostics` validator.
+- Added unit coverage for valid non-silent PCM, empty PCM, silence, NaN, infinity, invalid sample rate and invalid duration. Added this test class to the focused 1.1 module-validation workflow.
+- Source changes and test definitions are committed. The current head has no associated workflow run evidence; the new unit tests have **not** been executed, and no native APK build or emulator pass is claimed.
+- The accelerated CI sequence is documented in `DEVELOPMENT_RULES.md` and `VOICE_APK_ACCEPTANCE_SCOPE.md`: start the standard Android workflow, dispatch the native workflow while it runs, let `prepare-native` overlap, and let native Gradle packaging wait on the shared non-cancelling lock.
+- Remaining gates: execute the current-head JVM suite and API 34 instrumentation, build and verify the ARM64 native APK, then run real Italian profile/JNI generation and audible playback on the ROG Phone 7.
+
