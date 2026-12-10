@@ -732,7 +732,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 operation = {
                     ItalianLearningAdaptation.buildContext(
                         memoryStore.vocabulary(),
-                        memoryStore.italianCourseQuizMistakes()
+                        memoryStore.italianCourseQuizMistakes(),
+                        memoryStore.italianGrammarCorrections(limit = 20)
                     )
                 },
                 onSuccess = { adaptation ->
@@ -5009,10 +5010,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runMemoryTask(
                         operation = {
                             val added = memoryStore.ensureLessonVocabulary(lesson)
-                            Triple(added, memoryStore.vocabulary(), memoryStore.italianCourseQuizMistakes())
+                            Triple(
+                                added,
+                                memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
+                                memoryStore.italianGrammarCorrections(limit = 20)
+                            )
                         },
-                        onSuccess = { (count, learningCards, courseMistakes) ->
-                            val adaptation = ItalianLearningAdaptation.buildContext(learningCards, courseMistakes)
+                        onSuccess = { (count, learningRecords, grammarCorrections) ->
+                            val adaptation = ItalianLearningAdaptation.buildContext(
+                                learningRecords.first,
+                                learningRecords.second,
+                                grammarCorrections
+                            )
                             val prompt = ItalianLearningAdaptation.appendContext(
                                 ItalianLessonTeachingPlan.prompt(lesson, stage),
                                 adaptation

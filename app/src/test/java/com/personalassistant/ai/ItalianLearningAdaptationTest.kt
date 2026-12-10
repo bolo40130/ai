@@ -5,6 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ItalianLearningAdaptationTest {
+    private val now = 1_800_000_000_000L
+
     private fun card(lapses: Int) = VocabularyCard(
         id = "tempo_time",
         italian = "tempo",
@@ -19,15 +21,18 @@ class ItalianLearningAdaptationTest {
         mistakeActive = lapses >= 2
     )
 
+    private fun correction(original: String, corrected: String, timestamp: Long = now) =
+        ItalianGrammarCorrection(original, corrected, "动词形式需要调整", timestamp)
+
     @Test
     fun oneMistakeDoesNotLabelVocabularyAsAWeakness() {
-        val context = ItalianLearningAdaptation.buildContext(listOf(card(1)), emptyList())
+        val context = ItalianLearningAdaptation.buildContext(listOf(card(1)), emptyList(), nowMillis = now)
         assertEquals("", context)
     }
 
     @Test
     fun repeatedLapsesBecomeAContextualTeachingHint() {
-        val context = ItalianLearningAdaptation.buildContext(listOf(card(2)), emptyList())
+        val context = ItalianLearningAdaptation.buildContext(listOf(card(2)), emptyList(), nowMillis = now)
         assertTrue(context.contains("tempo — 时间"))
         assertTrue(context.contains("Non ho molto tempo."))
         assertTrue(context.contains("至少出现过两次"))
@@ -36,7 +41,7 @@ class ItalianLearningAdaptationTest {
     @Test
     fun clearedHistoricalLapsesDoNotRemainAnActiveWeakness() {
         val mastered = card(4).copy(mistakeActive = false, correctStreak = VocabularyReview.CORRECT_STREAK_TO_CLEAR_MISTAKE)
-        val context = ItalianLearningAdaptation.buildContext(listOf(mastered), emptyList())
+        val context = ItalianLearningAdaptation.buildContext(listOf(mastered), emptyList(), nowMillis = now)
         assertEquals("", context)
     }
 
@@ -52,16 +57,54 @@ class ItalianLearningAdaptationTest {
             explanation = "白天使用",
             timestamp = 10L
         )
-        val context = ItalianLearningAdaptation.buildContext(emptyList(), listOf(mistake))
+        val context = ItalianLearningAdaptation.buildContext(emptyList(), listOf(mistake), nowMillis = now)
         assertTrue(context.contains("只作为短暂回顾线索"))
         assertTrue(context.contains("Buongiorno"))
         assertTrue(context.contains("不要据此认定我长期薄弱"))
     }
 
     @Test
+    fun oneGrammarCorrectionDoesNotCreateAWeaknessHint() {
+        val context = ItalianLearningAdaptation.buildContext(
+            emptyList(), emptyList(), listOf(correction("Io andare a casa", "Io vado a casa")), now
+        )
+        assertEquals("", context)
+    }
+
+    @Test
+    fun repeatedIdenticalGrammarCorrectionBecomesAReviewHint() {
+        val corrections = listOf(
+            correction("  Io   andare a casa ", "Io vado a casa", now - 1000),
+            correction("io andare a casa", "io vado a casa", now)
+        )
+        val context = ItalianLearningAdaptation.buildContext(emptyList(), emptyList(), corrections, now)
+        assertTrue(context.contains("重复记录的句子修正"))
+        assertTrue(context.contains("Io vado a casa"))
+        assertTrue(context.contains("重复记录：2 次"))
+        assertTrue(context.contains("不要推断为固定语法缺陷"))
+    }
+
+    @Test
+    fun oldGrammarCorrectionsDoNotRemainInTheLearningProfile() {
+        val old = correction("Io andare a casa", "Io vado a casa", now - 31L * 24L * 60L * 60L * 1000L)
+        val context = ItalianLearningAdaptation.buildContext(emptyList(), emptyList(), listOf(old, old), now)
+        assertEquals("", context)
+    }
+
+    @Test
+    fun differentCorrectionPairsAreNotMergedIntoOneRepeatedError() {
+        val corrections = listOf(
+            correction("Io andare a casa", "Io vado a casa"),
+            correction("Io andare a casa", "Vado a casa")
+        )
+        val context = ItalianLearningAdaptation.buildContext(emptyList(), emptyList(), corrections, now)
+        assertEquals("", context)
+    }
+
+    @Test
     fun adaptationContextIsAppendedWithoutChangingBasePrompt() {
         assertEquals(
-            "基础教学\n\n个性化提示",
+            "基础教学\\n\\n个性化提示",
             ItalianLearningAdaptation.appendContext("基础教学", "个性化提示")
         )
         assertEquals("基础教学", ItalianLearningAdaptation.appendContext("基础教学", ""))
