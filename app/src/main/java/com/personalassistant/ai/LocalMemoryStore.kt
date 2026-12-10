@@ -699,7 +699,32 @@ class LocalMemoryStore(context: Context) {
     fun addUserMessageForTurn(content: String) {
         if (content.isBlank()) return
         val root = readRoot()
-        if (appendUserMessageIfUnanswered(root, content)) writeRoot(root)
+        val appended = appendUserMessageIfUnanswered(root, content)
+        val draft = content.take(MAX_MESSAGE_CHARS)
+        val draftChanged = root.optString("pendingChatDraft") != draft
+        root.put("pendingChatDraft", draft)
+        if (appended || draftChanged) writeRoot(root)
+    }
+
+    @Synchronized
+    fun pendingChatDraft(): String = readRoot().optString("pendingChatDraft", "")
+
+    @Synchronized
+    fun setPendingChatDraft(content: String) {
+        val root = readRoot()
+        val clean = content.take(MAX_MESSAGE_CHARS)
+        if (clean.isBlank()) root.remove("pendingChatDraft") else root.put("pendingChatDraft", clean)
+        writeRoot(root)
+    }
+
+    /** Atomically persist a completed assistant turn and clear only its matching draft. */
+    @Synchronized
+    fun completeChatTurn(assistantContent: String, expectedUserMessage: String) {
+        if (assistantContent.isBlank()) return
+        val root = readRoot()
+        appendMessage(root, "assistant", assistantContent)
+        if (root.optString("pendingChatDraft") == expectedUserMessage) root.remove("pendingChatDraft")
+        writeRoot(root)
     }
 
     private fun appendUserMessageIfUnanswered(root: JSONObject, content: String): Boolean {
@@ -2281,6 +2306,12 @@ class LocalMemoryStore(context: Context) {
             require(role == "user" || role == "assistant") { "记忆对话角色字段无效" }
             require(content is String && content.isNotBlank() && content.length <= MAX_MESSAGE_CHARS) {
                 "记忆对话内容字段无效"
+            }
+        }
+        if (root.has("pendingChatDraft")) {
+            val draft = root.opt("pendingChatDraft")
+            require(draft is String && draft.isNotBlank() && draft.length <= MAX_MESSAGE_CHARS) {
+                "待发送聊天草稿格式无效"
             }
         }
         for (index in 0 until facts.length()) {
