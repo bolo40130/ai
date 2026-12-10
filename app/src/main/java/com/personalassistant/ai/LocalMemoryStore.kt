@@ -768,11 +768,12 @@ class LocalMemoryStore(context: Context) {
         if (clean.length < 2) return false
         val root = readRoot()
         val added = rememberInRoot(root, clean)
-        appendUserMessageIfUnanswered(root, commandMessage)
+        val appended = appendUserMessageIfUnanswered(root, commandMessage)
         if (root.optString("pendingChatDraft").trim() == commandMessage.trim()) {
             root.remove("pendingChatDraft")
         }
         writeRoot(root)
+        if (appended) AppStorageCoordinator.notifyConversationChanged()
         return added
     }
 
@@ -789,11 +790,12 @@ class LocalMemoryStore(context: Context) {
     fun forgetAndAdd(query: String, commandMessage: String): Int {
         val root = readRoot()
         val removed = forgetInRoot(root, query)
-        appendUserMessageIfUnanswered(root, commandMessage)
+        val appended = appendUserMessageIfUnanswered(root, commandMessage)
         if (root.optString("pendingChatDraft").trim() == commandMessage.trim()) {
             root.remove("pendingChatDraft")
         }
         writeRoot(root)
+        if (appended) AppStorageCoordinator.notifyConversationChanged()
         return removed
     }
 
