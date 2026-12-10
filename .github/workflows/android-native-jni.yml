@@ -95,6 +95,17 @@ jobs:
           mkdir -p native-prepared/upstream/servers native-prepared/upstream/third_party
           # Preserve the upstream relative layout expected by ggml CMake.
           cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
+          # The copied submodule's .git pointer cannot be used from the artifact
+          # directory. Apply the CPU reference/API patch explicitly before upload.
+          GGML_ROOT=native-prepared/upstream/servers/ggml
+          GGML_SUBMODULE="$GGML_ROOT/ggml"
+          CONV1D_PATCH="$GGML_ROOT/patches/metal-conv1d-implicit.patch"
+          patch --dry-run --batch -d "$GGML_SUBMODULE" -p1 < "$CONV1D_PATCH"
+          patch --batch --forward -d "$GGML_SUBMODULE" -p1 < "$CONV1D_PATCH"
+          grep -q "ggml_conv_1d_implicit" "$GGML_SUBMODULE/include/ggml.h"
+          grep -q "ggml_compute_forward_conv_1d_implicit" "$GGML_SUBMODULE/src/ggml-cpu/ops.cpp"
+          # Android builds CPU only; GPU-only patch files are not needed.
+          rm -f "$GGML_ROOT"/patches/*.patch
           cp -a upstream/servers/api native-prepared/upstream/servers/api
           # This pinned upstream revision ships OpenAPI as YAML, while its
           # CMake embed step consumes JSON. Generate the expected JSON artifact.
