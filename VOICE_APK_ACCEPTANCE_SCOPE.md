@@ -13,7 +13,7 @@ The standard non-voice APK is not a deliverable and must not be presented as the
 
 ## Automated release validation
 
-The final labelled PR merge is expected to start the repository's existing automatic Android workflows. The native voice workflow is the primary delivery gate and must pass:
+The final integration branch is validated by an explicit, manual, serial dispatch; do not merge the branch into `main` or rely on a PR merge to start final validation. The native voice workflow is the primary delivery gate and must pass:
 
 - Native ARM64 JNI compilation.
 - Native-enabled Debug APK assembly.
@@ -21,7 +21,7 @@ The final labelled PR merge is expected to start the repository's existing autom
 - AArch64 ELF verification for the ZONOS3 native library.
 - SHA-256 generation and artifact upload under the required name.
 
-The standard Android workflow may run because it is part of the repository's existing release gate, but its non-voice APK is not the requested artifact.
+The standard Android workflow is dispatched only after the native voice workflow completes. Its non-voice APK is not the requested artifact.
 
 ## Device acceptance
 
