@@ -603,23 +603,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(navigation)
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
-            textSize = 12f
-            setTextColor(0xFF315C4C.toInt())
+            textSize = 11.5f
+            setTextColor(0xFF718078.toInt())
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEAF2EC.toInt())
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), 0xFFDCE9DF.toInt())
-            }
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         pendingMemoryError?.let { engineStatus.text = it }
 
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF1F6F3.toInt())
+            setBackgroundColor(0xFFF7F9F7.toInt())
         }
         // Keep runtime feedback with the conversation instead of consuming space on every tab.
         chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
@@ -1505,7 +1500,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(16), dp(5), dp(18))
-            setBackgroundColor(0xFFF1F6F3.toInt())
+            setBackgroundColor(0xFFF7F9F7.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
