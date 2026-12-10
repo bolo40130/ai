@@ -3980,12 +3980,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 if (complete.isNotBlank()) clearPersistedChatDraftIfMatches(message)
-                val emptyLessonReply = complete.isBlank() && pendingLessonStage != null
-                if (emptyLessonReply) {
-                    // An empty completion is not a successful lesson response. Keep
-                    // the saved stage draft and restore it to the composer for retry.
-                    if (input.text.isNullOrBlank()) input.setText(message)
-                    replyBubble.text = "AI 本次没有返回有效内容。课程环节尚未开始，请检查模型状态后重新发送。"
+                val emptyReply = complete.isBlank()
+                val emptyLessonReply = emptyReply && pendingLessonStage != null
+                if (emptyReply) {
+                    // An empty completion is not a successful turn. Restore the exact
+                    // user draft and keep it available for retry after Activity recreation.
+                    if (input.text.isNullOrBlank()) {
+                        input.setText(message)
+                        input.setSelection(input.text.length)
+                    }
+                    replyBubble.text = if (emptyLessonReply) {
+                        "AI 本次没有返回有效内容。课程环节尚未开始，请检查模型状态后重新发送。"
+                    } else {
+                        "AI 本次没有返回有效内容，消息已保留，可以重新发送。"
+                    }
                 } else {
                     val richText = android.text.SpannableString(displayComplete)
                     android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
@@ -3995,8 +4003,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 memorySendInProgress = false
                 refreshCancelButtonState()
-                engineStatus.text = if (emptyLessonReply) {
-                    "教学回复为空，已保留课程草稿；重新发送即可重试。"
+                engineStatus.text = if (emptyReply) {
+                    if (emptyLessonReply) "教学回复为空，已保留课程草稿；重新发送即可重试。"
+                    else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
                 } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
