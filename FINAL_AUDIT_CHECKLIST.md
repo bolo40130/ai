@@ -167,3 +167,13 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 - Corrected the acceptance-scope document so its order matches `DEVELOPMENT_RULES.md`: standard workflow first, native preparation in parallel, native Gradle packaging after the shared lock is released.
 - `NativeTtsPcmDiagnosticsTest` is included in the complete `testDebugUnitTest` task automatically; the focused module workflow also includes it, but should not be run concurrently with the complete suite.
 - This is a workflow/source review only. No current-head CI run has been dispatched or passed; no native APK artifact or physical-device TTS result is available yet.
+
+
+## 2026-12-10 — PCM integrity hardening and trigger review
+
+- Hardened `NativeTtsPcmDiagnostics`: returned PCM must now remain within the normalized float range [-1, 1], in addition to being non-empty, finite, non-silent and longer than 1 ms at 44.1 kHz.
+- Added two unit cases for positive and negative out-of-range samples. The PCM diagnostics suite now contains 9 tests. These are source/test changes only; execution remains pending.
+- Hardened `native_tts_jni.cpp`: decoder output containing NaN or infinity is rejected and the utterance fails, rather than silently converting invalid samples to zero. Finite output is still clamped to the supported normalized range before JNI return.
+- Updated `DEVELOPMENT_RULES.md` to make normalized PCM bounds and native non-finite rejection part of the acceptance contract.
+- Workflow trigger review: both final workflows declare `workflow_dispatch`, but their push branch allowlists do not include `integration/v1.1-final`. Commits on this integration branch therefore do not automatically start these workflows; explicit manual dispatch is required. Do not change trigger policy or create dummy commits just to start CI.
+- No current-head CI run has been dispatched or passed. Native ARM64 packaging, emulator instrumentation, APK artifact checks and ROG Phone 7 runtime/audio acceptance remain pending.
