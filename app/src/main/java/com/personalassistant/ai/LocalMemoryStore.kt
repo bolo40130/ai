@@ -507,6 +507,18 @@ class LocalMemoryStore(context: Context) {
                     val current = merged[id]
                     if (current == null) {
                         merged[id] = JSONObject(incoming.toString())
+                    } else if (
+                        current.optString("lessonId") != incoming.optString("lessonId") ||
+                        current.optInt("questionIndex", -1) != incoming.optInt("questionIndex", -1)
+                    ) {
+                        // A backup may contain a colliding/corrupted ID. Never let it
+                        // replace a different lesson question or attach its resolution
+                        // state to the wrong mistake; preserve both under distinct IDs.
+                        var replacementId: String
+                        do {
+                            replacementId = UUID.randomUUID().toString()
+                        } while (merged.containsKey(replacementId))
+                        merged[replacementId] = JSONObject(incoming.toString()).put("id", replacementId)
                     } else {
                         val keepIncoming = incoming.optLong("timestamp", 0L) >= current.optLong("timestamp", 0L)
                         val combined = JSONObject(if (keepIncoming) incoming.toString() else current.toString())
