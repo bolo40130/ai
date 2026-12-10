@@ -81,7 +81,7 @@ jobs:
           cp -a upstream/servers/api native-prepared/upstream/servers/api
           # This pinned upstream revision ships OpenAPI as YAML, while its
           # CMake embed step consumes JSON. Generate the expected JSON artifact.
-          ruby -rjson -ryaml -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0]))' \
+          ruby -rjson -ryaml -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0], aliases: true))' \
             native-prepared/upstream/servers/api/openapi.yaml \
             > native-prepared/upstream/servers/api/openapi.json
           python3 -m json.tool native-prepared/upstream/servers/api/openapi.json > /dev/null
