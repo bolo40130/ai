@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,7 +45,7 @@ class TutorOfflineOcrInstrumentedTest {
             // A blank result is valid here; the important contract is that OCR
             // completes safely and returns an empty string instead of crashing.
             val recognized = TutorOfflineOcr.recognize(jpeg.toByteArray())
-            assertTrue(recognized.length <= 12_000)
+            assertTrue("A blank white image should not produce recognized text: $recognized", recognized.isBlank())
         } finally {
             jpeg.reset()
             if (!bitmap.isRecycled) bitmap.recycle()
