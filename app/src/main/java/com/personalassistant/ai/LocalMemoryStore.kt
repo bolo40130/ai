@@ -699,10 +699,17 @@ class LocalMemoryStore(context: Context) {
     fun addUserMessageForTurn(content: String) {
         if (content.isBlank()) return
         val root = readRoot()
+        if (appendUserMessageIfUnanswered(root, content)) writeRoot(root)
+    }
+
+    private fun appendUserMessageIfUnanswered(root: JSONObject, content: String): Boolean {
+        if (content.isBlank()) return false
         val messages = root.optJSONArray("messages") ?: JSONArray()
         val last = messages.optJSONObject(messages.length() - 1)
-        if (last != null && last.optString("role") == "user" && last.optString("content") == content) return
-        if (appendMessage(root, "user", content)) writeRoot(root)
+        if (last != null && last.optString("role") == "user" && last.optString("content") == content) {
+            return false
+        }
+        return appendMessage(root, "user", content)
     }
 
     /** Store a fact only when the user explicitly asks the app to remember it. */
@@ -723,7 +730,7 @@ class LocalMemoryStore(context: Context) {
         if (clean.length < 2) return false
         val root = readRoot()
         val added = rememberInRoot(root, clean)
-        appendMessage(root, "user", commandMessage)
+        appendUserMessageIfUnanswered(root, commandMessage)
         writeRoot(root)
         return added
     }
@@ -741,7 +748,7 @@ class LocalMemoryStore(context: Context) {
     fun forgetAndAdd(query: String, commandMessage: String): Int {
         val root = readRoot()
         val removed = forgetInRoot(root, query)
-        appendMessage(root, "user", commandMessage)
+        appendUserMessageIfUnanswered(root, commandMessage)
         writeRoot(root)
         return removed
     }
