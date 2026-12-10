@@ -2998,6 +2998,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun showTutorAttachmentMenu() {
+        val hasImage = pendingTutorImage != null
+        val options = if (hasImage) {
+            arrayOf("📷 更换图片（拍摄 / 相册）", "移除已选图片")
+        } else {
+            arrayOf("📷 拍摄学习图片", "🖼 从相册选择图片")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("添加学习内容")
+            .setItems(options) { _, which ->
+                if (hasImage && which == 1) {
+                    pendingTutorImage?.clear()
+                    pendingTutorImage = null
+                    invalidateTutorOcrState()
+                    clearTutorImagePreview()
+                    tutorImageButton.text = "📷 识别图片"
+                    engineStatus.text = "已移除待识别图片。"
+                } else {
+                    chooseTutorImage()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
     private fun chooseTutorImage() {
         if (!deepSeekSettingsStore.isPreferred()) {
             engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
