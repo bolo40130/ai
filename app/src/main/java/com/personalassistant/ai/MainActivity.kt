@@ -3784,8 +3784,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             visibleText?.let { snapshot ->
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
+                    val contentBeforeUpdate = chatScroll.getChildAt(0)
+                    val wasNearBottom = contentBeforeUpdate == null ||
+                        chatScroll.scrollY + chatScroll.height >=
+                        contentBeforeUpdate.height - dp(96)
                     replyBubble.text = snapshot
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    if (wasNearBottom) {
+                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    }
                     engineStatus.text = if (isFirstToken) {
                         "首字耗时：${firstTokenMs} ms · 正在生成回复…"
                     } else "正在生成回复…"
@@ -4292,9 +4298,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        val messageGroupTag = Any()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (fromUser) Gravity.END else Gravity.START
+            tag = messageGroupTag
         }
         // Restore tappable web links for both live and locally restored messages.
         // Linkify only adds standard web URL spans; copied text remains unchanged.
@@ -4360,6 +4368,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START
+                tag = messageGroupTag
                 setPadding(dp(7), 0, 0, dp(5))
             }
             fun action(label: String, description: String, callback: () -> Unit) =
@@ -4381,6 +4390,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             conversation.addView(actions, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
+        }
+        // Keep the live view tree bounded during very long sessions. Remove a
+        // message row and its action row together; the encrypted history remains intact.
+        while (conversation.childCount > 200) {
+            val oldestGroup = conversation.getChildAt(0)?.tag
+            if (oldestGroup == null) {
+                conversation.removeViewAt(0)
+            } else {
+                for (index in conversation.childCount - 1 downTo 0) {
+                    if (conversation.getChildAt(index)?.tag === oldestGroup) {
+                        conversation.removeViewAt(index)
+                    }
+                }
+            }
         }
         return bubble
     }
