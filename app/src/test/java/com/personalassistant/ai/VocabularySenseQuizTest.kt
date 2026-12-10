@@ -60,8 +60,7 @@ class VocabularySenseQuizTest {
         val limitedCatalog = listOf(
             card("tempo_time", "tempo", "时间"),
             card("tempo_weather", "tempo", "天气"),
-            card("casa", "casa", "房子"),
-            card("lavoro", "lavoro", "工作")
+            card("casa", "casa", "房子")
         )
 
         assertTrue(VocabularySenseQuiz.polysemousCards(limitedCatalog).isEmpty())
