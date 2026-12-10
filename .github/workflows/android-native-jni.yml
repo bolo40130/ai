@@ -7,17 +7,20 @@ on:
   # Keep the final release gate for the approved integration PR.
   pull_request:
     types: [opened, synchronize, reopened, closed]
+  # Run the final ARM64 voice APK gate manually against the frozen integration branch.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-native-voice-${{ github.ref }}
-  cancel-in-progress: true
+  # Share a non-cancelling queue with the standard Android gate so final CI stays serial.
+  group: android-v1.1-final-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-native-apk:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.base.ref == 'feature/v1.1-deepseek-vision-teaching') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.base.ref == 'feature/v1.1-deepseek-vision-teaching') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
