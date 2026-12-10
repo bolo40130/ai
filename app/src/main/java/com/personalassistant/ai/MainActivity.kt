@@ -4210,7 +4210,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cloudCancelled -> "正在停止联网 AI 请求…"
                 else -> "正在取消本地模型推理并恢复对话会话…"
             }
-        } else if (!hadQueuedRequest) {
+        } else if (hadQueuedRequest) {
+            engineStatus.text = "已取消等待中的聊天请求。"
+            refreshCancelButtonState()
+        } else {
             refreshCancelButtonState()
             engineStatus.text = "已停止语音播放"
         }
