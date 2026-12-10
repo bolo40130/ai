@@ -429,7 +429,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 FALLBACK_CHECKSUM_SHA256
             }
             try {
-                return downloadChecksumManifestOnce(expectedManifestSha)
+                return downloadChecksumManifestWithRetries(expectedManifestSha)
             } catch (error: ManifestDigestMismatchException) {
                 lastMismatch = error
                 if (attempt == MANIFEST_FETCH_ATTEMPTS - 1) throw error
@@ -439,6 +439,31 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     private class ManifestDigestMismatchException(message: String) : IllegalStateException(message)
+
+    private fun downloadChecksumManifestWithRetries(expectedManifestSha: String): String {
+        var lastError: Exception? = null
+        repeat(MANIFEST_DOWNLOAD_ATTEMPTS) { attempt ->
+            checkNotCancelled()
+            try {
+                return downloadChecksumManifestOnce(expectedManifestSha)
+            } catch (error: Exception) {
+                lastError = error
+                if (error is ManifestDigestMismatchException ||
+                    attempt == MANIFEST_DOWNLOAD_ATTEMPTS - 1 ||
+                    !shouldRetryTransientDownload(error)
+                ) {
+                    throw error
+                }
+                try {
+                    Thread.sleep(MANIFEST_RETRY_BASE_DELAY_MS shl attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                }
+            }
+        }
+        throw lastError ?: java.io.IOException("Whisper checksum manifest download failed")
+    }
 
     private fun downloadChecksumManifestOnce(expectedManifestSha: String): String {
         val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
@@ -546,7 +571,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 return
             } catch (error: Exception) {
                 lastError = error
-                if (attempt == ARCHIVE_DOWNLOAD_ATTEMPTS - 1 || !shouldRetryArchiveDownload(error)) {
+                if (attempt == ARCHIVE_DOWNLOAD_ATTEMPTS - 1 || !shouldRetryTransientDownload(error)) {
                     throw error
                 }
                 val delayMs = ARCHIVE_RETRY_BASE_DELAY_MS shl attempt
@@ -712,6 +737,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19"
         private const val ARCHIVE_DOWNLOAD_ATTEMPTS = 3
         private const val ARCHIVE_RETRY_BASE_DELAY_MS = 1_500L
+        private const val MANIFEST_DOWNLOAD_ATTEMPTS = 3
+        private const val MANIFEST_RETRY_BASE_DELAY_MS = 1_000L
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
@@ -724,7 +751,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val READ_TIMEOUT_MS = 90_000
         private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
 
-        internal fun shouldRetryArchiveDownload(error: Throwable): Boolean {
+        internal fun shouldRetryTransientDownload(error: Throwable): Boolean {
             val chain = generateSequence(error) { it.cause }.take(8).toList()
             if (chain.any { it is InterruptedException || it is SSLException }) return false
             if (chain.any {
