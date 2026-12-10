@@ -95,6 +95,7 @@ val downloadSherpaOnnxAar by tasks.registering {
 android {
     namespace = "com.personalassistant.ai"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.personalassistant.ai"
