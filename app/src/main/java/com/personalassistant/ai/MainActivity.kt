@@ -733,7 +733,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ItalianLearningAdaptation.buildContext(
                         memoryStore.vocabulary(),
                         memoryStore.italianCourseQuizMistakes(),
-                        memoryStore.italianGrammarCorrections(limit = 20)
+                        memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
                     )
                 },
                 onSuccess = { adaptation ->
@@ -3552,7 +3552,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ItalianLearningAdaptation.buildContext(
                         memoryStore.vocabulary(),
                         memoryStore.italianCourseQuizMistakes(),
-                        memoryStore.italianGrammarCorrections(limit = 20)
+                        memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
                     )
                 } else ""
                 memoryContext to adaptation
@@ -5026,7 +5026,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             Triple(
                                 added,
                                 memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
-                                memoryStore.italianGrammarCorrections(limit = 20)
+                                memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
                             )
                         },
                         onSuccess = { (count, learningRecords, grammarCorrections) ->
