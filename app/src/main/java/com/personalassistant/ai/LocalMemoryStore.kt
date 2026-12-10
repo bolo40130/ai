@@ -783,8 +783,12 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun forget(query: String): Int {
         val root = readRoot()
+        val previousMessageCount = root.optJSONArray("messages")?.length() ?: 0
         val removed = forgetInRoot(root, query)
         writeRoot(root)
+        if ((root.optJSONArray("messages")?.length() ?: 0) != previousMessageCount) {
+            AppStorageCoordinator.notifyConversationChanged()
+        }
         return removed
     }
 
@@ -792,13 +796,16 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun forgetAndAdd(query: String, commandMessage: String): Int {
         val root = readRoot()
+        val previousMessageCount = root.optJSONArray("messages")?.length() ?: 0
         val removed = forgetInRoot(root, query)
         val appended = appendUserMessageIfUnanswered(root, commandMessage)
         if (root.optString("pendingChatDraft").trim() == commandMessage.trim()) {
             root.remove("pendingChatDraft")
         }
         writeRoot(root)
-        if (appended) AppStorageCoordinator.notifyConversationChanged()
+        val messagesChanged = appended ||
+            (root.optJSONArray("messages")?.length() ?: 0) != previousMessageCount
+        if (messagesChanged) AppStorageCoordinator.notifyConversationChanged()
         return removed
     }
 
@@ -1725,6 +1732,7 @@ class LocalMemoryStore(context: Context) {
         // A derived summary may contain the deleted turn in paraphrased form.
         invalidateAutomaticCompaction(root)
         writeRoot(root)
+        AppStorageCoordinator.notifyConversationChanged()
         return true
     }
 
@@ -1732,9 +1740,11 @@ class LocalMemoryStore(context: Context) {
     @Synchronized
     fun clearConversationHistory() {
         val root = readRoot()
+        val hadMessages = (root.optJSONArray("messages")?.length() ?: 0) > 0
         root.put("messages", JSONArray())
         invalidateAutomaticCompaction(root)
         writeRoot(root)
+        if (hadMessages) AppStorageCoordinator.notifyConversationChanged()
     }
 
     @Synchronized
