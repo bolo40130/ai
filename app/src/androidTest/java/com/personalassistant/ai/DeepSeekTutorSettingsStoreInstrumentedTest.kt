@@ -56,7 +56,7 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
     fun legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded() {
         store.save(validCredentials())
         val key = keyStore().getKey(KEY_ALIAS, null) as SecretKey
-        val plain = "https://tutor-proxy.example\\nlegacy-owner-token-must-not-remain".toByteArray(Charsets.UTF_8)
+        val plain = "https://tutor-proxy.example\nlegacy-owner-token-must-not-remain".toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val encrypted = cipher.doFinal(plain)
