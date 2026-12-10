@@ -75,6 +75,18 @@ class CloudAiSettingsStoreInstrumentedTest {
     }
 
     @Test
+    fun cloudModeSharingAndFallbackPreferencesPersistAcrossStoreInstances() {
+        store.setCloudPreferred(true)
+        store.setShareMemory(true)
+        store.setFallbackToLocal(false)
+
+        val recreated = CloudAiSettingsStore(context)
+        assertTrue(recreated.isCloudPreferred())
+        assertTrue(recreated.shouldShareMemory())
+        assertFalse(recreated.shouldFallbackToLocal())
+    }
+
+    @Test
     fun rejectsMalformedAccountIdsAndEmptyTokens() {
         try {
             store.save(CloudAiCredentials("not-an-account-id", "token"))
