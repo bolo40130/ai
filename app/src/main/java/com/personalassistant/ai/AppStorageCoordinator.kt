@@ -8,6 +8,10 @@ import java.io.File
  */
 internal object AppStorageCoordinator {
     private val restoreListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val conversationListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    @Volatile var conversationGeneration: Long = 0L
+        private set
 
     @Volatile var restoreGeneration: Long = 0L
         private set
@@ -51,6 +55,20 @@ internal object AppStorageCoordinator {
     fun addRestoreListener(listener: () -> Unit) {
         restoreListeners.add(listener)
         runCatching { listener() }
+    }
+
+    fun addConversationListener(listener: () -> Unit) {
+        conversationListeners.add(listener)
+    }
+
+    fun removeConversationListener(listener: () -> Unit) {
+        conversationListeners.remove(listener)
+    }
+
+    @Synchronized
+    fun notifyConversationChanged() {
+        conversationGeneration += 1L
+        conversationListeners.forEach { listener -> runCatching { listener() } }
     }
 
     fun removeRestoreListener(listener: () -> Unit) {
