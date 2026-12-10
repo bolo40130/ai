@@ -5530,13 +5530,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("保存", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
                 val before = original.text.toString().trim()
                 val after = corrected.text.toString().trim()
                 if (before.isBlank() || after.isBlank()) {
                     engineStatus.text = "请填写原句和正确表达。"
                     return@setOnClickListener
                 }
+                // Disable immediately: the save runs asynchronously, and repeated taps
+                // must not create artificial duplicate grammar-error observations.
+                saveButton.isEnabled = false
                 runMemoryTask(
                     operation = {
                         memoryStore.recordItalianGrammarCorrection(
@@ -5546,6 +5550,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onSuccess = {
                         dialog.dismiss()
                         engineStatus.text = "已保存到加密语法纠错记录。"
+                    },
+                    onFailure = {
+                        if (dialog.isShowing) saveButton.isEnabled = true
                     }
                 )
             }
