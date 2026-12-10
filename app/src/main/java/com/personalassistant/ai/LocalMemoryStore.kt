@@ -701,8 +701,12 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val appended = appendUserMessageIfUnanswered(root, content)
         val draft = content.take(MAX_MESSAGE_CHARS)
-        val draftChanged = root.optString("pendingChatDraft") != draft
-        root.put("pendingChatDraft", draft)
+        val existingDraft = root.optString("pendingChatDraft")
+        // A newer draft may be typed after Send but before this serialized write runs.
+        // Preserve that newer text instead of replacing it with the message just sent.
+        val mayStoreSentDraft = existingDraft.isBlank() || existingDraft.trim() == draft
+        val draftChanged = mayStoreSentDraft && existingDraft != draft
+        if (mayStoreSentDraft) root.put("pendingChatDraft", draft)
         if (appended || draftChanged) writeRoot(root)
         if (appended) AppStorageCoordinator.notifyConversationChanged()
     }
@@ -728,7 +732,7 @@ class LocalMemoryStore(context: Context) {
         if (assistantContent.isBlank()) return
         val root = readRoot()
         if (!appendMessage(root, "assistant", assistantContent)) return
-        if (clearPendingDraft && root.optString("pendingChatDraft") == expectedUserMessage) {
+        if (clearPendingDraft && root.optString("pendingChatDraft").trim() == expectedUserMessage.trim()) {
             root.remove("pendingChatDraft")
         }
         writeRoot(root)
@@ -765,7 +769,9 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val added = rememberInRoot(root, clean)
         appendUserMessageIfUnanswered(root, commandMessage)
-        root.remove("pendingChatDraft")
+        if (root.optString("pendingChatDraft").trim() == commandMessage.trim()) {
+            root.remove("pendingChatDraft")
+        }
         writeRoot(root)
         return added
     }
@@ -784,7 +790,9 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val removed = forgetInRoot(root, query)
         appendUserMessageIfUnanswered(root, commandMessage)
-        root.remove("pendingChatDraft")
+        if (root.optString("pendingChatDraft").trim() == commandMessage.trim()) {
+            root.remove("pendingChatDraft")
+        }
         writeRoot(root)
         return removed
     }
