@@ -159,6 +159,65 @@ class PortableAppBackupInstrumentedTest {
     }
 
     @Test
+    fun backupIncludesCourseMasteryStageProgressAndCourseQuizMistakes() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+
+        val quizResult = store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = lesson.questions.size - 1,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to wrongIndex),
+            now = now
+        )
+        assertTrue(quizResult != null)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+
+        val backupFile = File(cache, "learning-progress.paib")
+        val archive = File(cache, "learning-progress.zip")
+        val password = "course backup verification password".toCharArray()
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        backup.createEncryptedBackup(backupFile, password)
+        PortableBackupCrypto.decryptFile(backupFile, archive, password)
+
+        val learningJson = ZipInputStream(FileInputStream(archive)).use { zip ->
+            var found: String? = null
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == "learning.json") {
+                    found = zip.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                zip.closeEntry()
+            }
+            found
+        }
+        assertTrue(learningJson != null)
+        val snapshot = org.json.JSONObject(learningJson!!)
+        val progress = snapshot.getJSONObject("italianCourseProgress").getJSONObject(lesson.id)
+        assertEquals(1, progress.getInt("attempts"))
+        assertTrue(progress.getBoolean("mastered"))
+
+        val completedStages = snapshot.getJSONObject("italianLessonStageProgress").getJSONArray(lesson.id)
+        assertEquals(1, completedStages.length())
+        assertEquals(ItalianLessonStage.ORIENTATION.name, completedStages.getString(0))
+        val startedStages = snapshot.getJSONObject("italianLessonStageStarted").getJSONArray(lesson.id)
+        assertTrue((0 until startedStages.length()).map { startedStages.getString(it) }
+            .containsAll(listOf(ItalianLessonStage.ORIENTATION.name, ItalianLessonStage.DIALOGUE.name)))
+
+        val mistakes = snapshot.getJSONArray("italianCourseQuizMistakes")
+        assertEquals(1, mistakes.length())
+        assertEquals(lesson.id, mistakes.getJSONObject(0).getString("lessonId"))
+        assertEquals(question.options[wrongIndex], mistakes.getJSONObject(0).getString("selectedAnswer"))
+        password.fill(0.toChar())
+        archive.delete()
+    }
+
+    @Test
     fun wrongPasswordDoesNotChangeExistingLearningOrLocalData() {
         Log.i("BackupInstrumentedTest", "wrong-password: begin")
         store.remember("当前设备上的数据")
