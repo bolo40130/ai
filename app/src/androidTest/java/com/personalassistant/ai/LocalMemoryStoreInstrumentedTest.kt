@@ -766,7 +766,9 @@ class LocalMemoryStoreInstrumentedTest {
 
         store.restoreLearningSnapshotFromBackup(snapshot)
 
-        val restored = store.italianCourseQuizMistakes()
+        // Reopen the encrypted store so the assertion covers durable persistence,
+        // not only the in-memory state used by the restore call.
+        val restored = LocalMemoryStore(context).italianCourseQuizMistakes()
         assertEquals(2, restored.size)
         assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 0 })
         assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 1 })
