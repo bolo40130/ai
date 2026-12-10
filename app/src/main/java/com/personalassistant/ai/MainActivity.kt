@@ -4296,8 +4296,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
+        // Restore tappable web links for both live and locally restored messages.
+        // Linkify only adds standard web URL spans; copied text remains unchanged.
+        val richText = android.text.SpannableString(message)
+        val hasWebLinks = android.text.util.Linkify.addLinks(
+            richText,
+            android.text.util.Linkify.WEB_URLS
+        )
         val bubble = TextView(this).apply {
-            text = message
+            text = richText
+            if (hasWebLinks) {
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            }
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NORMAL
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             textSize = 15.5f
             setTextColor(0xFF26332D.toInt())
             setPadding(
