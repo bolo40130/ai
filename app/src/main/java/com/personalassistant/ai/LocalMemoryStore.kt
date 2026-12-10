@@ -704,6 +704,7 @@ class LocalMemoryStore(context: Context) {
         val draftChanged = root.optString("pendingChatDraft") != draft
         root.put("pendingChatDraft", draft)
         if (appended || draftChanged) writeRoot(root)
+        if (appended) AppStorageCoordinator.notifyConversationChanged()
     }
 
     @Synchronized
@@ -719,12 +720,19 @@ class LocalMemoryStore(context: Context) {
 
     /** Atomically persist a completed assistant turn and clear only its matching draft. */
     @Synchronized
-    fun completeChatTurn(assistantContent: String, expectedUserMessage: String) {
+    fun completeChatTurn(
+        assistantContent: String,
+        expectedUserMessage: String,
+        clearPendingDraft: Boolean = true
+    ) {
         if (assistantContent.isBlank()) return
         val root = readRoot()
-        appendMessage(root, "assistant", assistantContent)
-        if (root.optString("pendingChatDraft") == expectedUserMessage) root.remove("pendingChatDraft")
+        if (!appendMessage(root, "assistant", assistantContent)) return
+        if (clearPendingDraft && root.optString("pendingChatDraft") == expectedUserMessage) {
+            root.remove("pendingChatDraft")
+        }
         writeRoot(root)
+        AppStorageCoordinator.notifyConversationChanged()
     }
 
     private fun appendUserMessageIfUnanswered(root: JSONObject, content: String): Boolean {
