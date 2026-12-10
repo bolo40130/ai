@@ -7,9 +7,14 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.security.MessageDigest
+import javax.net.ssl.SSLException
 import org.json.JSONObject
 
 internal data class ParsedContentRange(
@@ -318,7 +323,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
         try {
             checkNotCancelled()
-            downloadArchive(archive, onProgress)
+            downloadArchiveWithRetries(archive, onProgress)
             onProgress(AsrInstallProgress("Verifying downloaded model"))
             val actualSha = sha256(archive)
             if (!actualSha.equals(expectedArchiveSha, ignoreCase = true)) {
@@ -413,7 +418,16 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     private fun downloadChecksumManifest(): String {
         var lastMismatch: ManifestDigestMismatchException? = null
         repeat(MANIFEST_FETCH_ATTEMPTS) { attempt ->
-            val expectedManifestSha = downloadManifestAssetDigest()
+            val expectedManifestSha = try {
+                downloadManifestAssetDigest()
+            } catch (error: Exception) {
+                checkNotCancelled()
+                if (error is InterruptedException) throw error
+                // The current upstream checksum.txt digest is pinned as a safe
+                // fallback for networks that block or rate-limit api.github.com.
+                // The downloaded manifest must still match this exact SHA-256.
+                FALLBACK_CHECKSUM_SHA256
+            }
             try {
                 return downloadChecksumManifestOnce(expectedManifestSha)
             } catch (error: ManifestDigestMismatchException) {
@@ -520,6 +534,38 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
     }
 
+    private fun downloadArchiveWithRetries(
+        destination: File,
+        onProgress: (AsrInstallProgress) -> Unit
+    ) {
+        var lastError: Exception? = null
+        repeat(ARCHIVE_DOWNLOAD_ATTEMPTS) { attempt ->
+            checkNotCancelled()
+            try {
+                downloadArchive(destination, onProgress)
+                return
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt == ARCHIVE_DOWNLOAD_ATTEMPTS - 1 || !shouldRetryArchiveDownload(error)) {
+                    throw error
+                }
+                val delayMs = ARCHIVE_RETRY_BASE_DELAY_MS shl attempt
+                onProgress(AsrInstallProgress(
+                    "网络暂时中断，" + (delayMs / 1000) + " 秒后自动续传",
+                    destination.length().coerceAtMost(ARCHIVE_BYTES),
+                    ARCHIVE_BYTES
+                ))
+                try {
+                    Thread.sleep(delayMs)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                }
+            }
+        }
+        throw lastError ?: java.io.IOException("Whisper archive download failed")
+    }
+
     private fun downloadArchive(
         destination: File,
         onProgress: (AsrInstallProgress) -> Unit
@@ -589,7 +635,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                         }
                     }
                     output.fd.sync()
-                    require(received == expectedRemaining) { "Whisper archive download was incomplete" }
+                    if (received != expectedRemaining) {
+                        throw java.io.IOException(
+                            "Whisper archive download was incomplete: received " +
+                                received + " of " + expectedRemaining + " bytes"
+                        )
+                    }
                 }
             }
             require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
@@ -654,6 +705,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val RELEASE_METADATA_URL =
             "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
         const val CHECKSUM_ASSET_NAME = "checksum.txt"
+        // SHA-256 of the official checksum.txt asset verified from the upstream
+        // Release API on 2026-12-10. If upstream replaces the manifest, this
+        // fallback fails closed until the app ships an updated digest.
+        private const val FALLBACK_CHECKSUM_SHA256 =
+            "03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19"
+        private const val ARCHIVE_DOWNLOAD_ATTEMPTS = 3
+        private const val ARCHIVE_RETRY_BASE_DELAY_MS = 1_500L
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
@@ -665,6 +723,21 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
         private val CONTENT_RANGE_PATTERN = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+
+        internal fun shouldRetryArchiveDownload(error: Throwable): Boolean {
+            val chain = generateSequence(error) { it.cause }.take(8).toList()
+            if (chain.any { it is InterruptedException || it is SSLException }) return false
+            if (chain.any {
+                it is SocketTimeoutException ||
+                    it is SocketException ||
+                    it is ConnectException ||
+                    it is UnknownHostException
+            }) return true
+            val messages = chain.mapNotNull { it.message }.joinToString(" ").lowercase()
+            return messages.contains("http 429") ||
+                Regex("""http 5\d\d""").containsMatchIn(messages) ||
+                messages.contains("whisper archive download was incomplete")
+        }
 
         internal fun parseContentRange(header: String?): ParsedContentRange? {
             val match = header?.trim()?.let { CONTENT_RANGE_PATTERN.matchEntire(it) } ?: return null
