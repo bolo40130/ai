@@ -1645,6 +1645,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         controls.addView(inputRow)
         controls.addView(actionRow)
+        controls.addView(TextView(this).apply {
+            text = "麦克风：先转成文字再由你发送  ·  语音聊天：自动对话并朗读回复"
+            textSize = 10.5f
+            setTextColor(0xFF718078.toInt())
+            setPadding(dp(4), dp(3), dp(4), 0)
+            contentDescription = "麦克风只进行语音转文字；语音聊天会自动发送识别结果并朗读 AI 回复"
+        })
         tutorImagePreview = ImageView(this).apply {
             visibility = View.GONE
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
