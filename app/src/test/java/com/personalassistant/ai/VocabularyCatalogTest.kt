@@ -87,7 +87,7 @@ class VocabularyCatalogTest {
             "prendere" to mapOf("点（餐）" to "Prendo un caffè", "拿；取" to "Prendo il libro", "乘坐" to "Prendo l'autobus"),
             "servire" to mapOf("需要" to "Mi serve una penna", "服务" to "serve i clienti"),
             "comune" to mapOf("常见的" to "problema abbastanza comune", "共同的" to "interesse comune"),
-            "assumere" to mapOf("采取；承担" to "assumere un atteggiamento", "假定" to "assumere che", "雇用" to "assumere due persone"),
+            "assumere" to mapOf("采取" to "assumere un atteggiamento", "承担" to "assunto la responsabilità", "假定" to "assumere che", "雇用" to "assumere due persone"),
             "disponibile" to mapOf("可用的" to "disponibile un tavolo", "有空的" to "disponibile domani"),
             "libero" to mapOf("有空的" to "libero sabato", "自由的" to "libero di scegliere"),
             "condizione" to mapOf("状况" to "condizione dell'appartamento", "条件" to "condizione necessaria"),
