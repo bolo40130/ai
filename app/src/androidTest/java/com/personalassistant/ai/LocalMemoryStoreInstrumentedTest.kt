@@ -126,6 +126,17 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun conversationHistorySnapshotCarriesTheRevisionForTheSameLockedRead() {
+        val before = store.historySnapshot()
+        store.add("user", "检查历史快照版本。")
+        val after = store.historySnapshot()
+
+        assertEquals(before.first.size + 1, after.first.size)
+        assertTrue(after.second > before.second)
+        assertEquals(AppStorageCoordinator.conversationGeneration, after.second)
+    }
+
+    @Test
     fun encryptedPendingChatDraftSurvivesUntilItsMatchingAssistantTurnCompletes() {
         store.setPendingChatDraft("请解释一下 ancora。")
         assertEquals("请解释一下 ancora。", store.pendingChatDraft())

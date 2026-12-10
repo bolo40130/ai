@@ -687,7 +687,10 @@ class LocalMemoryStore(context: Context) {
     fun add(role: String, content: String) {
         if (content.isBlank() || (role != "user" && role != "assistant")) return
         val root = readRoot()
-        if (appendMessage(root, role, content)) writeRoot(root)
+        if (appendMessage(root, role, content)) {
+            writeRoot(root)
+            AppStorageCoordinator.notifyConversationChanged()
+        }
     }
 
     /**
@@ -1735,8 +1738,21 @@ class LocalMemoryStore(context: Context) {
     }
 
     @Synchronized
-    fun history(): List<Message> {
-        val messages = readRoot().optJSONArray("messages") ?: return emptyList()
+    fun history(): List<Message> = historyFromRoot(readRoot())
+
+    /**
+     * Read history and its process-wide revision while holding the same store lock.
+     * This prevents a write from landing between the history read and revision read,
+     * which could otherwise label a stale snapshot with a newer revision.
+     */
+    @Synchronized
+    fun historySnapshot(): Pair<List<Message>, Long> {
+        val snapshot = historyFromRoot(readRoot())
+        return snapshot to AppStorageCoordinator.conversationGeneration
+    }
+
+    private fun historyFromRoot(root: JSONObject): List<Message> {
+        val messages = root.optJSONArray("messages") ?: return emptyList()
         return buildList {
             for (i in 0 until messages.length()) {
                 val item = messages.optJSONObject(i) ?: continue

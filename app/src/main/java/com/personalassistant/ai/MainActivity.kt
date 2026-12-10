@@ -10328,7 +10328,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversationRefreshQueued = true
         runMemoryTask(
             operation = {
-                memoryStore.history() to AppStorageCoordinator.conversationGeneration
+                memoryStore.historySnapshot()
             },
             onSuccess = { (savedHistory, revision) ->
                 conversationRefreshQueued = false
@@ -10364,10 +10364,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         initialMemoryLoadQueued = true
         runMemoryTask(
             operation = {
-                val history = memoryStore.history()
+                val (history, revision) = memoryStore.historySnapshot()
                 val context = memoryStore.contextForModel()
                 val pendingDraft = memoryStore.pendingChatDraft()
-                Triple(history, context, pendingDraft to AppStorageCoordinator.conversationGeneration)
+                Triple(history, context, pendingDraft to revision)
             },
             onSuccess = { (savedHistory, context, draftState) ->
                 val (pendingDraft, historyRevision) = draftState
