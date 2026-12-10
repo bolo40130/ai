@@ -99,6 +99,32 @@ internal object VerifiedDirectoryPublisher {
             throw error
         }
     }
+} 
+
+/** Restores the last verified model when the process was killed during publication. */
+internal object InterruptedModelInstallRecovery {
+    fun restorePrevious(
+        target: File,
+        previous: File,
+        verifyTarget: () -> Boolean
+    ): Boolean {
+        if (!previous.exists()) return false
+        when {
+            !target.exists() -> {
+                require(previous.renameTo(target)) {
+                    "Cannot recover the previous ASR model after an interrupted install"
+                }
+            }
+            verifyTarget() -> previous.deleteRecursively()
+            else -> {
+                target.deleteRecursively()
+                require(previous.renameTo(target)) {
+                    "Cannot restore the previous ASR model after an interrupted install"
+                }
+            }
+        }
+        return true
+    }
 }
 
 data class AsrInstallProgress(
@@ -256,29 +282,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         val staging = File(parent, modelDirectory.name + ".staging")
         val previous = File(parent, modelDirectory.name + ".previous")
-        var recoveredPrevious = false
-        if (previous.exists()) {
-            cachedInstalledModel = null
-            when {
-                !modelDirectory.exists() -> {
-                    require(previous.renameTo(modelDirectory)) {
-                        "Cannot recover the previous ASR model after an interrupted install"
-                    }
-                    recoveredPrevious = true
-                }
-                installedModel() != null -> {
-                    previous.deleteRecursively()
-                    recoveredPrevious = true
-                }
-                else -> {
-                    modelDirectory.deleteRecursively()
-                    require(previous.renameTo(modelDirectory)) {
-                        "Cannot restore the previous ASR model after an interrupted install"
-                    }
-                    recoveredPrevious = true
-                }
-            }
-        }
+        if (previous.exists()) cachedInstalledModel = null
+        val recoveredPrevious = InterruptedModelInstallRecovery.restorePrevious(
+            target = modelDirectory,
+            previous = previous,
+            verifyTarget = { installedModel() != null }
+        )
         if (recoveredPrevious) {
             cachedInstalledModel = null
             installedModel()?.let {
