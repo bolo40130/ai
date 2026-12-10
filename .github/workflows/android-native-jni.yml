@@ -75,11 +75,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p native-prepared
-          cp -a upstream/servers/ggml native-prepared/ggml
+          mkdir -p native-prepared/upstream/servers native-prepared/upstream/model native-prepared/upstream/third_party
+          # Preserve the upstream relative layout expected by ggml CMake.
+          cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
+          cp -a upstream/servers/api native-prepared/upstream/servers/api
+          cp -a upstream/model native-prepared/upstream/model
+          cp -a upstream/third_party/zyphra-textnorm native-prepared/upstream/third_party/zyphra-textnorm
           cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
-          printf '%s\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
-          test -f native-prepared/ggml/CMakeLists.txt
+          printf '%s\\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
           test -s native-prepared/libzyphra_textnorm.a
 
       - name: Upload prepared ARM64 native inputs
@@ -129,7 +138,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat native-prepared/UPSTREAM_COMMIT.txt)" = "$UPSTREAM_COMMIT"
-          test -f native-prepared/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
           test -s native-prepared/libzyphra_textnorm.a
 
       - name: Build native-enabled ARM64 Debug APK
@@ -138,7 +152,7 @@ jobs:
           gradle-version: "8.9"
           # Unit tests run once in the standard Android gate. This job only packages
           # the native-enabled variant from the same commit, avoiding duplicate tests.
-          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
+          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/upstream/servers/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
 
       - name: Verify APK metadata, native ARM64 library and checksum
         shell: bash
