@@ -86,8 +86,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
-    private val chatDraftPrefs by lazy { getSharedPreferences("chat_draft", Context.MODE_PRIVATE) }
     private var suppressChatDraftPersistence = false
+    private var chatDraftWritePending = false
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
     private var learningLevel = "A1"
@@ -343,6 +343,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var pendingUserSendAfterModelLoad = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val chatDraftPersistRunnable = Runnable {
+        chatDraftWritePending = false
+        if (!activityDestroyed && ::input.isInitialized && ::memoryStore.isInitialized) {
+            val draft = input.text.toString()
+            memoryExecutor.execute({ memoryStore.setPendingChatDraft(draft) }) { }
+        }
+    }
     private val automaticSummaryRunnable = Runnable {
         if (!activityDestroyed && asrActivityForeground && ::localEngine.isInitialized && localEngine.isReady) {
             if (localEngine.isGenerating || memorySendInProgress || asrBusy || nativeTtsBusy ||
@@ -1546,26 +1553,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(19).toFloat()
             }
         }
-        val restoredChatDraft = chatDraftPrefs.getString("pending_draft", null)
-        if (!restoredChatDraft.isNullOrBlank()) {
-            input.setText(restoredChatDraft)
-            input.setSelection(input.text.length)
-            engineStatus.text = "已恢复上次未完成的消息草稿。"
-        } else {
-            lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
-                if (input.text.isNullOrBlank()) input.setText(pendingPrompt)
-                engineStatus.text = "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
-            }
-        }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
                 if (suppressChatDraftPersistence) return
-                val draft = s?.toString().orEmpty()
-                chatDraftPrefs.edit().apply {
-                    if (draft.isBlank()) remove("pending_draft") else putString("pending_draft", draft)
-                }.apply()
+                chatDraftWritePending = true
+                mainHandler.removeCallbacks(chatDraftPersistRunnable)
+                mainHandler.postDelayed(chatDraftPersistRunnable, 450L)
             }
         })
         input.setOnEditorActionListener { _, actionId, event ->
@@ -3379,13 +3374,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun clearPersistedChatDraftIfMatches(message: String) {
-        if (input.text.isNotBlank()) return
-        if (chatDraftPrefs.getString("pending_draft", null) == message) {
-            chatDraftPrefs.edit().remove("pending_draft").apply()
-        }
-    }
-
     private fun createDeepSeekTutorClient(): DeepSeekTutorClient {
         val managedService = ManagedTutorServiceConnector(applicationContext)
         return DeepSeekTutorClient(
@@ -3600,6 +3588,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (selectedTutorImage != null) tutorImageButton.isEnabled = false
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(chatDraftPersistRunnable)
+        chatDraftWritePending = false
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
         if (input.text.toString().trim() == message) {
             suppressChatDraftPersistence = true
@@ -3628,7 +3618,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
-                    clearPersistedChatDraftIfMatches(message)
                     memorySendInProgress = false
                     closeChatLease(chatLease)
                     finishVoiceConversationTurn()
@@ -3939,7 +3928,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingLessonStage?.let { (lessonId, stage) ->
                             memoryStore.startItalianLessonStage(lessonId, stage)
                         }
-                        memoryStore.add("assistant", complete)
+                        memoryStore.completeChatTurn(complete, message)
                         ItalianLearningCapture.extract(complete).count { candidate ->
                             memoryStore.addVocabulary(
                                 italian = candidate.italian,
@@ -3979,7 +3968,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
-                if (complete.isNotBlank()) clearPersistedChatDraftIfMatches(message)
                 val emptyReply = complete.isBlank()
                 val emptyLessonReply = emptyReply && pendingLessonStage != null
                 if (emptyReply) {
@@ -10104,6 +10092,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onStop() {
+        if (chatDraftWritePending && ::input.isInitialized && ::memoryStore.isInitialized) {
+            mainHandler.removeCallbacks(chatDraftPersistRunnable)
+            chatDraftWritePending = false
+            runCatching { memoryStore.setPendingChatDraft(input.text.toString()) }
+        }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         mainHandler.removeCallbacks(progressCheck)
         mainHandler.removeCallbacks(downloadStatusRunnable)
@@ -10296,12 +10289,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             operation = {
                 val history = memoryStore.history()
                 val context = memoryStore.contextForModel()
-                history to context
+                Triple(history, context, memoryStore.pendingChatDraft())
             },
-            onSuccess = { (savedHistory, context) ->
+            onSuccess = { (savedHistory, context, pendingDraft) ->
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
+                if (input.text.isNullOrBlank()) {
+                    val draft = pendingDraft.ifBlank {
+                        lessonSessionPrefs.getString("pending_prompt", null).orEmpty()
+                    }
+                    if (draft.isNotBlank()) {
+                        input.setText(draft)
+                        input.setSelection(input.text.length)
+                        engineStatus.text = if (pendingDraft.isNotBlank()) {
+                            "已恢复上次未完成的消息草稿。"
+                        } else {
+                            "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
+                        }
+                    }
+                }
                 localEngine.configureLearningMode(learningModeEnabled, learningFocus, context, level = learningLevel) { status ->
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
                 }
