@@ -8170,6 +8170,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
+        val embeddingFile = voiceEmbeddingFile("it")
+        require(embeddingFile.isFile) { "缺少意大利语说话人档案。" }
+        val encryptedEnvelope = embeddingFile.readBytes()
+        val embeddingBytes = try {
+            voiceVault.decryptBytes(encryptedEnvelope, "it", "embedding")
+        } finally {
+            encryptedEnvelope.fill(0)
+        }
+        val embedding = try {
+            require(embeddingBytes.size == 192 * 4) { "意大利语说话人特征长度异常。" }
+            FloatArray(192).also {
+                ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
+            }
+        } finally {
+            embeddingBytes.fill(0)
+        }
+        val startedAt = System.nanoTime()
+        val audio = try {
+            NativeVoiceEngine.nativeGenerateSpeech(
+                "Ciao, questo è un test della voce italiana.",
+                embedding,
+                "it",
+                NativeVoiceEngine.nextSpeechGenerationId()
+            ) ?: throw IllegalStateException("ZONOS3 未返回音频数据。")
+        } finally {
+            embedding.fill(0f)
+        }
+        try {
+            require(audio.isNotEmpty()) { "ZONOS3 返回了空音频。" }
+            require(audio.all { it.isFinite() }) { "生成的 PCM 包含非有限数值。" }
+            require(audio.any { it != 0f }) { "生成的 PCM 全部为静音。" }
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            val durationMs = audio.size * 1_000L / 44_100L
+            require(durationMs > 0L) { "生成的 PCM 时长无效。" }
+            return elapsedMs to durationMs
+        } finally {
+            audio.fill(0f)
+        }
+    }
+
     private fun voiceEmbeddingFile(language: String): File =
         File(voiceDirectory, "voice_embedding_${language}.venc")
 
@@ -9700,6 +9741,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var asrLoadMs: Long? = null
                 var asrInferenceMs: Long? = null
                 var ttsLoadMs: Long? = null
+                var ttsGenerationMs: Long? = null
+                var ttsPcmDurationMs: Long? = null
+                var ttsGenerationPassed = false
+                var ttsGenerationNote = "未执行真实语音生成。"
                 var ttsNote = "未测试语音合成。"
                 try {
                     try {
@@ -9827,6 +9872,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     "三模型虽然加载成功，但内存余量或温度不理想，不建议同时常驻。"
                                 }
                             }
+                        }
+                            if (ttsPassed) {
+                                val italianEmbedding = voiceEmbeddingFile("it")
+                                if (!italianEmbedding.isFile) {
+                                    ttsGenerationNote = "未执行：尚未建立意大利语说话人档案；模型加载通过不等于语音生成通过。"
+                                } else {
+                                    mainHandler.post {
+                                        if (!activityDestroyed) onUpdate("测试 2/2：正在使用意大利语声音档案生成真实 PCM…", false)
+                                    }
+                                    try {
+                                        val metrics = runItalianTtsPcmProbe()
+                                        ttsGenerationMs = metrics.first
+                                        ttsPcmDurationMs = metrics.second
+                                        ttsGenerationPassed = true
+                                        ttsGenerationNote = "PCM 生成成功；本次未执行 AudioTrack 播放验收。"
+                                    } catch (error: Throwable) {
+                                        ttsGenerationNote = "真实 PCM 生成未通过：" +
+                                            (error.message ?: error.javaClass.simpleName)
+                                    }
+                                }
+                            }
                         } catch (error: Throwable) {
                             ttsNote = "三模型测试未通过：" + (error.message ?: error.javaClass.simpleName)
                         } finally {
@@ -9866,14 +9932,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("三模型测试：").append(ttsNote).append('\n')
                     append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
                     append("Whisper 合成信号推理耗时：").append(asrInferenceMs?.let { "$it ms" } ?: "未完成").append('\n')
-                    append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append("\n\n")
+                    append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append('\n')
+                    append("意大利语 TTS PCM 生成：").append(if (ttsGenerationPassed) "成功" else ttsGenerationNote).append('\n')
+                    append("PCM 生成耗时：").append(ttsGenerationMs?.let { "$it ms" } ?: "未完成").append('\n')
+                    append("生成音频时长：").append(ttsPcmDurationMs?.let { "$it ms" } ?: "未完成").append("\n\n")
                     append("应用 PSS：").append(beforeTestSnapshot.processPssMb).append(" → ").append(afterAsr.processPssMb)
                         .append(" MB（变化 ").append(afterAsr.processPssMb - beforeTestSnapshot.processPssMb).append(" MB）\n")
                     append("系统可用内存：%.1f GB → %.1f GB".format(Locale.ROOT,
                         beforeTestSnapshot.availableMemoryMb / 1024.0, afterAsr.availableMemoryMb / 1024.0))
                     append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
                     append("\n\n建议：").append(recommendation)
-                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；TTS 阶段只验证模型加载共存，不执行语音生成。结果不代表 30 分钟稳定性或持续性能已通过。")
+                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；存在意大利语声音档案时会执行真实 TTS PCM 生成检查，但不执行 AudioTrack 播放验收。结果不代表 30 分钟稳定性或持续性能已通过。")
                 }
                 persistModelPerformanceReport(
                     report = report,
