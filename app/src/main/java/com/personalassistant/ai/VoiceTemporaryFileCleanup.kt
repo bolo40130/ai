@@ -26,7 +26,7 @@ internal object VoiceTemporaryFileCleanup {
                 "voice_prepared_$language.tmp.wav.tmp",
                 "voice_encoder_input_$language.tmp.wav.tmp"
             )
-        }
+        }.distinct()
         var deleted = 0
         names.forEach { name ->
             val file = File(directory, name)

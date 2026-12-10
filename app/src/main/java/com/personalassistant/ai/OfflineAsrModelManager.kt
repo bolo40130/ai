@@ -10,12 +10,46 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONObject
 
 internal data class ParsedContentRange(
     val start: Long,
     val endInclusive: Long,
     val total: Long
 )
+
+/** Serializes cancellation with publication of the active HTTP connection. */
+internal class ActiveHttpConnectionRegistry {
+    private val lock = Any()
+    @Volatile private var cancelled = false
+    private var activeConnection: HttpURLConnection? = null
+
+    fun cancel(): HttpURLConnection? = synchronized(lock) {
+        cancelled = true
+        activeConnection
+    }
+
+    fun resetCancellation() {
+        synchronized(lock) { cancelled = false }
+    }
+
+    fun isCancelled(): Boolean = cancelled
+
+    fun register(connection: HttpURLConnection) {
+        synchronized(lock) {
+            if (cancelled || Thread.currentThread().isInterrupted) {
+                throw InterruptedException("Offline ASR model installation cancelled")
+            }
+            activeConnection = connection
+        }
+    }
+
+    fun clear(connection: HttpURLConnection) {
+        synchronized(lock) {
+            if (activeConnection === connection) activeConnection = null
+        }
+    }
+}
 
 /**
  * Publishes a staged model directory while retaining the last verified copy
@@ -65,6 +99,32 @@ internal object VerifiedDirectoryPublisher {
             throw error
         }
     }
+} 
+
+/** Restores the last verified model when the process was killed during publication. */
+internal object InterruptedModelInstallRecovery {
+    fun restorePrevious(
+        target: File,
+        previous: File,
+        verifyTarget: () -> Boolean
+    ): Boolean {
+        if (!previous.exists()) return false
+        when {
+            !target.exists() -> {
+                require(previous.renameTo(target)) {
+                    "Cannot recover the previous ASR model after an interrupted install"
+                }
+            }
+            verifyTarget() -> previous.deleteRecursively()
+            else -> {
+                target.deleteRecursively()
+                require(previous.renameTo(target)) {
+                    "Cannot restore the previous ASR model after an interrupted install"
+                }
+            }
+        }
+        return true
+    }
 }
 
 data class AsrInstallProgress(
@@ -76,9 +136,10 @@ data class AsrInstallProgress(
 )
 
 /**
- * Downloads the upstream multilingual Whisper-tiny archive, verifies it against
- * the upstream checksum manifest (whose own SHA-256 is pinned), and atomically
- * publishes only the three model files required by this app.
+ * Downloads the upstream multilingual Whisper-tiny archive, resolves the current
+ * checksum-manifest digest from the exact GitHub Release asset metadata, verifies
+ * the manifest and archive independently, then atomically publishes only the
+ * three model files required by this app.
  */
 class OfflineAsrModelManager(private val modelDirectory: File) {
     private data class FileStamp(val length: Long, val modifiedAt: Long)
@@ -91,22 +152,18 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     )
 
     @Volatile private var cachedInstalledModel: InstalledCache? = null
-    @Volatile private var cancelled = false
-    @Volatile private var activeConnection: HttpURLConnection? = null
+    private val connectionRegistry = ActiveHttpConnectionRegistry()
 
     fun cancel() {
-        cancelled = true
-        // Disconnect an in-flight HTTP read instead of waiting for the 90-second
-        // socket timeout. The cancellation flag also covers the pre-connect race.
-        runCatching { activeConnection?.disconnect() }
+        // Disconnect outside the registry lock. Registration and cancellation are
+        // serialized, so no connection can be published after cancellation wins.
+        runCatching { connectionRegistry.cancel()?.disconnect() }
     }
 
-    fun isCancelled(): Boolean = cancelled
+    fun isCancelled(): Boolean = connectionRegistry.isCancelled()
 
     /** Clear a previous cancellation before a new worker task is enqueued. */
-    fun resetCancellation() {
-        cancelled = false
-    }
+    fun resetCancellation() = connectionRegistry.resetCancellation()
 
     fun invalidateInstalledCache() {
         cachedInstalledModel = null
@@ -217,6 +274,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     fun install(onProgress: (AsrInstallProgress) -> Unit = {}): WhisperModelFiles {
         // Cancellation is reset by the caller before enqueueing work. Do not reset
         // here: Activity destruction may cancel a task before this worker starts.
+        checkNotCancelled()
         val parent = modelDirectory.absoluteFile.parentFile
             ?: throw IllegalStateException("ASR model directory has no parent")
         if (!parent.exists() && !parent.mkdirs()) {
@@ -224,29 +282,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         val staging = File(parent, modelDirectory.name + ".staging")
         val previous = File(parent, modelDirectory.name + ".previous")
-        var recoveredPrevious = false
-        if (previous.exists()) {
-            cachedInstalledModel = null
-            when {
-                !modelDirectory.exists() -> {
-                    require(previous.renameTo(modelDirectory)) {
-                        "Cannot recover the previous ASR model after an interrupted install"
-                    }
-                    recoveredPrevious = true
-                }
-                installedModel() != null -> {
-                    previous.deleteRecursively()
-                    recoveredPrevious = true
-                }
-                else -> {
-                    modelDirectory.deleteRecursively()
-                    require(previous.renameTo(modelDirectory)) {
-                        "Cannot restore the previous ASR model after an interrupted install"
-                    }
-                    recoveredPrevious = true
-                }
-            }
-        }
+        if (previous.exists()) cachedInstalledModel = null
+        val recoveredPrevious = InterruptedModelInstallRecovery.restorePrevious(
+            target = modelDirectory,
+            previous = previous,
+            verifyTarget = { installedModel() != null }
+        )
         if (recoveredPrevious) {
             cachedInstalledModel = null
             installedModel()?.let {
@@ -259,10 +300,17 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         val archive = File(parent, "$ARCHIVE_NAME.part")
         if (archive.length() > ARCHIVE_BYTES) archive.delete()
         val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
-        val requiredBytes = remainingArchiveBytes + MINIMUM_EXTRACTION_SPACE
+        val requiredBytes = ModelDownloadStoragePolicy.requiredBytes(
+            remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
+        )
         val availableBytes = StatFs(parent.absolutePath).availableBytes
-        require(availableBytes >= requiredBytes) {
-            "Not enough free storage. Need at least ${requiredBytes / (1024 * 1024)} MB for the remaining download and extraction."
+        require(ModelDownloadStoragePolicy.hasEnoughSpace(
+            availableBytes, remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
+        )) {
+            "Not enough free storage for offline speech recognition. " +
+                "Available: ${availableBytes / (1024 * 1024)} MB; " +
+                "required: ${(requiredBytes + 1024 * 1024 - 1) / (1024 * 1024)} MB " +
+                "(remaining download plus extraction space)."
         }
 
         onProgress(AsrInstallProgress("正在连接并校验模型清单"))
@@ -332,15 +380,67 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
     }
 
+    private fun httpFailure(connection: HttpURLConnection, operation: String): java.io.IOException {
+        val status = runCatching { connection.responseCode }.getOrDefault(-1)
+        val snippet = runCatching {
+            val stream = connection.errorStream ?: return@runCatching ""
+            stream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(256)
+                var remaining = 1024
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    remaining -= count
+                }
+                output.toString(Charsets.UTF_8.name())
+                    .replace(Regex("<[^>]*>"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .take(240)
+            }
+        }.getOrDefault("")
+        val detail = if (snippet.isBlank()) "" else ": $snippet"
+        return java.io.IOException("$operation（HTTP $status）$detail")
+    }
+
+    /**
+     * Resolve and verify the checksum manifest. Release metadata and the asset can
+     * briefly disagree while upstream replaces an asset, so refresh metadata and
+     * retry the manifest fetch once on a digest mismatch. Never bypass verification.
+     */
     private fun downloadChecksumManifest(): String {
+        var lastMismatch: ManifestDigestMismatchException? = null
+        repeat(MANIFEST_FETCH_ATTEMPTS) { attempt ->
+            val expectedManifestSha = downloadManifestAssetDigest()
+            try {
+                return downloadChecksumManifestOnce(expectedManifestSha)
+            } catch (error: ManifestDigestMismatchException) {
+                lastMismatch = error
+                if (attempt == MANIFEST_FETCH_ATTEMPTS - 1) throw error
+            }
+        }
+        throw lastMismatch ?: IllegalStateException("Unable to verify upstream checksum manifest")
+    }
+
+    private class ManifestDigestMismatchException(message: String) : IllegalStateException(message)
+
+    private fun downloadChecksumManifestOnce(expectedManifestSha: String): String {
         val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
-        activeConnection = connection
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Cache-Control", "no-cache")
         try {
+            connectionRegistry.register(connection)
             checkNotCancelled()
+            connection.connect()
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw httpFailure(connection, "无法下载 Whisper 校验清单")
+            }
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -356,12 +456,66 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 output.toByteArray()
             }
             val digest = sha256(bytes)
-            check(digest.equals(CHECKSUM_MANIFEST_SHA256, ignoreCase = true)) {
-                "Upstream checksum manifest verification failed"
+            if (!digest.equals(expectedManifestSha, ignoreCase = true)) {
+                throw ManifestDigestMismatchException(
+                    "Upstream checksum manifest verification failed: GitHub release metadata and downloaded checksum.txt do not match"
+                )
             }
             return bytes.toString(Charsets.UTF_8)
         } finally {
-            if (activeConnection === connection) activeConnection = null
+            connectionRegistry.clear(connection)
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Reads the SHA-256 digest GitHub publishes for the exact checksum.txt
+     * release asset. TLS-authenticated GitHub metadata is the trust anchor;
+     * if metadata is unavailable or ambiguous, installation fails closed.
+     */
+    private fun downloadManifestAssetDigest(): String {
+        val connection = URL(RELEASE_METADATA_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        try {
+            connectionRegistry.register(connection)
+            checkNotCancelled()
+            connection.connect()
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw httpFailure(connection, "无法获取 Whisper 发布版本的校验信息")
+            }
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    checkNotCancelled()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_RELEASE_METADATA_BYTES) {
+                        "GitHub release metadata is unexpectedly large"
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val release = JSONObject(bytes.toString(Charsets.UTF_8))
+            val assets = release.optJSONArray("assets")
+                ?: throw IllegalStateException("GitHub release metadata has no asset list")
+            val assetDigests = (0 until assets.length()).mapNotNull { index ->
+                val asset = assets.optJSONObject(index) ?: return@mapNotNull null
+                asset.optString("name") to asset.optString("digest")
+            }
+            return parseManifestAssetDigest(assetDigests)
+        } finally {
+            connectionRegistry.clear(connection)
             connection.disconnect()
         }
     }
@@ -370,8 +524,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         destination: File,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
-        // Preserve partial data after network failure or cancellation; the pinned
-        // SHA-256 remains the final authority before any archive is extracted.
+        // Preserve partial data after network failure or cancellation; the archive
+        // SHA-256 from the freshly verified upstream manifest remains authoritative.
         if (destination.length() > ARCHIVE_BYTES) destination.delete()
         var offset = destination.length()
         if (offset == ARCHIVE_BYTES) {
@@ -384,9 +538,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAI-Offline-ASR")
+        connection.setRequestProperty("Accept-Encoding", "identity")
         if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
-        activeConnection = connection
         try {
+            connectionRegistry.register(connection)
             checkNotCancelled()
             connection.connect()
             val response = connection.responseCode
@@ -400,7 +555,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 // A mirror may ignore Range. Restart from byte zero rather than append.
                 offset = 0L
             } else {
-                throw IllegalStateException("Unexpected HTTP response while downloading Whisper model: $response")
+                throw httpFailure(connection, "下载 Whisper 模型文件失败")
             }
 
             val announcedLength = connection.contentLengthLong
@@ -408,6 +563,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             if (announcedLength > 0L) {
                 require(announcedLength == expectedRemaining) { "Unexpected Whisper archive response size" }
             }
+            onProgress(AsrInstallProgress(
+                "Downloading Whisper model", offset, ARCHIVE_BYTES
+            ))
             connection.inputStream.use { input ->
                 FileOutputStream(destination, offset > 0L).use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -436,7 +594,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
         } finally {
-            if (activeConnection === connection) activeConnection = null
+            connectionRegistry.clear(connection)
             connection.disconnect()
         }
     }
@@ -481,7 +639,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     private fun checkNotCancelled() {
-        if (cancelled || Thread.currentThread().isInterrupted) {
+        if (connectionRegistry.isCancelled() || Thread.currentThread().isInterrupted) {
             throw InterruptedException("Offline ASR model installation cancelled")
         }
     }
@@ -493,14 +651,16 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
-        // GitHub Release asset digest for checksum.txt (asr-models, 2026-12-01).
-        const val CHECKSUM_MANIFEST_SHA256 =
-            "6aba3c6ceb66dcabfbd10d05129fbbe21ccada4d331148444558e61c9ecf237e"
+        const val RELEASE_METADATA_URL =
+            "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
+        const val CHECKSUM_ASSET_NAME = "checksum.txt"
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
         private const val MAX_MODEL_FILE_BYTES = 100L * 1024L * 1024L
         private const val MAX_CHECKSUM_BYTES = 1024 * 1024
+        private const val MAX_RELEASE_METADATA_BYTES = 2 * 1024 * 1024
+        private const val MANIFEST_FETCH_ATTEMPTS = 2
         private const val MINIMUM_EXTRACTION_SPACE = 240L * 1024L * 1024L
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 90_000
@@ -513,6 +673,23 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             val total = match.groupValues[3].toLongOrNull() ?: return null
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
+        }
+
+        internal fun parseManifestAssetDigest(assets: List<Pair<String, String>>): String {
+            val matches = assets.filter { it.first == CHECKSUM_ASSET_NAME }.mapNotNull { (_, digest) ->
+                digest.takeIf { it.startsWith("sha256:") }
+                    ?.removePrefix("sha256:")
+                    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+                    ?.lowercase()
+            }
+            check(matches.size == 1) {
+                if (matches.isEmpty()) {
+                    "GitHub release does not publish a valid SHA-256 digest for checksum.txt"
+                } else {
+                    "GitHub release contains ambiguous checksum.txt assets"
+                }
+            }
+            return matches.single()
         }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {

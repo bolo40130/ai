@@ -1,21 +1,16 @@
 package com.personalassistant.ai
 
 import android.content.Context
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
-import org.json.JSONObject
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.security.KeyStore
+import java.util.zip.ZipInputStream
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,273 +52,278 @@ class PortableAppBackupInstrumentedTest {
         File(context.filesDir, "private_memory_v2.json").delete()
         directory.deleteRecursively()
         prefs.edit().clear().commit()
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        listOf("personal_ai_memory_aes_gcm_v1", "personal_ai_voice_samples_aes_gcm_v1").forEach {
-            if (keyStore.containsAlias(it)) keyStore.deleteEntry(it)
-        }
     }
 
     @Test
-    fun roundTripsMemoryVocabularyAndAllEncryptedVoiceAssetKinds() {
-        store.remember("我正在学习意大利语")
+    fun backupContainsOnlyAllowListedLearningProgressAndNoConversationOrVoiceData() {
+        store.add("user", "ASR_PRIVATE_TRANSCRIPT_DO_NOT_EXPORT")
+        store.add("assistant", "PRIVATE_CHAT_DO_NOT_EXPORT")
+        store.remember("PRIVATE_FACT_DO_NOT_EXPORT")
         store.addVocabulary("Buongiorno", "早上好", "Buongiorno, vorrei un tavolo.")
-        store.recordItalianShadowing("Buongiorno, vorrei un tavolo.", "Buongiorno, vorrei tavolo.", 90)
+        store.completeItalianStudyTask("vocabulary")
+
         val sourceBytes = ByteArray(4096) { (it * 7).toByte() }
         val sourcePlain = File(directory, "source.wav").apply { writeBytes(sourceBytes) }
         val sourceEncrypted = File(voice, "original-zh.venc")
         vault.encryptFile(sourcePlain, sourceEncrypted, "zh", "source")
-        val preparedBytes = wavBytes(16_000)
-        val preparedPlain = File(directory, "prepared.wav").apply { writeBytes(preparedBytes) }
-        val preparedEncrypted = File(voice, "voice_reference_zh_prepared.venc")
-        vault.encryptFile(preparedPlain, preparedEncrypted, "zh", "prepared")
-        val embeddingBytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
-            repeat(192) { putFloat((it + 1) / 192f) }
-        }.array()
-        val embeddingPlain = File(directory, "embedding.bin").apply { writeBytes(embeddingBytes) }
-        val embeddingEncrypted = File(voice, "voice_embedding_zh.venc")
-        vault.encryptFile(embeddingPlain, embeddingEncrypted, "zh", "embedding")
-        prefs.edit()
-            .putString("imported_file_name_zh", sourceEncrypted.name)
-            .putString("imported_display_name_zh", "中文声音")
-            .putString("imported_mime_type_zh", "audio/wav")
-            .putLong("imported_duration_ms_zh", 12000L)
-            .putLong("prepared_duration_ms_zh", 8000L)
-            .putInt("prepared_start_seconds_zh", 2)
-            .putFloat("prepared_voiced_ratio_zh", 0.8f)
-            .commit()
+        prefs.edit().putString("imported_file_name_zh", sourceEncrypted.name).commit()
 
         val backupFile = File(cache, "snapshot.paib")
         val backup = PortableAppBackup(cache, voice, store, prefs, vault)
         val password = "strong personal backup password".toCharArray()
         backup.createEncryptedBackup(backupFile, password)
         assertTrue(backupFile.isFile)
-        assertArrayEquals(byteArrayOf(0x50, 0x41, 0x49, 0x42), backupFile.readBytes().copyOfRange(0, 4))
 
-        store.clear()
-        voice.deleteRecursively()
-        voice.mkdirs()
-        prefs.edit().clear().commit()
+        val archive = File(cache, "decrypted.zip")
+        PortableBackupCrypto.decryptFile(backupFile, archive, password)
+        val entries = linkedMapOf<String, ByteArray>()
+        ZipInputStream(FileInputStream(archive)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val output = java.io.ByteArrayOutputStream()
+                zip.copyTo(output)
+                entries[entry.name] = output.toByteArray()
+                zip.closeEntry()
+            }
+        }
+        assertEquals(setOf("learning.json", "manifest.json"), entries.keys)
+        val learningJson = entries.getValue("learning.json").toString(Charsets.UTF_8)
+        val manifestJson = entries.getValue("manifest.json").toString(Charsets.UTF_8)
+        assertTrue(learningJson.contains("Buongiorno"))
+        assertTrue(learningJson.contains("italianStudyPlan"))
+        assertTrue(learningJson.contains("completedTaskIds"))
+        assertFalse(learningJson.contains("ASR_PRIVATE_TRANSCRIPT_DO_NOT_EXPORT"))
+        assertFalse(learningJson.contains("PRIVATE_CHAT_DO_NOT_EXPORT"))
+        assertFalse(learningJson.contains("PRIVATE_FACT_DO_NOT_EXPORT"))
+        assertFalse(manifestJson.contains("voice/"))
+        assertFalse(entries.values.any { bytes -> bytes.contentEquals(sourceBytes) })
+        assertTrue(manifestJson.contains("\"containsVoiceAssets\":false"))
+        assertTrue(manifestJson.contains("\"containsConversationData\":false"))
+    }
+
+    @Test
+    fun restoreMergesVocabularyAndPreservesDestinationConversationFactsAndVoiceProfile() {
+        store.add("user", "SOURCE_DEVICE_CHAT")
+        store.remember("SOURCE_DEVICE_PRIVATE_FACT")
+        store.addVocabulary("Buongiorno", "早上好", "Buongiorno, vorrei un tavolo.")
+
+        val backupFile = File(cache, "snapshot.paib")
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        val password = "correct backup password".toCharArray()
+        backup.createEncryptedBackup(backupFile, password)
+
+        // These are destination-device assets and learning cards; they must survive/merge.
+        store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
+        store.add("user", "DESTINATION_LOCAL_CHAT")
+        store.remember("DESTINATION_LOCAL_PRIVATE_FACT")
+        val voiceBytes = ByteArray(2048) { (it * 13).toByte() }
+        val voicePlain = File(directory, "destination.wav").apply { writeBytes(voiceBytes) }
+        val localVoice = File(voice, "destination-local-voice.venc")
+        vault.encryptFile(voicePlain, localVoice, "zh", "source")
+        prefs.edit()
+            .putString("imported_file_name_zh", localVoice.name)
+            .putString("imported_display_name_zh", "目标设备本地声音")
+            .commit()
 
         backup.restoreEncryptedBackup(backupFile, password)
 
-        assertTrue(store.facts().contains("我正在学习意大利语"))
-        assertEquals("Buongiorno", store.vocabulary().single().italian)
-        val learning = store.italianLearningSnapshot()
-        assertEquals(1, learning.sessions)
-        assertEquals(90, learning.lastAccuracyPercent)
-        assertEquals(1, learning.errors.size)
-        val restoredSource = File(voice, prefs.getString("imported_file_name_zh", null)!!)
-        val restoredPrepared = File(voice, "voice_reference_zh_prepared.venc")
-        val restoredEmbedding = File(voice, "voice_embedding_zh.venc")
-        assertTrue(vault.isEncrypted(restoredSource))
-        assertTrue(vault.isEncrypted(restoredPrepared))
-        assertTrue(vault.isEncrypted(restoredEmbedding))
-        val decodedSource = File(directory, "decoded-source.wav")
-        val decodedPrepared = File(directory, "decoded-prepared.wav")
-        val decodedEmbedding = File(directory, "decoded-embedding.bin")
-        vault.decryptFile(restoredSource, decodedSource, "zh", "source")
-        vault.decryptFile(restoredPrepared, decodedPrepared, "zh", "prepared")
-        vault.decryptFile(restoredEmbedding, decodedEmbedding, "zh", "embedding")
-        assertArrayEquals(sourceBytes, decodedSource.readBytes())
-        assertArrayEquals(preparedBytes, decodedPrepared.readBytes())
-        assertArrayEquals(embeddingBytes, decodedEmbedding.readBytes())
+        val restoredWords = store.vocabulary().map { it.italian }.toSet()
+        assertTrue(restoredWords.contains("Buongiorno"))
+        assertTrue(restoredWords.contains("Grazie"))
+        assertTrue(store.history().any { it.content == "SOURCE_DEVICE_CHAT" })
+        assertTrue(store.history().any { it.content == "DESTINATION_LOCAL_CHAT" })
+        assertTrue(store.facts().contains("SOURCE_DEVICE_PRIVATE_FACT"))
+        assertTrue(store.facts().contains("DESTINATION_LOCAL_PRIVATE_FACT"))
+        assertTrue(localVoice.isFile && vault.isEncrypted(localVoice))
+        assertEquals(localVoice.name, prefs.getString("imported_file_name_zh", null))
+        assertEquals("目标设备本地声音", prefs.getString("imported_display_name_zh", null))
     }
 
     @Test
-    fun wrongPasswordDoesNotChangeExistingMemory() {
+    fun rejectsUnknownNestedFieldsInsideLearningBackup() {
+        val unsafeStudyPlan = """{"format":1,"vocabulary":[],"italianStudyPlan":{"dailyMinutes":20,"dateKey":"2026-12-01","completedTaskIds":[],"privateTranscript":"must not be imported"}}"""
+        try {
+            store.validateLearningSnapshotForBackup(unsafeStudyPlan)
+            throw AssertionError("Unknown study-plan fields must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: nested data must follow the strict learning allowlist.
+        }
+
+        val unsafeVocabulary = """{"format":1,"vocabulary":[{"id":"1","italian":"Ciao","chinese":"你好","example":"","createdAt":1,"dueAt":1,"intervalDays":0,"repetitions":0,"lapses":0,"easeFactor":2.5,"privateNote":"must not be imported"}]}"""
+        try {
+            store.validateLearningSnapshotForBackup(unsafeVocabulary)
+            throw AssertionError("Unknown vocabulary fields must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun backupIncludesCourseMasteryStageProgressAndCourseQuizMistakes() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+
+        val quizResult = store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = lesson.questions.size - 1,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to wrongIndex),
+            now = now
+        )
+        assertTrue(quizResult != null)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+
+        val backupFile = File(cache, "learning-progress.paib")
+        val archive = File(cache, "learning-progress.zip")
+        val password = "course backup verification password".toCharArray()
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        backup.createEncryptedBackup(backupFile, password)
+        PortableBackupCrypto.decryptFile(backupFile, archive, password)
+
+        val learningJson = ZipInputStream(FileInputStream(archive)).use { zip ->
+            var found: String? = null
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == "learning.json") {
+                    found = zip.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                zip.closeEntry()
+            }
+            found
+        }
+        assertTrue(learningJson != null)
+        val snapshot = org.json.JSONObject(learningJson!!)
+        val progress = snapshot.getJSONObject("italianCourseProgress").getJSONObject(lesson.id)
+        assertEquals(1, progress.getInt("attempts"))
+        assertTrue(progress.getBoolean("mastered"))
+
+        val completedStages = snapshot.getJSONObject("italianLessonStageProgress").getJSONArray(lesson.id)
+        assertEquals(1, completedStages.length())
+        assertEquals(ItalianLessonStage.ORIENTATION.name, completedStages.getString(0))
+        val startedStages = snapshot.getJSONObject("italianLessonStageStarted").getJSONArray(lesson.id)
+        assertTrue((0 until startedStages.length()).map { startedStages.getString(it) }
+            .containsAll(listOf(ItalianLessonStage.ORIENTATION.name, ItalianLessonStage.DIALOGUE.name)))
+
+        val mistakes = snapshot.getJSONArray("italianCourseQuizMistakes")
+        assertEquals(1, mistakes.length())
+        assertEquals(lesson.id, mistakes.getJSONObject(0).getString("lessonId"))
+        assertEquals(question.options[wrongIndex], mistakes.getJSONObject(0).getString("selectedAnswer"))
+        password.fill(0.toChar())
+        archive.delete()
+    }
+
+    @Test
+    fun restoreRoundTripsCourseProgressStagesAndMistakesWithoutReplacingDestinationData() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+        assertTrue(store.recordItalianCourseQuizResult(
+            lesson.id,
+            lesson.questions.size - 1,
+            lesson.questions.size,
+            listOf(0 to wrongIndex),
+            now
+        ) != null)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+
+        val backupFile = File(cache, "course-roundtrip.paib")
+        val password = "course roundtrip backup password".toCharArray()
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        backup.createEncryptedBackup(backupFile, password)
+
+        // Simulate restoring onto a destination that already has its own local data.
+        store.clear()
+        store.add("user", "DESTINATION_CHAT_MUST_SURVIVE")
+        store.remember("DESTINATION_FACT_MUST_SURVIVE")
+        store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
+        backup.restoreEncryptedBackup(backupFile, password)
+
+        val restoredProgress = store.italianCourseProgress().getValue(lesson.id)
+        assertEquals(1, restoredProgress.attempts)
+        assertTrue(restoredProgress.mastered)
+        assertEquals(setOf(ItalianLessonStage.ORIENTATION),
+            store.italianLessonStageProgress(lesson.id))
+        assertTrue(store.italianLessonStageStarted(lesson.id).containsAll(
+            setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE)
+        ))
+        val restoredMistake = store.italianCourseQuizMistakes().single()
+        assertEquals(question.options[wrongIndex], restoredMistake.selectedAnswer)
+        assertEquals(question.options[question.correctIndex], restoredMistake.correctAnswer)
+        assertTrue(store.history().any { it.content == "DESTINATION_CHAT_MUST_SURVIVE" })
+        assertTrue(store.facts().contains("DESTINATION_FACT_MUST_SURVIVE"))
+        assertTrue(store.vocabulary().any { it.italian == "Grazie" })
+        password.fill(0.toChar())
+    }
+
+    @Test
+    fun wrongPasswordDoesNotChangeExistingLearningOrLocalData() {
+        Log.i("BackupInstrumentedTest", "wrong-password: begin")
         store.remember("当前设备上的数据")
+        Log.i("BackupInstrumentedTest", "wrong-password: first remember complete")
+        store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
+        Log.i("BackupInstrumentedTest", "wrong-password: vocabulary complete")
         val backupFile = File(cache, "snapshot.paib")
         val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        Log.i("BackupInstrumentedTest", "wrong-password: before create backup")
         backup.createEncryptedBackup(backupFile, "correct backup password".toCharArray())
+        Log.i("BackupInstrumentedTest", "wrong-password: create backup complete")
         store.remember("恢复前新增的数据")
+        Log.i("BackupInstrumentedTest", "wrong-password: second remember complete")
 
         try {
+            Log.i("BackupInstrumentedTest", "wrong-password: before restore")
             backup.restoreEncryptedBackup(backupFile, "incorrect backup password".toCharArray())
             throw AssertionError("Wrong password must fail")
         } catch (_: Exception) {
-            // Expected: decryption must fail before archive parsing or mutation.
+            Log.i("BackupInstrumentedTest", "wrong-password: restore rejected")
         }
 
+        Log.i("BackupInstrumentedTest", "wrong-password: before assertions")
         assertTrue(store.facts().contains("当前设备上的数据"))
         assertTrue(store.facts().contains("恢复前新增的数据"))
+        assertEquals("Grazie", store.vocabulary().single().italian)
+        Log.i("BackupInstrumentedTest", "wrong-password: complete")
     }
 
     @Test
-    fun malformedMemorySnapshotDoesNotMutateVoiceFilesOrPreferences() {
-        store.remember("恢复前保留的数据")
-        val sourceBytes = ByteArray(2048) { (it * 13).toByte() }
-        val sourcePlain = File(directory, "rollback-source.wav").apply { writeBytes(sourceBytes) }
-        val oldSource = File(voice, "existing-zh-source.venc")
-        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
-        prefs.edit()
-            .putString("imported_file_name_zh", oldSource.name)
-            .putString("imported_display_name_zh", "原始中文声音")
-            .commit()
-
-        val malformedZip = File(cache, "malformed.zip")
-        ZipOutputStream(FileOutputStream(malformedZip)).use { zip ->
-            zip.putNextEntry(ZipEntry("memory.json"))
-            zip.write("{not valid json".toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
-            val profiles = JSONObject()
-            for (language in listOf("zh", "it", "mix")) {
-                profiles.put(language, JSONObject()
-                    .put("hasSource", false)
-                    .put("hasPrepared", false)
-                    .put("hasEmbedding", false))
-            }
-            val manifest = JSONObject().put("format", 1).put("profiles", profiles)
-            zip.putNextEntry(ZipEntry("manifest.json"))
-            zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
-        }
-        val encryptedBackup = File(cache, "malformed.paib")
-        val password = "rollback backup password".toCharArray()
-        PortableBackupCrypto.encryptFile(malformedZip, encryptedBackup, password)
+    fun restoringOlderLessonBackupPreservesNewerDestinationStageProgressIdempotently() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val backupFile = File(cache, "older-stage-progress.paib")
+        val password = "stage progress merge password".toCharArray()
         val backup = PortableAppBackup(cache, voice, store, prefs, vault)
 
-        try {
-            backup.restoreEncryptedBackup(encryptedBackup, password)
-            throw AssertionError("Invalid memory JSON must abort the restore transaction")
-        } catch (_: Exception) {
-            // Expected: files, preferences and encrypted memory must be rolled back.
-        }
+        // The imported device has completed orientation and begun dialogue.
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+        backup.createEncryptedBackup(backupFile, password)
 
-        assertTrue(store.facts().contains("恢复前保留的数据"))
-        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
-        assertEquals("原始中文声音", prefs.getString("imported_display_name_zh", null))
-        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
-        val decoded = File(directory, "rollback-decoded.wav")
-        vault.decryptFile(oldSource, decoded, "zh", "source")
-        assertArrayEquals(sourceBytes, decoded.readBytes())
-    }
-
-    @Test
-    fun injectedMidCommitFailureRollsBackFilesPreferencesAndMemory() {
-        store.remember("恢复前已有记忆")
-        val sourceBytes = ByteArray(3072) { (it * 11).toByte() }
-        val sourcePlain = File(directory, "fault-source.wav").apply { writeBytes(sourceBytes) }
-        val oldSource = File(voice, "fault-existing-zh-source.venc")
-        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
-        prefs.edit()
-            .putString("imported_file_name_zh", oldSource.name)
-            .putString("imported_display_name_zh", "故障注入前的声音")
-            .putString("imported_mime_type_zh", "audio/wav")
-            .putLong("imported_duration_ms_zh", 9000L)
-            .commit()
-
-        val backupFile = File(cache, "fault-injection.paib")
-        val creator = PortableAppBackup(cache, voice, store, prefs, vault)
-        creator.createEncryptedBackup(backupFile, "fault injection backup password".toCharArray())
-        store.remember("恢复开始前新增的记忆")
-
-        val failingRestore = PortableAppBackup(
-            cache, voice, store, prefs, vault,
-            restoreFaultInjector = { step ->
-                if (step == "after-file-1") throw IllegalStateException("injected mid-commit failure")
-            }
+        // The destination has progressed further since that backup was created.
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.GRAMMAR)
+        val expectedCompleted = setOf(
+            ItalianLessonStage.ORIENTATION,
+            ItalianLessonStage.DIALOGUE
         )
-        try {
-            failingRestore.restoreEncryptedBackup(
-                backupFile, "fault injection backup password".toCharArray()
-            )
-            throw AssertionError("Injected restore failure must abort")
-        } catch (error: IllegalStateException) {
-            assertTrue(error.message?.contains("injected") == true)
-        }
+        val expectedStarted = expectedCompleted + ItalianLessonStage.GRAMMAR
 
-        assertTrue(store.facts().contains("恢复前已有记忆"))
-        assertTrue(store.facts().contains("恢复开始前新增的记忆"))
-        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
-        assertEquals("故障注入前的声音", prefs.getString("imported_display_name_zh", null))
-        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
-        val decoded = File(directory, "fault-recovered.wav")
-        vault.decryptFile(oldSource, decoded, "zh", "source")
-        assertArrayEquals(sourceBytes, decoded.readBytes())
+        backup.restoreEncryptedBackup(backupFile, password)
+        assertEquals(expectedCompleted, store.italianLessonStageProgress(lesson.id))
+        assertEquals(expectedStarted, store.italianLessonStageStarted(lesson.id))
+
+        // Importing the same older backup again must not regress or duplicate progress.
+        backup.restoreEncryptedBackup(backupFile, password)
+        assertEquals(expectedCompleted, store.italianLessonStageProgress(lesson.id))
+        assertEquals(expectedStarted, store.italianLessonStageStarted(lesson.id))
+        password.fill('\u0000')
     }
 
-    @Test
-    fun interruptedRestoreJournalRollsBackFilesPreferencesAndMemory() {
-        store.remember("恢复前的记忆")
-        val oldMemory = store.exportSnapshotForBackup()
-        val sourceBytes = ByteArray(1024) { (it * 5).toByte() }
-        val sourcePlain = File(directory, "journal-source.wav").apply { writeBytes(sourceBytes) }
-        val oldSource = File(voice, "existing-zh-source.venc")
-        vault.encryptFile(sourcePlain, oldSource, "zh", "source")
-        prefs.edit()
-            .putString("imported_file_name_zh", oldSource.name)
-            .putString("imported_display_name_zh", "回滚前声音")
-            .commit()
-
-        val rollback = File(voice, ".portable-restore-rollback").apply { mkdirs() }
-        oldSource.copyTo(File(rollback, "old_0.bin"), overwrite = true)
-        val fileMappings = org.json.JSONArray().put(
-            JSONObject()
-                .put("target", oldSource.name)
-                .put("hadOld", true)
-                .put("backup", "old_0.bin")
-        )
-        val oldPreferences = JSONObject()
-            .put("imported_file_name_zh", JSONObject().put("type", "string").put("value", oldSource.name))
-            .put("imported_display_name_zh", JSONObject().put("type", "string").put("value", "回滚前声音"))
-        val journal = JSONObject()
-            .put("format", 1)
-            .put("committed", false)
-            .put("memorySnapshot", oldMemory)
-            .put("preferences", oldPreferences)
-            .put("files", fileMappings)
-
-        oldSource.delete()
-        oldSource.writeBytes(byteArrayOf(1, 2, 3, 4))
-        prefs.edit().putString("imported_file_name_zh", "partial.venc").commit()
-        store.remember("恢复过程中新增的记忆")
-        val journalFile = File(voice, ".portable-restore-journal.venc")
-        journalFile.writeBytes(vault.encryptBytes(journal.toString().toByteArray(Charsets.UTF_8), "mix", "source"))
-
-        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
-        assertTrue(backup.recoverInterruptedRestore())
-        assertTrue(store.facts().contains("恢复前的记忆"))
-        assertTrue(!store.facts().contains("恢复过程中新增的记忆"))
-        assertEquals(oldSource.name, prefs.getString("imported_file_name_zh", null))
-        assertEquals("回滚前声音", prefs.getString("imported_display_name_zh", null))
-        assertTrue(oldSource.isFile && vault.isEncrypted(oldSource))
-        val decoded = File(directory, "journal-recovered.wav")
-        vault.decryptFile(oldSource, decoded, "zh", "source")
-        assertArrayEquals(sourceBytes, decoded.readBytes())
-        assertTrue(!journalFile.exists())
-        assertTrue(!rollback.exists())
-    }
-
-    private fun wavBytes(sampleCount: Int): ByteArray {
-        val pcm = ByteArray(sampleCount * 2)
-        val output = ByteArrayOutputStream()
-        DataOutputStream(output).use { data ->
-            data.writeBytes("RIFF")
-            writeLeInt(data, 36 + pcm.size)
-            data.writeBytes("WAVEfmt ")
-            writeLeInt(data, 16)
-            writeLeShort(data, 1)
-            writeLeShort(data, 1)
-            writeLeInt(data, 16000)
-            writeLeInt(data, 32000)
-            writeLeShort(data, 2)
-            writeLeShort(data, 16)
-            data.writeBytes("data")
-            writeLeInt(data, pcm.size)
-            data.write(pcm)
-        }
-        return output.toByteArray()
-    }
-
-    private fun writeLeInt(output: DataOutputStream, value: Int) {
-        output.writeByte(value and 0xff)
-        output.writeByte((value ushr 8) and 0xff)
-        output.writeByte((value ushr 16) and 0xff)
-        output.writeByte((value ushr 24) and 0xff)
-    }
-
-    private fun writeLeShort(output: DataOutputStream, value: Int) {
-        output.writeByte(value and 0xff)
-        output.writeByte((value ushr 8) and 0xff)
-    }
 }

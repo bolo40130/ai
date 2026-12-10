@@ -19,6 +19,30 @@ class VocabularyReviewTest {
     )
 
     @Test
+    fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
+        assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
+        assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))
+    }
+
+    @Test
+    fun learnedCatalogWordsEnterDueQueueOnlyWhenTheirScheduleExpires() {
+        val learned = fresh.copy(isCatalogEntry = true, repetitions = 1, dueAt = now + 1_000L)
+        assertEquals(false, VocabularyReview.isDueForReview(learned, now))
+        assertEquals(true, VocabularyReview.isDueForReview(learned, now + 1_000L))
+    }
+
+    @Test
+    fun newlyMistakenCatalogWordReturnsToQueueAfterShortRetry() {
+        val mistaken = VocabularyReview.schedule(
+            fresh.copy(isCatalogEntry = true), VocabularyGrade.AGAIN, now
+        )
+        assertEquals(false, VocabularyReview.isDueForReview(mistaken, now))
+        assertEquals(true, VocabularyReview.isDueForReview(
+            mistaken, now + VocabularyReview.AGAIN_DELAY_MS
+        ))
+    }
+
+    @Test
     fun againSchedulesShortRetryAndRecordsLapse() {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
@@ -44,6 +68,52 @@ class VocabularyReviewTest {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.EASY, now)
         assertEquals(4, result.intervalDays)
         assertEquals(2.65, result.easeFactor, 0.0001)
+    }
+
+
+    @Test
+    fun wrongAnswerAddsWordToMistakeBookUntilThreeConsecutiveCorrectReviews() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        assertEquals(true, wrong.mistakeActive)
+        assertEquals(1, wrong.lapses)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.GOOD, now + 2)
+        assertEquals(true, second.mistakeActive)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.GOOD, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+        assertEquals(1, third.lapses)
+    }
+
+    @Test
+    fun hardCorrectReviewsContributeToMistakeRecovery() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.HARD, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.HARD, now + 2)
+        assertEquals(true, second.mistakeActive)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.HARD, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+    }
+
+    @Test
+    fun easyCorrectReviewsContributeToMistakeRecovery() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.EASY, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.EASY, now + 2)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.EASY, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+    }
+
+    @Test
+    fun aNewWrongAnswerResetsMistakeRecoveryStreak() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val firstCorrect = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
+        val wrongAgain = VocabularyReview.schedule(firstCorrect, VocabularyGrade.AGAIN, now + 2)
+        assertEquals(true, wrongAgain.mistakeActive)
+        assertEquals(0, wrongAgain.correctStreak)
+        assertEquals(2, wrongAgain.lapses)
     }
 
     @Test

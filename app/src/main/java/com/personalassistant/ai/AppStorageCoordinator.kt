@@ -1,11 +1,17 @@
 package com.personalassistant.ai
 
+import java.io.File
+
 /**
  * Process-wide guards for file operations that must not overlap Activity recreation.
  * Actual work remains serialized on the memory / verification executors.
  */
 internal object AppStorageCoordinator {
     private val restoreListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val conversationListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    @Volatile var conversationGeneration: Long = 0L
+        private set
 
     @Volatile var restoreGeneration: Long = 0L
         private set
@@ -20,6 +26,17 @@ internal object AppStorageCoordinator {
     @Volatile var nativeTtsLoadInProgress: Boolean = false
     @Volatile var asrModelInstallInProgress: Boolean = false
     @Volatile var asrModelInstallStatus: String = ""
+
+    // Keep the manager process-scoped: an Activity recreation must retain the
+    // same cancellation registry as the worker performing the active download.
+    @Volatile private var sharedAsrModelManager: OfflineAsrModelManager? = null
+
+    @Synchronized
+    fun asrModelManager(modelDirectory: File): OfflineAsrModelManager {
+        return sharedAsrModelManager ?: OfflineAsrModelManager(modelDirectory).also {
+            sharedAsrModelManager = it
+        }
+    }
 
     @Synchronized
     fun beginRestoreRecovery(): Boolean {
@@ -38,6 +55,20 @@ internal object AppStorageCoordinator {
     fun addRestoreListener(listener: () -> Unit) {
         restoreListeners.add(listener)
         runCatching { listener() }
+    }
+
+    fun addConversationListener(listener: () -> Unit) {
+        conversationListeners.add(listener)
+    }
+
+    fun removeConversationListener(listener: () -> Unit) {
+        conversationListeners.remove(listener)
+    }
+
+    @Synchronized
+    fun notifyConversationChanged() {
+        conversationGeneration += 1L
+        conversationListeners.forEach { listener -> runCatching { listener() } }
     }
 
     fun removeRestoreListener(listener: () -> Unit) {

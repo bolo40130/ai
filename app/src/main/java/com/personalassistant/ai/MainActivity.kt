@@ -2,8 +2,13 @@ package com.personalassistant.ai
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -13,6 +18,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
@@ -28,9 +35,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
@@ -55,10 +65,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var modeButton: Button
     private lateinit var learningModeButton: Button
     private lateinit var learningFocusButton: Button
+    private lateinit var learningLevelButton: Button
     private lateinit var downloadButton: Button
     private lateinit var speakerEncoderButton: Button
     private lateinit var ttsModelButton: Button
     private lateinit var cancelButton: Button
+    private lateinit var navigateToChatTab: () -> Unit
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private var voiceImportInProgress: Boolean
@@ -70,15 +82,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedVoiceLanguage = "it"
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
+    private val voiceSettingsPrefs by lazy { getSharedPreferences("voice_settings", Context.MODE_PRIVATE) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
+    private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
+    private var suppressChatDraftPersistence = false
+    private var chatDraftWritePending = false
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
+    private var learningLevel = "A1"
     private var lastAssistantReply = ""
     @Volatile private var streamingVoiceEnabled = false
     @Volatile private var currentStreamStartedAt = 0L
     @Volatile private var firstAudioReported = false
     @Volatile private var streamEpoch = 0L
+    @Volatile private var nativeSpeechGenerationId = NativeVoiceEngine.nextSpeechGenerationId()
     // Two pending segments maximum; synthesis and playback share one paced worker.
     private val speechQueueExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(2)
@@ -108,20 +126,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         get() = AppStorageCoordinator.nativeTtsInProgress
         set(value) { AppStorageCoordinator.nativeTtsInProgress = value }
     private var lastSeenRestoreGeneration = 0L
+    private var lastSeenConversationRevision = 0L
     private var initialMemoryLoaded = false
     private var initialMemoryLoadQueued = false
+    private var conversationRefreshQueued = false
+    private var pendingConversationRefresh = false
     private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
+    private val conversationListener: () -> Unit = {
+        runOnUiThread { onConversationHistoryChanged() }
+    }
     private lateinit var asrStatus: TextView
+    private lateinit var asrRuntimeStatus: TextView
+    private lateinit var asrProgressBar: ProgressBar
     private lateinit var asrDownloadButton: Button
+    private lateinit var asrCancelButton: Button
     private lateinit var asrModeButton: Button
     private lateinit var speechInputButton: Button
-    private val asrRecorder = OfflineAsrRecorder()
+    private lateinit var dictationButton: Button
+    private var systemSpeechSessionId = 0
+    private lateinit var stopVoiceConversationButton: Button
+    private lateinit var tutorImageButton: Button
+    private lateinit var tutorImagePreview: ImageView
+    private lateinit var tutorImageEditRow: LinearLayout
+    private lateinit var tutorImageRotateButton: Button
+    private lateinit var tutorImageCropButton: Button
+    private var tutorImagePreviewBitmap: Bitmap? = null
+    @Volatile private var pendingTutorImage: PreparedTutorImage? = null
+    @Volatile private var tutorOcrImage: PreparedTutorImage? = null
+    @Volatile private var tutorOcrText: String = ""
+    @Volatile private var tutorOcrInProgress = false
+    @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
+    @Volatile private var tutorImageEditing = false
+    private var pendingTutorCameraFile: File? = null
+    private val tutorImageExecutor = Executors.newSingleThreadExecutor()
+    private val asrRecorder by lazy {
+        OfflineAsrRecorder(
+            vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) },
+            audioSessionFactory = { stopCapture ->
+                VoiceAudioSession(applicationContext) {
+                    // Losing focus (for example, an incoming call) must discard the
+                    // partial utterance rather than silently submit it to Whisper.
+                    asrFocusLost = true
+                    asrCancelled = true
+                    stopCapture()
+                }
+            }
+        )
+    }
     private val asrExecutor = Executors.newSingleThreadExecutor()
-    private val asrModelManager by lazy { OfflineAsrModelManager(File(filesDir, "asr/whisper-tiny")) }
+    private val asrModelManager by lazy { AppStorageCoordinator.asrModelManager(File(filesDir, "asr/whisper-tiny")) }
     private val asrPrefs by lazy { getSharedPreferences("offline_asr", Context.MODE_PRIVATE) }
     @Volatile private var asrBusy = false
     @Volatile private var offlineAsrLease: AppWorkGate.Lease? = null
     @Volatile private var activeChatLease: AppWorkGate.Lease? = null
+    @Volatile private var chatRequestGeneration = 0L
+    @Volatile private var chatContextPreparationInProgress = false
     private var pendingChatRequest: AppWorkGate.Request? = null
     private var queuedChatLease: AppWorkGate.Lease? = null
     private var queuedChatMessage: String? = null
@@ -135,16 +194,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
+    @Volatile private var asrFocusLost = false
     @Volatile private var asrActivityForeground = true
+    @Volatile private var voiceConversationTurnActive = false
+    @Volatile private var voiceConversationAwaitingReply = false
+    @Volatile private var voiceConversationPreviousStreaming = false
     private var asrMode = SpeechRecognitionMode.AUTO_MIXED
-    @Volatile private var pronunciationTarget: String? = null
-    private var previousPronunciationMode: SpeechRecognitionMode? = null
     @Volatile private var asrEngine: OfflineWhisperEngine? = null
     private val asrEngineLock = Any()
     private val asrIdleEvictionRunnable = Runnable {
-        if (!activityDestroyed && !asrBusy && !asrRecorder.isCaptureActive() && offlineAsrLease == null) {
+        if (!activityDestroyed && asrActivityForeground &&
+            pendingAsrRequest == null && !asrBusy &&
+            !asrRecorder.isCaptureActive() && offlineAsrLease == null
+        ) {
             try {
-                asrExecutor.execute { closeAsrEngineSynchronously() }
+                asrExecutor.execute {
+                    // Re-check after queueing: an ASR request can receive its lease
+                    // between the main-thread timer firing and this worker running.
+                    // Never close Whisper underneath a newly admitted decode.
+                    if (!activityDestroyed && asrActivityForeground &&
+                        pendingAsrRequest == null && !asrBusy &&
+                        !asrRecorder.isCaptureActive() && offlineAsrLease == null
+                    ) {
+                        closeAsrEngineSynchronously()
+                    }
+                }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 // Activity teardown owns the final recognizer cleanup.
             }
@@ -191,6 +265,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         asrStatus.text = it
                     }
                 }
+                if (::asrProgressBar.isInitialized) {
+                    asrProgressBar.visibility = View.VISIBLE
+                    if (asrProgressBar.progress == 0) asrProgressBar.isIndeterminate = true
+                }
                 mainHandler.postDelayed(this, 750L)
                 return
             }
@@ -198,18 +276,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (asrModelManager.isInstalled()) {
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
+                    asrCancelButton.visibility = View.GONE
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 } else {
+                    val resumableArchive = asrModelManager.hasPendingArchive()
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = "重试下载离线模型"
+                    asrDownloadButton.text = if (resumableArchive) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "重试下载离线模型"
+                    }
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus.ifBlank {
-                        "离线模型尚未安装，可重新下载。"
+                        if (resumableArchive) {
+                            "检测到上次保留的下载文件；点击继续即可断点恢复并自动安装。"
+                        } else {
+                            "离线模型尚未安装，可重新下载。"
+                        }
                     }
                 }
             }
         }
     }
     private lateinit var localEngine: LocalModelEngine
+    private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
+    private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
+    private lateinit var deepSeekTutorClient: DeepSeekTutorClient
+    private lateinit var deepSeekSettingsStore: DeepSeekTutorSettingsStore
+    private lateinit var deepSeekStatus: TextView
+    private lateinit var deepSeekModeButton: Button
+    private lateinit var deepSeekDepthButton: Button
+    private lateinit var cloudAiStatus: TextView
+    private lateinit var cloudModeButton: Button
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
@@ -238,12 +340,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var receiverRegistered = false
     @Volatile private var pendingMemoryError: String? = null
     @Volatile private var activityDestroyed = false
+    @Volatile private var modelPerformanceTestInProgress = false
+    @Volatile private var modelPerformanceTestCancelled = false
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
     @Volatile private var pendingUserSendAfterSummary = false
+    @Volatile private var pendingUserSendAfterModelLoad = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val chatDraftPersistRunnable = Runnable {
+        chatDraftWritePending = false
+        if (!activityDestroyed && ::input.isInitialized && ::memoryStore.isInitialized) {
+            val draft = input.text.toString()
+            memoryExecutor.execute({ memoryStore.setPendingChatDraft(draft) }) { }
+        }
+    }
     private val automaticSummaryRunnable = Runnable {
         if (!activityDestroyed && asrActivityForeground && ::localEngine.isInitialized && localEngine.isReady) {
             if (localEngine.isGenerating || memorySendInProgress || asrBusy || nativeTtsBusy ||
@@ -399,7 +511,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cleanupInterruptedVoiceWorkFilesOnce()
+        streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
+        italianMode = voiceSettingsPrefs.getBoolean("italian_mode", true)
         localEngine = LocalModelEngine(this)
+        cloudAiSettingsStore = CloudAiSettingsStore(this)
+        cloudflareWorkersAiClient = CloudflareWorkersAiClient()
+        deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
+        runCatching { deepSeekSettingsStore.load() }
+        deepSeekSettingsStore.clearProxyConfiguration()
+        deepSeekTutorClient = createDeepSeekTutorClient()
         memoryStore = LocalMemoryStore(this)
         memoryExecutor = SerialMemoryExecutor.processWide(
             callbackExecutor = java.util.concurrent.Executor { command -> mainHandler.post(command) }
@@ -407,88 +527,299 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeEnabled = learningPrefs.getBoolean("enabled", false)
         asrMode = runCatching { SpeechRecognitionMode.valueOf(asrPrefs.getString("mode", SpeechRecognitionMode.AUTO_MIXED.name) ?: SpeechRecognitionMode.AUTO_MIXED.name) }.getOrDefault(SpeechRecognitionMode.AUTO_MIXED)
         learningFocus = ItalianLearningPolicy.normalizeTopic(learningPrefs.getString("focus", "餐厅工作"))
+        learningLevel = ItalianLearningLevel.normalize(learningPrefs.getString("level", "A1"))
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
-        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         tts = TextToSpeech(this, this)
 
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(10))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
+
+        val appHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(5), dp(4), dp(10))
+        }
+        val appTitleGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        appTitleGroup.addView(TextView(this).apply {
+            text = "Italiano"
+            textSize = 25f
+            setTextColor(0xFF183B32.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+        })
+        appTitleGroup.addView(TextView(this).apply {
+            text = "AI 意大利语学习伙伴"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(1), 0, 0)
+        })
+        appHeader.addView(appTitleGroup)
+        appHeader.addView(TextView(this).apply {
+            text = "A1 — B2"
+            textSize = 11f
+            setTextColor(0xFF28644F.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE4F0E8.toInt())
+                cornerRadius = dp(20).toFloat()
+            }
+        })
+        root.addView(appHeader)
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setColor(0xFFF3F7F4.toInt())
+                cornerRadius = dp(18).toFloat()
             }
-            elevation = dp(2).toFloat()
         }
-        val chatTabButton = TextView(this).apply {
-            text = "Personal AI"
-            textSize = 21f
-            setTextColor(0xFF202123.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 8, 4, 8)
-        }
-        val toolsTabButton = Button(this).apply {
-            text = "☰ 工具"
-            isAllCaps = false
+        fun createNavigationTab(label: String): TextView = TextView(this).apply {
+            text = label
             textSize = 13f
-            setPadding(12, 4, 12, 4)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = 18f
-                setStroke(1, 0xFFE5E7EB.toInt())
-            }
-            setTextColor(0xFF343541.toInt())
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            isClickable = true
+            isFocusable = true
         }
-        navigation.addView(chatTabButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        navigation.addView(toolsTabButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        val chatTabButton = createNavigationTab("对话")
+        val learningTabButton = createNavigationTab("学习")
+        val toolsTabButton = createNavigationTab("工具")
+        listOf<TextView>(chatTabButton, learningTabButton, toolsTabButton).forEach { tab ->
+            navigation.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+        navigation.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) }
         root.addView(navigation)
-
         engineStatus = TextView(this).apply {
             text = "本地 AI：尚未安装模型"
-            textSize = 12f
-            setTextColor(0xFF475569.toInt())
+            textSize = 11.5f
+            setTextColor(0xFF718078.toInt())
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE6EAF0.toInt())
-            }
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        root.addView(engineStatus)
         pendingMemoryError?.let { engineStatus.text = it }
 
         val contentFrame = FrameLayout(this)
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFFF7F9F7.toInt())
         }
+        // Keep runtime feedback with the conversation instead of consuming space on every tab.
+        chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(5)
+        })
         val toolsScroll = ScrollView(this).apply {
             isFillViewport = true
             visibility = View.GONE
         }
+        val learningScroll = ScrollView(this).apply {
+            isFillViewport = true
+            visibility = View.GONE
+        }
+        val learningContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val learningOverview = TextView(this).apply {
+            text = "正在读取学习进度…"
+            textSize = 14f
+            setTextColor(0xFF315C4C.toInt())
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFDCE9DF.toInt())
+            }
+        }
+        val learningHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        learningHero.addView(TextView(this).apply {
+            text = "IL TUO PERCORSO  ·  意大利语学习路径"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFD8EDE2.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        learningHero.addView(TextView(this).apply {
+            text = "意大利语学习中心"
+            textSize = 24f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        learningHero.addView(TextView(this).apply {
+            text = "从 A1 到 B2，循序练习词汇、语法、阅读、口语与真实生活表达。中文用于辅助理解。"
+            textSize = 13f
+            setTextColor(0xFFE4F1EA.toInt())
+        })
+        learningContent.addView(learningHero)
+        learningOverview.apply {
+            textSize = 13f
+            setTextColor(0xFF28513F.toInt())
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(17).toFloat()
+                setStroke(dp(1), 0xFFD4E5DA.toInt())
+            }
+        }
+        learningContent.addView(learningOverview)
+        fun addLearningAction(title: String, description: String, action: () -> Unit) {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "$title。$description"
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(19).toFloat()
+                    setStroke(dp(1), 0xFFE0EAE3.toInt())
+                }
+                elevation = dp(1).toFloat()
+                setOnClickListener { action() }
+            }
+            tile.addView(TextView(this).apply {
+                text = title
+                textSize = 16f
+                setTextColor(0xFF20533D.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            })
+            tile.addView(TextView(this).apply {
+                text = description
+                textSize = 12f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(4), 0, 0)
+            })
+            learningContent.addView(tile, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(9) })
+        }
+        addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
+            showVocabularyNotebook()
+        }
+        addLearningAction("循序渐进课程", "按 A1–B2 单元学习；完成课程和小测后解锁下一课") {
+            showItalianCurriculum()
+        }
+        addLearningAction("今日到期复习", "根据实际记忆计划列出已经学过且到期的词汇") {
+            showDueVocabulary()
+        }
+        addLearningAction("错词本", "复习答错词汇；连续答对后自动解除错词标记") {
+            showVocabularyMistakes()
+        }
+        addLearningAction("课程测验错题", "查看 A1–B2 单元测验中答错的题目、正确答案和解释") {
+            showItalianCourseQuizMistakes()
+        }
+        addLearningAction("学习数据总览", "查看词汇练习与语法纠错记录") {
+            showItalianLearningDashboard()
+        }
+        addLearningAction("今日学习计划", "查看每日目标和任务完成情况") {
+            showItalianStudyPlan()
+        }
+        fun prepareLearningPrompt(prompt: String) {
+            // Build a small, evidence-based learner profile from encrypted local practice history.
+            // One isolated mistake is not enough to label a topic as a weakness.
+            runMemoryTask(
+                operation = {
+                    ItalianLearningAdaptation.buildContext(
+                        memoryStore.vocabulary(),
+                        memoryStore.italianCourseQuizMistakes(),
+                        memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
+                    )
+                },
+                onSuccess = { adaptation ->
+                    chatTabButton.performClick()
+                    input.setText(ItalianLearningAdaptation.appendContext(prompt, adaptation))
+                    input.setSelection(input.text.length)
+                    engineStatus.text = if (adaptation.isBlank()) {
+                        "练习内容已准备好。检查后点击发送，即可开始意大利语练习。"
+                    } else {
+                        "已结合本机学习记录调整练习重点。检查内容后点击发送即可开始。"
+                    }
+                }
+            )
+        }
+        addLearningAction("情景角色扮演", "在餐厅、商店、交通和日常生活中进行逐轮意大利语对话") {
+            prepareLearningPrompt("请和我进行意大利语情景角色扮演。根据 A1–B2 学习者水平逐步调整难度。你先扮演真实场景中的对话对象，每次只说一句自然的意大利语，等我回答后再继续；发现错误时先给出自然表达，再用中文简短解释。")
+        }
+        addLearningAction("语法讲解与纠错", "用意大利语例句说明语法；确认后可手动保存纠错记录") {
+            prepareLearningPrompt("请进行意大利语语法教学。先给我一道适合初中级学习者的题目，等我回答后指出错误、给出正确表达和中文解释，并补充一个生活化例句。一次只练一个知识点。结束时整理原句、修正句和解释，并提醒我可在学习总览中手动保存；不要声称已自动保存。")
+        }
+        addLearningAction("阅读与写作练习", "阅读短篇意大利语文本，练习理解、造句和表达") {
+            prepareLearningPrompt("请安排一组意大利语阅读与写作练习。先给我一段原创、难度适中的短文，不要立刻给中文翻译；随后一次问我一个理解问题，再让我写一句自己的意大利语表达，最后逐项纠正并用中文解释。")
+        }
+        addLearningAction("本地语音口语练习", "使用本机语音识别和语音回复进行意大利语交流") {
+            chatTabButton.performClick()
+            startVoiceConversationTurn()
+        }
+        addLearningAction("图片识字与场景学习", "拍摄菜单、路牌或商品标签，识别并学习真实意大利语") {
+            chatTabButton.performClick()
+            chooseTutorImage()
+        }
+        learningScroll.addView(learningContent)
         val toolsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4, 4, 4, 22)
-            setBackgroundColor(0xFFF7F7F8.toInt())
+            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setBackgroundColor(0xFFF1F6F3.toInt())
         }
+        val toolsHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(2).toFloat()
+        }
+        toolsHero.addView(TextView(this).apply {
+            text = "STRUMENTI  ·  工具"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFD8EDE2.toInt())
+        })
+        toolsHero.addView(TextView(this).apply {
+            text = "模型与工具中心"
+            textSize = 22f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        toolsHero.addView(TextView(this).apply {
+            text = "管理离线模型、语音功能、隐私和设备运行状态。"
+            textSize = 13f
+            setTextColor(0xFFE4F1EA.toInt())
+        })
+        toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
         contentFrame.addView(chatScreen, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -496,29 +827,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         contentFrame.addView(toolsScroll, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        contentFrame.addView(learningScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         root.addView(contentFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-
-        chatTabButton.setOnClickListener {
-            chatScreen.visibility = View.VISIBLE
-            toolsScroll.visibility = View.GONE
-            chatTabButton.text = "Personal AI"
-            toolsTabButton.text = "☰ 工具"
+        // Keep all destinations visually consistent; the selected tab uses a soft tint.
+        fun updateNavigation(selectedTab: String) {
+            val tabs: List<Pair<TextView, String>> = listOf(
+                chatTabButton to "chat",
+                learningTabButton to "learning",
+                toolsTabButton to "tools"
+            )
+            tabs.forEach { (tab, key) ->
+                val selected = selectedTab == key
+                tab.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (selected) 0xFFDDECE2.toInt() else android.graphics.Color.TRANSPARENT)
+                    cornerRadius = dp(13).toFloat()
+                }
+                tab.setTextColor(if (selected) 0xFF285B46.toInt() else 0xFF718078.toInt())
+                tab.typeface = android.graphics.Typeface.create(
+                    "sans-serif-medium", android.graphics.Typeface.NORMAL
+                )
+            }
         }
-        toolsTabButton.setOnClickListener {
-            val showingTools = toolsScroll.visibility == View.VISIBLE
-            chatScreen.visibility = if (showingTools) View.VISIBLE else View.GONE
-            toolsScroll.visibility = if (showingTools) View.GONE else View.VISIBLE
-            chatTabButton.text = if (showingTools) "Personal AI" else "工具与设置"
-            toolsTabButton.text = if (showingTools) "☰ 工具" else "← 聊天"
+        fun showMainTab(tab: String) {
+            chatScreen.visibility = if (tab == "chat") View.VISIBLE else View.GONE
+            learningScroll.visibility = if (tab == "learning") View.VISIBLE else View.GONE
+            toolsScroll.visibility = if (tab == "tools") View.VISIBLE else View.GONE
+            updateNavigation(tab)
+            if (tab == "learning") {
+                runMemoryTask(
+                    operation = {
+                        memoryStore.ensureVocabularyCatalog(VocabularyCatalog.entries)
+                        val cards = memoryStore.vocabulary()
+                        val now = System.currentTimeMillis()
+                        val due = cards.count { VocabularyReview.isDueForReview(it, now) }
+                        val mistakes = cards.count { it.mistakeActive }
+                        val practiced = cards.count { it.repetitions > 0 || it.lapses > 0 }
+                        "${cards.size} 个词条 · 已练习 $practiced · 待复习 $due · 错词 $mistakes"
+                    },
+                    onSuccess = { learningOverview.text = it },
+                    onFailure = { learningOverview.text = "学习数据暂时无法读取，请稍后重试。" }
+                )
+            }
         }
+        updateNavigation("chat")
+        chatTabButton.setOnClickListener { showMainTab("chat") }
+        navigateToChatTab = { chatTabButton.performClick() }
+        learningTabButton.setOnClickListener { showMainTab("learning") }
+        toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
-            text = "Italiano · 中文"
+            text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
+            contentDescription = "切换系统语音默认语言：影响系统语音识别的默认语言及系统 TTS 默认语言；离线 Whisper 识别语言请在离线语音识别设置中单独选择"
             setOnClickListener {
                 italianMode = !italianMode
-                text = if (italianMode) "Italiano · 中文（意大利语练习）" else "中文 · Italiano（中文模式）"
+                voiceSettingsPrefs.edit().putBoolean("italian_mode", italianMode).apply()
+                text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
@@ -527,7 +894,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -539,11 +906,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     operation = { memoryStore.contextForModel() },
                     onSuccess = { context ->
                         localEngine.configureLearningMode(
-                            learningModeEnabled, learningFocus, context
+                            learningModeEnabled, learningFocus, context, level = learningLevel
                         ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                     },
                     onFailure = {
-                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "") { }
+                        localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
                     }
                 )
             }
@@ -568,11 +935,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 operation = { memoryStore.contextForModel() },
                                 onSuccess = { context ->
                                     localEngine.configureLearningMode(
-                                        true, learningFocus, context
+                                        true, learningFocus, context, level = learningLevel
                                     ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                                 },
                                 onFailure = {
-                                    localEngine.configureLearningMode(true, learningFocus, "") { }
+                                    localEngine.configureLearningMode(true, learningFocus, "", level = learningLevel) { }
                                 }
                             )
                         }
@@ -593,20 +960,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningControls.addView(learningFocusButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        learningLevelButton = Button(this).apply {
+            text = "等级：$learningLevel"
+            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            setOnClickListener {
+                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                    (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                    memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                ) {
+                    engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
+                    return@setOnClickListener
+                }
+                val levels = ItalianLearningLevel.ALL.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择意大利语学习等级")
+                    .setItems(levels) { _, which ->
+                        learningLevel = ItalianLearningLevel.normalize(levels[which])
+                        learningPrefs.edit().putString("level", learningLevel).apply()
+                        text = "等级：$learningLevel"
+                        if (learningModeEnabled) {
+                            localEngine.configureLearningMode(
+                                learningModeEnabled, learningFocus, level = learningLevel
+                            ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
+                        } else {
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        // Keep the level selector on its own row so Chinese labels remain readable
+        // on narrow phones instead of squeezing three controls into one line.
         toolsContent.addView(learningControls)
-        toolsContent.addView(Button(this).apply {
-            text = "意大利语跟读练习"
-            setOnClickListener { showPronunciationPracticeDialog() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "跟读统计 / 错题本"
-            setOnClickListener { showItalianLearningProgress() }
+        toolsContent.addView(learningLevelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
         })
 
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         downloadButton = Button(this).apply {
             text = "下载本地模型（约 614 MB）"
@@ -615,31 +1024,242 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(downloadButton)
 
         toolsContent.addView(TextView(this).apply {
-            text = "离线语音识别（断网可用）"
-            textSize = 18f
-            setPadding(0, 12, 0, 2)
+            text = "联网 AI（免费额度优先）"
+            textSize = 16f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
+        })
+        cloudAiStatus = TextView(this).apply {
+            textSize = 13f
+            text = if (runCatching { cloudAiSettingsStore.load() }.getOrNull() != null) {
+                "已保存 Cloudflare 凭据。免费额度有限；联网聊天会把当前消息发送到 Cloudflare。"
+            } else {
+                "尚未配置。联网 AI 使用 Cloudflare Workers AI 免费额度；需要你自己的 Account ID 和 API Token。"
+            }
+        }
+        toolsContent.addView(cloudAiStatus)
+        cloudModeButton = Button(this).apply {
+            text = if (cloudAiSettingsStore.isCloudPreferred()) "聊天模式：联网 AI 优先" else "聊天模式：仅本地 AI"
+            setOnClickListener {
+                if (cloudAiSettingsStore.isCloudPreferred()) {
+                    cloudAiSettingsStore.setCloudPreferred(false)
+                    text = "聊天模式：仅本地 AI"
+                    cloudAiStatus.text = "已切换为本地模式；聊天内容不会发送到云端。"
+                } else {
+                    val credentials = runCatching { cloudAiSettingsStore.load() }.getOrNull()
+                    if (credentials == null) {
+                        showCloudAiSetupDialog()
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("启用联网 AI？")
+                            .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare 生成回复。长期记忆和阶段总结默认不发送；只有打开下面的选项才会发送筛选后的相关长期记忆。近期对话上下文也会发送；长期记忆默认不发送。请勿发送密码、证件号或其他敏感内容。")
+                            .setPositiveButton("启用联网 AI") { _, _ ->
+                                deepSeekSettingsStore.setPreferred(false)
+                                deepSeekModeButton.text = "启用 DeepSeek 意大利语教师"
+                                cloudAiSettingsStore.setCloudPreferred(true)
+                                text = "聊天模式：联网 AI 优先"
+                                cloudAiStatus.text = "联网 AI 已启用。免费额度用尽时不会转为付费服务。"
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+            }
+        }
+        toolsContent.addView(cloudModeButton)
+        toolsContent.addView(Button(this).apply {
+            text = "配置 / 更换 Cloudflare API"
+            setOnClickListener { showCloudAiSetupDialog() }
+        })
+        val shareMemoryCheckbox = CheckBox(this).apply {
+            text = "允许发送筛选后的长期记忆 / 阶段总结（默认关闭）"
+            isChecked = cloudAiSettingsStore.shouldShareMemory()
+            setOnCheckedChangeListener { _, checked ->
+                cloudAiSettingsStore.setShareMemory(checked)
+                cloudAiStatus.text = if (checked) {
+                    "已允许发送当前问题相关的筛选长期记忆；不会上传完整记忆库或备份。"
+                } else {
+                    "相关本机记忆不会发送到云端。"
+                }
+            }
+        }
+        toolsContent.addView(shareMemoryCheckbox)
+        val localFallbackCheckbox = CheckBox(this).apply {
+            text = "Cloudflare / DeepSeek 联网教学失败时，若本地模型已加载则自动回退（默认开启）"
+            isChecked = cloudAiSettingsStore.shouldFallbackToLocal()
+            setOnCheckedChangeListener { _, checked ->
+                cloudAiSettingsStore.setFallbackToLocal(checked)
+                cloudAiStatus.text = cloudAiSettingsStore.usageSnapshot().displayText()
+            }
+        }
+        toolsContent.addView(localFallbackCheckbox)
+        toolsContent.addView(TextView(this).apply {
+            text = "此开关同时适用于 Cloudflare 和 DeepSeek 的文字教学请求。图片教学不会转交本地纯文本模型；若本地聊天模型未加载，联网失败后会明确提示，不会自动下载大型模型。"
+            textSize = 12f
+            setPadding(0, 2, 0, 6)
+        })
+        cloudAiStatus.text = cloudAiStatus.text.toString() + "\n" +
+            cloudAiSettingsStore.usageSnapshot().displayText()
+        toolsContent.addView(TextView(this).apply {
+            text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后云请求会停止，并在本地模型已加载时自动回退。本应用不会购买积分、升级方案或切换付费服务。"
+            textSize = 12f
+            setPadding(0, 2, 0, 6)
+        })
+
+        toolsContent.addView(TextView(this).apply {
+            text = "AI 意大利语教师 · DeepSeek"
+            textSize = 16f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(8))
+        })
+        deepSeekStatus = TextView(this).apply {
+            textSize = 13f
+            text = "应用会自动检查签名托管服务配置。若云端暂不可用，你仍可继续使用本地词库和离线语音。"
+        }
+        toolsContent.addView(deepSeekStatus)
+        deepSeekModeButton = Button(this).apply {
+            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已启用" else "启用 DeepSeek 意大利语教师"
+            setOnClickListener {
+                if (deepSeekSettingsStore.isPreferred()) {
+                    deepSeekSettingsStore.setPreferred(false)
+                    text = "启用 DeepSeek 意大利语教师"
+                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前 Cloudflare 或本地模式。"
+                } else {
+                    deepSeekSettingsStore.setPreferred(true)
+                    cloudAiSettingsStore.setCloudPreferred(false)
+                    cloudModeButton.text = "聊天模式：仅本地 AI"
+                    text = "DeepSeek 教师：已启用"
+                    deepSeekStatus.text = "已启用自动连接。首次请求时会验证签名服务配置并注册本机身份；服务不可用时不会发送云端请求。"
+                }
+            }
+        }
+        toolsContent.addView(deepSeekModeButton)
+        deepSeekDepthButton = Button(this).apply {
+            text = if (deepSeekSettingsStore.depth() == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
+            setOnClickListener {
+                val next = if (deepSeekSettingsStore.depth() == TutorDepth.FAST) TutorDepth.DEEP else TutorDepth.FAST
+                deepSeekSettingsStore.setDepth(next)
+                text = if (next == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
+                deepSeekStatus.text = "当前模式：${if (next == TutorDepth.DEEP) "深入讲解（启用思考）" else "快速回答（关闭思考）"}"
+            }
+        }
+        toolsContent.addView(deepSeekDepthButton)
+
+        val asrCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFE4E9E5.toInt())
+            }
+        }
+        asrCard.addView(TextView(this).apply {
+            text = "VOICE INPUT  ·  LOCAL ONLY"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFF6D8A79.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        asrCard.addView(TextView(this).apply {
+            text = "离线语音识别"
+            textSize = 19f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(4), 0, dp(1))
+        })
+        asrCard.addView(TextView(this).apply {
+            text = "Whisper tiny · 意大利语（中文辅助输入可选）"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
         })
         asrStatus = TextView(this).apply {
             textSize = 13f
-            text = if (asrModelManager.isInstalled()) "Whisper tiny 多语言模型已安装。识别音频只在本机处理。" else "首次使用需下载约 116 MB 的中意多语言模型；下载后可断网识别。"
+            setTextColor(0xFF476454.toInt())
+            text = if (asrModelManager.isInstalled()) "模型已安装并校验，录音只在本机处理。" else "首次使用需下载约 116 MB；安装后支持断网识别。"
+            setPadding(0, dp(9), 0, dp(9))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        toolsContent.addView(asrStatus)
+        asrCard.addView(asrStatus)
+        asrRuntimeStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, 0, 0, dp(8))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        asrCard.addView(asrRuntimeStatus)
+        asrProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = false
+            visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF527A65.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EEE9.toInt())
+            contentDescription = "离线语音模型下载进度"
+        }
+        asrCard.addView(asrProgressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(7)
+        ).apply { bottomMargin = dp(10) })
         val asrControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         asrModeButton = Button(this).apply {
             text = asrModeLabel(asrMode)
+            isAllCaps = false
+            setTextColor(0xFF245B45.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
             setOnClickListener { chooseAsrMode() }
         }
-        asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
         asrDownloadButton = Button(this).apply {
-            text = when {
-                asrModelManager.isInstalled() -> "离线模型已安装"
-                asrModelManager.hasPendingArchive() -> "继续下载 / 安装离线模型"
-                else -> "下载离线识别模型"
-            }
+            text = when { asrModelManager.isInstalled() -> "模型已安装"; asrModelManager.hasPendingArchive() -> "继续下载"; else -> "下载模型" }
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
             setOnClickListener { installOfflineAsrModel() }
         }
-        asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toolsContent.addView(asrControls)
+        asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+        asrCard.addView(asrControls)
+        asrCancelButton = Button(this).apply {
+            text = "取消下载"
+            visibility = View.GONE
+            setOnClickListener {
+                val pending = pendingAsrInstallRequest
+                if (pending != null && pending.isPending) {
+                    pending.cancel()
+                    pendingAsrInstallRequest = null
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
+                    asrDownloadButton.isEnabled = true
+                    asrDownloadButton.text = "继续下载"
+                    asrStatus.text = "已取消等待设备资源。"
+                    asrProgressBar.visibility = View.GONE
+                } else if (AppStorageCoordinator.asrModelInstallInProgress) {
+                    isEnabled = false
+                    text = "正在取消…"
+                    asrModelManager.cancel()
+                    asrStatus.text = "正在中断网络并保留已下载部分。"
+                }
+            }
+        }
+        asrCard.addView(asrCancelButton.apply {
+            isAllCaps = false
+            setTextColor(0xFF9B3F35.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCEBE8.toInt())
+        })
+        toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         toolsContent.addView(TextView(this).apply {
             text = "我的声音（仅保存在本机）"
@@ -652,7 +1272,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(voiceStatus)
         toolsContent.addView(TextView(this).apply {
-            text = "请分别为中文和意大利语导入你本人的清晰语音，或已获明确授权的声音样本。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
+            text = "如需使用克隆声音，可导入你本人或已获明确授权的样本。意大利语档案用于意大利语朗读；中文档案仅在希望中文辅助解释也使用克隆声音时才需要。未准备的语言会回退系统语音。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
@@ -725,8 +1345,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsContent.addView(TextView(this).apply {
             text = "记忆与数据"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
+            textSize = 16f
+            setTextColor(0xFF244B39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(4)
+            }
         })
         toolsContent.addView(Button(this).apply {
             text = "查看 / 管理长期记忆"
@@ -745,47 +1378,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showConversationHistory() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "加密备份 / 恢复（记忆 + 中意声音档案）"
+            text = "学习数据加密备份 / 恢复（词汇、课程进度、阶段记录、错题、学习计划）"
             setOnClickListener { showPortableBackupMenu() }
         })
         toolsContent.addView(Button(this).apply {
-            text = "设备性能诊断"
+            text = "设备性能与模型管理"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
-        toolsContent.addView(TextView(this).apply {
-            text = "意大利语学习工具"
-            textSize = 18f
-            setPadding(0, 12, 0, 4)
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "意大利语词汇本 · 今日复习"
-            setOnClickListener { showVocabularyNotebook() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "学习总览 · 词汇 / 语法"
-            setOnClickListener { showItalianLearningDashboard() }
-        })
-        toolsContent.addView(Button(this).apply {
-            text = "今日意大利语学习任务"
-            setOnClickListener { showItalianStudyPlan() }
-        })
-
         toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("清除本机记忆？")
-                    .setMessage("这会删除本机保存的对话历史和长期记忆，不会删除已下载的模型。")
+                    .setMessage("这会删除本机对话历史、长期记忆和阶段总结；保留词汇本及复习记录、课程进度与阶段记录、课程测验错题、学习计划、语法纠错、声音档案和已下载模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating || memorySendInProgress) {
-                            engineStatus.text = "请等待当前记忆操作或回复完成后，再清除记忆。"
+                        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+                            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+                            memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                        ) {
+                            engineStatus.text = "请等待当前 AI 回复、备份恢复或记忆操作完成后，再清除记忆。"
                             return@setPositiveButton
                         }
                         engineStatus.text = "正在安全清除本机记忆…"
                         runMemoryTask(
                             operation = {
-                                memoryStore.clear()
+                                // Clear only conversation/facts/summaries. Keep all learning
+                                // records in the same encrypted store.
+                                memoryStore.forget("")
                                 memoryStore.contextForModel()
                             },
                             onSuccess = { context ->
@@ -794,7 +1414,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                                 conversation.removeAllViews()
                                 lastAssistantReply = ""
-                                addViewMessage("本机记忆已清除。", false)
+                                addViewMessage("对话历史、长期记忆和阶段总结已清除；词汇与学习进度均已保留。", false)
                             }
                         )
                     }
@@ -806,7 +1426,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
         toolsContent.removeAllViews()
         toolsContent.setPadding(dp(2), dp(10), dp(2), dp(24))
-        toolsContent.setBackgroundColor(0xFFF4F6FA.toInt())
+        toolsContent.setBackgroundColor(0xFFF1F6F3.toInt())
         var currentToolCard: LinearLayout? = null
         fun startToolCard() {
             currentToolCard = LinearLayout(this).apply {
@@ -815,7 +1435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFFFFFFFF.toInt())
                     cornerRadius = dp(19).toFloat()
-                    setStroke(dp(1), 0xFFE7EBF1.toInt())
+                    setStroke(dp(1), 0xFFE0EAE3.toInt())
                 }
                 elevation = dp(1).toFloat()
             }
@@ -823,13 +1443,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(11) })
         }
+        val toolSectionTitles = setOf(
+            "意大利语学习",
+            "本地模型",
+            "联网 AI（免费额度优先）",
+            "我的声音（仅保存在本机）",
+            "记忆与数据",
+        )
         toolItems.forEach { child ->
+            // Identify actual section headings by their content, not text size:
+            // accessibility/font scaling must not merge all tool sections into one card.
             val isSectionTitle = child is TextView &&
-                child.textSize / resources.displayMetrics.scaledDensity >= 17f
+                child.text?.toString()?.let(toolSectionTitles::contains) == true
             if (isSectionTitle) {
                 startToolCard()
                 (child as TextView).apply {
                     setTextColor(0xFF1E293B.toInt())
+                    textSize = 16f
                     typeface = android.graphics.Typeface.create(
                         "sans-serif-medium", android.graphics.Typeface.NORMAL
                     )
@@ -837,6 +1467,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } else if (currentToolCard == null) {
                 startToolCard()
+            }
+            if (child is CheckBox) {
+                child.apply {
+                    textSize = 13f
+                    setTextColor(0xFF40564A.toInt())
+                    setPadding(dp(3), dp(8), dp(3), dp(8))
+                    buttonTintList = android.content.res.ColorStateList(
+                        arrayOf(
+                            intArrayOf(android.R.attr.state_checked),
+                            intArrayOf()
+                        ),
+                        intArrayOf(0xFF28644F.toInt(), 0xFF9AA99F.toInt())
+                    )
+                    minHeight = dp(48)
+                }
             }
             val params = child.layoutParams as? LinearLayout.LayoutParams
                 ?: LinearLayout.LayoutParams(
@@ -852,10 +1497,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isSmoothScrollingEnabled = true
             clipToPadding = false
         }
+        // IME resize changes the viewport without necessarily changing input focus.
+        // Re-anchor the latest conversation content after the resized layout settles.
+        chatScroll.addOnLayoutChangeListener { view, left, top, right, bottom,
+                                               oldLeft, oldTop, oldRight, oldBottom ->
+            val heightChanged = (bottom - top) != (oldBottom - oldTop)
+            if (heightChanged && ::input.isInitialized && input.hasFocus()) {
+                view.post { (view as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(16), dp(5), dp(18))
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFFF7F9F7.toInt())
         }
         chatScroll.addView(conversation)
         chatScreen.addView(chatScroll, LinearLayout.LayoutParams(
@@ -864,84 +1518,206 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(9), dp(10), dp(8))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFFE4E8EF.toInt())
+                setColor(0xFFFAFCFA.toInt())
+                cornerRadius = dp(27).toFloat()
+                setStroke(dp(1), 0xFFE8EFE9.toInt())
             }
-            elevation = dp(5).toFloat()
+            elevation = dp(1).toFloat()
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
         }
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 4, 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         input = EditText(this).apply {
-            hint = "发消息…  Italiano o 中文"
+            hint = "输入消息…"
             minLines = 1
             maxLines = 4
             minHeight = dp(48)
+            setHorizontallyScrolling(false)
+            includeFontPadding = false
             gravity = Gravity.TOP or Gravity.START
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isVerticalScrollBarEnabled = true
             textSize = 16f
             setTextColor(0xFF202123.toInt())
             setHintTextColor(0xFF8A8A8A.toInt())
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(13), dp(11), dp(13), dp(11))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF8FAFC.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFE2E8F0.toInt())
+                setColor(0xFFF1F5F2.toInt())
+                cornerRadius = dp(19).toFloat()
             }
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (suppressChatDraftPersistence) return
+                chatDraftWritePending = true
+                mainHandler.removeCallbacks(chatDraftPersistRunnable)
+                mainHandler.postDelayed(chatDraftPersistRunnable, 450L)
+            }
+        })
+        input.setOnEditorActionListener { _, actionId, event ->
+            val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            val enterSend = event != null &&
+                event.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                event.action == android.view.KeyEvent.ACTION_UP && !event.isShiftPressed
+            if (sendAction || enterSend) {
+                sendMessage()
+                true
+            } else false
         }
         input.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
+        val attachmentButton = Button(this).apply {
+            text = "＋"
+            contentDescription = "添加图片或拍摄学习内容"
+            textSize = 25f
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { showTutorAttachmentMenu() }
+        }
+        inputRow.addView(attachmentButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginEnd = dp(5)
+        })
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        inputRow.addView(Button(this).apply {
-            text = "发送"
+        dictationButton = Button(this).apply {
+            text = ""
+            contentDescription = "语音输入：识别中文或意大利语并填入文字，不自动发送"
+            gravity = Gravity.CENTER
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_btn_speak_now, 0, 0, 0)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { toggleSpeechDictation() }
+        }
+        inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginStart = dp(4)
+        })
+        val sendButton = Button(this).apply {
+            text = "↑"
+            contentDescription = "发送当前文字给 AI"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, dp(2))
             setOnClickListener { sendMessage() }
+        }
+        inputRow.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginStart = dp(5)
         })
         cancelButton = Button(this).apply {
             text = "停止"
             isEnabled = false
+            visibility = View.GONE
+            contentDescription = "停止当前 AI 回复或语音播放"
             setOnClickListener { cancelCurrentResponse() }
         }
         inputRow.addView(cancelButton)
 
+        tutorImageButton = Button(this).apply {
+            text = "📷 识别图片"
+            contentDescription = "Choose a photo of Italian text or a real-world sign for AI explanation"
+            setOnClickListener {
+                if (pendingTutorImage != null) {
+                    pendingTutorImage?.clear()
+                    pendingTutorImage = null
+                    invalidateTutorOcrState()
+                    clearTutorImagePreview()
+                    text = "📷 识别图片"
+                    engineStatus.text = "已移除待识别图片。"
+                } else {
+                    chooseTutorImage()
+                }
+            }
+        }
+        // The image action is now grouped under the composer's plus button.
+        tutorImageButton.visibility = View.GONE
         speechInputButton = Button(this).apply {
-            text = "🎙 离线识别"
-            contentDescription = "Start or stop local offline speech recognition"
-            setOnClickListener { toggleOfflineAsrRecording() }
+            text = "◉ 语音聊天"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(0xFF315F4B.toInt())
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+            elevation = 0f
+            contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
+            setOnClickListener { startVoiceConversationTurn() }
         }
         actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        actionRow.addView(Button(this).apply {
-            text = "朗读"
-            contentDescription = "Read the latest assistant reply aloud"
-            setOnClickListener {
-                if (lastAssistantReply.isNotBlank()) speakText(lastAssistantReply)
-                else addViewMessage("还没有可朗读的回复。", false)
+        stopVoiceConversationButton = Button(this).apply {
+            text = "结束语音"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(0xFF64756B.toInt())
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF0F3F0.toInt())
+                cornerRadius = dp(16).toFloat()
             }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actionRow.addView(Button(this).apply {
-            text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-            setOnClickListener {
-                streamingVoiceEnabled = !streamingVoiceEnabled
-                text = if (streamingVoiceEnabled) "流式语音✓" else "流式语音"
-                engineStatus.text = if (streamingVoiceEnabled) "已开启句段式边生成边朗读" else "已关闭自动朗读；文字仍会流式显示"
-            }
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            elevation = 0f
+            contentDescription = "结束连续语音对话并停止本地麦克风监听"
+            visibility = View.GONE
+            setOnClickListener { stopVoiceConversation() }
+        }
+        actionRow.addView(stopVoiceConversationButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.72f
+        ))
         controls.addView(inputRow)
         controls.addView(actionRow)
+        tutorImagePreview = ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            contentDescription = "待发送图片预览"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF7FAF8.toInt())
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), 0xFFDCE8E0.toInt())
+            }
+            clipToOutline = true
+        }
+        controls.addView(tutorImagePreview, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
+            topMargin = dp(7)
+        })
+        tutorImageRotateButton = Button(this).apply {
+            text = "旋转 90°"
+            setOnClickListener { rotateTutorImage() }
+        }
+        tutorImageCropButton = Button(this).apply {
+            text = "裁剪图片"
+            setOnClickListener { chooseTutorImageCrop() }
+        }
+        tutorImageEditRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        controls.addView(tutorImageEditRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
         val composerParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -951,31 +1727,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatScreen.addView(controls, composerParams)
 
         fun styleButtonsRecursively(view: View) {
-            if (view is Button && view !== toolsTabButton) {
-                val isPrimary = view.text?.toString() == "发送"
-                val isStop = view.text?.toString() == "停止"
+            if (view is Button && view !== toolsTabButton && view !== learningTabButton) {
+                val label = view.text?.toString().orEmpty()
+                val isPrimary = label == "发送" || label.contains("开始学习") ||
+                    label.contains("开始复习") || label.contains("继续下载 / 安装")
+                val isDestructive = label.contains("删除") || label.contains("清除")
+                val isStop = label == "停止" || label.contains("取消")
                 view.isAllCaps = false
                 view.textSize = 13f
                 view.maxLines = 2
                 view.ellipsize = android.text.TextUtils.TruncateAt.END
-                view.minHeight = (42 * resources.displayMetrics.density).toInt()
-                view.setPadding(14, 7, 14, 7)
-                view.setTextColor(if (isPrimary) 0xFFFFFFFF.toInt() else 0xFF343541.toInt())
+                view.minHeight = dp(44)
+                view.setPadding(dp(14), dp(8), dp(14), dp(8))
+                view.setTextColor(when {
+                    isPrimary -> 0xFFFFFFFF.toInt()
+                    isDestructive -> 0xFF9B3D36.toInt()
+                    else -> 0xFF34463D.toInt()
+                })
                 view.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(when {
-                        isPrimary -> 0xFF202123.toInt()
-                        isStop -> 0xFFF0F0F0.toInt()
-                        else -> 0xFFFFFFFF.toInt()
+                        isPrimary -> 0xFF28644F.toInt()
+                        isDestructive -> 0xFFFFF0ED.toInt()
+                        isStop -> 0xFFF7F1E9.toInt()
+                        else -> 0xFFF7F9F6.toInt()
                     })
-                    cornerRadius = 18f * resources.displayMetrics.density
-                    if (!isPrimary) setStroke(1, 0xFFE5E7EB.toInt())
+                    cornerRadius = dp(15).toFloat()
+                    if (!isPrimary) setStroke(dp(1), when {
+                        isDestructive -> 0xFFF0D7D1.toInt()
+                        isStop -> 0xFFECE1D2.toInt()
+                        else -> 0xFFE1E9E0.toInt()
+                    })
                 }
+                view.elevation = if (isPrimary) dp(1).toFloat() else 0f
             }
             if (view is ViewGroup) {
                 for (index in 0 until view.childCount) styleButtonsRecursively(view.getChildAt(index))
             }
         }
         styleButtonsRecursively(root)
+        // Keep the composer controls visually distinct: attachment and dictation
+        // are quiet icon actions, Send is primary, and continuous voice is separate.
+        attachmentButton.apply {
+            textSize = 25f
+            setTextColor(0xFF527064.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEDF3EF.toInt())
+                cornerRadius = dp(22).toFloat()
+            }
+        }
+        dictationButton.apply {
+            setTextColor(0xFF527064.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEDF3EF.toInt())
+                cornerRadius = dp(22).toFloat()
+            }
+        }
+        sendButton.apply {
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF477966.toInt())
+                cornerRadius = dp(22).toFloat()
+            }
+            elevation = dp(1).toFloat()
+        }
+        speechInputButton.apply {
+            textSize = 13f
+            setTextColor(0xFF496B5B.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF0F5F1.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+        }
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
             try {
@@ -1005,6 +1828,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         AppStorageCoordinator.addRestoreListener(restoreListener)
+        AppStorageCoordinator.addConversationListener(conversationListener)
         refreshRestoredConversationIfNeeded()
         refreshVoiceSampleStatus()
         if (speakerEncoderFile.exists()) {
@@ -1035,21 +1859,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Evicts incompatible long-lived runtimes while the caller holds AppWorkGate.
-     * Chat and ZONOS3 are mutually exclusive; ASR retains its bounded idle policy.
+     * Evicts incompatible native runtimes while the caller holds AppWorkGate.
+     * Residency is chosen from current memory and thermal readings; TTS may
+     * coexist with chat and Whisper only when the device has sufficient headroom.
      */
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
         onReady: () -> Unit,
         onFailure: (String) -> Unit
     ) {
-        val evictions = RuntimeResidencyPolicy.evictionsFor(target)
+        val initialSnapshot = captureModelDeviceSnapshot()
+        val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
+        var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
             if (activityDestroyed) {
                 onFailure("应用正在关闭")
                 return
             }
             if (index >= evictions.size) {
+                if (!memoryPressurePolicyApplied &&
+                    (target == RuntimeResidencyPolicy.Target.CHAT || target == RuntimeResidencyPolicy.Target.ASR)
+                ) {
+                    memoryPressurePolicyApplied = true
+                    // Initial evictions have completed. Read live memory again before
+                    // deciding whether chat and Whisper can safely coexist on this device.
+                    val snapshot = captureModelDeviceSnapshot()
+                    val additionalEvictions = RuntimeResidencyPolicy.memoryPressureEvictionsFor(target, snapshot)
+                    if (additionalEvictions.isNotEmpty()) {
+                        engineStatus.text = "系统内存余量${ModelPerformanceAdvisor.memoryLabel(snapshot)}，正在轮流加载模型以避免内存压力…"
+                        evictions.addAll(additionalEvictions)
+                        evictAt(index)
+                        return
+                    }
+                }
                 onReady()
                 return
             }
@@ -1187,6 +2029,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     if (!activityDestroyed) {
                                         lease.close()
                                         if (activeModelLoadLease === lease) activeModelLoadLease = null
+                                        resumePendingUserSendAfterModelLoad()
                                     }
                                 }
                             }
@@ -1366,6 +2209,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!valid) {
                         modelFile.delete()
                         modelIntegrityCache.invalidate()
+                        pendingUserSendAfterModelLoad = false
+                        queuedChatMessage = null
                         downloadButton.text = "重新下载本地模型"
                         engineStatus.text = "模型文件校验失败。请重新下载。"
                         return@runOnUiThread
@@ -1382,6 +2227,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (localEngine.isReady) {
                                             downloadButton.text = "本地模型已就绪"
                                             scheduleAutomaticSummary()
+                                            resumePendingUserSendAfterModelLoad()
                                         }
                                     }
                                 }
@@ -1395,6 +2241,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (localEngine.isReady) {
                                             downloadButton.text = "本地模型已就绪"
                                             scheduleAutomaticSummary()
+                                            resumePendingUserSendAfterModelLoad()
                                         }
                                     }
                                 }
@@ -1409,6 +2256,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             downloadButton.isEnabled = true
             downloadButton.text = "重新检查模型文件"
             engineStatus.text = "无法启动模型校验：" + (error.message ?: "任务队列已关闭")
+        }
+    }
+
+    private fun resumePendingUserSendAfterModelLoad() {
+        if (!pendingUserSendAfterModelLoad || !localEngine.isReady || activityDestroyed) return
+        pendingUserSendAfterModelLoad = false
+        mainHandler.post {
+            if (!activityDestroyed && localEngine.isReady) sendMessage()
         }
     }
 
@@ -1642,6 +2497,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             mainHandler.post(downloadStatusRunnable)
                         }
                         DownloadManager.STATUS_FAILED -> {
+                            val reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                             if (asset.id == "backbone") {
                                 activeBackboneDownloadId = -1L
                                 voicePrefs.edit().remove("tts_download_backbone").apply()
@@ -1649,8 +2505,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 activeDecoderDownloadId = -1L
                                 voicePrefs.edit().remove("tts_download_decoder").apply()
                             }
+                            val otherTransferActive = if (asset.id == "backbone") {
+                                activeDecoderDownloadId >= 0L
+                            } else {
+                                activeBackboneDownloadId >= 0L
+                            }
                             ttsModelButton.isEnabled = true
-                            ttsModelButton.text = "重新下载语音合成模型"
+                            ttsModelButton.text = if (otherTransferActive) {
+                                "另一个语音模型仍在下载…"
+                            } else {
+                                "重新下载语音合成模型"
+                            }
+                            engineStatus.text = if (otherTransferActive) {
+                                "${asset.fileName} 下载失败（错误码 $reason）；另一个模型仍在下载，完成后可单独重试失败项。"
+                            } else {
+                                "${asset.fileName} 下载失败（错误码 $reason），可以重新下载。"
+                            }
                         }
                     }
                 }
@@ -1701,8 +2571,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingTtsModelLoadRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else installTtsModels(grantedLease)
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // Keep the auto-load flag set; onResume will request the lease again.
+                            grantedLease.close()
+                        } else installTtsModels(grantedLease)
                     }
                 },
                 onRejected = {
@@ -1745,7 +2617,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Triple(backboneValid to decoderValid, requiredBytes, availableBytes)
                 }
                 runOnUiThread {
-                    if (activityDestroyed) {
+                    if (activityDestroyed || !asrActivityForeground) {
+                        // Do not continue model validation/loading after the Activity backgrounds.
+                        // A complete local pair can be retried automatically from onResume.
+                        if (!activityDestroyed && bothAssetsPresent) {
+                            voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                        }
                         checkLease.close()
                         return@runOnUiThread
                     }
@@ -1946,7 +2823,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingTtsModelLoadRequest = null
-                        if (activityDestroyed) {
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // Keep the auto-load flag set; onResume will request the lease again.
                             grantedLease.close()
                         } else {
                             loadNativeTtsModels(backbone, decoder, grantedLease)
@@ -1970,30 +2848,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nativeTtsLoadInProgress = true
         ttsModelButton.isEnabled = false
         ttsModelButton.text = "正在准备语音模型内存…"
-        engineStatus.text = if (localEngine.isReady) {
-            "正在释放聊天模型，为 ZONOS3 语音模型腾出内存…"
-        } else {
-            "正在检查设备内存并准备加载 ZONOS3…"
+        val initialTtsSnapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canAttemptTtsLoad(initialTtsSnapshot)) {
+            nativeTtsLoadInProgress = false
+            voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+            loadLease.close()
+            ttsModelButton.isEnabled = true
+            ttsModelButton.text = "稍后重试本地语音模型"
+            engineStatus.text = "当前可用内存或设备温度不适合加载 ZONOS3。请释放内存或等待设备冷却后重试。"
+            return
         }
+        engineStatus.text = "正在检查设备内存与温度，并决定是否需要释放其他模型…"
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.TTS,
             onReady = {
-                if (activityDestroyed) {
+                if (activityDestroyed || !asrActivityForeground) {
+                    // Runtime preparation may finish after onStop; defer native loading until onResume.
                     nativeTtsLoadInProgress = false
                     loadLease.close()
+                } else if (!ModelPerformanceAdvisor.canStartTtsLoad(captureModelDeviceSnapshot())) {
+                    nativeTtsLoadInProgress = false
+                    voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
+                    loadLease.close()
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "稍后重试本地语音模型"
+                    engineStatus.text = "释放其他模型后，可用内存或设备温度仍不符合 ZONOS3 加载条件；请稍后重试。"
                 } else {
                     ttsModelButton.text = "正在加载语音模型…"
                     engineStatus.text = "正在将 ZONOS3 模型加载到手机内存。首次加载可能需要较长时间。"
                     try {
                         verifyExecutor.execute {
                             var nativeLoadFailure: String? = null
-                            val result = try {
+                            var result = try {
                                 val libraryReady = NativeVoiceEngine.ensureLibraryLoaded()
                                 if (!libraryReady) {
                                     nativeLoadFailure = NativeVoiceEngine.errorMessage()
                                     false
                                 } else {
-                                    val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
                                     if (!loaded) {
@@ -2010,12 +2902,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
                                 false
                             }
+                            if (result) {
+                                val postLoadSnapshot = captureModelDeviceSnapshot()
+                                if (!ModelPerformanceAdvisor.canKeepTtsResident(postLoadSnapshot)) {
+                                    val released = runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }.isSuccess
+                                    if (released) {
+                                        result = false
+                                        nativeLoadFailure = "模型加载后内存余量或温度不符合驻留条件，已自动释放 ZONOS3；可稍后重试。"
+                                    } else {
+                                        nativeLoadFailure = "模型加载后检测到内存或温度压力，但无法确认释放状态。请先停止其他模型操作并重启应用。"
+                                    }
+                                }
+                            }
                             // Publish readiness before releasing the gate so queued TTS
                             // work cannot observe a stale runtime state.
                             nativeTtsReady = result
-                            if (activityDestroyed && result) {
-                                runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                                nativeTtsReady = false
+                            if ((activityDestroyed || !asrActivityForeground) && result) {
+                                // Do not keep a newly loaded runtime resident if the Activity
+                                // went to background while native loading was in progress.
+                                val released = runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }.isSuccess
+                                nativeTtsReady = !released
+                                if (!activityDestroyed) {
+                                    voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                                }
+                            } else if (activityDestroyed || !asrActivityForeground) {
+                                if (!activityDestroyed) {
+                                    voicePrefs.edit().putBoolean("tts_auto_load_pending", true).apply()
+                                }
                             } else {
                                 voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
                             }
@@ -2024,9 +2937,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (activityDestroyed) return@runOnUiThread
                                 ttsModelButton.isEnabled = true
-                                ttsModelButton.text = if (result && nativeTtsReady) "本地语音模型已加载" else "重新加载本地语音模型"
+                                ttsModelButton.text = when {
+                                    result && nativeTtsReady && nativeLoadFailure != null -> "本地语音模型已加载（请检查内存）"
+                                    result && nativeTtsReady -> "本地语音模型已加载"
+                                    else -> "重新加载本地语音模型"
+                                }
                                 engineStatus.text = if (result && nativeTtsReady) {
-                                    "ZONOS3 本地语音合成已就绪：可使用中文、意大利语或中意混合声音档案朗读。聊天模型已释放，需要聊天时可重新加载。"
+                                    val snapshot = captureModelDeviceSnapshot()
+                                    val resident = buildList {
+                                        if (snapshot.chatResident) add("聊天")
+                                        if (snapshot.asrResident) add("Whisper")
+                                        if (snapshot.ttsResident) add("ZONOS3")
+                                    }.joinToString("、")
+                                    "ZONOS3 本地语音合成已就绪。当前驻留：${resident.ifBlank { "ZONOS3" }}。" +
+                                        (nativeLoadFailure?.let { "\n注意：$it" } ?: "")
                                 } else {
                                     "原生模型加载失败：" + (nativeLoadFailure ?: "未返回具体原因") +
                                         "。模型文件仍保留且已通过校验；可查看设备剩余内存后重试。"
@@ -2069,8 +2993,411 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun refreshCloudAiUsageStatus(prefix: String? = null) {
+        if (!::cloudAiStatus.isInitialized || activityDestroyed) return
+        val usage = cloudAiSettingsStore.usageSnapshot().displayText()
+        runOnUiThread {
+            if (!activityDestroyed && ::cloudAiStatus.isInitialized) {
+                cloudAiStatus.text = listOfNotNull(prefix?.takeIf { it.isNotBlank() }, usage)
+                    .joinToString(" · ")
+            }
+        }
+    }
+
+    private fun showCloudAiSetupDialog() {
+        val accountInput = EditText(this).apply {
+            hint = "Cloudflare Account ID（32 位）"
+            setSingleLine(true)
+            setText(runCatching { cloudAiSettingsStore.load()?.accountId.orEmpty() }.getOrDefault(""))
+        }
+        val tokenInput = EditText(this).apply {
+            hint = "Cloudflare API Token"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val modelInput = EditText(this).apply {
+            hint = "v1.0 已核验免费模型（固定）"
+            setSingleLine(true)
+            isEnabled = false
+            setText(CloudflareWorkersAiClient.DEFAULT_MODEL)
+        }
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "请先在 Cloudflare Workers AI 的 Free 方案中创建 API Token，并只授予所需的 Workers AI Read 权限。不要升级付费方案或添加付款方式。Token 将使用 Android Keystore 加密保存在本机。"
+                textSize = 13f
+            })
+            addView(accountInput)
+            addView(tokenInput)
+            addView(modelInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("配置免费联网 AI")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("加密保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val accountId = accountInput.text.toString().trim()
+                val token = tokenInput.text.toString().trim()
+                val model = modelInput.text.toString().trim().ifBlank {
+                    CloudflareWorkersAiClient.DEFAULT_MODEL
+                }
+                try {
+                    require(token.isNotBlank()) { "请输入 API Token。" }
+                    cloudAiSettingsStore.save(CloudAiCredentials(accountId, token, model))
+                    cloudAiStatus.text = "Cloudflare 凭据已使用 Android Keystore 加密保存。联网模式仍需单独启用。"
+                    dialog.dismiss()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("是否启用联网 AI？")
+                        .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare。长期记忆与阶段总结默认不发送；可在设置中单独允许发送筛选后的相关长期记忆。")
+                        .setPositiveButton("启用联网 AI") { _, _ ->
+                            // Provider preferences are mutually exclusive. Keep the setup
+                            // dialog path consistent with the existing Cloudflare mode toggle.
+                            deepSeekSettingsStore.setPreferred(false)
+                            deepSeekModeButton.text = "启用 DeepSeek 意大利语教师"
+                            deepSeekStatus.text = "已切换为 Cloudflare 联网模式；DeepSeek 教师已关闭。"
+                            cloudAiSettingsStore.setCloudPreferred(true)
+                            cloudModeButton.text = "聊天模式：联网 AI 优先"
+                            cloudAiStatus.text = "联网 AI 已启用。请确认 Cloudflare 账户保持在 Free 方案。"
+                        }
+                        .setNegativeButton("暂不启用", null)
+                        .show()
+                } catch (error: Exception) {
+                    accountInput.error = error.message ?: "配置无效"
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showTutorAttachmentMenu() {
+        val hasImage = pendingTutorImage != null
+        val options = if (hasImage) {
+            arrayOf("📷 更换图片（拍摄）", "🖼 更换图片（相册）", "移除已选图片")
+        } else {
+            arrayOf("📷 拍摄学习图片", "🖼 从相册选择图片")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("添加学习内容")
+            .setItems(options) { _, which ->
+                if (hasImage && which == 2) {
+                    pendingTutorImage?.clear()
+                    pendingTutorImage = null
+                    invalidateTutorOcrState()
+                    clearTutorImagePreview()
+                    tutorImageButton.text = "📷 识别图片"
+                    engineStatus.text = "已移除待识别图片。"
+                } else if (!deepSeekSettingsStore.isPreferred()) {
+                    engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
+                } else {
+                    if (which == 0) captureTutorImage() else chooseTutorGalleryImage()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun chooseTutorImage() {
+        if (!deepSeekSettingsStore.isPreferred()) {
+            engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("添加学习图片")
+            .setItems(arrayOf("📷 现在拍摄", "🖼 从相册选择")) { _, choice ->
+                if (choice == 0) captureTutorImage() else chooseTutorGalleryImage()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun chooseTutorGalleryImage() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp", "image/gif"))
+        }
+        try {
+            startActivityForResult(intent, TUTOR_IMAGE_PICK_REQUEST)
+        } catch (_: Exception) {
+            engineStatus.text = "无法打开系统图片选择器。"
+        }
+    }
+
+    private fun captureTutorImage() {
+        val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (captureIntent.resolveActivity(packageManager) == null) {
+            engineStatus.text = "当前设备没有可用的相机应用。"
+            return
+        }
+        val captureDirectory = File(cacheDir, "tutor-captures")
+        if (!captureDirectory.exists() && !captureDirectory.mkdirs()) {
+            engineStatus.text = "无法创建临时拍摄空间，请稍后重试。"
+            return
+        }
+        var outputFile: File? = null
+        try {
+            outputFile = File.createTempFile("tutor-", ".jpg", captureDirectory)
+            val outputUri = FileProvider.getUriForFile(
+                this, "${packageName}.fileprovider", outputFile
+            )
+            captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, outputUri)
+            captureIntent.clipData = ClipData.newRawUri("tutor-capture", outputUri)
+            captureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            pendingTutorCameraFile?.delete()
+            pendingTutorCameraFile = outputFile
+            startActivityForResult(captureIntent, TUTOR_CAMERA_CAPTURE_REQUEST)
+        } catch (error: Exception) {
+            outputFile?.delete()
+            pendingTutorCameraFile = null
+            engineStatus.text = error.message ?: "无法启动相机，请稍后重试。"
+        }
+    }
+
+    /** Invalidates in-flight OCR ownership so stale callbacks cannot publish results. */
+    private fun invalidateTutorOcrState() {
+        tutorOcrImage = null
+        tutorOcrText = ""
+        tutorOcrRequestImage = null
+        tutorOcrInProgress = false
+    }
+
+    private fun clearTutorImagePreview() {
+        val previous = tutorImagePreviewBitmap
+        tutorImagePreviewBitmap = null
+        if (previous != null && !previous.isRecycled) previous.recycle()
+        if (::tutorImagePreview.isInitialized) {
+            tutorImagePreview.setImageDrawable(null)
+            tutorImagePreview.visibility = View.GONE
+        }
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.GONE
+    }
+
+    private fun showTutorImagePreview(image: PreparedTutorImage) {
+        val decoded = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) ?: return
+        val scale = minOf(320f / decoded.width, 240f / decoded.height, 1f)
+        val preview = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            ).also { if (it !== decoded) decoded.recycle() }
+        } else decoded
+        clearTutorImagePreview()
+        tutorImagePreviewBitmap = preview
+        tutorImagePreview.setImageBitmap(preview)
+        tutorImagePreview.visibility = View.VISIBLE
+        if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.VISIBLE
+    }
+
+    private fun rotateTutorImage() {
+        transformPendingTutorImage("正在旋转图片…") { source ->
+            TutorImageEditor.rotate(source, 90)
+        }
+    }
+
+    private fun chooseTutorImageCrop() {
+        if (pendingTutorImage == null || tutorImageEditing) return
+        val ratios = arrayOf("正方形 1:1（中心裁剪）", "横向 4:3（中心裁剪）", "宽幅 16:9（中心裁剪）", "纵向 3:4（中心裁剪）")
+        val values = floatArrayOf(1f, 4f / 3f, 16f / 9f, 3f / 4f)
+        AlertDialog.Builder(this)
+            .setTitle("裁剪图片")
+            .setItems(ratios) { _, which ->
+                if (which in values.indices) {
+                    val ratio = values[which]
+                    transformPendingTutorImage("正在按 ${ratios[which]} 裁剪…") { source ->
+                        TutorImageEditor.cropCenter(source, ratio)
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun transformPendingTutorImage(
+        progressText: String,
+        transform: (Bitmap) -> Bitmap
+    ) {
+        val source = pendingTutorImage ?: return
+        if (tutorImageEditing) return
+        invalidateTutorOcrState()
+        tutorImageEditing = true
+        tutorImageButton.isEnabled = false
+        tutorImageRotateButton.isEnabled = false
+        tutorImageCropButton.isEnabled = false
+        engineStatus.text = progressText
+        try {
+            tutorImageExecutor.execute {
+                var decoded: Bitmap? = null
+                var transformed: Bitmap? = null
+                var prepared: PreparedTutorImage? = null
+                try {
+                    decoded = BitmapFactory.decodeByteArray(source.bytes, 0, source.bytes.size)
+                        ?: throw IllegalStateException("无法读取待编辑图片，请重新选择。")
+                    val result = transform(decoded!!)
+                    if (result !== decoded) transformed = result
+                    prepared = TutorImagePreprocessor.prepare(result)
+                    val readyImage = prepared
+                    prepared = null
+                    runOnUiThread {
+                        val replacement = readyImage
+                        if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
+                            replacement?.clear()
+                            return@runOnUiThread
+                        }
+                        pendingTutorImage = replacement
+                        source.clear()
+                        showTutorImagePreview(replacement)
+                        tutorImageButton.text = "图片已选 · 点击移除"
+                        tutorImageButton.isEnabled = true
+                        tutorImageRotateButton.isEnabled = true
+                        tutorImageCropButton.isEnabled = true
+                        tutorImageEditing = false
+                        engineStatus.text = "图片编辑完成（${replacement.width}×${replacement.height}）。点击“发送”后才会上传；也可继续旋转、裁剪或移除。"
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            tutorImageEditing = false
+                            tutorImageButton.isEnabled = true
+                            tutorImageRotateButton.isEnabled = true
+                            tutorImageCropButton.isEnabled = true
+                            engineStatus.text = error.message ?: "图片编辑失败，原图仍保留。"
+                        }
+                    }
+                } finally {
+                    prepared?.clear()
+                    if (transformed != null && transformed !== decoded && !transformed!!.isRecycled) transformed!!.recycle()
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            tutorImageEditing = false
+            tutorImageButton.isEnabled = true
+            tutorImageRotateButton.isEnabled = true
+            tutorImageCropButton.isEnabled = true
+            engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
+        }
+    }
+
+    private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
+        pendingTutorImage?.clear()
+        pendingTutorImage = null
+        invalidateTutorOcrState()
+        clearTutorImagePreview()
+        tutorImageButton.isEnabled = false
+        tutorImageButton.text = "正在处理图片…"
+        engineStatus.text = "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
+        try {
+            tutorImageExecutor.execute {
+                var decoded: Bitmap? = null
+                var oriented: Bitmap? = null
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    } ?: throw IllegalStateException("无法读取所选图片。")
+                    val width = bounds.outWidth
+                    val height = bounds.outHeight
+                    require(width > 0 && height > 0) { "所选文件不是可识别的图片。" }
+                    require(width.toLong() * height.toLong() <= TutorImageSizing.MAX_SOURCE_PIXELS) {
+                        "图片分辨率过高，请先裁剪或选择较小的图片。"
+                    }
+                    var sampleSize = 1
+                    val longest = maxOf(width, height)
+                    while (longest / (sampleSize * 2) >= TutorImageSizing.MAX_EDGE_PIXELS) {
+                        sampleSize *= 2
+                    }
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    decoded = contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, decodeOptions)
+                    } ?: throw IllegalStateException("图片解码失败，请换一张图片。")
+
+                    val sourceBitmap = decoded ?: throw IllegalStateException("图片解码失败，请重新选择。")
+                    val orientation = contentResolver.openInputStream(uri)?.use { stream ->
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                    val matrix = Matrix()
+                    when (orientation) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                    }
+                    oriented = if (matrix.isIdentity) sourceBitmap else {
+                        Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, matrix, true)
+                    }
+                    val prepared = TutorImagePreprocessor.prepare(oriented!!)
+                    if (oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
+                    oriented = null
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                    decoded = null
+                    runOnUiThread {
+                        if (activityDestroyed) {
+                            prepared.clear()
+                            return@runOnUiThread
+                        }
+                        pendingTutorImage?.clear()
+                        pendingTutorImage = prepared
+                        runCatching { showTutorImagePreview(prepared) }
+                        tutorImageButton.isEnabled = true
+                        tutorImageButton.text = "图片已选 · 点击移除"
+                        tutorImageEditRow.visibility = View.VISIBLE
+                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            tutorImageButton.isEnabled = true
+                            tutorImageButton.text = "📷 识别图片"
+                            engineStatus.text = error.message ?: "图片处理失败，请重新选择。"
+                        }
+                    }
+                } finally {
+                    if (oriented != null && oriented !== decoded && !oriented!!.isRecycled) oriented!!.recycle()
+                    if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
+                    sourceFileToDelete?.delete()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            sourceFileToDelete?.delete()
+            tutorImageButton.isEnabled = true
+            tutorImageButton.text = "📷 识别图片"
+            engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
+        }
+    }
+
+    private fun createDeepSeekTutorClient(): DeepSeekTutorClient {
+        val managedService = ManagedTutorServiceConnector(applicationContext)
+        return DeepSeekTutorClient(
+            proxyBaseUrlProvider = { managedService.resolveBaseUrl() },
+            sessionTokenProvider = { managedService.ensureSession().token },
+            installIdProvider = { managedService.installId() }
+        )
+    }
+
     private fun sendMessage() {
-        if (localEngine.isGenerating || memorySendInProgress) {
+        if (tutorImageEditing) {
+            engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            finishVoiceConversationTurn()
+            return
+        }
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -2084,19 +3411,91 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
                 "加密备份或恢复检查尚未完成，暂时无法发送消息。"
             else "上一条回复或记忆操作仍在处理中，请稍候。"
+            finishVoiceConversationTurn()
+            return
+        }
+        // Do not consume or overwrite the first draft while its model download,
+        // verification, or load is still pending. A second draft remains in the
+        // composer and can be sent after the queued message resumes.
+        if (pendingUserSendAfterModelLoad) {
+            engineStatus.text = "当前消息已排队，正在等待本地模型就绪；输入框中的新消息已保留，请稍后再发送。"
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         if (pendingChatRequest != null) {
             engineStatus.text = "消息已排队，设备资源空闲后会自动开始。"
+            finishVoiceConversationTurn()
             return
         }
-        val message = queuedChatMessage?.also { queuedChatMessage = null }
+        val selectedTutorImage = pendingTutorImage
+        if (selectedTutorImage != null && tutorOcrImage !== selectedTutorImage) {
+            if (tutorOcrInProgress && tutorOcrRequestImage === selectedTutorImage) {
+                engineStatus.text = "正在进行本地离线文字识别，请稍候…"
+                return
+            }
+            tutorOcrInProgress = true
+            tutorOcrRequestImage = selectedTutorImage
+            engineStatus.text = "正在本机识别图片文字（离线 OCR）…"
+            try {
+                tutorImageExecutor.execute {
+                    val recognized = runCatching {
+                        TutorOfflineOcr.recognize(selectedTutorImage.bytes)
+                    }.getOrElse { error ->
+                        android.util.Log.w("TutorOfflineOcr", "On-device OCR failed; continuing with visual tutor.", error)
+                        ""
+                    }
+                    mainHandler.post {
+                        // Only the currently-owned request may publish OCR text or
+                        // restart chat. Removal, replacement, editing, or teardown
+                        // invalidates ownership before this callback can run.
+                        if (!TutorOcrRequestPolicy.mayPublish(
+                                requestedImage = selectedTutorImage,
+                                activeRequestImage = tutorOcrRequestImage,
+                                pendingImage = pendingTutorImage,
+                                activityDestroyed = activityDestroyed,
+                                activityForeground = asrActivityForeground
+                            )) return@post
+                        tutorOcrRequestImage = null
+                        tutorOcrInProgress = false
+                        if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
+                            tutorOcrImage = selectedTutorImage
+                            tutorOcrText = recognized
+                            engineStatus.text = if (recognized.isBlank()) {
+                                "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                            } else {
+                                "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                            }
+                            sendMessage()
+                        }
+                    }
+                }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                if (tutorOcrRequestImage === selectedTutorImage) {
+                    tutorOcrRequestImage = null
+                    tutorOcrInProgress = false
+                    tutorOcrImage = selectedTutorImage
+                    tutorOcrText = ""
+                    engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
+                }
+            }
+            if (tutorOcrImage !== selectedTutorImage) return
+        }
+        val typedMessage = queuedChatMessage?.also { queuedChatMessage = null }
             ?: input.text.toString().trim()
-        if (message.isEmpty()) {
+        val message = if (typedMessage.isBlank() && selectedTutorImage != null) {
+            "请分析这张图片：先识别可见文字并忠实翻译，再解释它在当前场景中的含义；指出模糊或不确定处，整理关键词、重要语法和可直接使用的意大利语表达。若图片不是文字类，请说明可观察到的信息及判断限制。"
+        } else typedMessage
+        val messageWithOcr = if (selectedTutorImage != null && tutorOcrImage === selectedTutorImage &&
+            tutorOcrText.isNotBlank()
+        ) {
+            "$message\n\n[设备端离线 OCR 识别结果，仅作参考；请结合原图校正识别错误，并明确标出不确定内容]\n$tutorOcrText"
+        } else message
+        if (messageWithOcr.isEmpty()) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
+            finishVoiceConversationTurn()
             return
         }
         val chatLease = queuedChatLease.also { queuedChatLease = null }
@@ -2114,7 +3513,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             queuedChatMessage = null
                             grantedLease.close()
                             refreshCancelButtonState()
-                            if (!activityDestroyed) engineStatus.text = "已取消等待中的聊天消息。"
+                            if (!activityDestroyed) {
+                                engineStatus.text = "已取消等待中的聊天消息。"
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedChatLease = grantedLease
                             sendMessage()
@@ -2127,34 +3529,90 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         queuedChatMessage = null
                         cancelChatOnGrant = false
                         refreshCancelButtonState()
-                        if (!activityDestroyed) engineStatus.text =
-                            "等待设备资源超时或队列已满，请稍后再发送。"
+                        if (!activityDestroyed) {
+                        engineStatus.text = "等待设备资源超时或队列已满，请稍后再发送。"
+                        finishVoiceConversationTurn()
+                    }
                     }
                 }
             )
             refreshCancelButtonState()
             return
         }
-        if (!localEngine.isReady) {
-            val modelPending = modelLoadInProgress || pendingModelLoadRequest != null ||
-                modelVerificationInProgress || modelVerificationRetryScheduled
+        val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
+        // Managed tutor discovery owns the endpoint and device session now.
+        // Do not gate requests on the retired, user-entered proxy credential store.
+        val deepSeekEnabled = deepSeekPreferred
+        if (selectedTutorImage != null && !deepSeekEnabled) {
             closeChatLease(chatLease)
-            val currentInput = input.text.toString().trim()
-            if (currentInput.isEmpty()) input.setText(message)
-            else if (currentInput != message) input.setText("$message\n$currentInput")
+            engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
             refreshCancelButtonState()
-            engineStatus.text = if (modelPending) {
-                "本地模型仍在加载或校验，请完成后重新发送。"
-            } else {
-                "请先下载并加载本地聊天模型，再发送消息。"
+            finishVoiceConversationTurn()
+            return
+        }
+        val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
+        val cloudCredentials = if (cloudPreferred) {
+            try {
+                cloudAiSettingsStore.load()
+            } catch (error: Exception) {
+                closeChatLease(chatLease)
+                engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
+                refreshCancelButtonState()
+                finishVoiceConversationTurn()
+                return
             }
+        } else null
+        if (cloudPreferred && cloudCredentials == null) {
+            closeChatLease(chatLease)
+            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中完成服务连接。"
+            refreshCancelButtonState()
+            finishVoiceConversationTurn()
+            return
+        }
+        if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
+            closeChatLease(chatLease)
+            if (modelFile.isFile) {
+                queuedChatMessage = message
+                pendingUserSendAfterModelLoad = true
+                engineStatus.text = "正在校验并恢复本地聊天模型，完成后会自动发送…"
+                if (!modelVerificationInProgress && !modelLoadInProgress &&
+                    pendingModelLoadRequest == null
+                ) {
+                    verifyDownloadedModel()
+                }
+            } else {
+                // Keep the draft visible and resume the pending send after the
+                // DownloadManager transfer, checksum verification, and model load.
+                queuedChatMessage = message
+                pendingUserSendAfterModelLoad = true
+                engineStatus.text = "本地聊天模型尚未下载。消息已保留，下载并加载完成后会自动发送…"
+                installModel()
+            }
+            refreshCancelButtonState()
             return
         }
         activeChatLease = chatLease
+        if (selectedTutorImage != null) tutorImageButton.isEnabled = false
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
-        addViewMessage(message, true)
-        if (input.text.toString().trim() == message) input.text.clear()
+        mainHandler.removeCallbacks(chatDraftPersistRunnable)
+        chatDraftWritePending = false
+        addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
+        if (input.text.toString().trim() == message) {
+            suppressChatDraftPersistence = true
+            input.text.clear()
+            suppressChatDraftPersistence = false
+        }
+        val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
+        val pendingLessonStage = if (ItalianLessonTeachingPlan.matchesPrompt(pendingLessonPrompt, message)) {
+            val lessonId = lessonSessionPrefs.getString("lesson_id", null)
+            val stage = lessonSessionPrefs.getString("stage", null)
+                ?.let { name -> ItalianLessonStage.values().firstOrNull { it.name == name } }
+            if (lessonId != null && stage != null) lessonId to stage else null
+        } else {
+            if (pendingLessonPrompt != null) lessonSessionPrefs.edit().clear().apply()
+            null
+        }
 
         val rememberPrefix = listOf("请记住：", "记住：", "remember:", "ricorda:")
             .firstOrNull { message.startsWith(it, ignoreCase = true) }
@@ -2169,6 +3627,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onSuccess = { saved ->
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage(
                         if (saved) "已保存到本机长期记忆。你可以随时查看或删除。"
@@ -2179,6 +3638,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     addViewMessage("记忆保存失败，原数据已保留。请查看顶部状态提示。", false)
                 }
             )
@@ -2201,6 +3661,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             memorySendInProgress = false
                             closeChatLease(chatLease)
+                            finishVoiceConversationTurn()
                             refreshCancelButtonState()
                             if (!activityDestroyed) engineStatus.text = status
                         }
@@ -2214,6 +3675,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onFailure = {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    finishVoiceConversationTurn()
                     refreshCancelButtonState()
                     addViewMessage("本机记忆操作失败，原加密数据已保留。请查看顶部状态提示。", false)
                 }
@@ -2221,6 +3683,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        val requestGeneration = chatRequestGeneration
+        chatContextPreparationInProgress = true
         memorySendInProgress = true
         refreshCancelButtonState()
         engineStatus.text = "正在安全读取本机记忆…"
@@ -2228,23 +3692,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val memoryPreparationStartedAt = SystemClock.elapsedRealtime()
         runMemoryTask(
             operation = {
-                memoryStore.add("user", message)
-                memoryStore.contextForModel(message)
+                memoryStore.addUserMessageForTurn(message)
+                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                    memoryStore.recentConversationContextForModel(message)
+                } else {
+                    memoryStore.contextForModel(message)
+                }
+                val adaptation = if (learningModeEnabled || selectedTutorImage != null || voiceConversationTurnActive) {
+                    ItalianLearningAdaptation.buildContext(
+                        memoryStore.vocabulary(),
+                        memoryStore.italianCourseQuizMistakes(),
+                        memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
+                    )
+                } else ""
+                memoryContext to adaptation
             },
-            onSuccess = { memoryContext ->
+            onSuccess = { (memoryContext, adaptation) ->
+                chatContextPreparationInProgress = false
+                if (requestGeneration != chatRequestGeneration || activityDestroyed) {
+                    memorySendInProgress = false
+                    if (!activityDestroyed) {
+                        drainPendingConversationRefresh()
+                        if (input.text.isNullOrBlank()) input.setText(message)
+                        replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
+                        refreshCancelButtonState()
+                    }
+                    closeChatLease(chatLease)
+                    return@runMemoryTask
+                }
+                val tutorContext = ItalianLearningAdaptation.mergeWithMemoryContext(
+                    memoryContext,
+                    messageWithOcr,
+                    adaptation
+                )
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = ""
                 startStreamingMessage(
-                    message, memoryContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease
+                    messageWithOcr, tutorContext, replyBubble, requestStartedAt,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             },
             onFailure = {
+                chatContextPreparationInProgress = false
+                if (requestGeneration != chatRequestGeneration || activityDestroyed) {
+                    memorySendInProgress = false
+                    if (!activityDestroyed) {
+                        drainPendingConversationRefresh()
+                        if (input.text.isNullOrBlank()) input.setText(message)
+                        replyBubble.text = "本轮请求已暂停，返回后可重新发送。"
+                        refreshCancelButtonState()
+                    }
+                    closeChatLease(chatLease)
+                    return@runMemoryTask
+                }
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
-                    message, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease
+                    messageWithOcr, "", replyBubble, requestStartedAt,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
+                    pendingLessonStage
                 )
             }
         )
@@ -2262,10 +3769,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         requestStartedAt: Long,
         memoryPreparationStartedAt: Long,
         contextReadyAt: Long,
-        chatLease: AppWorkGate.Lease
+        chatLease: AppWorkGate.Lease,
+        cloudCredentials: CloudAiCredentials? = null,
+        deepSeekEnabled: Boolean = false,
+        deepSeekImage: PreparedTutorImage? = null,
+        pendingLessonStage: Pair<String, ItalianLessonStage>? = null
     ) {
-        engineStatus.text = "本地模型正在生成…"
+        engineStatus.text = when {
+            deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
+            cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
+            else -> "本地模型正在生成…"
+        }
         val answer = StringBuilder()
+        val tutorCitations = mutableListOf<DeepSeekTutorClient.TutorCitation>()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
         activeSpeechBuffer = speechBuffer
@@ -2277,161 +3793,450 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pendingSpeechTasks = java.util.concurrent.atomic.AtomicInteger(0)
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
+        // A voice session remains active across successful answer/playback turns.
+        // Errors, cancellation, and explicit user stop still close the session.
+        val voiceResponseSucceeded = AtomicBoolean(false)
         val releaseChatLeaseWhenSpeechIdle = {
-            // Release on the main thread only after the UI has left the previous
-            // turn's memory-send state. This prevents a queued next turn from being
-            // granted a lease and then rejected by stale Activity flags.
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
             ) {
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
+                    val continueVoiceSession = voiceConversationTurnActive &&
+                        voiceConversationAwaitingReply && voiceResponseSucceeded.get() &&
+                        asrActivityForeground && !activityDestroyed
+                    if (continueVoiceSession) {
+                        voiceConversationAwaitingReply = false
+                        if (::speechInputButton.isInitialized) {
+                            speechInputButton.isEnabled = true
+                            speechInputButton.text = "🎙 正在准备下一轮"
+                        }
+                        asrStatus.text = "上一轮回复已完成。请继续说话；检测到静音后会自动识别并发送下一轮。点击“结束语音”可退出连续对话。"
+                        updateVoiceStatusFromAsr()
+                        startOfflineAsrRecording()
+                    } else {
+                        finishVoiceConversationTurn()
+                    }
                     refreshCancelButtonState()
                 }
             }
         }
         cancelButton.isEnabled = true
-        localEngine.sendStreaming(
-            message,
-            memoryContext = memoryContext,
-            requestStartedAtElapsedMs = requestStartedAt,
-            contextReadyAtElapsedMs = contextReadyAt,
-            memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
-            onChunk = { chunk ->
-                val now = SystemClock.elapsedRealtime()
-                var isFirstToken = false
-                var visibleText: String? = null
-                synchronized(answer) {
-                    isFirstToken = answer.isEmpty()
-                    answer.append(chunk)
-                    // Snapshot only when a UI refresh is due, not for every native token.
-                    if (isFirstToken || now - lastUiUpdateAt >= 50L) {
-                        lastUiUpdateAt = now
-                        visibleText = answer.toString()
-                    }
+
+        val onChunk: (String) -> Unit = { chunk ->
+            val now = SystemClock.elapsedRealtime()
+            var isFirstToken = false
+            var visibleText: String? = null
+            synchronized(answer) {
+                isFirstToken = answer.isEmpty()
+                answer.append(chunk)
+                if (isFirstToken || now - lastUiUpdateAt >= 50L) {
+                    lastUiUpdateAt = now
+                    visibleText = answer.toString()
                 }
-                val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
-                // Coalesce rapid native token callbacks to at most ~20 UI refreshes/sec.
-                // Always flush final text in onDone/onError/onCancelled.
-                visibleText?.let { snapshot ->
-                    runOnUiThread {
-                        if (activityDestroyed) return@runOnUiThread
-                        replyBubble.text = snapshot
+            }
+            val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
+            visibleText?.let { snapshot ->
+                runOnUiThread {
+                    if (activityDestroyed) return@runOnUiThread
+                    val contentBeforeUpdate = chatScroll.getChildAt(0)
+                    val wasNearBottom = contentBeforeUpdate == null ||
+                        chatScroll.scrollY + chatScroll.height >=
+                        contentBeforeUpdate.height - (96 * resources.displayMetrics.density).toInt()
+                    replyBubble.text = snapshot
+                    if (wasNearBottom) {
                         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                        engineStatus.text = if (isFirstToken) "首字耗时：${firstTokenMs} ms · 正在生成回复…" else "正在生成回复…"
                     }
+                    engineStatus.text = if (isFirstToken) {
+                        "首字耗时：${firstTokenMs} ms · 正在生成回复…"
+                    } else "正在生成回复…"
                 }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    synchronized(speechBuffer) { speechBuffer.append(chunk) }
-                    drainSpeechSegments(
-                        speechBuffer, flush = false, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
+            }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                synchronized(speechBuffer) { speechBuffer.append(chunk) }
+                drainSpeechSegments(
+                    speechBuffer, flush = false, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+        }
+
+        val cloudUsageRecorded = AtomicBoolean(false)
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled
+        val imageAttached = deepSeekImage != null
+        if (imageAttached) tutorImageButton.isEnabled = false
+        val releaseTutorImage = {
+            deepSeekImage?.clear()
+            if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
+            if (tutorOcrImage === deepSeekImage) invalidateTutorOcrState()
+            mainHandler.post {
+                if (!activityDestroyed && ::tutorImageButton.isInitialized) {
+                    clearTutorImagePreview()
+                    tutorImageButton.isEnabled = true
+                    tutorImageButton.text = "📷 识别图片"
                 }
-            },
-            onDone = {
-                val complete = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    drainSpeechSegments(
-                        speechBuffer, flush = true, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
-                }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                if (complete.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", complete); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = complete
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    replyBubble.text = complete
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    memorySendInProgress = false
-                    refreshCancelButtonState()
-                    engineStatus.text = "本地 AI 已就绪"
-                }
-            },
-            onError = { error ->
-                val partial = synchronized(answer) { answer.toString().trim() }
-                if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
-                    drainSpeechSegments(
-                        speechBuffer, flush = true, epoch = responseEpoch,
-                        flushRequested = speechFlushRequested,
-                        pendingTasks = pendingSpeechTasks,
-                        onIdle = releaseChatLeaseWhenSpeechIdle
-                    )
-                }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                if (partial.isNotBlank() && responseEpoch == streamEpoch) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", partial); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = partial
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    memorySendInProgress = false
-                    if (partial.isBlank()) replyBubble.text = "生成失败：${error.message ?: "未知错误"}"
-                    else replyBubble.text = partial
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    refreshCancelButtonState()
-                    engineStatus.text = "本地推理出错：${error.message ?: "未知错误"}"
-                }
-            },
-            onCancelled = {
-                synchronized(speechBuffer) { speechBuffer.clear() }
-                speechGenerationFinished.set(true)
-                releaseChatLeaseWhenSpeechIdle()
-                val partial = synchronized(answer) { answer.toString().trim() }
-                if (partial.isNotBlank()) {
-                    runMemoryTask(
-                        operation = { memoryStore.add("assistant", partial); Unit },
-                        onSuccess = { scheduleAutomaticSummary() },
-                        onFailure = {}
-                    )
-                    lastAssistantReply = partial
-                }
-                runOnUiThread {
-                    if (activityDestroyed) return@runOnUiThread
-                    memorySendInProgress = false
-                    if (partial.isNotBlank()) replyBubble.text = partial
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                    refreshCancelButtonState()
-                    engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
-                }
-            },
-            onMetrics = { metrics ->
-                runOnUiThread {
-                    if (!activityDestroyed) {
-                        val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
-                        val pss = metrics.processPssKb?.let { " · PSS " + (it / 1024) + " MB" } ?: ""
-                        val delta = metrics.processPssDeltaKb?.let {
-                            val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
-                            "（变化 " + value + " MB）"
-                        } ?: ""
-                        val peakPss = metrics.peakProcessPssKb?.let { " · 峰值 PSS " + (it / 1024) + " MB" } ?: ""
-                        val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
-                        val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
-                        val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
-                        engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst + " · 推理总计 " + metrics.totalMs +
-                            " ms · " + metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
+            }
+        }
+        // A failed or cancelled image request keeps the selected bitmap alive so
+        // the learner can retry without reopening the gallery or camera. Successful
+        // completion still clears it through releaseTutorImage().
+        val retainTutorImageForRetry = {
+            if (deepSeekImage != null && !activityDestroyed) {
+                if (pendingTutorImage == null) pendingTutorImage = deepSeekImage
+                if (pendingTutorImage === deepSeekImage) {
+                    mainHandler.post {
+                        if (!activityDestroyed && ::tutorImageButton.isInitialized) {
+                            tutorImageButton.isEnabled = true
+                            tutorImageButton.text = "📷 图片已保留，可重试"
+                        }
                     }
                 }
             }
-        )
+        }
+        val localFallbackStarted = AtomicBoolean(false)
+
+        val onDone: () -> Unit = {
+            if (imageAttached) releaseTutorImage()
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = synchronized(answer) { answer.length },
+                    succeeded = true,
+                    quotaLimited = false
+                )
+                refreshCloudAiUsageStatus()
+            }
+            val complete = synchronized(answer) { answer.toString().trim() }
+            val citationLines = tutorCitations.distinctBy { it.url }.take(8).mapIndexed { index, citation ->
+                "${index + 1}. ${citation.title.ifBlank { citation.url }} — ${citation.url}"
+            }
+            val displayComplete = if (citationLines.isEmpty()) complete else {
+                complete + "\n\n参考来源：\n" + citationLines.joinToString("\n")
+            }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                drainSpeechSegments(
+                    speechBuffer, flush = true, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+            if (complete.isNotBlank() && responseEpoch == streamEpoch) {
+                // Capture only explicit Italian–Chinese pairs from normal tutor replies.
+                // This works in lessons, translations and ordinary chat without guessing
+                // meanings from arbitrary prose or uploading anything to a server.
+                val captureLevel = learningLevel
+                runMemoryTask(
+                    operation = {
+                        // A lesson stage is considered started only after the tutor has
+                        // produced a complete, non-empty answer. Failed/cancelled requests
+                        // keep their draft and cannot unlock a false completion path.
+                        pendingLessonStage?.let { (lessonId, stage) ->
+                            memoryStore.startItalianLessonStage(lessonId, stage)
+                        }
+                        memoryStore.completeChatTurn(complete, message)
+                        ItalianLearningCapture.extract(complete).count { candidate ->
+                            memoryStore.addVocabulary(
+                                italian = candidate.italian,
+                                chinese = candidate.chinese,
+                                example = candidate.example,
+                                level = captureLevel,
+                                category = candidate.category,
+                                partOfSpeech = candidate.partOfSpeech
+                            )
+                        }
+                    },
+                    onSuccess = { captured ->
+                        if (pendingLessonStage != null) {
+                            lessonSessionPrefs.edit().clear().apply()
+                            val stage = pendingLessonStage.second
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "AI 已完成“${stage.title}”教学回复，并记录了学习开始；环节完成仍需你确认。"
+                                }
+                            }
+                        }
+                        scheduleAutomaticSummary()
+                        if (captured > 0) {
+                            runOnUiThread {
+                                if (!activityDestroyed) {
+                                    engineStatus.text = "本轮对话已自动收录 $captured 个意大利语词汇/句型，可在学习页复习。"
+                                }
+                            }
+                        }
+                    },
+                    onFailure = {}
+                )
+                lastAssistantReply = complete
+            }
+            // Queue the final reply UI update before releasing the chat lease. If
+            // this was a voice turn, the next microphone capture must not have its
+            // listening status overwritten by the previous answer's completion UI.
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                val emptyReply = complete.isBlank()
+                val emptyLessonReply = emptyReply && pendingLessonStage != null
+                if (emptyReply) {
+                    // An empty completion is not a successful turn. Restore the exact
+                    // user draft and keep it available for retry after Activity recreation.
+                    if (input.text.isNullOrBlank()) {
+                        input.setText(message)
+                        input.setSelection(input.text.length)
+                    }
+                    replyBubble.text = if (emptyLessonReply) {
+                        "AI 本次没有返回有效内容。课程环节尚未开始，请检查模型状态后重新发送。"
+                    } else {
+                        "AI 本次没有返回有效内容，消息已保留，可以重新发送。"
+                    }
+                } else {
+                    val richText = android.text.SpannableString(displayComplete)
+                    android.text.util.Linkify.addLinks(richText, android.text.util.Linkify.WEB_URLS)
+                    replyBubble.text = richText
+                    replyBubble.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                }
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                memorySendInProgress = false
+                refreshCancelButtonState()
+                drainPendingConversationRefresh()
+                engineStatus.text = if (emptyReply) {
+                    if (emptyLessonReply) "教学回复为空，已保留课程草稿；重新发送即可重试。"
+                    else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
+                } else when {
+                    localFallbackStarted.get() -> "本地 AI 已就绪"
+                    deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
+                    cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
+                    else -> "本地 AI 已就绪"
+                }
+            }
+            voiceResponseSucceeded.set(complete.isNotBlank() && responseEpoch == streamEpoch)
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+        }
+
+        var onError: (Throwable) -> Unit = {}
+        var onCancelled: () -> Unit = {}
+        onError = onError@{ error ->
+            if (imageAttached) retainTutorImageForRetry()
+            val cloudPartial = synchronized(answer) { answer.toString().trim() }
+            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            if (RemoteFallbackPolicy.shouldFallback(
+                    remoteProvider = remoteProvider,
+                    imageAttached = imageAttached,
+                    hasPartialResponse = cloudPartial.isNotBlank(),
+                    fallbackEnabled = fallbackEnabled,
+                    localModelReady = localEngine.isReady,
+                    alreadyAttempted = localFallbackStarted.get()
+                ) && localFallbackStarted.compareAndSet(false, true)
+            ) {
+                if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                    val detail = error.message.orEmpty().lowercase()
+                    cloudAiSettingsStore.recordCloudRequestFinished(
+                        outputCharacters = 0,
+                        succeeded = false,
+                        quotaLimited = detail.contains("429") || detail.contains("quota") ||
+                            detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
+                    )
+                    refreshCloudAiUsageStatus("云端请求失败，正在回退本地模型。")
+                }
+                runOnUiThread {
+                    if (!activityDestroyed) engineStatus.text = "云端不可用，正在使用本地模型继续回复…"
+                }
+                // A failed remote attempt may have emitted source metadata without answer text.
+                // Do not attach those remote citations to the subsequent local-only answer.
+                tutorCitations.clear()
+                localEngine.sendStreaming(
+                    message,
+                    memoryContext = memoryContext,
+                    requestStartedAtElapsedMs = requestStartedAt,
+                    contextReadyAtElapsedMs = contextReadyAt,
+                    memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
+                    onChunk = onChunk,
+                    onDone = onDone,
+                    onError = onError,
+                    onCancelled = onCancelled,
+                    onMetrics = {}
+                )
+                return@onError
+            }
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                val detail = error.message.orEmpty().lowercase()
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = cloudPartial.length,
+                    succeeded = false,
+                    quotaLimited = detail.contains("429") || detail.contains("quota") ||
+                        detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
+                )
+                refreshCloudAiUsageStatus()
+            }
+            val partial = synchronized(answer) { answer.toString().trim() }
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+                drainSpeechSegments(
+                    speechBuffer, flush = true, epoch = responseEpoch,
+                    flushRequested = speechFlushRequested,
+                    pendingTasks = pendingSpeechTasks,
+                    onIdle = releaseChatLeaseWhenSpeechIdle
+                )
+            }
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+            if (partial.isNotBlank() && responseEpoch == streamEpoch) {
+                runMemoryTask(
+                    operation = {
+                        memoryStore.completeChatTurn(
+                            assistantContent = partial,
+                            expectedUserMessage = message,
+                            clearPendingDraft = false
+                        )
+                        Unit
+                    },
+                    onSuccess = { scheduleAutomaticSummary() },
+                    onFailure = {}
+                )
+                lastAssistantReply = partial
+            }
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                memorySendInProgress = false
+                drainPendingConversationRefresh()
+                val failureMessage = when {
+                    !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
+                    localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
+                    imageAttached -> "图片教学需要可用的 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
+                    fallbackEnabled && !localEngine.isReady && modelFile.isFile -> "联网教学失败；本地模型文件存在但尚未就绪。请到工具页检查完整性并加载后重试。"
+                    fallbackEnabled && !localEngine.isReady -> "联网教学失败；本地模型尚未下载。请到工具页下载并加载本地聊天模型后重试。"
+                    !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
+                    else -> "联网教学请求失败：${error.message ?: "未知错误"}"
+                }
+                if (input.text.isNullOrBlank()) {
+                    input.setText(message)
+                    input.setSelection(input.text.length)
+                }
+                replyBubble.text = if (partial.isBlank()) failureMessage else partial
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                refreshCancelButtonState()
+                engineStatus.text = failureMessage
+            }
+        }
+
+        onCancelled = {
+            if (imageAttached) retainTutorImageForRetry()
+            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
+                cloudAiSettingsStore.recordCloudRequestFinished(
+                    outputCharacters = synchronized(answer) { answer.length },
+                    succeeded = false,
+                    quotaLimited = false
+                )
+                refreshCloudAiUsageStatus()
+            }
+            synchronized(speechBuffer) { speechBuffer.clear() }
+            speechGenerationFinished.set(true)
+            releaseChatLeaseWhenSpeechIdle()
+            val partial = synchronized(answer) { answer.toString().trim() }
+            if (partial.isNotBlank()) {
+                runMemoryTask(
+                    operation = {
+                        memoryStore.completeChatTurn(
+                            assistantContent = partial,
+                            expectedUserMessage = message,
+                            clearPendingDraft = false
+                        )
+                        Unit
+                    },
+                    onSuccess = { scheduleAutomaticSummary() },
+                    onFailure = {}
+                )
+                lastAssistantReply = partial
+            }
+            runOnUiThread {
+                if (activityDestroyed) return@runOnUiThread
+                memorySendInProgress = false
+                drainPendingConversationRefresh()
+                if (input.text.isNullOrBlank()) {
+                    input.setText(message)
+                    input.setSelection(input.text.length)
+                }
+                replyBubble.text = if (partial.isNotBlank()) {
+                    partial
+                } else {
+                    "本次回复已停止，可以重新发送。"
+                }
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                refreshCancelButtonState()
+                engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
+            }
+        }
+
+        val onMetrics: (ModelPerformanceMetrics) -> Unit = { metrics ->
+            runOnUiThread {
+                if (!activityDestroyed) {
+                    val first = metrics.timeToFirstChunkMs?.let { it.toString() + " ms" } ?: "无输出"
+                    val pss = metrics.processPssKb?.let { " · PSS " + (it / 1024) + " MB" } ?: ""
+                    val delta = metrics.processPssDeltaKb?.let {
+                        val value = if (it >= 0) "+${it / 1024}" else (it / 1024).toString()
+                        "（变化 " + value + " MB）"
+                    } ?: ""
+                    val peakPss = metrics.peakProcessPssKb?.let { " · 峰值 PSS " + (it / 1024) + " MB" } ?: ""
+                    val memoryPrep = metrics.memoryPreparationMs?.let { " · 记忆准备 " + it + " ms" } ?: ""
+                    val queueWait = metrics.workerQueueWaitMs?.let { " · 模型队列 " + it + " ms" } ?: ""
+                    val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
+                    engineStatus.text = "端到端首段 " + first + memoryPrep + queueWait + inferenceFirst +
+                        " · 推理总计 " + metrics.totalMs + " ms · " +
+                        metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
+                }
+            }
+        }
+
+        if (cloudCredentials != null) {
+            cloudAiSettingsStore.recordCloudRequestStarted(message.length + memoryContext.length)
+            refreshCloudAiUsageStatus()
+            cloudflareWorkersAiClient.sendStreaming(
+                credentials = cloudCredentials,
+                text = message,
+                memoryContext = memoryContext,
+                learningModeEnabled = learningModeEnabled,
+                learningFocus = learningFocus,
+                onChunk = onChunk,
+                onDone = onDone,
+                onError = onError,
+                onCancelled = onCancelled
+            )
+        } else if (deepSeekEnabled) {
+            val tutorPrompt = DeepSeekTutorPolicy.build(
+                userMessage = message,
+                depth = deepSeekSettingsStore.depth(),
+                learnerLevel = learningLevel,
+                focus = learningFocus,
+                memoryContext = memoryContext,
+                imageTask = imageAttached
+            )
+            deepSeekTutorClient.stream(
+                prompt = tutorPrompt,
+                image = deepSeekImage,
+                callbacks = DeepSeekTutorClient.Callbacks(
+                    onChunk = onChunk,
+                    onComplete = onDone,
+                    onError = { onError(IllegalStateException(it)) },
+                    onCancelled = onCancelled,
+                    onCitation = { tutorCitations.add(it) },
+                    onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                )
+            )
+        } else {
+            localEngine.sendStreaming(
+                message,
+                memoryContext = memoryContext,
+                requestStartedAtElapsedMs = requestStartedAt,
+                contextReadyAtElapsedMs = contextReadyAt,
+                memoryPreparationStartedAtElapsedMs = memoryPreparationStartedAt,
+                onChunk = onChunk,
+                onDone = onDone,
+                onError = onError,
+                onCancelled = onCancelled,
+                onMetrics = onMetrics
+            )
+        }
     }
 
     private fun refreshCancelButtonState() {
@@ -2440,27 +4245,100 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (activityDestroyed) return
-        val engineGenerating = ::localEngine.isInitialized && localEngine.isGenerating
-        val chatActive = pendingChatRequest != null || engineGenerating ||
+        val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
+            (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating) ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        // A message waiting for model verification/download is cancellable too;
+        // otherwise the Stop control stays disabled during the longest wait.
+        val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
+            engineGenerating || chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress)
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
             pendingManualTtsCompletions.isNotEmpty()
         cancelButton.isEnabled = chatActive || speechActive
+        cancelButton.visibility = if (chatActive || speechActive) View.VISIBLE else View.GONE
     }
 
     private fun cancelCurrentResponse() {
-        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null
+        // Also invalidate a chat still preparing its memory context. Its completion
+        // callback will release the lease instead of starting inference after Stop.
+        chatRequestGeneration += 1L
+        val hadQueuedRequest = pendingChatRequest != null || pendingTtsRequest != null ||
+            pendingUserSendAfterModelLoad || chatContextPreparationInProgress ||
+            (activeChatLease != null && !memorySendInProgress)
         val modelCancelled = localEngine.cancelGeneration()
+        val cloudCancelled = cloudflareWorkersAiClient.isGenerating
+        cloudflareWorkersAiClient.cancelActive()
+        val deepSeekCancelled = ::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating
+        if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled) {
-            engineStatus.text = "正在取消本地模型推理并恢复对话会话…"
-        } else if (!hadQueuedRequest) {
+        if (modelCancelled || cloudCancelled || deepSeekCancelled) {
+            engineStatus.text = when {
+                deepSeekCancelled -> "正在停止 DeepSeek 教师请求…"
+                cloudCancelled -> "正在停止联网 AI 请求…"
+                else -> "正在取消本地模型推理并恢复对话会话…"
+            }
+        } else if (hadQueuedRequest) {
+            engineStatus.text = "已取消等待中的聊天请求。"
+            refreshCancelButtonState()
+        } else {
             refreshCancelButtonState()
             engineStatus.text = "已停止语音播放"
         }
     }
 
+    /** Invalidate an in-flight ZONOS3 decode at its next generated-frame boundary. */
+    private fun invalidateNativeSpeechGeneration() {
+        val cancelledGenerationId = nativeSpeechGenerationId
+        nativeSpeechGenerationId = NativeVoiceEngine.nextSpeechGenerationId()
+        streamEpoch += 1L
+        // nativeTtsReady is set only after the JNI library and runtime are loaded.
+        // Avoid loading a native library synchronously from a Stop/lifecycle callback.
+        if (nativeTtsReady) {
+            runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(cancelledGenerationId) }
+        }
+    }
+
+    /**
+     * Stop audio output when the Activity leaves the foreground without cancelling
+     * an unrelated chat generation. Pending TTS leases are cancelled as well, so
+     * a queued manual read cannot begin speaking after the app is backgrounded.
+     */
+    private fun stopSpeechOutputForBackground() {
+        if (pendingTtsRequest != null && pendingTtsRequest?.isPending == true) {
+            pendingTtsRequest?.cancel()
+            pendingTtsRequest = null
+            cancelTtsOnGrant = false
+        } else if (pendingTtsRequest != null) {
+            pendingTtsRequest = null
+            cancelTtsOnGrant = true
+        }
+        queuedTtsLease?.close()
+        queuedTtsLease = null
+        invalidateNativeSpeechGeneration()
+        activeSpeechBuffer = null
+        activeSpeechFlushRequested = null
+        val track = clonedAudioTrack
+        try {
+            track?.pause()
+            track?.flush()
+            track?.stop()
+        } catch (_: IllegalStateException) {
+            // The track may already be stopped or released.
+        }
+        try { tts?.stop() } catch (_: Throwable) {}
+        pendingTtsUtterances.values.forEach { it.countDown() }
+        pendingTtsUtterances.clear()
+        pendingManualTtsCompletions.values.forEach { it() }
+        pendingManualTtsCompletions.clear()
+    }
+
     private fun cancelSpeechPlayback() {
+        if (pendingUserSendAfterModelLoad) {
+            pendingUserSendAfterModelLoad = false
+            queuedChatMessage = null
+            engineStatus.text = "已取消等待模型加载的聊天消息。"
+        }
         if (pendingChatRequest != null && pendingChatRequest?.isPending == true) {
             pendingChatRequest?.cancel()
             pendingChatRequest = null
@@ -2489,7 +4367,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         queuedTtsLease?.close()
         queuedTtsLease = null
-        streamEpoch += 1L
+        invalidateNativeSpeechGeneration()
         // Keep queued Runnables until they observe the new epoch and exit. Their
         // finally blocks release the stream's task counter, preventing a cancelled
         // response from leaking its CHAT lease or racing a new inference task.
@@ -2517,59 +4395,113 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addViewMessage(message: String, fromUser: Boolean): TextView {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        val messageGroupTag = Any()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or
-                (if (fromUser) Gravity.END else Gravity.START)
+            gravity = if (fromUser) Gravity.END else Gravity.START
+            tag = messageGroupTag
         }
-        val avatar = TextView(this).apply {
-            text = if (fromUser) "我" else "AI"
-            textSize = if (fromUser) 11f else 10f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL
-            )
-            gravity = Gravity.CENTER
-            setTextColor(if (fromUser) 0xFF1D4ED8.toInt() else 0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (fromUser) 0xFFDBEAFE.toInt() else 0xFF334155.toInt())
-            }
-        }
-        val avatarParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-            if (fromUser) leftMargin = dp(8) else rightMargin = dp(8)
-        }
+        // Restore tappable web links for both live and locally restored messages.
+        // Linkify only adds standard web URL spans; copied text remains unchanged.
+        val richText = android.text.SpannableString(message)
+        val hasWebLinks = android.text.util.Linkify.addLinks(
+            richText,
+            android.text.util.Linkify.WEB_URLS
+        )
         val bubble = TextView(this).apply {
-            text = message
-            textSize = 16f
-            setTextColor(0xFF1F2937.toInt())
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt()
+            text = richText
+            if (hasWebLinks) {
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            }
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NORMAL
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textSize = 15.5f
+            setTextColor(0xFF26332D.toInt())
+            setPadding(
+                dp(if (fromUser) 15 else 3),
+                dp(if (fromUser) 11 else 7),
+                dp(if (fromUser) 15 else 3),
+                dp(if (fromUser) 11 else 7)
+            )
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.80f else 0.91f).toInt()
             includeFontPadding = false
-            setLineSpacing(dp(2).toFloat(), 1.04f)
+            setLineSpacing(dp(3).toFloat(), 1.06f)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFFE8F0FF.toInt() else 0xFFFFFFFF.toInt())
-                cornerRadius = dp(19).toFloat()
-                if (!fromUser) setStroke(dp(1), 0xFFE6EAF0.toInt())
+                setColor(if (fromUser) 0xFFE7F1E9.toInt() else android.graphics.Color.TRANSPARENT)
+                cornerRadii = if (fromUser) floatArrayOf(
+                    dp(20).toFloat(), dp(20).toFloat(),
+                    dp(20).toFloat(), dp(20).toFloat(),
+                    dp(7).toFloat(), dp(7).toFloat(),
+                    dp(20).toFloat(), dp(20).toFloat()
+                ) else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
             }
         }
-        if (fromUser) {
-            row.addView(bubble)
-            row.addView(avatar, avatarParams)
-        } else {
-            row.addView(avatar, avatarParams)
-            row.addView(bubble)
+        fun copyMessage() {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                if (fromUser) "用户消息" else "AI 回复", bubble.text
+            ))
+            android.widget.Toast.makeText(this, "已复制", android.widget.Toast.LENGTH_SHORT).show()
         }
+        bubble.setOnLongClickListener {
+            copyMessage()
+            true
+        }
+        bubble.contentDescription = if (fromUser) "你的消息，长按复制" else "AI 回复，长按复制"
+        row.addView(bubble)
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = dp(7)
-            bottomMargin = dp(7)
-            leftMargin = dp(2)
-            rightMargin = dp(2)
+            topMargin = dp(if (fromUser) 9 else 4)
+            bottomMargin = dp(if (fromUser) 9 else 3)
+            leftMargin = dp(8)
+            rightMargin = dp(8)
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(row, params)
+        if (!fromUser) {
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                tag = messageGroupTag
+                setPadding(dp(7), 0, 0, dp(5))
+            }
+            fun action(label: String, description: String, callback: () -> Unit) =
+                TextView(this).apply {
+                    text = label
+                    contentDescription = description
+                    textSize = 11f
+                    setTextColor(0xFF8A9B91.toInt())
+                    setPadding(dp(7), dp(4), dp(10), dp(4))
+                    minHeight = dp(30)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setOnClickListener { callback() }
+                }
+            actions.addView(action("复制", "复制 AI 回复") { copyMessage() })
+            actions.addView(action("朗读", "朗读 AI 回复") {
+                val reply = bubble.text?.toString().orEmpty()
+                if (reply.isNotBlank()) speakText(reply)
+            })
+            conversation.addView(actions, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        // Keep the live view tree bounded during very long sessions. Remove a
+        // message row and its action row together; the encrypted history remains intact.
+        while (conversation.childCount > 200) {
+            val oldestGroup = conversation.getChildAt(0)?.tag
+            if (oldestGroup == null) {
+                conversation.removeViewAt(0)
+            } else {
+                for (index in conversation.childCount - 1 downTo 0) {
+                    if (conversation.getChildAt(index)?.tag === oldestGroup) {
+                        conversation.removeViewAt(index)
+                    }
+                }
+            }
+        }
         return bubble
     }
 
@@ -2619,6 +4551,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakStreamingSegment(text: String, epoch: Long) {
+        val generationId = nativeSpeechGenerationId
         if (epoch != streamEpoch) return
         val segments = VoiceLanguageSegmenter.split(text)
         if (segments.size > 1) {
@@ -2644,7 +4577,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // Each language run uses its own speaker embedding.
                 val languageCode = if (hasChinese) "cmn" else "it"
                 val audio = try {
-                    NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                    NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode, generationId)
                         ?: throw IllegalStateException("原生语音生成失败")
                 } finally {
                     embedding.fill(0f)
@@ -2695,7 +4628,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putString("language", languageTag.replace('-', '_'))
             }
             val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, id) ?: TextToSpeech.ERROR
-            if (result == TextToSpeech.ERROR) pendingTtsUtterances.remove(id)?.countDown()
+            if (result == TextToSpeech.ERROR) {
+                pendingTtsUtterances.remove(id)?.countDown()
+                engineStatus.text = "系统语音引擎尚未就绪或不支持当前语言，请检查手机的文字转语音设置。"
+            }
         }
         try {
             // Speech worker only: never block the main thread. If an OEM TTS engine
@@ -3096,44 +5032,665 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
+    private fun showItalianCurriculum() {
+        runMemoryTask(
+            operation = {
+                val progress = memoryStore.italianCourseProgress()
+                val stageProgress = memoryStore.italianLessonStageProgress()
+                val unresolvedMistakes = memoryStore.italianCourseQuizMistakes().size
+                Triple(progress, stageProgress, ItalianCourseDashboard.calculate(progress, unresolvedMistakes, stageProgress))
+            },
+            onSuccess = { (progress, stageProgress, dashboard) -> renderItalianCurriculum(progress, stageProgress, dashboard) }
+        )
+    }
+
+    private fun renderItalianCurriculum(
+        progress: Map<String, ItalianCourseProgress>,
+        stageProgress: Map<String, Set<ItalianLessonStage>>,
+        dashboard: ItalianCourseDashboardStats
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        val mastered = dashboard.masteredLessons
+        content.addView(TextView(this).apply {
+            text = "已掌握 $mastered / ${dashboard.totalLessons} 课 · 总进度 ${dashboard.progressPercent}%"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "测验 ${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课 · 平均最佳成绩 ${dashboard.averageBestScore}%"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "待复习课程错题 ${dashboard.unresolvedMistakes} 道 · 教学环节 ${dashboard.completedStages}/${dashboard.totalStages}"
+            textSize = 13f
+            setTextColor(0xFF52675B.toInt())
+            setPadding(0, 0, 0, dp(12))
+        })
+        listOf("A1", "A2", "B1", "B2").forEach { level ->
+            val levelLessons = ItalianCurriculum.lessons.filter { it.level == level }
+            val levelMastered = levelLessons.count { progress[it.id]?.mastered == true }
+            content.addView(TextView(this).apply {
+                text = "$level · 已掌握 $levelMastered/${levelLessons.size}"
+                textSize = 17f
+                setTextColor(0xFF20533D.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(0, dp(14), 0, dp(6))
+            })
+            ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
+                val state = progress[lesson.id]
+                val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
+                val stageCount = stageProgress[lesson.id]?.size ?: 0
+                val stageStatus = " · 教学环节 $stageCount/6"
+                val status = when {
+                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    !unlocked -> "未解锁 · 请先掌握上一课$stageStatus"
+                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
+                    else -> "可开始$stageStatus"
+                }
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(13), dp(12), dp(13), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (!unlocked) 0xFFF0F2F0.toInt() else 0xFFFFFFFF.toInt())
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), if (state?.mastered == true) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                    }
+                    isClickable = unlocked
+                    isFocusable = unlocked
+                    alpha = if (unlocked) 1f else 0.62f
+                    setOnClickListener {
+                        if (unlocked) showItalianCurriculumLesson(lesson, progress)
+                    }
+                }
+                tile.addView(TextView(this).apply {
+                    text = "第 ${lesson.unit} 单元 · ${lesson.title}"
+                    textSize = 15f
+                    setTextColor(0xFF244C39.toInt())
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                })
+                tile.addView(TextView(this).apply {
+                    text = "${lesson.theme}  ·  $status"
+                    textSize = 12f
+                    setTextColor(0xFF718078.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                })
+                content.addView(tile, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) })
+            }
+        }
+        scroll.addView(content)
+        AlertDialog.Builder(this)
+            .setTitle("意大利语课程地图")
+            .setView(scroll)
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showItalianCurriculumLesson(
+        lesson: ItalianCurriculumLesson,
+        progress: Map<String, ItalianCourseProgress>
+    ) {
+        val message = buildString {
+            append("学习目标：\n")
+            lesson.objectives.forEach { append("• $it\n") }
+            append("\n语法重点：\n${lesson.grammarFocus}\n")
+            append("\n核心词汇：\n${lesson.vocabulary.joinToString("；")}\n")
+            append("\n实用句型：\n${lesson.patterns.joinToString("\n")}")
+            progress[lesson.id]?.let { append("\n\n测验记录：${it.attempts} 次，最佳 ${it.bestScore}%") }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
+            .setMessage(message)
+            .setPositiveButton("选择学习环节") { _, _ ->
+                showItalianLessonStagePicker(lesson)
+            }
+            .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
+            .setNegativeButton("返回课程", null)
+            .show()
+    }
+
+    private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
+        runMemoryTask(
+            operation = { memoryStore.italianLessonStageProgress(lesson.id) to memoryStore.italianLessonStageStarted(lesson.id) },
+            onSuccess = { (completed, started) -> renderItalianLessonSession(lesson, completed, started) }
+        )
+    }
+
+    /**
+     * A persistent lesson workspace: stage completion is learner-confirmed and
+     * stored locally; starting a stage opens the real tutor conversation.
+     */
+    private fun renderItalianLessonSession(
+        lesson: ItalianCurriculumLesson,
+        completed: Set<ItalianLessonStage>,
+        started: Set<ItalianLessonStage>
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val stages = ItalianLessonStage.values()
+        val doneCount = stages.count { it in completed }
+        lateinit var sessionDialog: AlertDialog
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        content.addView(TextView(this).apply {
+            text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
+            textSize = 13f
+            setTextColor(0xFF557568.toInt())
+        })
+        content.addView(TextView(this).apply {
+            text = "学习目标"
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.objectives.forEach { objective ->
+            content.addView(TextView(this).apply {
+                text = "• $objective"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        val progressLabel = TextView(this).apply {
+            text = "阶段进度：$doneCount / ${stages.size} 已完成"
+            textSize = 14f
+            setTextColor(0xFF246A51.toInt())
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        content.addView(TextView(this).apply {
+            text = "本课核心词汇"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.vocabulary.forEach { entry ->
+            content.addView(TextView(this).apply {
+                text = "• $entry"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        content.addView(TextView(this).apply {
+            text = "实用句型"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF244C39.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        lesson.patterns.forEach { pattern ->
+            content.addView(TextView(this).apply {
+                text = "• $pattern"
+                textSize = 13f
+                setTextColor(0xFF45574E.toInt())
+                setPadding(0, dp(2), 0, dp(2))
+            })
+        }
+        content.addView(progressLabel)
+        stages.forEachIndexed { index, stage ->
+            val isDone = stage in completed
+            val isAvailable = stages.take(index).all { it in completed }
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isDone) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (isDone) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                }
+            }
+            tile.addView(TextView(this).apply {
+                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
+                textSize = 15f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setTextColor(0xFF244C39.toInt())
+            })
+            tile.addView(TextView(this).apply {
+                text = when (stage) {
+                    ItalianLessonStage.ORIENTATION -> "了解本课目标与真实使用场景。"
+                    ItalianLessonStage.DIALOGUE -> "通过原创情景对话理解自然表达。"
+                    ItalianLessonStage.GRAMMAR -> "拆解本课语法规则、结构与常见错误。"
+                    ItalianLessonStage.VOCABULARY -> "学习本课真正需要的高频词汇和固定表达。"
+                    ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
+                    ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
+                }
+                textSize = 12f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            tile.addView(android.widget.Button(this).apply {
+                text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
+                isAllCaps = false
+                isEnabled = isDone || isAvailable
+                setOnClickListener {
+                    runMemoryTask(
+                        operation = {
+                            val added = memoryStore.ensureLessonVocabulary(lesson)
+                            Triple(
+                                added,
+                                memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
+                                memoryStore.italianGrammarCorrections(limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT)
+                            )
+                        },
+                        onSuccess = { (count, learningRecords, grammarCorrections) ->
+                            val adaptation = ItalianLearningAdaptation.buildContext(
+                                learningRecords.first,
+                                learningRecords.second,
+                                grammarCorrections
+                            )
+                            val prompt = ItalianLearningAdaptation.appendContext(
+                                ItalianLessonTeachingPlan.prompt(lesson, stage),
+                                adaptation
+                            )
+                            lessonSessionPrefs.edit()
+                                .putString("lesson_id", lesson.id)
+                                .putString("stage", stage.name)
+                                .putString("pending_prompt", prompt)
+                                .apply()
+                            navigateToChatTab()
+                            input.setText(prompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = if (count > 0) {
+                                "已加入/激活 $count 个本课词汇复习卡片。点击发送开始“${stage.title}”。"
+                            } else {
+                                "已准备“${stage.title}”教学内容。点击发送开始，AI 会按步骤互动。"
+                            }
+                        },
+                        onFailure = {
+                            engineStatus.text = "本课词汇同步失败，尚未开始教学；请重试。"
+                        }
+                    )
+                }
+            })
+            if (!isDone && isAvailable) {
+                tile.addView(android.widget.Button(this).apply {
+                    text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
+                    isAllCaps = false
+                    isEnabled = stage in started
+                    setOnClickListener {
+                        runMemoryTask(
+                            operation = {
+                                val updated = memoryStore.completeItalianLessonStage(lesson.id, stage)
+                                updated to memoryStore.italianLessonStageStarted(lesson.id)
+                            },
+                            onSuccess = { (updated, updatedStarted) ->
+                                sessionDialog.dismiss()
+                                renderItalianLessonSession(lesson, updated, updatedStarted)
+                            },
+                            onFailure = {
+                                engineStatus.text = "教学环节完成状态保存失败；请检查存储空间后重试。"
+                            }
+                        )
+                    }
+                })
+            }
+            content.addView(tile, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(7) })
+        }
+        content.addView(android.widget.Button(this).apply {
+            text = "进入本课单元小测"
+            isAllCaps = false
+            setOnClickListener {
+                sessionDialog.dismiss()
+                showItalianCurriculumQuestion(lesson, 0, 0)
+            }
+        })
+        content.addView(TextView(this).apply {
+            text = "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "语法重点：${lesson.grammarFocus}"
+            textSize = 13f
+            setTextColor(0xFF45574E.toInt())
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        content.addView(TextView(this).apply {
+            text = "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        scroll.addView(content)
+        sessionDialog = AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}")
+            .setView(scroll)
+            .setNegativeButton("返回课程", null)
+            .create()
+        sessionDialog.show()
+    }
+
+    private fun showItalianCurriculumQuestion(
+        lesson: ItalianCurriculumLesson,
+        questionIndex: Int,
+        correctAnswers: Int,
+        wrongAnswers: List<Pair<Int, Int>> = emptyList()
+    ) {
+        val question = lesson.questions.getOrNull(questionIndex) ?: return
+        var selected = -1
+        val builder = AlertDialog.Builder(this)
+            .setTitle("${lesson.level} · ${lesson.title}（${questionIndex + 1}/${lesson.questions.size}）")
+            .setSingleChoiceItems(question.options.toTypedArray(), -1) { _, which -> selected = which }
+            .setPositiveButton("确认答案", null)
+            .setNegativeButton("退出测验", null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (selected < 0) {
+                    engineStatus.text = "请先选择一个答案。"
+                    return@setOnClickListener
+                }
+                val isCorrect = selected == question.correctIndex
+                val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
+                val nextWrongAnswers = if (isCorrect) wrongAnswers else wrongAnswers + (questionIndex to selected)
+                val resultText = (if (isCorrect) "回答正确。" else "这题还不正确。") + "\n${question.explanation}"
+                dialog.dismiss()
+                AlertDialog.Builder(this)
+                    .setTitle(if (isCorrect) "答对了" else "再记一下")
+                    .setMessage(resultText)
+                    .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
+                        if (questionIndex + 1 < lesson.questions.size) {
+                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
+                        } else {
+                            val total = lesson.questions.size
+                            runMemoryTask(
+                                operation = {
+                                    memoryStore.recordItalianCourseQuizResult(
+                                        lesson.id, nextCorrect, total, nextWrongAnswers
+                                    ) ?: throw IllegalStateException("课程测验结果未能保存，请返回课程后重试。")
+                                },
+                                onSuccess = { (result, mistakesSaved) ->
+                                    val percent = (nextCorrect * 100 + total / 2) / total
+                                    val passed = result.mastered
+                                    AlertDialog.Builder(this)
+                                        .setTitle(if (passed) "本课已掌握" else "继续巩固")
+                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result.bestScore}%\n本次新增 $mistakesSaved 道错题，已保存到课程错题本。")
+                                        .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
+                                        .setNeutralButton("复习课程错题") { _, _ -> showItalianCourseQuizMistakes() }
+                                        .show()
+                                }
+                            )
+                        }
+                    }
+                    .show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showItalianCourseQuizMistakes() {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseQuizMistakes() },
+            onSuccess = { mistakes ->
+                if (mistakes.isEmpty()) {
+                    AlertDialog.Builder(this).setTitle("课程测验错题")
+                        .setMessage("目前没有待复习的课程错题。单元测验答错的题目会自动保存在这里。")
+                        .setPositiveButton("知道了", null).show()
+                    return@runMemoryTask
+                }
+                val titles = mistakes.map { mistake ->
+                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
+                    "${lesson?.level ?: ""} · ${lesson?.title ?: mistake.lessonId}\n${mistake.prompt}"
+                }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("课程测验错题 · ${mistakes.size} 道")
+                    .setItems(titles) { _, which ->
+                        val mistake = mistakes[which]
+                        AlertDialog.Builder(this).setTitle("错题复习")
+                            .setMessage("${mistake.prompt}\n\n你的答案：${mistake.selectedAnswer}\n正确答案：${mistake.correctAnswer}\n\n解析：${mistake.explanation}")
+                            .setPositiveButton("我已掌握") { _, _ ->
+                                runMemoryTask(
+                                    operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                                    onSuccess = { resolved ->
+                                        engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
+                                        showItalianCourseQuizMistakes()
+                                    }
+                                )
+                            }
+                            .setNegativeButton("稍后再复习", null).show()
+                    }.setNegativeButton("关闭", null).show()
+            }
+        )
+    }
     private fun showItalianStudyPlan() {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
 
-    private fun renderItalianStudyPlan(plan: ItalianStudyPlanState) {
-        val report = "今日目标：${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedMinutes}/${plan.totalMinutes} 分钟\n" +
-            "任务进度：${plan.completedTasks}/${plan.tasks.size}\n" +
-            "连续完成：${plan.streakDays} 天 · 累计完成：${plan.totalCompletedDays} 天\n\n" +
-            "计划根据词汇到期情况、跟读薄弱点和已确认的语法纠错调整；错过一天不会累积欠账。"
-        val labels = plan.tasks.map { task ->
-            (if (task.id in plan.completedTaskIds) "✓ " else "○ ") + "${task.minutes} 分钟 · ${task.title}"
-        }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("今日意大利语主动学习计划").setMessage(report)
-            .setItems(labels) { _, which ->
-                val task=plan.tasks[which]
-                val done=task.id in plan.completedTaskIds
-                AlertDialog.Builder(this).setTitle(task.title)
-                    .setMessage("${task.minutes} 分钟\n\n${task.description}")
-                    .setNegativeButton("返回计划",null)
-                    .setNeutralButton(if(done) "已完成" else "开始练习") { _,_ ->
-                        if(!done) {
-                            if(task.id=="vocabulary") showVocabularyNotebook()
-                            else {
-                                input.setText(task.starterPrompt)
-                                input.setSelection(input.text.length)
-                                engineStatus.text="已准备好今日练习内容，发送后即可开始。"
-                            }
+    private fun renderItalianStudyPlan(rawPlan: ItalianStudyPlanState) {
+        runMemoryTask(
+            operation = { memoryStore.italianCourseProgress() },
+            onSuccess = { progress -> renderItalianStudyPlan(rawPlan, progress) }
+        )
+    }
+
+    private fun renderItalianStudyPlan(
+        rawPlan: ItalianStudyPlanState,
+        courseProgress: Map<String, ItalianCourseProgress>
+    ) {
+        // Daily exercises use the selected CEFR level and the next unlocked course lesson.
+        val levelPlan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
+        val currentLesson = ItalianCurriculum.currentLesson(courseProgress)
+        val plan = ItalianStudyPlanner.withCurriculumLesson(levelPlan, currentLesson)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface() = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), 0xFFE1EAE4.toInt())
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(20))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(19), dp(19), dp(19))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(23).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("今日学习计划", 23f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(6), 0, dp(5))
+        })
+        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text(
+            currentLesson?.let { "当前课程：${it.level} 第${it.unit}单元 · ${it.title}" } ?: "全部课程已掌握，继续复习和拓展表达。",
+            12f, 0xFFE4F1EA.toInt()
+        ).apply { setPadding(0, dp(9), 0, 0) })
+        content.addView(hero)
+
+        val progressCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = surface()
+        }
+        val completedPercent = if (plan.totalMinutes > 0)
+            (plan.completedMinutes * 100 / plan.totalMinutes).coerceIn(0, 100) else 0
+        progressCard.addView(text("${plan.completedMinutes} / ${plan.totalMinutes} 分钟",
+            23f, 0xFF246A51.toInt(), true))
+        progressCard.addView(text("今日目标 ${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedTasks}/${plan.tasks.size} 项",
+            12f, 0xFF607568.toInt()).apply { setPadding(0, dp(4), 0, dp(10)) })
+        progressCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = completedPercent
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)))
+        progressCard.addView(text("连续完成 ${plan.streakDays} 天    ·    累计 ${plan.totalCompletedDays} 天",
+            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(10), 0, 0) })
+        content.addView(progressCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        content.addView(text("今日任务", 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(dp(2), dp(19), 0, dp(9))
+        })
+        plan.tasks.forEach { task ->
+            val done = task.id in plan.completedTaskIds
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = surface()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showItalianStudyTaskDetail(plan, task.id) }
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(text(if (done) "✓" else "○", 20f,
+                if (done) 0xFF3B8A68.toInt() else 0xFF8A9B91.toInt(), true))
+            row.addView(text(task.title, 15f, 0xFF244B39.toInt(), true).apply {
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(text("${task.minutes} 分钟  ›", 12f, 0xFF718078.toInt()))
+            item.addView(row)
+            item.addView(text(if (done) "已完成 · 点按查看任务" else task.description,
+                12f, 0xFF718078.toInt()).apply { setPadding(dp(30), dp(6), 0, 0) })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        val adjust = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = surface()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { chooseItalianStudyTarget(plan.dailyMinutes) }
+        }
+        adjust.addView(text("调整每日目标", 15f, 0xFF246A51.toInt(), true))
+        adjust.addView(text("当前 ${plan.dailyMinutes} 分钟 · 可选择 10、20 或 30 分钟",
+            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(4), 0, 0) })
+        content.addView(adjust)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("关闭", null).create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
+    }
+
+    private fun showItalianStudyTaskDetail(plan: ItalianStudyPlanState, taskId: String) {
+        val task = plan.tasks.firstOrNull { it.id == taskId } ?: return
+        val done = task.id in plan.completedTaskIds
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE1EAE4.toInt())
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = task.title
+            textSize = 21f
+            setTextColor(0xFF246A51.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = "${task.minutes} 分钟"
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        card.addView(TextView(this).apply {
+            text = task.description
+            textSize = 14f
+            setTextColor(0xFF476454.toInt())
+        })
+        content.addView(card)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNeutralButton(if (done) "已完成" else "开始练习") { _, _ ->
+                if (!done) {
+                    when {
+                        task.id == "vocabulary" && task.title.contains("复习到期词汇") -> {
+                            showDueVocabulary()
+                        }
+                        task.id == "vocabulary" -> {
+                            navigateToChatTab()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已载入当前课程的词汇练习。点击发送开始学习，学到的表达会自动进入词库。"
+                        }
+                        task.id == "grammar" && task.title.contains("已确认的语法纠错") -> {
+                            // Load the actual saved correction into the tutor prompt instead
+                            // of asking the learner to review a record that was never supplied.
+                            runMemoryTask(
+                                operation = { memoryStore.italianGrammarCorrections(1) },
+                                onSuccess = { corrections ->
+                                    val correction = corrections.firstOrNull()
+                                    val prompt = if (correction == null) task.starterPrompt else {
+                                        "请带我复习这条我已确认保存的意大利语纠错。先让我解释原句的问题，再让我自己重新表达，最后比较正确表达并用中文解释。\n" +
+                                            "原句：${correction.original}\n" +
+                                            "正确表达：${correction.corrected}\n" +
+                                            "说明：${correction.explanation.ifBlank { "暂无说明" }}"
+                                    }
+                                    navigateToChatTab()
+                                    input.setText(prompt)
+                                    input.setSelection(input.text.length)
+                                    engineStatus.text = "已载入最近一条已确认的语法纠错，发送后开始复习。"
+                                }
+                            )
+                        }
+                        else -> {
+                            navigateToChatTab()
+                            input.setText(task.starterPrompt)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "已准备好今日练习内容，发送后即可开始。"
                         }
                     }
-                    .setPositiveButton(if(done) "关闭" else "标记完成") { _,_ ->
-                        if(!done) runMemoryTask(
-                            operation={memoryStore.completeItalianStudyTask(task.id)},
-                            onSuccess={updated -> renderItalianStudyPlan(updated)}
-                        )
-                    }.show()
+                }
             }
-            .setPositiveButton("调整每日目标") { _,_ -> chooseItalianStudyTarget(plan.dailyMinutes) }
-            .setNegativeButton("关闭",null).show()
+            .setPositiveButton(if (done) "关闭" else "标记完成") { _, _ ->
+                if (!done) runMemoryTask(
+                    operation = { memoryStore.completeItalianStudyTask(task.id) },
+                    onSuccess = { updated -> renderItalianStudyPlan(updated) }
+                )
+            }
+            .setNegativeButton("返回计划") { _, _ -> renderItalianStudyPlan(plan) }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun chooseItalianStudyTarget(currentMinutes:Int) {
@@ -3150,28 +5707,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showItalianLearningDashboard() {
         runMemoryTask(
             operation = {
+                val cards = memoryStore.vocabulary()
+                val corrections = memoryStore.italianGrammarCorrections(10)
+                val courseProgress = memoryStore.italianCourseProgress()
+                val stageProgress = memoryStore.italianLessonStageProgress()
+                val courseMistakes = memoryStore.italianCourseQuizMistakes().size
                 Triple(
-                    memoryStore.italianLearningSnapshot(),
-                    memoryStore.vocabulary(),
-                    memoryStore.italianGrammarCorrections(10)
+                    cards,
+                    corrections.size,
+                    ItalianCourseDashboard.calculate(courseProgress, courseMistakes, stageProgress)
                 )
             },
-            onSuccess = { (progress, cards, corrections) ->
-                val due = cards.count { it.dueAt <= System.currentTimeMillis() }
+            onSuccess = { (cards, correctionsCount, course) ->
+                val now = System.currentTimeMillis()
+                val due = cards.count { VocabularyReview.isDueForReview(it, now) }
                 val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val report = "跟读练习：${progress.sessions} 次\n" +
-                    "平均文本匹配度：${progress.averageAccuracyPercent}%\n" +
-                    "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
+                val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
                     "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
-                    "已保存语法纠错：${corrections.size} 条最近记录"
+                    "课程掌握：${course.masteredLessons}/${course.totalLessons} 课（${course.progressPercent}%）\n" +
+                    "课程测验：${course.totalAttempts} 次 · 参与课程：${course.attemptedLessons} 课 · 平均最佳成绩：${course.averageBestScore}%\n" +
+                    "教学环节：${course.completedStages}/${course.totalStages} 已完成\n" +
+                    "待复习课程错题：${course.unresolvedMistakes} 道\n" +
+                    "已保存语法纠错：${correctionsCount} 条最近记录"
                 AlertDialog.Builder(this)
                     .setTitle("意大利语学习进度")
                     .setMessage(report)
-                    .setItems(arrayOf("查看语法纠错历史", "记录一条已确认的语法纠错", "打开今日词汇复习")) { _, which ->
+                    .setItems(arrayOf(
+                        "查看 A1–B2 课程地图",
+                        "复习课程测验错题",
+                        "打开学习计划",
+                        "查看语法纠错历史",
+                        "记录一条已确认的语法纠错",
+                        "打开今日词汇复习"
+                    )) { _, which ->
                         when (which) {
-                            0 -> showGrammarCorrectionHistory()
-                            1 -> showGrammarCorrectionDialog()
-                            2 -> showVocabularyNotebook()
+                            0 -> showItalianCurriculum()
+                            1 -> showItalianCourseQuizMistakes()
+                            2 -> showItalianStudyPlan()
+                            3 -> showGrammarCorrectionHistory()
+                            4 -> showGrammarCorrectionDialog()
+                            5 -> showDueVocabulary()
                         }
                     }
                     .setNegativeButton("关闭", null)
@@ -3211,13 +5786,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("保存", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
                 val before = original.text.toString().trim()
                 val after = corrected.text.toString().trim()
                 if (before.isBlank() || after.isBlank()) {
                     engineStatus.text = "请填写原句和正确表达。"
                     return@setOnClickListener
                 }
+                // Disable immediately: the save runs asynchronously, and repeated taps
+                // must not create artificial duplicate grammar-error observations.
+                saveButton.isEnabled = false
                 runMemoryTask(
                     operation = {
                         memoryStore.recordItalianGrammarCorrection(
@@ -3227,6 +5806,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     onSuccess = {
                         dialog.dismiss()
                         engineStatus.text = "已保存到加密语法纠错记录。"
+                    },
+                    onFailure = {
+                        if (dialog.isShowing) saveButton.isEnabled = true
                     }
                 )
             }
@@ -3277,24 +5859,1085 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularyNotebook() {
         runMemoryTask(
-            operation = { memoryStore.vocabulary() },
+            operation = {
+                memoryStore.ensureVocabularyCatalog(VocabularyCatalog.entries)
+                memoryStore.vocabulary()
+            },
             onSuccess = { cards ->
                 val now = System.currentTimeMillis()
-                val dueCount = cards.count { it.dueAt <= now }
-                val labels = cards.map { card ->
-                    val due = if (card.dueAt <= now) "今日复习 · " else "之后复习 · "
-                    "$due${card.italian} — ${card.chinese}"
-                }.toTypedArray()
-                val builder = AlertDialog.Builder(this)
-                    .setTitle("意大利语词汇本（今日待复习：$dueCount）")
-                    .setItems(labels) { _, which -> showVocabularyRecall(cards[which]) }
-                    .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
+                val dueCount = cards.count { VocabularyReview.isDueForReview(it, now) }
+                val mistakes = cards.count { it.mistakeActive }
+                val levels = VocabularyLevel.values()
+                fun dp(value: Int): Int =
+                    (value * resources.displayMetrics.density).toInt()
+                fun cardBackground(): android.graphics.drawable.GradientDrawable =
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(19).toFloat()
+                        setStroke(dp(1), 0xFFE2EAE5.toInt())
+                    }
+                fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
+                    TextView(this).apply {
+                        text = value
+                        textSize = size
+                        setTextColor(color)
+                        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    }
+
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(16), dp(16), dp(20))
+                    setBackgroundColor(0xFFF1F6F3.toInt())
+                }
+                val hero = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(19), dp(19), dp(19), dp(19))
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                    ).apply { cornerRadius = dp(23).toFloat() }
+                    elevation = dp(3).toFloat()
+                }
+                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", 10f, 0xFFD8EDE2.toInt(), true))
+                hero.addView(makeText("意大利语词汇库", 24f, 0xFFFFFFFF.toInt(), true).apply {
+                    setPadding(0, dp(7), 0, dp(5))
+                })
+                hero.addView(makeText(
+                    "从 A1 到 B2，循序渐进积累真正常用的意大利语。",
+                    13f, 0xFFE4F1EA.toInt()
+                ))
+                content.addView(hero)
+                content.addView(makeText(
+                    "新词按等级练习；完成学习后，才会进入间隔复习。",
+                    12f, 0xFF607568.toInt()
+                ).apply { setPadding(dp(2), dp(12), dp(2), dp(13)) })
+
+                val catalogCount = cards.count { it.isCatalogEntry }
+                val personalCount = cards.count { !it.isCatalogEntry }
+                val stats = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = 3f
+                }
+                listOf(
+                    Triple(catalogCount.toString(), "高频词", 0xFF246A51.toInt()),
+                    Triple(dueCount.toString(), "待复习", 0xFFB7791F.toInt()),
+                    Triple(mistakes.toString(), "错词", 0xFFB54747.toInt())
+                ).forEach { (value, label, tint) ->
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        background = cardBackground()
+                        setPadding(dp(6), dp(12), dp(6), dp(12))
+                    }
+                    tile.addView(makeText(value, 21f, tint, true))
+                    tile.addView(makeText(label, 12f, 0xFF718078.toInt()).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                    stats.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(6)
+                    })
+                }
+                content.addView(stats)
+                val searchAction = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = cardBackground()
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularySearch(cards) }
+                }
+                searchAction.addView(makeText("⌕", 22f, 0xFF246A51.toInt(), true))
+                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, 0xFF476454.toInt(), true).apply {
+                    setPadding(dp(10), 0, 0, 0)
+                })
+                content.addView(searchAction, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+
+                val senseAction = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = cardBackground()
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val catalogCards = cards.filter { it.isCatalogEntry }
+                        val practiceCards = VocabularySenseQuiz.polysemousCards(catalogCards)
+                            .filter {
+                                it.example.isNotBlank() &&
+                                    VocabularySenseQuiz.question(it, catalogCards) != null
+                            }
+                        showVocabularySenseQuiz(practiceCards, 0, 0, catalogCards)
+                    }
+                }
+                senseAction.addView(makeText("义项理解练习  ·  看例句选词义", 15f, 0xFF244B39.toInt(), true))
+                senseAction.addView(makeText(
+                    "只练习真正存在多个义项的词，优先用同一词形的其他意思作干扰项。",
+                    12f, 0xFF718078.toInt()
+                ).apply { setPadding(0, dp(4), 0, 0) })
+                content.addView(senseAction, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+
+                content.addView(makeText("学习等级", 17f, 0xFF244B39.toInt(), true).apply {
+                    setPadding(0, dp(20), 0, dp(9))
+                })
+                levels.forEach { level ->
+                    val levelCards = cards.filter { it.level == level.name && it.isCatalogEntry }
+                    val count = levelCards.size
+                    val practiced = levelCards.count { it.repetitions > 0 || it.lapses > 0 }
+                    val levelDue = levelCards.count { VocabularyReview.isDueForReview(it, now) }
+                    val levelMistakes = levelCards.count { it.mistakeActive }
+                    val levelCard = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = cardBackground()
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { showVocabularyCategories(cards, level.name) }
+                    }
+                    val heading = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    heading.addView(makeText(level.name, 19f, 0xFF246A51.toInt(), true))
+                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF476454.toInt(), true),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    heading.addView(makeText("$count 词  ›", 13f, 0xFF718078.toInt()))
+                    levelCard.addView(heading)
+                    levelCard.addView(makeText(
+                        "已练习 $practiced / $count    待复习 $levelDue    错词 $levelMistakes",
+                        12f, 0xFF718078.toInt()
+                    ).apply { setPadding(0, dp(7), 0, dp(7)) })
+                    levelCard.addView(android.widget.ProgressBar(
+                        this, null, android.R.attr.progressBarStyleHorizontal
+                    ).apply {
+                        max = count.coerceAtLeast(1)
+                        progress = practiced.coerceIn(0, max)
+                        progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
+                    content.addView(levelCard, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(9) })
+                }
+
+                content.addView(makeText("复习与个人词汇", 17f, 0xFF244B39.toInt(), true).apply {
+                    setPadding(0, dp(12), 0, dp(9))
+                })
+                fun addAction(title: String, detail: String, onClick: () -> Unit) {
+                    val action = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = cardBackground()
+                        setPadding(dp(14), dp(11), dp(14), dp(11))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { onClick() }
+                    }
+                    action.addView(makeText(title, 15f, 0xFF244B39.toInt(), true))
+                    action.addView(makeText(detail, 12f, 0xFF718078.toInt()).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                    content.addView(action, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) })
+                }
+                addAction("今日复习  ·  $dueCount 个到期词", "按照记忆计划复习已经学习过的词汇") {
+                    showDueVocabulary()
+                }
+                addAction("错词本  ·  $mistakes 个待巩固", "答错的词会自动收录，连续答对后解除标记") {
+                    showVocabularyMistakes()
+                }
+                addAction("我的词汇本  ·  $personalCount 个自定义词条", "保存课堂、生活和工作中遇到的新词") {
+                    showPersonalVocabulary(cards)
+                }
+
+                val scroll = ScrollView(this).apply {
+                    isFillViewport = true
+                    addView(content)
+                }
+                val dialog = AlertDialog.Builder(this)
+                    .setView(scroll)
                     .setNegativeButton("关闭", null)
-                if (cards.isEmpty()) builder.setMessage("还没有词汇卡片。可以把正在学习的意大利语单词加入词汇本。")
-                builder.show()
+                    .create()
+                dialog.show()
+                dialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+                    (resources.displayMetrics.heightPixels * 0.78f).toInt()
+                )
             }
         )
     }
+
+    private fun showVocabularySearch(cards: List<VocabularyCard>) {
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        val query = EditText(this).apply {
+            hint = "输入意大利语单词或中文释义"
+            setSingleLine(true)
+            textSize = 16f
+        }
+        val clearQuery = Button(this).apply {
+            text = "清除"
+            contentDescription = "清除词汇搜索内容"
+            setOnClickListener {
+                query.text.clear()
+                query.requestFocus()
+            }
+        }
+        val queryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(clearQuery, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val resultStatus = TextView(this).apply {
+            text = "输入意大利语单词或中文释义开始搜索"
+            textSize = 12f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, dp(8), 0, dp(6))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val results = android.widget.ListView(this).apply {
+            dividerHeight = 1
+        }
+        val matches = mutableListOf<VocabularyCard>()
+        val adapter = android.widget.ArrayAdapter<String>(
+            this, android.R.layout.simple_list_item_1, mutableListOf()
+        )
+        results.adapter = adapter
+        fun refreshResults(value: String) {
+            val needle = VocabularyAnswer.normalize(value)
+            matches.clear()
+            matches.addAll(
+                if (needle.isBlank()) emptyList()
+                else cards.filter { card ->
+                    VocabularyAnswer.normalize(card.italian).contains(needle) ||
+                        VocabularyAnswer.normalize(card.chinese).contains(needle)
+                }.sortedWith(compareBy<VocabularyCard> { !it.isCatalogEntry }.thenBy { it.frequencyRank })
+                    .take(100)
+            )
+            adapter.clear()
+            matches.forEach { adapter.add("${it.level} · ${it.italian} — ${it.chinese}") }
+            adapter.notifyDataSetChanged()
+            resultStatus.text = when {
+                needle.isBlank() -> "输入意大利语单词或中文释义开始搜索"
+                matches.isEmpty() -> "没有找到匹配词条。可以尝试更短的单词或中文关键词。"
+                else -> "找到 ${matches.size} 个词条，点击任意词条查看释义和例句"
+            }
+        }
+        query.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshResults(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        results.setOnItemClickListener { _, _, position, _ ->
+            matches.getOrNull(position)?.let { showVocabularyRecall(it) }
+        }
+        layout.addView(queryRow)
+        layout.addView(resultStatus)
+        layout.addView(results, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (360 * resources.displayMetrics.density).toInt()
+        ))
+        AlertDialog.Builder(this)
+            .setTitle("搜索词汇 · ${cards.size} 个词条")
+            .setView(layout)
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
+        val levelCards = cards.filter { it.level == level && it.isCatalogEntry }
+        val categories = VocabularyCategory.values().filter { category ->
+            levelCards.any { it.category == category.name }
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface() = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = dp(17).toFloat()
+            setStroke(dp(1), 0xFFE1EAE4.toInt())
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("VOCABULARY  ·  $level", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        content.addView(text("按主题练习", 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(dp(2), dp(17), 0, dp(9))
+        })
+        fun addAction(title: String, detail: String, onClick: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = surface()
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
+            item.addView(text(title, 15f, 0xFF244B39.toInt(), true))
+            item.addView(text(detail, 12f, 0xFF718078.toInt()).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        categories.forEach { category ->
+            val selected = levelCards.filter { it.category == category.name }
+                .sortedBy { it.frequencyRank }
+            addAction(category.label, "${selected.size} 个词 · 按词频顺序练习") {
+                if (selected.isNotEmpty()) showVocabularyQuiz(selected, 0, 0)
+            }
+        }
+        addAction("全部高频词", "${levelCards.size} 个词 · 按词频顺序练习") {
+            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.sortedBy { it.frequencyRank }, 0, 0)
+        }
+        addAction("整级随机练习", "随机打乱本级词汇，检查整体掌握情况") {
+            if (levelCards.isNotEmpty()) showVocabularyQuiz(levelCards.shuffled(), 0, 0)
+        }
+        addAction("浏览本级词库", "查看单词、中文释义、词性和意大利语例句") {
+            showVocabularyBrowse(levelCards.sortedBy { it.frequencyRank }, level)
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
+    }
+
+    private fun showVocabularyBrowse(cards: List<VocabularyCard>, level: String) {
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("词汇浏览")
+                .setMessage("这个等级暂时没有可浏览的词条。")
+                .setPositiveButton("返回") { _, _ -> showVocabularyCategories(cards, level) }
+                .show()
+            return
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(20).toFloat() }
+        }
+        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        cards.forEachIndexed { index, card ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showVocabularyBrowseDetail(cards, level, index) }
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(text("${index + 1}.", 12f, 0xFF8A9B91.toInt(), true))
+            top.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true).apply {
+                setPadding(dp(9), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(text("›", 20f, 0xFF8A9B91.toInt()))
+            item.addView(top)
+            item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+                setPadding(dp(27), dp(4), 0, 0)
+            })
+            content.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) })
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton("练习本级") { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+            .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.80f).toInt()
+        )
+    }
+
+    private fun showVocabularyBrowseDetail(cards: List<VocabularyCard>, level: String, index: Int) {
+        val card = cards.getOrNull(index) ?: return
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(18), dp(19), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val wordCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE1EAE4.toInt())
+            }
+        }
+        wordCard.addView(text(card.italian, 25f, 0xFF246A51.toInt(), true))
+        wordCard.addView(text(card.chinese, 17f, 0xFF244B39.toInt(), true).apply {
+            setPadding(0, dp(7), 0, dp(13))
+        })
+        wordCard.addView(text("词性", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, 0xFF476454.toInt()).apply {
+            setPadding(0, dp(3), 0, dp(12))
+        })
+        wordCard.addView(text("例句 · ESEMPIO", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, 0xFF244B39.toInt()).apply {
+            setPadding(0, dp(5), 0, 0)
+        })
+        content.addView(wordCard)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton("开始练习") { _, _ -> showVocabularyQuiz(cards, index, 0) }
+            .setNeutralButton("下一个") { _, _ ->
+                showVocabularyBrowseDetail(cards, level, (index + 1) % cards.size)
+            }
+            .setNegativeButton("返回词表") { _, _ -> showVocabularyBrowse(cards, level) }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun showVocabularyQueue(title: String, subtitle: String, cards: List<VocabularyCard>,
+                                    emptyMessage: String, actionLabel: String) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("ITALIANO  ·  LEARNING", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text(title, 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text(subtitle, 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        if (cards.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(17), dp(18), dp(17), dp(18))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(17).toFloat()
+                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                }
+            }
+            empty.addView(text("✓", 25f, 0xFF3B8A68.toInt(), true))
+            empty.addView(text(emptyMessage, 14f, 0xFF476454.toInt()).apply {
+                setPadding(0, dp(7), 0, 0)
+            })
+            content.addView(empty, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) })
+        } else {
+            content.addView(text("待处理词汇", 16f, 0xFF244B39.toInt(), true).apply {
+                setPadding(dp(2), dp(16), 0, dp(8))
+            })
+            cards.forEachIndexed { index, card ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularyQuiz(cards, index, 0) }
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(text("练习 ›", 11f, 0xFF718078.toInt(), true))
+                item.addView(row)
+                item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+                if (card.mistakeActive || card.lapses > 0) {
+                    item.addView(text("累计答错 ${card.lapses} 次", 11f, 0xFFB05A45.toInt()).apply {
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                }
+                content.addView(item, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+            }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val builder = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+        if (cards.isNotEmpty()) {
+            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+        }
+        val dialog = builder.create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.80f).toInt()
+        )
+    }
+
+    private fun showDueVocabulary() {
+        runMemoryTask(
+            operation = { memoryStore.dueVocabulary(limit = 100) },
+            onSuccess = { cards ->
+                showVocabularyQueue(
+                    title = "今日复习",
+                    subtitle = "${cards.size} 个到期词 · 按记忆计划巩固已学内容",
+                    cards = cards,
+                    emptyMessage = "目前没有到期词汇。继续保持，下一次复习到期时再来练习。",
+                    actionLabel = "全部开始"
+                )
+            }
+        )
+    }
+
+    private fun showVocabularyMistakes() {
+        runMemoryTask(
+            operation = { memoryStore.mistakeVocabulary() },
+            onSuccess = { cards ->
+                showVocabularyQueue(
+                    title = "错词本",
+                    subtitle = "${cards.size} 个待巩固词 · 答错的单词会自动收录",
+                    cards = cards,
+                    emptyMessage = "目前没有待巩固的词。答错的单词会自动收录在这里。",
+                    actionLabel = "全部复习"
+                )
+            }
+        )
+    }
+
+    private fun showPersonalVocabulary(cards: List<VocabularyCard>) {
+        val personal = cards.filter { !it.isCatalogEntry }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        hero.addView(text("MY VOCABULARY", 10f, 0xFFD8EDE2.toInt(), true))
+        hero.addView(text("我的词汇本", 22f, 0xFFFFFFFF.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, 0xFFE4F1EA.toInt()))
+        content.addView(hero)
+        if (personal.isEmpty()) {
+            content.addView(text("还没有自定义词条。点击下方按钮，添加课堂或日常遇到的新词。",
+                14f, 0xFF607568.toInt()).apply { setPadding(dp(3), dp(17), dp(3), dp(12)) })
+        } else {
+            personal.forEachIndexed { index, card ->
+                val due = if (card.dueAt <= System.currentTimeMillis()) "待复习" else "之后复习"
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0xFFFFFFFF.toInt())
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showVocabularyRecall(personal[index]) }
+                }
+                item.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true))
+                item.addView(text("${card.chinese}  ·  $due", 12f, 0xFF607568.toInt()).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+                content.addView(item, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+            }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setPositiveButton("添加词汇") { _, _ -> showAddVocabularyDialog() }
+            .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
+    }
+
+    private fun showVocabularySenseQuiz(
+        cards: List<VocabularyCard>,
+        startIndex: Int,
+        correctCount: Int,
+        catalog: List<VocabularyCard>
+    ) {
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("义项理解练习")
+                .setMessage("目前没有带有例句的词条可以练习。")
+                .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+                .show()
+            return
+        }
+        val index = startIndex.coerceIn(0, cards.lastIndex)
+        val card = cards[index]
+        val question = VocabularySenseQuiz.question(card, catalog)
+        if (question == null) {
+            if (index + 1 < cards.size) {
+                showVocabularySenseQuiz(cards, index + 1, correctCount, catalog)
+            } else {
+                showVocabularySenseQuizResult(cards, correctCount, catalog)
+            }
+            return
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(15), dp(18), dp(12))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val progress = TextView(this).apply {
+            text = "${card.level} 语境理解 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            textSize = 12f
+            setTextColor(0xFF47705A.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        }
+        val prompt = TextView(this).apply {
+            text = "这句话中的「${card.italian}」是什么意思？"
+            textSize = 20f
+            setTextColor(0xFF214C39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            gravity = Gravity.CENTER
+            setPadding(dp(13), dp(18), dp(13), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(17).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+        }
+        val example = TextView(this).apply {
+            text = "语境例句 · ESEMPIO\n${question.example}"
+            textSize = 17f
+            setTextColor(0xFF315C48.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(15), dp(14), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        val options = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(dp(5), dp(8), dp(5), dp(5))
+        }
+        question.options.forEachIndexed { optionIndex, meaning ->
+            val choice = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = meaning
+                textSize = 15f
+                setTextColor(0xFF244B39.toInt())
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                tag = meaning
+            }
+            options.addView(choice, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val feedback = TextView(this).apply {
+            text = "选择最符合这句话语境的中文意思。"
+            textSize = 12f
+            setTextColor(0xFF557064.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel.addView(progress)
+        panel.addView(prompt)
+        panel.addView(example, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        panel.addView(options)
+        panel.addView(feedback)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("看例句，理解词义")
+            .setView(panel)
+            .setNegativeButton("退出", null)
+            .setPositiveButton("检查答案", null)
+            .create()
+        dialog.setOnShowListener {
+            val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            var submitted = false
+            var reviewSaved = false
+            var savingReview = false
+            var pendingGrade: VocabularyGrade? = null
+            var sessionCorrect = correctCount
+
+            fun saveReview() {
+                val grade = pendingGrade ?: return
+                if (savingReview || reviewSaved) return
+                savingReview = true
+                check.isEnabled = false
+                check.text = "正在保存…"
+                runMemoryTask(
+                    operation = {
+                        memoryStore.reviewVocabulary(card.id, grade)
+                            ?: throw IllegalStateException("词汇卡片已不存在，无法保存复习记录。")
+                    },
+                    onSuccess = {
+                        savingReview = false
+                        reviewSaved = true
+                        check.isEnabled = true
+                        check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                        feedback.append("\n复习记录已保存。")
+                    },
+                    onFailure = {
+                        savingReview = false
+                        check.isEnabled = true
+                        check.text = "重试保存"
+                        feedback.text = "答案已判定，但复习记录尚未保存。请点击「重试保存」，保存成功后才能继续。"
+                    }
+                )
+            }
+
+            check.setOnClickListener {
+                if (submitted) {
+                    if (pendingGrade != null && !reviewSaved) {
+                        saveReview()
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    if (index + 1 < cards.size) {
+                        showVocabularySenseQuiz(cards, index + 1, sessionCorrect, catalog)
+                    } else {
+                        showVocabularySenseQuizResult(cards, sessionCorrect, catalog)
+                    }
+                    return@setOnClickListener
+                }
+                val selectedId = options.checkedRadioButtonId
+                if (selectedId == -1) {
+                    feedback.text = "请先选择一个中文释义。"
+                    return@setOnClickListener
+                }
+                val selected = options.findViewById<android.widget.RadioButton>(selectedId)?.tag as? String
+                if (selected == null) {
+                    feedback.text = "选项状态无效，请重新选择。"
+                    return@setOnClickListener
+                }
+                submitted = true
+                options.isEnabled = false
+                for (i in 0 until options.childCount) options.getChildAt(i).isEnabled = false
+                val isCorrect = selected == question.correctMeaning
+                pendingGrade = if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
+                if (isCorrect) sessionCorrect++
+                feedback.text = if (isCorrect) {
+                    "回答正确！「${card.italian}」在这里表示：${question.correctMeaning}。"
+                } else {
+                    "这次还需要巩固。你选了：$selected\n正确词义：${question.correctMeaning}"
+                }
+                saveReview()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showVocabularySenseQuizResult(
+        cards: List<VocabularyCard>,
+        correct: Int,
+        catalog: List<VocabularyCard>
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle("义项理解练习完成")
+            .setMessage("本组共 ${cards.size} 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
+            .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+            .setNegativeButton("再练一次") { _, _ ->
+                showVocabularySenseQuiz(cards, 0, 0, catalog)
+            }
+            .show()
+    }
+
+    private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setMessage("这个分类暂时没有词条。")
+                .setPositiveButton("返回", null)
+                .show()
+            return
+        }
+        val index = startIndex.coerceIn(0, cards.lastIndex)
+        val card = cards[index]
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(17), dp(20), dp(12))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val progress = TextView(this).apply {
+            text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            textSize = 12f
+            setTextColor(0xFF47705A.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(9))
+        }
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = cards.size
+            this.progress = index + 1
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFDDE9E1.toInt())
+        }
+        val prompt = TextView(this).apply {
+            text = card.chinese
+            textSize = 28f
+            setTextColor(0xFF214C39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(30), dp(14), dp(30))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+        }
+        val exampleContext = TextView(this).apply {
+            text = "语境例句 · ESEMPIO\n${card.example}"
+            textSize = 14f
+            setTextColor(0xFF557064.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        val answer = EditText(this).apply {
+            hint = "输入意大利语"
+            textSize = 18f
+            setTextColor(0xFF244B39.toInt())
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(15).toFloat()
+                setStroke(dp(1), 0xFFD7E5DC.toInt())
+            }
+        }
+        val feedback = TextView(this).apply {
+            text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
+            textSize = 12f
+            setTextColor(0xFF557064.toInt())
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        panel.addView(progress)
+        panel.addView(bar)
+        panel.addView(prompt)
+        if (card.example.isNotBlank()) panel.addView(exampleContext)
+        panel.addView(answer)
+        panel.addView(feedback)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("看中文，写出意大利语")
+            .setView(panel)
+            .setNegativeButton("退出", null)
+            .setNeutralButton("显示答案", null)
+            .setPositiveButton("检查", null)
+            .create()
+        dialog.setOnShowListener {
+            val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val reveal = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            var submitted = false
+            var revealed = false
+            var sessionCorrect = correctCount
+            var pendingGrade: VocabularyGrade? = null
+            var reviewSaved = false
+            var savingReview = false
+
+            fun persistPendingReview() {
+                val grade = pendingGrade ?: run {
+                    reviewSaved = true
+                    check.isEnabled = true
+                    check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                    return
+                }
+                if (savingReview || reviewSaved) return
+                savingReview = true
+                check.isEnabled = false
+                check.text = "正在保存…"
+                feedback.text = "正在保存本题复习记录，请稍候…"
+                runMemoryTask(
+                    operation = {
+                        memoryStore.reviewVocabulary(card.id, grade)
+                            ?: throw IllegalStateException("词汇卡片已不存在，无法保存复习记录。")
+                    },
+                    onSuccess = {
+                        savingReview = false
+                        reviewSaved = true
+                        check.isEnabled = true
+                        check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                        feedback.append("\n复习记录已保存，下次复习时间已更新。")
+                    },
+                    onFailure = {
+                        savingReview = false
+                        check.isEnabled = true
+                        check.text = "重试保存"
+                        feedback.text = "本题答案已记录在当前页面，但复习计划尚未保存。请点击「重试保存」，保存成功后才能继续。"
+                    }
+                )
+            }
+
+            reveal.setOnClickListener {
+                revealed = true
+                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                answer.setText(card.italian)
+                answer.setSelection(answer.text.length)
+            }
+            check.setOnClickListener {
+                if (submitted) {
+                    if (!reviewSaved) {
+                        persistPendingReview()
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, sessionCorrect)
+                    else showVocabularyQuizResult(cards.size, sessionCorrect)
+                    return@setOnClickListener
+                }
+                val typed = normalizeVocabularyAnswer(answer.text.toString())
+                if (typed.isBlank()) {
+                    feedback.text = "先写出你的答案，或点击「显示答案」。"
+                    return@setOnClickListener
+                }
+                val grade = VocabularyAnswer.grade(answer.text.toString(), card.italian, revealed)
+                val isCorrect = grade == VocabularyGrade.GOOD
+                submitted = true
+                pendingGrade = grade
+                feedback.text = when {
+                    revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}\n${card.example}"
+                }
+                answer.isEnabled = false
+                reveal.isEnabled = false
+                if (isCorrect) sessionCorrect++
+                persistPendingReview()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showVocabularyQuizResult(total: Int, correct: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("本组练习完成")
+            .setMessage("本组共 $total 个词。答对 $correct 个。答错的词已保存到错词本，可以随时集中复习。")
+            .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
+            .show()
+    }
+
+    private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
 
     private fun showAddVocabularyDialog() {
         val layout = LinearLayout(this).apply {
@@ -3447,6 +7090,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun refreshAsrRuntimeStatus() {
+        if (!::asrRuntimeStatus.isInitialized) return
+        val update = {
+            if (!activityDestroyed && ::asrRuntimeStatus.isInitialized) {
+                val installed = runCatching { asrModelManager.isInstalled() }.getOrDefault(false)
+                asrRuntimeStatus.text = when {
+                    AppStorageCoordinator.asrModelInstallInProgress -> "运行状态：离线模型正在安装或校验…"
+                    !installed -> "运行状态：模型尚未安装"
+                    asrRecorder.isRecording() -> "运行状态：正在本机录音"
+                    asrRecorder.isCaptureActive() -> "运行状态：正在结束录音并释放麦克风…"
+                    asrBusy -> "运行状态：正在准备或执行本机识别任务…"
+                    asrEngine != null -> "运行状态：模型已加载到内存；空闲约 60 秒后自动释放"
+                    else -> "运行状态：模型已安装，当前未加载；开始识别时按需加载"
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) update() else mainHandler.post { update() }
+    }
+
     private fun asrModeLabel(mode: SpeechRecognitionMode): String = when (mode) {
         SpeechRecognitionMode.AUTO_MIXED -> "自动中意"
         SpeechRecognitionMode.CHINESE -> "中文识别"
@@ -3474,106 +7136,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
-    private fun showPronunciationPracticeDialog() {
-        val sentence = EditText(this).apply {
-            setText("Buongiorno, vorrei un tavolo per due.")
-            hint = "输入或修改意大利语练习句"
-            minLines = 2
-            maxLines = 4
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("意大利语跟读")
-            .setMessage("先听意大利语示范，再按离线识别按钮朗读。结果是识别文字匹配度，不是音素级发音评分。")
-            .setView(sentence)
-            .setNeutralButton("播放示范", null)
-            .setPositiveButton("开始跟读", null)
-            .setNegativeButton("取消", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val text = sentence.text.toString().trim()
-                if (text.isBlank()) {
-                    engineStatus.text = "请先输入一句意大利语。"
-                    return@setOnClickListener
-                }
-                val result = tts?.setLanguage(Locale.ITALIAN) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engineStatus.text = "系统意大利语语音不可用；仍可进行离线识别跟读。"
-                } else {
-                    speakSystemTtsBatch(
-                        listOf(text to "it-IT"),
-                        "正在播放意大利语跟读示范。"
-                    )
-                }
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val text = sentence.text.toString().trim().take(200)
-                if (text.length < 2) {
-                    engineStatus.text = "练习句至少需要两个字符。"
-                    return@setOnClickListener
-                }
-                if (asrBusy || asrRecorder.isCaptureActive() || localEngine.isGenerating || memorySendInProgress) {
-                    engineStatus.text = "请先结束当前录音或对话，再开始跟读。"
-                    return@setOnClickListener
-                }
-                previousPronunciationMode = asrMode
-                pronunciationTarget = text
-                asrMode = SpeechRecognitionMode.ITALIAN
-                asrModeButton.text = asrModeLabel(asrMode)
-                input.setText(text)
-                asrStatus.text = "跟读目标已设置。请关闭此窗口，再点击“离线识别”开始朗读。"
-                dialog.dismiss()
-            }
-        }
-        dialog.show()
-    }
-
-    private fun showItalianLearningProgress() {
-        runMemoryTask(
-            operation = { memoryStore.italianLearningSnapshot() },
-            onSuccess = { progress ->
-                val message = buildString {
-                    append("跟读次数：").append(progress.sessions)
-                    append('\n').append("平均文字匹配度：").append(progress.averageAccuracyPercent).append("%")
-                    progress.lastAccuracyPercent?.let { append('\n').append("最近一次：").append(it).append("%") }
-                    append('\n').append("错题记录：").append(progress.errors.size).append(" 条（最多显示最近 10 条）")
-                    for (error in progress.errors) {
-                        append('\n').append('\n').append("目标：").append(error.expected)
-                        append('\n').append("识别：").append(error.recognized.ifBlank { "未识别到文字" })
-                        append('\n').append("匹配度：").append(error.accuracyPercent).append("%")
-                    }
-                }
-                val dialog = AlertDialog.Builder(this)
-                    .setTitle("意大利语学习进度")
-                    .setMessage(message)
-                    .setPositiveButton("关闭", null)
-                    .setNeutralButton("清空错题本", null)
-                    .create()
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        runMemoryTask(
-                            operation = { memoryStore.clearItalianLearningErrors() },
-                            onSuccess = { dialog.dismiss(); engineStatus.text = "错题本已清空，学习进度保留。" },
-                            onFailure = { engineStatus.text = "清空错题本失败。" }
-                        )
-                    }
-                }
-                dialog.show()
-            },
-            onFailure = { engineStatus.text = "无法读取意大利语学习记录。" }
-        )
-    }
-
-    private fun finishPronunciationPractice() {
-        pronunciationTarget = null
-        val previous = previousPronunciationMode
-        previousPronunciationMode = null
-        if (previous != null) {
-            asrMode = previous
-            if (::asrModeButton.isInitialized) asrModeButton.text = asrModeLabel(asrMode)
-        }
-    }
-
     private fun installOfflineAsrModel(existingLease: AppWorkGate.Lease? = null) {
         if (AppStorageCoordinator.asrModelInstallInProgress) {
             asrStatus.text = "离线模型正在安装，请等待完成后再操作。"
@@ -3597,13 +7159,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrDownloadButton.isEnabled = false
             asrDownloadButton.text = "等待设备资源…"
             asrStatus.text = "离线模型安装正在等待设备资源，空闲后会自动开始…"
+            asrCancelButton.visibility = View.VISIBLE
+            asrCancelButton.isEnabled = true
+            asrCancelButton.text = "取消等待"
             pendingAsrInstallRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.EXCLUSIVE,
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingAsrInstallRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else installOfflineAsrModel(grantedLease)
+                        if (activityDestroyed || !asrActivityForeground) {
+                            // A resource grant may race with onStop() after the
+                            // request leaves the pending queue but before this
+                            // main-thread handoff runs. Never start a model transfer
+                            // from a backgrounded or destroyed Activity.
+                            grantedLease.close()
+                        } else {
+                            installOfflineAsrModel(grantedLease)
+                        }
                     }
                 },
                 onRejected = {
@@ -3611,7 +7183,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingAsrInstallRequest = null
                         if (!activityDestroyed) {
                             asrDownloadButton.isEnabled = true
-                            asrDownloadButton.text = "下载离线识别模型"
+                            asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                                "继续下载 / 安装离线模型"
+                            } else {
+                                "下载离线识别模型"
+                            }
+                            asrCancelButton.visibility = View.GONE
+                            asrCancelButton.isEnabled = true
+                            asrCancelButton.text = "取消下载"
                             asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
                         }
                     }
@@ -3621,6 +7200,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrDownloadButton.isEnabled = false
         asrDownloadButton.text = "正在下载…"
+        asrCancelButton.visibility = View.VISIBLE
+        asrCancelButton.isEnabled = true
+        asrCancelButton.text = "取消下载"
+        asrProgressBar.visibility = View.VISIBLE
+        asrProgressBar.isIndeterminate = true
+        asrProgressBar.progress = 0
         asrStatus.text = if (asrModelManager.hasPendingArchive()) {
             "检测到上次保留的下载文件，正在从断点继续下载并完成安装…"
         } else {
@@ -3629,6 +7214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AppStorageCoordinator.asrModelInstallStatus = "正在准备离线语音模型安装…"
         asrModelManager.resetCancellation()
         AppStorageCoordinator.asrModelInstallInProgress = true
+        refreshAsrRuntimeStatus()
         try {
             asrExecutor.execute {
             try {
@@ -3645,6 +7231,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         if (activityDestroyed) return@post
                         asrStatus.text = statusText
+                        asrProgressBar.visibility = View.VISIBLE
+                        if (progress.totalBytes > 0L) {
+                            asrProgressBar.isIndeterminate = false
+                            asrProgressBar.progress = (progress.downloadedBytes * 100L / progress.totalBytes).toInt().coerceIn(0, 100)
+                        } else {
+                            asrProgressBar.isIndeterminate = true
+                        }
                     }
                 }
                 AppStorageCoordinator.asrModelInstallStatus = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
@@ -3652,6 +7245,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
                     asrDownloadButton.text = "离线模型已安装"
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
+                    asrProgressBar.visibility = View.GONE
                     asrStatus.text = "离线 Whisper 模型已完成校验。现在可以选择语言并开始本地录音识别。录音不会上传。"
                 }
             } catch (error: Exception) {
@@ -3659,20 +7256,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AppStorageCoordinator.asrModelInstallStatus = if (cancelled) {
                     "离线模型下载已取消；已下载的部分文件已保留，可继续下载。"
                 } else {
-                    "离线模型安装失败：" + (error.message ?: "未知错误")
+                    AsrDownloadFailureFormatter.userMessage(error)
                 }
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = if (cancelled && asrModelManager.hasPendingArchive()) {
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
                         "继续下载 / 安装离线模型"
                     } else {
                         "重试下载离线模型"
                     }
+                    asrCancelButton.visibility = View.GONE
+                    asrProgressBar.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrStatus.text = AppStorageCoordinator.asrModelInstallStatus
                 }
             } finally {
                 AppStorageCoordinator.asrModelInstallInProgress = false
+                refreshAsrRuntimeStatus()
                 installLease.close()
             }
             }
@@ -3681,9 +7283,107 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AppStorageCoordinator.asrModelInstallStatus = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
             installLease.close()
             asrDownloadButton.isEnabled = true
-            asrDownloadButton.text = "重试下载离线模型"
+            asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                "继续下载 / 安装离线模型"
+            } else {
+                "重试下载离线模型"
+            }
+            asrCancelButton.visibility = View.GONE
+            asrCancelButton.isEnabled = true
+            asrCancelButton.text = "取消下载"
+            asrProgressBar.visibility = View.GONE
             asrStatus.text = "无法启动模型安装任务：" + (error.message ?: "任务队列已关闭")
         }
+    }
+
+    private fun startVoiceConversationTurn() {
+        if (voiceConversationTurnActive) {
+            toggleOfflineAsrRecording()
+            return
+        }
+        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
+        ) {
+            engineStatus.text = "请先结束当前回复或等待中的消息，再开始新的语音对话。"
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            asrStatus.text = "请先下载并安装离线 Whisper 模型，再使用语音对话。"
+            engineStatus.text = "语音对话需要本机 Whisper；录音和识别不会上传。"
+            return
+        }
+        voiceConversationPreviousStreaming = streamingVoiceEnabled
+        voiceConversationTurnActive = true
+        voiceConversationAwaitingReply = false
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.VISIBLE
+        }
+        streamingVoiceEnabled = true
+        speechInputButton.text = "⏹ 停止并发送"
+        speechInputButton.isEnabled = true
+        asrStatus.text = "正在准备本地语音活动检测；开始监听后，约 0.9 秒静音会自动结束本轮。也可再次点击停止。"
+        updateVoiceStatusFromAsr()
+        toggleOfflineAsrRecording()
+    }
+
+    private fun restoreAsrInputButtonIfIdle() {
+        if (activityDestroyed || !::speechInputButton.isInitialized) return
+        if (!voiceConversationTurnActive && !asrBusy && !asrRecorder.isCaptureActive() && pendingAsrRequest == null) {
+            speechInputButton.isEnabled = true
+            speechInputButton.text = "◉ 语音聊天"
+        }
+    }
+
+    private fun updateVoiceStatusFromAsr() {
+        if (voiceConversationTurnActive && ::asrStatus.isInitialized && ::engineStatus.isInitialized) {
+            engineStatus.text = asrStatus.text
+        }
+    }
+
+    private fun finishVoiceConversationTurn() {
+        if (!voiceConversationTurnActive) return
+        voiceConversationTurnActive = false
+        voiceConversationAwaitingReply = false
+        streamingVoiceEnabled = voiceConversationPreviousStreaming
+        if (::speechInputButton.isInitialized) {
+            speechInputButton.isEnabled = true
+            speechInputButton.text = "◉ 语音聊天"
+        }
+        if (::stopVoiceConversationButton.isInitialized) {
+            stopVoiceConversationButton.visibility = View.GONE
+        }
+    }
+
+    private fun stopVoiceConversation() {
+        if (!voiceConversationTurnActive) return
+        // Cancel every possible next-turn entry point before hiding the stop control.
+        asrCancelled = true
+        asrRecorder.stop()
+        pendingAsrRequest?.let { request ->
+            if (request.isPending) {
+                request.cancel()
+                cancelAsrOnGrant = false
+            } else {
+                cancelAsrOnGrant = true
+            }
+            pendingAsrRequest = null
+        }
+        queuedAsrLease?.close()
+        queuedAsrLease = null
+        val responseInProgress = memorySendInProgress || pendingChatRequest != null ||
+            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        if (responseInProgress) {
+            cancelCurrentResponse()
+        } else {
+            // The tutor may have finished generating text while queued TTS is
+            // still playing. Ending the voice session must stop that playback too.
+            cancelSpeechPlayback()
+        }
+        finishVoiceConversationTurn()
+        asrStatus.text = "连续语音对话已结束；本地麦克风监听已停止。"
+        engineStatus.text = asrStatus.text
     }
 
     private fun toggleOfflineAsrRecording() {
@@ -3691,23 +7391,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrRecorder.isRecording() -> {
                 speechInputButton.text = "正在整理录音…"
                 asrStatus.text = "录音已停止，正在准备本地识别…"
+                updateVoiceStatusFromAsr()
                 asrRecorder.stop()
             }
             asrBusy -> {
                 asrCancelled = true
                 speechInputButton.text = "正在取消…"
                 asrStatus.text = "已请求取消识别；当前 native 解码片段结束后会停止后续分段。"
+                updateVoiceStatusFromAsr()
+            }
+            asrRecorder.isCaptureActive() -> {
+                speechInputButton.text = "正在整理录音…"
+                asrStatus.text = "本轮录音已结束，正在安全交付给本机识别…"
+                updateVoiceStatusFromAsr()
             }
             pendingAsrRequest != null && pendingAsrRequest?.isPending == true -> {
                 pendingAsrRequest?.cancel()
                 pendingAsrRequest = null
                 cancelAsrOnGrant = false
-                asrStatus.text = "已取消等待中的离线识别。"
+                asrStatus.text = "已取消等待中的语音对话。"
+                updateVoiceStatusFromAsr()
+                finishVoiceConversationTurn()
             }
             pendingAsrRequest != null -> {
                 cancelAsrOnGrant = true
                 pendingAsrRequest = null
                 asrStatus.text = "已请求取消，正在结束资源交接…"
+                updateVoiceStatusFromAsr()
+                finishVoiceConversationTurn()
             }
             else -> startOfflineAsrRecording()
         }
@@ -3718,6 +7429,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             engine.close()
             asrEngine = null
+            refreshAsrRuntimeStatus()
             true
         } catch (_: Throwable) {
             false
@@ -3768,26 +7480,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始离线识别。"
+            asrStatus.text = "备份、声音处理或识别模型安装正在进行，请完成后再开始语音对话。"
+            updateVoiceStatusFromAsr()
+            finishVoiceConversationTurn()
             return
         }
         if (!asrModelManager.isInstalled()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            finishPronunciationPractice()
-            asrStatus.text = "尚未安装离线识别模型。请先点击“下载离线识别模型”。"
-            addViewMessage("请先下载约 116 MB 的离线中意语音模型，之后即可断网识别。", false)
+            asrStatus.text = "尚未安装离线识别模型。请先下载约 116 MB 的离线中意语音模型。"
+            updateVoiceStatusFromAsr()
+            addViewMessage("语音对话需要先安装本机 Whisper 模型；安装后即可断网识别。", false)
+            finishVoiceConversationTurn()
             return
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             queuedAsrLease?.close()
             queuedAsrLease = null
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), OFFLINE_ASR_PERMISSION_REQUEST)
             return
         }
         if (asrBusy || asrRecorder.isCaptureActive()) {
             queuedAsrLease?.close()
             queuedAsrLease = null
+            finishVoiceConversationTurn()
             return
         }
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -3795,6 +7511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ?: AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
         if (lease == null) {
             asrStatus.text = "正在等待设备资源，获得资源后会自动开始录音…"
+            updateVoiceStatusFromAsr()
             pendingAsrRequest = AppWorkGate.request(
                 task = AppWorkGate.Task.OFFLINE_ASR,
                 onGranted = { grantedLease ->
@@ -3804,7 +7521,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             cancelAsrOnGrant = false
                             grantedLease.close()
                             scheduleOfflineAsrIdleEviction()
-                            if (!activityDestroyed) asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                            if (!activityDestroyed) {
+                                asrStatus.text = "应用已切到后台，已取消等待中的离线识别。"
+                                updateVoiceStatusFromAsr()
+                                finishVoiceConversationTurn()
+                            }
                         } else {
                             queuedAsrLease = grantedLease
                             startOfflineAsrRecording()
@@ -3816,7 +7537,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         pendingAsrRequest = null
                         cancelAsrOnGrant = false
                         scheduleOfflineAsrIdleEviction()
-                        if (!activityDestroyed) asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                        if (!activityDestroyed) {
+                            asrStatus.text = "等待设备资源超时或队列已满，请稍后重试。"
+                            updateVoiceStatusFromAsr()
+                            finishVoiceConversationTurn()
+                        }
                     }
                 }
             )
@@ -3824,23 +7549,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         offlineAsrLease = lease
         asrCancelled = false
+        asrFocusLost = false
+        asrBusy = true // Also prevents duplicate starts while other runtimes are being released.
+        refreshAsrRuntimeStatus()
         val selectedMode = asrMode
-        speechInputButton.text = "⏹ 停止录音"
-        asrStatus.text = "正在本机录音（16 kHz 单声道），最长 90 秒。再次点击停止。"
-        asrRecorder.start(
+        asrStatus.text = "正在释放其他模型，为离线识别准备设备资源…"
+        updateVoiceStatusFromAsr()
+        prepareRuntimeFor(
+            target = RuntimeResidencyPolicy.Target.ASR,
+            onReady = {
+                if (activityDestroyed || asrCancelled || offlineAsrLease !== lease) {
+                    asrBusy = false
+                    asrCancelled = false
+                    releaseOfflineAsrLease()
+                    if (!activityDestroyed) {
+                        asrStatus.text = "离线识别已取消。"
+                        updateVoiceStatusFromAsr()
+                        finishVoiceConversationTurn()
+                    }
+                    return@prepareRuntimeFor
+                }
+                asrBusy = false
+                speechInputButton.text = "⏹ 停止并发送"
+                asrStatus.text = "正在本机录音（16 kHz 单声道）。检测到约 0.9 秒静音会自动结束；也可点击停止并发送。"
+                updateVoiceStatusFromAsr()
+                asrRecorder.start(
             onComplete = { samples ->
                 // AudioRecord may finish on its worker just after onStop(). Do not
                 // enqueue native inference for a backgrounded or cancelled session.
                 if (!AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
                     samples.fill(0.0f)
                     releaseOfflineAsrLease()
+                    runOnUiThread {
+                        if (!activityDestroyed) {
+                            if (asrFocusLost) {
+                                asrStatus.text = "录音音频焦点已被其他应用占用，本轮已取消。"
+                                updateVoiceStatusFromAsr()
+                                asrFocusLost = false
+                            }
+                            finishVoiceConversationTurn()
+                            restoreAsrInputButtonIfIdle()
+                            refreshAsrRuntimeStatus()
+                        }
+                    }
                     return@start
                 }
                 asrBusy = true
+                refreshAsrRuntimeStatus()
                 runOnUiThread {
                     if (!activityDestroyed) {
                         speechInputButton.text = "取消识别"
                         asrStatus.text = "录音完成（" + (samples.size / 16000.0) + " 秒），正在本机识别…"
+                        updateVoiceStatusFromAsr()
                     }
                 }
                 try {
@@ -3853,14 +7613,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ?: throw IllegalStateException("离线模型缺失或校验标记无效，请重新安装。")
                             OfflineWhisperEngine(files, numThreads = 4).also {
                                 synchronized(asrEngineLock) { asrEngine = it }
+                                refreshAsrRuntimeStatus()
                             }
                         }
                         val result = engine.transcribe(samples, selectedMode) { asrCancelled || activityDestroyed }
                         if (asrCancelled || activityDestroyed) {
                             runOnUiThread {
                                 if (!activityDestroyed) {
-                                    finishPronunciationPractice()
                                     asrStatus.text = "识别已取消。"
+                                    updateVoiceStatusFromAsr()
                                 }
                             }
                         } else {
@@ -3869,45 +7630,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (result.text.isNotBlank()) {
                                     input.setText(result.text)
                                     input.setSelection(input.text.length)
-                                    val target = pronunciationTarget
-                                    if (target != null) {
-                                        val score = PronunciationScorer.compare(target, result.text)
-                                        finishPronunciationPractice()
-                                        asrStatus.text = "跟读文字匹配度：" + score.accuracyPercent + "%（替换 " +
-                                            score.substitutions + " · 漏词 " + score.deletions + " · 多词 " +
-                                            score.insertions + "）。这是 ASR 文字比较，不是音素级评分。"
-                                        runMemoryTask(
-                                            operation = {
-                                                memoryStore.recordItalianShadowing(target, result.text, score.accuracyPercent)
-                                                memoryStore.italianLearningSnapshot()
-                                            },
-                                            onSuccess = { progress ->
-                                                asrStatus.text = asrStatus.text.toString() +
-                                                    " · 累计 " + progress.sessions + " 次，平均 " +
-                                                    progress.averageAccuracyPercent + "%"
-                                            },
-                                            onFailure = {
-                                                asrStatus.text = asrStatus.text.toString() + " · 本次成绩未能保存到本机错题本。"
-                                            }
-                                        )
-                                    } else {
-                                        val audioDurationMs = samples.size * 1000L / 16000L
-                                    val realTimeFactor = if (audioDurationMs > 0L) result.elapsedMs.toDouble() / audioDurationMs else 0.0
+                                    if (voiceConversationTurnActive) {
+                                        voiceConversationAwaitingReply = true
+                                        speechInputButton.text = "正在回复…"
+                                        speechInputButton.isEnabled = false
+                                        sendMessage()
+                                    }
+                                    val audioDurationMs = samples.size * 1000L / 16000L
+                                    val realTimeFactor = if (audioDurationMs > 0L) {
+                                        result.elapsedMs.toDouble() / audioDurationMs
+                                    } else 0.0
                                     asrStatus.text = "离线识别完成：" + result.detectedLanguage.ifBlank { "语言未确定" } +
                                         " · " + result.segmentCount + " 段 · " + result.elapsedMs + " ms · RTF " +
-                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) + "。请检查文字后再发送。"
-                                    }
+                                        String.format(Locale.ROOT, "%.2f", realTimeFactor) +
+                                        if (voiceConversationTurnActive) "。识别文字已自动发送，正在生成语音回复。" else "。请检查文字后再发送。"
                                 } else {
-                                    finishPronunciationPractice()
                                     asrStatus.text = "没有识别到清晰语音，请靠近麦克风并再试一次。"
+                                    updateVoiceStatusFromAsr()
+                                    finishVoiceConversationTurn()
                                 }
                             }
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             if (!activityDestroyed) {
-                                finishPronunciationPractice()
                                 asrStatus.text = if (error is InterruptedException) "识别已取消。" else "离线识别失败：" + (error.message ?: "未知错误")
+                                updateVoiceStatusFromAsr()
                             }
                         }
                     } finally {
@@ -3917,8 +7665,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         samples.fill(0.0f)
                         asrBusy = false
                         asrCancelled = false
+                        refreshAsrRuntimeStatus()
                         releaseOfflineAsrLease()
-                        runOnUiThread { if (!activityDestroyed) speechInputButton.text = "🎙 离线识别" }
+                        runOnUiThread {
+                    if (!activityDestroyed) {
+                        when {
+                            voiceConversationTurnActive && voiceConversationAwaitingReply -> {
+                                speechInputButton.text = "正在回复…"
+                                speechInputButton.isEnabled = false
+                            }
+                            voiceConversationTurnActive -> finishVoiceConversationTurn()
+                            else -> {
+                                speechInputButton.text = "◉ 语音聊天"
+                                speechInputButton.isEnabled = true
+                            }
+                        }
+                    }
+                }
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -3926,27 +7689,99 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     asrBusy = false
                     releaseOfflineAsrLease()
                     runOnUiThread {
-                        if (!activityDestroyed) asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                        if (!activityDestroyed) {
+                    asrStatus.text = "识别任务队列已关闭，请返回应用后重试。"
+                    updateVoiceStatusFromAsr()
+                    finishVoiceConversationTurn()
+                }
                     }
                 }
             },
-            onError = { message ->
-                releaseOfflineAsrLease()
-                runOnUiThread {
-                    if (!activityDestroyed) {
-                        finishPronunciationPractice()
-                        speechInputButton.text = "🎙 离线识别"
-                        asrStatus.text = "录音失败：" + message
+                    onError = { message ->
+                        releaseOfflineAsrLease()
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                asrStatus.text = if (asrFocusLost) {
+                                    asrFocusLost = false
+                                    "录音音频焦点已被其他应用占用，本轮已取消。"
+                                } else {
+                                    "录音失败：" + message
+                                }
+                                updateVoiceStatusFromAsr()
+                                finishVoiceConversationTurn()
+                                restoreAsrInputButtonIfIdle()
+                                refreshAsrRuntimeStatus()
+                            }
+                        }
+                    },
+                    onAutoStop = {
+                        runOnUiThread {
+                            if (!activityDestroyed) asrStatus.text = "检测到约 0.9 秒静音，正在结束本轮并进行本机识别…"
+                            updateVoiceStatusFromAsr()
+                        }
+                    },
+                    onCaptureReleased = {
+                        // This callback runs only after AudioRecord, effects and focus
+                        // are released and captureActive has been cleared.
+                        mainHandler.post {
+                            if (!activityDestroyed) {
+                                restoreAsrInputButtonIfIdle()
+                                refreshAsrRuntimeStatus()
+                                scheduleOfflineAsrIdleEviction()
+                            }
+                        }
                     }
+                )
+                refreshAsrRuntimeStatus()
+            },
+            onFailure = { reason ->
+                asrBusy = false
+                asrCancelled = false
+                if (offlineAsrLease === lease) {
+                    offlineAsrLease = null
+                    lease.close()
+                }
+                if (!activityDestroyed) {
+                    asrStatus.text = "开始语音对话前无法释放其他模型：" + reason
+                    updateVoiceStatusFromAsr()
+                    finishVoiceConversationTurn()
                 }
             }
         )
     }
+    private fun setDictationButtonState(label: String) {
+        if (!::dictationButton.isInitialized) return
+        if (label == "🎙") {
+            dictationButton.text = ""
+            dictationButton.setCompoundDrawablesWithIntrinsicBounds(
+                android.R.drawable.ic_btn_speak_now, 0, 0, 0
+            )
+            dictationButton.compoundDrawableTintList =
+                android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
+        } else {
+            dictationButton.text = label
+            dictationButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+        }
+    }
+
+    private fun toggleSpeechDictation() {
+        val recognizer = activeRecognizer
+        if (recognizer != null) {
+            dictationButton.isEnabled = false
+            setDictationButtonState("…")
+            engineStatus.text = "正在结束录音并整理识别文字…"
+            runCatching { recognizer.stopListening() }
+        } else {
+            dictationButton.isEnabled = true
+            startSpeechInput()
+        }
+    }
+
     private fun startSpeechInput() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), SYSTEM_SPEECH_PERMISSION_REQUEST)
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -3964,12 +7799,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (autoSwitchRequested) "Parla in italiano o 中文" else if (italianMode) "Parla in italiano" else "请说中文"
             )
             if (autoSwitchRequested) {
-                // Android 14+ services may switch between downloaded Chinese and Italian models.
-                // Unsupported providers are allowed to ignore these optional extras.
-                putExtra(
-                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
-                    RecognizerIntent.LANGUAGE_SWITCH_BALANCED
-                )
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
                 putStringArrayListExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
                     arrayListOf("it-IT", "zh-CN")
@@ -3980,78 +7810,147 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
         }
+        val sessionId = ++systemSpeechSessionId
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
             ) {
-                activeRecognizer?.destroy()
-                activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
-                    setRecognitionListener(object : RecognitionListener {
-                        override fun onReadyForSpeech(params: Bundle?) {
-                            engineStatus.text = if (autoSwitchRequested) "正在使用本机语音识别，尝试自动切换中文/意大利语…" else "正在使用本机语音识别…"
-                        }
-                        override fun onBeginningOfSpeech() {}
-                        override fun onRmsChanged(rmsdB: Float) {}
-                        override fun onBufferReceived(buffer: ByteArray?) {}
-                        override fun onEndOfSpeech() {
-                            engineStatus.text = "正在识别语音…"
-                        }
-                        override fun onError(error: Int) {
-                            activeRecognizer?.destroy()
-                            activeRecognizer = null
-                            engineStatus.text = "语音识别结束（错误代码：$error）"
-                        }
-                        override fun onResults(results: Bundle?) {
-                            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                            if (!spoken.isNullOrBlank()) input.setText(spoken)
-                            activeRecognizer?.destroy()
-                            activeRecognizer = null
-                            engineStatus.text = "本机语音识别完成"
-                        }
-                        override fun onPartialResults(partialResults: Bundle?) {}
-                        override fun onEvent(eventType: Int, params: Bundle?) {}
-                        override fun onLanguageDetection(results: Bundle) {
-                            if (Build.VERSION.SDK_INT < 34) return
-                            val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
-                            val label = when {
-                                detected.startsWith("zh", ignoreCase = true) -> "中文"
-                                detected.startsWith("it", ignoreCase = true) -> "意大利语"
-                                else -> detected
-                            }
-                            val switchResult = results.getInt(
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT,
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_NOT_ATTEMPTED
-                            )
-                            val switchStatus = when (switchResult) {
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SUCCEEDED -> "（已切换）"
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SKIPPED_NO_MODEL -> "（缺少该语言模型，可能无法切换）"
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_FAILED -> "（切换失败）"
-                                else -> ""
-                            }
-                            engineStatus.text = "自动中意语音识别：$label$switchStatus"
-                        }
-                    })
-                    startListening(intent)
+                activeRecognizer?.let { old ->
+                    runCatching { old.cancel() }
+                    runCatching { old.destroy() }
                 }
+                val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                activeRecognizer = recognizer
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    private fun isCurrentSession(): Boolean =
+                        !activityDestroyed && asrActivityForeground && systemSpeechSessionId == sessionId
+
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        if (isCurrentSession()) {
+                            engineStatus.text = if (autoSwitchRequested) {
+                                "正在使用本机语音识别，尝试自动切换中文/意大利语…"
+                            } else {
+                                "正在使用本机语音识别…"
+                            }
+                        }
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {
+                        if (isCurrentSession()) engineStatus.text = "正在识别语音…"
+                    }
+                    override fun onError(error: Int) {
+                        if (!isCurrentSession()) return
+                        if (activeRecognizer === recognizer) activeRecognizer = null
+                        runCatching { recognizer.destroy() }
+                        dictationButton.isEnabled = true
+                        setDictationButtonState("🎙")
+                        engineStatus.text = "语音识别结束（错误代码：$error），可以再次点击麦克风重试。"
+                    }
+                    override fun onResults(results: Bundle?) {
+                        if (!isCurrentSession()) return
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!spoken.isNullOrBlank()) {
+                            input.setText(spoken)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "语音已转为文字，请检查后点击发送。"
+                        } else {
+                            engineStatus.text = "没有识别到清晰语音，请再试一次。"
+                        }
+                        if (activeRecognizer === recognizer) activeRecognizer = null
+                        dictationButton.isEnabled = true
+                        setDictationButtonState("🎙")
+                        runCatching { recognizer.destroy() }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onLanguageDetection(results: Bundle) {
+                        if (!isCurrentSession() || Build.VERSION.SDK_INT < 34) return
+                        val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
+                        val label = when {
+                            detected.startsWith("zh", ignoreCase = true) -> "中文"
+                            detected.startsWith("it", ignoreCase = true) -> "意大利语"
+                            else -> detected
+                        }
+                        val switchResult = results.getInt(
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT,
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_NOT_ATTEMPTED
+                        )
+                        val switchStatus = when (switchResult) {
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SUCCEEDED -> "（已切换）"
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SKIPPED_NO_MODEL -> "（缺少该语言模型，可能无法切换）"
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_FAILED -> "（切换失败）"
+                            else -> ""
+                        }
+                        engineStatus.text = "自动中意语音识别：$label$switchStatus"
+                    }
+                })
+                recognizer.startListening(intent)
+                dictationButton.isEnabled = true
+                setDictationButtonState("■")
+                engineStatus.text = "正在监听；识别结束后只填入输入框，不会自动发送。"
             } else {
+                dictationButton.isEnabled = false
+                setDictationButtonState("…")
                 startActivityForResult(intent, SPEECH_REQUEST)
-                addViewMessage("设备没有可用的离线识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
+                addViewMessage("设备没有可用的本机识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
             }
         } catch (_: Exception) {
-            activeRecognizer?.destroy()
-            activeRecognizer = null
+            if (systemSpeechSessionId == sessionId) {
+                activeRecognizer?.let { runCatching { it.destroy() } }
+                activeRecognizer = null
+            }
+            dictationButton.isEnabled = true
+            setDictationButtonState("🎙")
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                startOfflineAsrRecording()
-            } else {
-                addViewMessage("需要麦克风权限才能使用离线语音输入。", false)
-                asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+        // A permission result can arrive after this Activity has started teardown.
+        // Never touch views or restart a workflow on a destroyed instance.
+        if (activityDestroyed) {
+            voiceConversationTurnActive = false
+            voiceConversationAwaitingReply = false
+            return
+        }
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            OFFLINE_ASR_PERMISSION_REQUEST -> {
+                if (MicrophonePermissionPolicy.shouldResumeOfflineVoice(
+                        granted = granted,
+                        voiceConversationActive = voiceConversationTurnActive,
+                        activityForeground = asrActivityForeground,
+                        activityDestroyed = activityDestroyed
+                    )
+                ) {
+                    startOfflineAsrRecording()
+                } else {
+                    if (!granted) {
+                        addViewMessage("需要麦克风权限才能使用离线语音对话。", false)
+                        asrStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                    } else {
+                        asrStatus.text = "语音对话已取消，未启动录音。"
+                    }
+                    updateVoiceStatusFromAsr()
+                    finishVoiceConversationTurn()
+                }
+            }
+            SYSTEM_SPEECH_PERMISSION_REQUEST -> {
+                if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
+                        granted = granted,
+                        activityForeground = asrActivityForeground,
+                        activityDestroyed = activityDestroyed
+                    )
+                ) {
+                    startSpeechInput()
+                } else if (!granted && !activityDestroyed) {
+                    addViewMessage("需要麦克风权限才能使用语音输入。", false)
+                    engineStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                }
             }
         }
     }
@@ -4544,6 +8443,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .coerceIn(60_000L, 300_000L)
         mainHandler.postDelayed(timeoutRunnable, timeoutMs)
         try {
+            var failedUtterances = 0
             valid.forEachIndexed { index, (text, languageTag) ->
                 val id = completions[index].first
                 val parameters = Bundle().apply {
@@ -4552,10 +8452,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                 val result = tts?.speak(text, mode, parameters, id) ?: TextToSpeech.ERROR
                 if (result == TextToSpeech.ERROR) {
+                    failedUtterances++
                     pendingManualTtsCompletions.remove(id)?.invoke()
                 }
             }
-            engineStatus.text = status
+            engineStatus.text = if (failedUtterances > 0) {
+                "系统语音无法启动（$failedUtterances 个句段失败）。请在手机设置中检查或安装中文/意大利语语音数据。"
+            } else status
         } catch (error: Throwable) {
             mainHandler.removeCallbacks(timeoutRunnable)
             runCatching { tts?.stop() }
@@ -4584,6 +8487,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val requiresBatch = segments.size > 1 || segments.map { it.language }.distinct().size > 1
         val playbackEpoch = streamEpoch
+        val playbackGenerationId = nativeSpeechGenerationId
 
         if (requiresBatch) {
             val profilesReady = nativeTtsReady && segments.all {
@@ -4625,15 +8529,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     val languageCode = if (profile == "zh") "cmn" else "it"
                                     val audio = try {
                                         NativeVoiceEngine.nativeGenerateSpeech(
-                                            segment.text, embedding, languageCode
+                                            segment.text, embedding, languageCode, playbackGenerationId
                                         ) ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                                     } finally {
                                         embedding.fill(0f)
                                     }
-                                    if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                                    if (playbackEpoch == streamEpoch) {
-                                        playClonedAudio(audio, expectedEpoch = playbackEpoch)
-                                    } else {
+                                    try {
+                                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                                        if (playbackEpoch == streamEpoch) {
+                                            playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                                        }
+                                    } finally {
+                                        // Wipe generated PCM even when AudioTrack playback throws.
                                         audio.fill(0f)
                                     }
                                 } catch (error: Throwable) {
@@ -4721,15 +8628,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         val languageCode = if (profile == "zh") "cmn" else "it"
                         val audio = try {
-                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode)
+                            NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode, playbackGenerationId)
                                 ?: throw IllegalStateException("ZONOS3 没有返回有效音频。")
                         } finally {
                             embedding.fill(0f)
                         }
-                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
-                        if (playbackEpoch == streamEpoch) {
-                            playClonedAudio(audio, expectedEpoch = playbackEpoch)
-                        } else {
+                        try {
+                            if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                            if (playbackEpoch == streamEpoch) {
+                                playClonedAudio(audio, expectedEpoch = playbackEpoch)
+                            }
+                        } finally {
+                            // Wipe generated PCM even when AudioTrack playback throws.
                             audio.fill(0f)
                         }
                         runOnUiThread {
@@ -4867,6 +8777,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         ) {
                             Thread.sleep(8L)
                         }
+                        val playbackTimedOut = AudioPlaybackWaitPolicy.shouldStopAfterDeadline(
+                            deadlineReached = SystemClock.elapsedRealtime() >= deadline,
+                            playbackEpoch = playbackEpoch,
+                            currentEpoch = streamEpoch,
+                            isPlaying = track.playState == AudioTrack.PLAYSTATE_PLAYING,
+                            playbackHeadPosition = track.playbackHeadPosition.toLong(),
+                            targetHeadPosition = targetHead
+                        )
+                        if (playbackTimedOut) {
+                            // Do not open the next microphone turn while this track
+                            // may still contain PCM from the previous response.
+                            runCatching { track.pause() }
+                            runCatching { track.flush() }
+                            throw IllegalStateException("语音播放超时，已停止剩余音频。")
+                        }
                     }
                 }
             } finally {
@@ -4900,7 +8825,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ttsDecoderIntegrity = ModelIntegrityCache(decoder, TtsModelStore.decoder.sha256)
         val sourcePins = listOf(
             MODEL_SOURCE_REVISION.take(8) to EXPECTED_SHA256,
-            "asr-models" to OfflineAsrModelManager.CHECKSUM_MANIFEST_SHA256,
+            "asr-models" to "dynamic",
             SPEAKER_ENCODER_SOURCE_REVISION.take(8) to SPEAKER_ENCODER_SHA256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.backbone.sha256,
             TtsModelStore.SOURCE_REVISION.take(8) to TtsModelStore.decoder.sha256
@@ -4949,18 +8874,115 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ).label
             val (revision, expectedSha) = sourcePins[index]
             val shaLabel = if (index == 1) "清单SHA" else "SHA"
-            "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel ${expectedSha.take(8)}"
+            val shaValue = if (index == 1) "自动获取" else expectedSha.take(8)
+            "$name · $state · ${bytes / (1024L * 1024L)} MB · $revision · $shaLabel $shaValue"
         }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("本地模型管理（可用空间：${available} MB）")
-            .setItems(labels) { _, which ->
-                val (name, file) = entries[which]
-                if (isManagedModelTransferActive(which)) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(10))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
+        }
+        header.addView(TextView(this).apply {
+            text = "MODEL LIBRARY  ·  离线模型"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(0xFFD8EDE2.toInt())
+        })
+        header.addView(TextView(this).apply {
+            text = "模型管理"
+            textSize = 22f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        header.addView(TextView(this).apply {
+            text = "可用空间  ${available} MB  ·  点击模型查看下载或删除操作"
+            textSize = 12f
+            setTextColor(0xFFE4F1EA.toInt())
+        })
+        panel.addView(header)
+        entries.forEachIndexed { index, (name, file) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = dp(17).toFloat()
+                    setStroke(dp(1), 0xFFDDE9E1.toInt())
+                }
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+            }
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(TextView(this).apply {
+                text = name
+                textSize = 14f
+                setTextColor(0xFF244B39.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val status = labels[index].substringAfter(" · ").substringBefore(" · ")
+            val statusColor = when {
+                status == "已校验" -> 0xFF246A51.toInt()
+                status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
+                    0xFF8A5A12.toInt()
+                status == "未安装" -> 0xFF718078.toInt()
+                else -> 0xFF9A4B3D.toInt()
+            }
+            val statusBackground = when {
+                status == "已校验" -> 0xFFE4F0E8.toInt()
+                status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
+                    0xFFFFF1D6.toInt()
+                status == "未安装" -> 0xFFEDF1EE.toInt()
+                else -> 0xFFFCEBE8.toInt()
+            }
+            titleRow.addView(TextView(this).apply {
+                text = status
+                textSize = 10f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(statusColor)
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(statusBackground)
+                    cornerRadius = dp(20).toFloat()
+                }
+            })
+            card.addView(titleRow)
+            card.addView(TextView(this).apply {
+                text = labels[index].substringAfter(" · ").substringAfter(" · ")
+                textSize = 11f
+                setTextColor(0xFF718078.toInt())
+                setPadding(0, dp(6), 0, dp(3))
+            })
+            card.addView(TextView(this).apply {
+                text = if (isManagedModelTransferActive(index)) "点按管理下载任务  ›"
+                    else if (file.exists()) "已安装文件 · 点按可管理  ›"
+                    else "尚未安装 · 点按查看  ›"
+                textSize = 11f
+                setTextColor(0xFF47705A.toInt())
+                setPadding(0, dp(5), 0, 0)
+            })
+            card.setOnClickListener {
+                if (isManagedModelTransferActive(index)) {
                     AlertDialog.Builder(this)
                         .setTitle("取消${name}下载？")
                         .setMessage("取消后，已完成校验的其他模型不会受影响。离线 Whisper 会保留可验证的部分下载数据，之后可以继续。")
                         .setNegativeButton("继续下载", null)
-                        .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(which, name) }
+                        .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(index, name) }
                         .show()
                 } else if (!file.exists()) {
                     engineStatus.text = "$name 尚未安装，无需删除。"
@@ -4969,12 +8991,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setTitle("删除$name？")
                         .setMessage("删除后不会影响加密记忆和声音档案；需要时可以重新下载模型。")
                         .setNegativeButton("取消", null)
-                        .setPositiveButton("删除") { _, _ -> deleteManagedModel(which, file, name) }
+                        .setPositiveButton("删除") { _, _ -> deleteManagedModel(index, file, name) }
                         .show()
                 }
             }
+            panel.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(9) })
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
             .setNegativeButton("关闭", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     private fun isManagedModelTransferActive(index: Int): Boolean = when (index) {
@@ -5025,6 +9062,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         "下载离线识别模型"
                     }
+                    asrCancelButton.visibility = View.GONE
+                    asrCancelButton.isEnabled = true
+                    asrCancelButton.text = "取消下载"
                     asrStatus.text = "已取消等待设备资源的安装请求。"
                 }
             }
@@ -5078,12 +9118,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除模型。"
             return
         }
-        fun deleteOnWorker(release: () -> Unit = {}) {
+        fun deleteOnWorker(release: () -> Boolean = { true }) {
             try {
                 verifyExecutor.execute {
                     val deleted = try {
-                        release()
-                        if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete()
+                        // Never remove model files while a native runtime may still
+                        // hold them. A failed release must leave the files untouched.
+                        release() && (if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete())
                     } catch (_: Throwable) { false } finally {
                         deleteLease.close()
                     }
@@ -5225,56 +9266,598 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putBoolean("tts_auto_load_pending", false).apply()
                 verifiedTtsAssetIds.remove(if (index == 3) "backbone" else "decoder")
                 deleteOnWorker {
-                    if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeUnloadTtsRuntime() }
-                    nativeTtsReady = false
+                    val released = !nativeTtsReady || runCatching {
+                        if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                            throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                        }
+                        NativeVoiceEngine.nativeUnloadTtsRuntime()
+                        true
+                    }.getOrDefault(false)
+                    if (released) nativeTtsReady = false
+                    released
                 }
             }
         }
     }
 
-    private fun showDevicePerformanceDiagnostics() {
-        val pssMb = android.os.Debug.getPss() / 1024.0
-        val nativeHeapMb = android.os.Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
-        val runtime = Runtime.getRuntime()
-        val heapUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024.0 * 1024.0)
-        val heapMaxMb = runtime.maxMemory() / (1024.0 * 1024.0)
+    private fun captureModelDeviceSnapshot(): ModelDeviceSnapshot {
         val memoryInfo = android.app.ActivityManager.MemoryInfo()
         (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
-        val systemAvailableMb = memoryInfo.availMem / (1024.0 * 1024.0)
-        val scheduler = AppWorkGate.diagnosticsSnapshot()
-        val activeTask = scheduler.activeTask?.name ?: "空闲"
-        val queuedTasks = scheduler.pendingCount
-        val leaseAgeSeconds = scheduler.activeLeaseAgeMs / 1000L
-        val oldestWaitSeconds = scheduler.oldestPendingWaitMs / 1000L
-        val schedulerWarning = if (scheduler.activeTask != null && scheduler.activeLeaseAgeMs >= 120_000L) {
-            "；警告：当前租约已持续超过 120 秒，请检查对应任务是否仍在运行"
-        } else ""
         val thermal = if (Build.VERSION.SDK_INT >= 29) {
-            val power = getSystemService(android.os.PowerManager::class.java)
-            when (power.currentThermalStatus) {
-                android.os.PowerManager.THERMAL_STATUS_NONE -> "正常"
-                android.os.PowerManager.THERMAL_STATUS_LIGHT -> "轻微"
-                android.os.PowerManager.THERMAL_STATUS_MODERATE -> "中等"
-                android.os.PowerManager.THERMAL_STATUS_SEVERE -> "严重"
-                android.os.PowerManager.THERMAL_STATUS_CRITICAL -> "临界"
-                android.os.PowerManager.THERMAL_STATUS_EMERGENCY -> "紧急"
-                android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "系统热关机"
-                else -> "未知"
-            }
-        } else "系统版本不提供热状态"
-        val report = "进程 PSS：%.1f MB\nNative Heap：%.1f MB\nJava 堆：%.1f / %.1f MB\n系统可用内存：%.1f MB（低内存：%s）\n资源任务：%s（已持有 %d 秒；等待 %d 个，最久 %d 秒，首位 %s）%s\n系统热状态：%s\n本地聊天模型：%s\n离线 ASR：%s\n原生 TTS：%s".format(
-            Locale.ROOT, pssMb, nativeHeapMb, heapUsedMb, heapMaxMb, systemAvailableMb,
-            if (memoryInfo.lowMemory) "是" else "否", activeTask, leaseAgeSeconds, queuedTasks,
-            oldestWaitSeconds, scheduler.oldestPendingTask?.name ?: "无", schedulerWarning, thermal,
-            if (localEngine.isReady) "已加载" else "未加载",
-            if (asrEngine != null) "已加载" else "未加载",
-            if (nativeTtsReady) "已加载" else "未加载"
+            runCatching {
+                getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: -1
+            }.getOrDefault(-1)
+        } else -1
+        return ModelDeviceSnapshot(
+            processPssMb = (android.os.Debug.getPss() / 1024).toInt(),
+            availableMemoryMb = (memoryInfo.availMem / (1024L * 1024L)).toInt(),
+            lowMemory = memoryInfo.lowMemory,
+            thermalStatus = thermal,
+            chatResident = ::localEngine.isInitialized && localEngine.isReady,
+            asrResident = asrEngine != null,
+            ttsResident = nativeTtsReady
         )
-        AlertDialog.Builder(this)
-            .setTitle("设备性能快照")
-            .setMessage(report + "\n\n这是瞬时快照，不是长时间 CPU/功耗测试。")
-            .setPositiveButton("关闭", null)
-            .show()
+    }
+
+    @Volatile private var lastModelPerformanceReport: String? = null
+    @Volatile private var lastModelPerformanceAt: Long = 0L
+    private val modelPerformancePrefs by lazy {
+        getSharedPreferences("model_performance", Context.MODE_PRIVATE)
+    }
+
+    private fun restoreLastModelPerformanceReport() {
+        if (lastModelPerformanceReport == null) {
+            lastModelPerformanceReport = modelPerformancePrefs.getString("last_report", null)
+            lastModelPerformanceAt = modelPerformancePrefs.getLong("completed_at", 0L)
+        }
+    }
+
+    private fun persistModelPerformanceReport(
+        report: String,
+        asrPassed: Boolean? = null,
+        ttsPassed: Boolean? = null,
+        snapshot: ModelDeviceSnapshot? = null,
+        asrLoadMs: Long? = null,
+        asrInferenceMs: Long? = null,
+        ttsLoadMs: Long? = null
+    ) {
+        val completedAt = System.currentTimeMillis()
+        lastModelPerformanceAt = completedAt
+        lastModelPerformanceReport = report
+        val editor = modelPerformancePrefs.edit()
+            .putString("last_report", report)
+            .putLong("completed_at", completedAt)
+        if (asrPassed == null) editor.remove("asr_passed")
+        else editor.putBoolean("asr_passed", asrPassed)
+        if (ttsPassed == null) editor.remove("tts_passed")
+        else editor.putBoolean("tts_passed", ttsPassed)
+        if (snapshot == null) {
+            editor.remove("available_memory_mb")
+                .remove("process_pss_mb")
+                .remove("thermal_status")
+                .remove("low_memory")
+        } else {
+            editor.putInt("available_memory_mb", snapshot.availableMemoryMb)
+                .putInt("process_pss_mb", snapshot.processPssMb)
+                .putInt("thermal_status", snapshot.thermalStatus)
+                .putBoolean("low_memory", snapshot.lowMemory)
+        }
+        if (asrLoadMs == null) editor.remove("asr_load_ms")
+        else editor.putLong("asr_load_ms", asrLoadMs)
+        if (asrInferenceMs == null) editor.remove("asr_inference_ms")
+        else editor.putLong("asr_inference_ms", asrInferenceMs)
+        if (ttsLoadMs == null) editor.remove("tts_load_ms")
+        else editor.putLong("tts_load_ms", ttsLoadMs)
+        if (!editor.commit()) {
+            lastModelPerformanceReport = report + "\n\n本次结果暂未能保存到本机；请保持页面打开并重试。"
+        }
+    }
+
+    private fun showDevicePerformanceDiagnostics() {
+        restoreLastModelPerformanceReport()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFCFEFD.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFFE1EAE5.toInt())
+            }
+            elevation = dp(2).toFloat()
+        }
+        fun label(value: String, size: Float = 13f, color: Int = 0xFF64748B.toInt()) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+            }
+        fun valueText(size: Float = 22f) = TextView(this).apply {
+            textSize = size
+            setTextColor(0xFF1F2937.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        }
+        fun addGap(parent: LinearLayout, height: Int = 10) {
+            parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(24))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(19), dp(19), dp(19), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF174B3B.toInt(), 0xFF246A51.toInt())
+            ).apply { cornerRadius = dp(23).toFloat() }
+            elevation = dp(3).toFloat()
+        }
+        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, 0xFFD4E9DE.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            letterSpacing = 0.08f
+        })
+        hero.addView(TextView(this).apply {
+            text = "设备性能与模型管理"
+            textSize = 23f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, 0xFFE0EEE7.toInt()))
+        root.addView(hero)
+        addGap(root, 16)
+
+        root.addView(label("实时状态", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
+        val memoryCard = card()
+        memoryCard.addView(label("内存压力", 13f))
+        val memoryValue = valueText(25f)
+        memoryCard.addView(memoryValue)
+        val memoryDetail = label("")
+        memoryCard.addView(memoryDetail)
+        val advanced = label("高级信息：查看应用自身内存占用", 12f, 0xFF28644F.toInt()).apply {
+            setPadding(0, dp(9), 0, 0)
+        }
+        val advancedDetail = label("", 12f)
+        advanced.setOnClickListener {
+            advancedDetail.visibility =
+                if (advancedDetail.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        memoryCard.addView(advanced)
+        memoryCard.addView(advancedDetail)
+        root.addView(memoryCard)
+
+        val metricsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val thermalCard = card()
+        thermalCard.addView(label("手机热状态"))
+        val thermalValue = valueText(20f)
+        thermalCard.addView(thermalValue)
+        val thermalNote = label("来自 Android 系统热状态接口")
+        thermalCard.addView(thermalNote)
+        metricsRow.addView(thermalCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chatCard = card()
+        chatCard.addView(label("聊天模型"))
+        val chatValue = valueText(18f)
+        chatCard.addView(chatValue)
+        chatCard.addView(label("本地对话模型驻留情况"))
+        metricsRow.addView(chatCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(9)
+        })
+        root.addView(metricsRow)
+
+        addGap(root, 16)
+        root.addView(label("模型驻留", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
+        val modelCard = card()
+        fun modelRow(name: String): Pair<TextView, TextView> {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(7))
+            }
+            val title = label(name, 14f, 0xFF334155.toInt())
+            val state = label("读取中", 13f, 0xFF64748B.toInt()).apply {
+                gravity = Gravity.END
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }
+            row.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(state)
+            modelCard.addView(row)
+            return title to state
+        }
+        val asrRow = modelRow("离线语音识别 · Whisper")
+        val ttsRow = modelRow("语音合成 · ZONOS3")
+        root.addView(modelCard)
+
+        addGap(root, 16)
+        root.addView(label("测试结果与运行建议", 14f, 0xFF315B49.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
+        val reportCard = card()
+        val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, 0xFF334155.toInt())
+        val reportMeta = label("", 11f, 0xFF64748B.toInt()).apply {
+            setPadding(0, dp(9), 0, 0)
+        }
+        reportCard.addView(report)
+        reportCard.addView(reportMeta)
+        root.addView(reportCard)
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val testButton = Button(this).apply {
+            text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
+            isEnabled = !modelPerformanceTestInProgress
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
+            minHeight = dp(48)
+        }
+        val cancelButton = Button(this).apply {
+            text = "取消"
+            isAllCaps = false
+            visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCE8E6.toInt())
+            setTextColor(0xFFB42318.toInt())
+        }
+        val refreshButton = Button(this).apply {
+            text = "刷新"
+            isAllCaps = false
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
+            setTextColor(0xFF245B45.toInt())
+        }
+        buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+        buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            leftMargin = dp(6)
+        })
+        buttonRow.addView(refreshButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            leftMargin = dp(6)
+        })
+        addGap(root, 8)
+        root.addView(buttonRow)
+
+        fun renderSnapshot() {
+            val snapshot = captureModelDeviceSnapshot()
+            val memoryLabel = ModelPerformanceAdvisor.memoryLabel(snapshot)
+            memoryValue.text = memoryLabel
+            memoryValue.setTextColor(when (memoryLabel) {
+                "紧张" -> 0xFFB45309.toInt()
+                "一般" -> 0xFF9A6700.toInt()
+                else -> 0xFF18794E.toInt()
+            })
+            memoryDetail.text = "系统可用内存：%.1f GB".format(Locale.ROOT, snapshot.availableMemoryMb / 1024.0)
+            advancedDetail.text = "应用自身内存占用：约 %.0f MB（PSS）".format(Locale.ROOT, snapshot.processPssMb.toDouble())
+            thermalValue.text = ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus)
+            thermalValue.setTextColor(when {
+                snapshot.thermalStatus < 0 -> 0xFF64748B.toInt()
+                snapshot.thermalStatus >= ModelPerformanceAdvisor.THERMAL_SEVERE -> 0xFFB42318.toInt()
+                snapshot.thermalStatus == ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
+                else -> 0xFF18794E.toInt()
+            })
+            chatValue.text = if (snapshot.chatResident) "已驻留" else "未加载"
+            chatValue.setTextColor(if (snapshot.chatResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            asrRow.second.text = if (snapshot.asrResident) "● 已驻留" else "○ 未加载"
+            asrRow.second.setTextColor(if (snapshot.asrResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
+            ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            report.text = lastModelPerformanceReport
+                ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
+            reportMeta.text = if (lastModelPerformanceAt > 0L) {
+                "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
+                    " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
+            } else {
+                "测试结果会保存在本机，不会上传。"
+            }
+        }
+        renderSnapshot()
+        refreshButton.setOnClickListener { renderSnapshot() }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("设备性能与模型管理")
+            .setView(ScrollView(this).apply {
+                isFillViewport = true
+                addView(root)
+            })
+            .setNegativeButton("关闭", null)
+            .create()
+        testButton.setOnClickListener {
+            if (modelPerformanceTestInProgress) return@setOnClickListener
+            testButton.isEnabled = false
+            cancelButton.visibility = View.VISIBLE
+            cancelButton.isEnabled = true
+            testButton.text = "正在测试…"
+            report.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
+            runOneTapModelPerformanceTest { message, finished ->
+                if (activityDestroyed || !dialog.isShowing) return@runOneTapModelPerformanceTest
+                report.text = if (finished) (lastModelPerformanceReport ?: message) else message
+                renderSnapshot()
+                testButton.isEnabled = finished
+                testButton.text = if (finished) "重新测试" else "测试进行中…"
+                cancelButton.visibility = if (finished) View.GONE else View.VISIBLE
+                cancelButton.isEnabled = !finished
+            }
+        }
+        cancelButton.setOnClickListener {
+            if (modelPerformanceTestInProgress) {
+                modelPerformanceTestCancelled = true
+                cancelButton.isEnabled = false
+                cancelButton.text = "正在停止…"
+                report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
+            }
+        }
+        dialog.setOnDismissListener {
+            if (modelPerformanceTestInProgress) modelPerformanceTestCancelled = true
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(284)),
+            (resources.displayMetrics.heightPixels * 0.86f).toInt()
+        )
+    }
+
+    private fun runOneTapModelPerformanceTest(onUpdate: (String, Boolean) -> Unit) {
+        if (modelPerformanceTestInProgress) return
+        if (!::localEngine.isInitialized || !localEngine.isReady) {
+            onUpdate("请先下载并加载本地聊天模型，再进行共存测试。", true)
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            onUpdate("请先下载并安装离线 Whisper 语音识别模型，再进行共存测试。", true)
+            return
+        }
+        if (localEngine.isGenerating || asrBusy || asrRecorder.isCaptureActive() ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            backupBusy || voiceImportInProgress || voicePrepareInProgress ||
+            AppStorageCoordinator.asrModelInstallInProgress
+        ) {
+            onUpdate("当前有模型或数据任务正在运行。请等任务结束后再测试。", true)
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MODEL_LOAD)
+        if (lease == null) {
+            onUpdate("设备正在处理其他任务，请稍后再测试。", true)
+            return
+        }
+        val beforeTestSnapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canProbeAsr(beforeTestSnapshot)) {
+            lease.close()
+            onUpdate(
+                "当前系统内存余量不足或手机热状态不适合额外执行 Whisper 推理。请先关闭其他大型应用、等待手机降温后再试。",
+                true
+            )
+            return
+        }
+        modelPerformanceTestCancelled = false
+        modelPerformanceTestInProgress = true
+        nativeTtsBusy = true
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        onUpdate("测试 1/2：检查聊天模型与离线语音识别共存…", false)
+        try {
+            verifyExecutor.execute {
+                var asrPassed = false
+                var asrInferencePassed = false
+                var ttsPassed = false
+                var ttsLoadAttempted = false
+                var asrError: String? = null
+                var asrLoadMs: Long? = null
+                var asrInferenceMs: Long? = null
+                var ttsLoadMs: Long? = null
+                var ttsNote = "未测试语音合成。"
+                try {
+                    try {
+                    mainHandler.post {
+                        if (!activityDestroyed) onUpdate("测试 1/2：正在加载并确认 Whisper 识别引擎…", false)
+                    }
+                    if (asrEngine == null) {
+                        val files = asrModelManager.installedModel()
+                            ?: throw IllegalStateException("离线识别模型校验失败，请重新安装。")
+                        val asrLoadStartedAt = System.nanoTime()
+                        val candidate = OfflineWhisperEngine(files, numThreads = 4)
+                        asrLoadMs = (System.nanoTime() - asrLoadStartedAt) / 1_000_000L
+                        synchronized(asrEngineLock) {
+                            if (asrEngine == null) asrEngine = candidate else candidate.close()
+                        }
+                        refreshAsrRuntimeStatus()
+                    }
+                    asrPassed = asrEngine != null && localEngine.isReady
+                } catch (error: Throwable) {
+                    asrError = error.message ?: error.javaClass.simpleName
+                }
+                var afterAsr = captureModelDeviceSnapshot()
+                if (asrPassed) {
+                    var probeSamples: FloatArray? = null
+                    try {
+                        mainHandler.post {
+                            if (!activityDestroyed) onUpdate("测试 1/2：正在执行一次本地合成信号识别，检查真实 Whisper 推理…", false)
+                        }
+                        val recognizer = synchronized(asrEngineLock) { asrEngine }
+                            ?: throw IllegalStateException("Whisper 引擎未能保持驻留。")
+                        val samples = ModelPerformanceProbeAudio.syntheticAsrProbeSamples()
+                        probeSamples = samples
+                        check(OfflineSpeechChunker.splitRanges(samples).isNotEmpty()) {
+                            "合成测试信号未通过语音片段检测。"
+                        }
+                        val result = recognizer.transcribe(
+                            samples,
+                            SpeechRecognitionMode.ITALIAN,
+                            isCancelled = { modelPerformanceTestCancelled || activityDestroyed }
+                        )
+                        asrInferenceMs = result.elapsedMs
+                        // The recognized text is deliberately discarded: this is
+                        // an inference/runtime probe, not an accuracy or language test.
+                        asrInferencePassed = true
+                    } catch (error: Throwable) {
+                        asrError = error.message ?: error.javaClass.simpleName
+                        if (error is OutOfMemoryError) {
+                            asrPassed = false
+                            closeAsrEngineSynchronously()
+                        }
+                    } finally {
+                        probeSamples?.fill(0.0f)
+                    }
+                }
+                afterAsr = captureModelDeviceSnapshot()
+                mainHandler.post {
+                    if (!activityDestroyed) onUpdate(
+                        if (asrPassed && asrInferencePassed) {
+                            "测试 1/2 完成：聊天与 Whisper 同时驻留，且真实推理调用成功。"
+                        } else {
+                            "测试 1/2 未通过：模型驻留或 Whisper 推理未能完成。"
+                        },
+                        false
+                    )
+                }
+                if (modelPerformanceTestCancelled) {
+                    ttsNote = "测试已取消，未继续三模型测试。"
+                } else if (asrPassed && asrInferencePassed) {
+                    val backbone = TtsModelStore.file(this, TtsModelStore.backbone)
+                    val decoder = TtsModelStore.file(this, TtsModelStore.decoder)
+                    ttsNote = when {
+                        !backbone.isFile || !decoder.isFile ->
+                            "语音合成模型文件尚未完整安装，已跳过三模型测试。"
+                        !ModelPerformanceAdvisor.canProbeTts(afterAsr) ->
+                            "为避免内存不足或手机过热，已跳过高负载语音合成测试。"
+                        else -> "正在检查三模型共存…"
+                    }
+                    if (ttsNote != "正在检查三模型共存…") {
+                        mainHandler.post {
+                            if (!activityDestroyed) onUpdate("测试 2/2：三模型测试已跳过。$ttsNote", false)
+                        }
+                    }
+                    if (ttsNote == "正在检查三模型共存…") {
+                        try {
+                            if (!TtsModelStore.isValid(backbone, TtsModelStore.backbone) ||
+                                !TtsModelStore.isValid(decoder, TtsModelStore.decoder)
+                            ) throw IllegalStateException("语音合成模型文件未通过完整性校验。")
+                            if (nativeTtsReady) {
+                                val alreadyResident = captureModelDeviceSnapshot()
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(alreadyResident)
+                                ttsNote = if (ttsPassed) {
+                                    "语音合成原本已驻留，三种模型均驻留且内存/温度余量通过。"
+                                } else {
+                                    "语音合成已驻留，但三模型未全部驻留或当前内存/温度余量不足。"
+                                }
+                            } else {
+                                mainHandler.post {
+                                    if (!activityDestroyed) onUpdate("测试 2/2：聊天、语音识别已驻留，正在安全检查语音合成…", false)
+                                }
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                                }
+                                ttsLoadAttempted = true
+                                val ttsLoadStartedAt = System.nanoTime()
+                                val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                    backbone.absolutePath, decoder.absolutePath
+                                )
+                                if (modelPerformanceTestCancelled || activityDestroyed) {
+                                    throw InterruptedException("用户已取消测试。")
+                                }
+                                if (!loaded) {
+                                    throw IllegalStateException(
+                                        runCatching { NativeVoiceEngine.nativeGetTtsLoadError() }
+                                            .getOrNull()?.takeIf { it.isNotBlank() }
+                                            ?: "语音合成运行时加载失败。"
+                                    )
+                                }
+                                ttsLoadMs = (System.nanoTime() - ttsLoadStartedAt) / 1_000_000L
+                                nativeTtsReady = true
+                                val duringThree = captureModelDeviceSnapshot()
+                                ttsPassed = ModelPerformanceAdvisor.canKeepThreeRuntimesResident(duringThree)
+                                ttsNote = if (ttsPassed) {
+                                    "三模型加载成功，测试期间内存和温度仍在可接受范围。"
+                                } else {
+                                    "三模型虽然加载成功，但内存余量或温度不理想，不建议同时常驻。"
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            ttsNote = "三模型测试未通过：" + (error.message ?: error.javaClass.simpleName)
+                        } finally {
+                            if (ttsLoadAttempted) {
+                                val released = runCatching {
+                                    NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                }.isSuccess
+                                nativeTtsReady = !released
+                                if (!released) {
+                                    ttsPassed = false
+                                    ttsNote += " 原生运行时未能确认释放，应用将保留已驻留状态并停止后续压力测试。"
+                                }
+                                ttsLoadAttempted = false
+                            }
+                        }
+                    }
+                }
+                if (modelPerformanceTestCancelled) {
+                    ttsPassed = false
+                    ttsNote = "测试已取消，未继续或未完成三模型检查。"
+                } else if (!asrPassed || !asrInferencePassed) {
+                    ttsNote = "Whisper 推理阶段未通过，已跳过三模型测试。"
+                }
+                afterAsr = captureModelDeviceSnapshot()
+                val recommendation = ModelPerformanceAdvisor.recommendation(
+                    afterAsr, asrPassed && asrInferencePassed, ttsPassed
+                )
+                val report = buildString {
+                    append("测试结果\n")
+                    append("聊天 + Whisper 驻留：").append(if (asrPassed) "成功" else "未通过").append('\n')
+                    append("Whisper 合成信号推理：").append(
+                        if (asrInferencePassed) "调用成功"
+                        else if (modelPerformanceTestCancelled) "用户取消"
+                        else "未通过或未执行"
+                    ).append('\n')
+                    if (asrError != null) append("识别模型原因：").append(asrError).append('\n')
+                    append("三模型测试：").append(ttsNote).append('\n')
+                    append("Whisper 本轮初始化耗时：").append(asrLoadMs?.let { "$it ms" } ?: if (asrPassed) "测试前已驻留" else "未完成").append('\n')
+                    append("Whisper 合成信号推理耗时：").append(asrInferenceMs?.let { "$it ms" } ?: "未完成").append('\n')
+                    append("ZONOS3 本轮加载耗时：").append(ttsLoadMs?.let { "$it ms" } ?: if (ttsPassed) "测试前已驻留" else "未加载或已跳过").append("\n\n")
+                    append("应用 PSS：").append(beforeTestSnapshot.processPssMb).append(" → ").append(afterAsr.processPssMb)
+                        .append(" MB（变化 ").append(afterAsr.processPssMb - beforeTestSnapshot.processPssMb).append(" MB）\n")
+                    append("系统可用内存：%.1f GB → %.1f GB".format(Locale.ROOT,
+                        beforeTestSnapshot.availableMemoryMb / 1024.0, afterAsr.availableMemoryMb / 1024.0))
+                    append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
+                    append("\n\n建议：").append(recommendation)
+                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；TTS 阶段只验证模型加载共存，不执行语音生成。结果不代表 30 分钟稳定性或持续性能已通过。")
+                }
+                persistModelPerformanceReport(
+                    report = report,
+                    asrPassed = asrPassed && asrInferencePassed,
+                    ttsPassed = ttsPassed,
+                    snapshot = afterAsr,
+                    asrLoadMs = asrLoadMs,
+                    asrInferenceMs = asrInferenceMs,
+                    ttsLoadMs = ttsLoadMs
+                )
+                    } catch (error: Throwable) {
+                        persistModelPerformanceReport(
+                            "性能测试中断：" + (error.message ?: error.javaClass.simpleName) +
+                                "\n建议先使用聊天模型 + 语音识别的平衡模式。"
+                        )
+                    } finally {
+                    lease.close()
+                    nativeTtsBusy = false
+                    modelPerformanceTestInProgress = false
+                    modelPerformanceTestCancelled = false
+                    mainHandler.post {
+                        if (!activityDestroyed) {
+                            onUpdate(lastModelPerformanceReport ?: "性能测试已结束，请查看测试建议。", true)
+                        }
+                    }
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            lease.close()
+            nativeTtsBusy = false
+            modelPerformanceTestInProgress = false
+            onUpdate("无法启动性能测试任务，请稍后重试。", true)
+        }
     }
 
     private fun showPortableBackupMenu() {
@@ -5315,8 +9898,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (restoring) "输入备份密码" else "设置备份密码")
             .setMessage(
-                if (restoring) "恢复会替换本机现有对话记忆、词汇本和三种声音档案。请先确认你选择的是正确的备份文件。密码不会上传或保存在应用中。"
-                else "备份包含对话记忆、词汇本和三种声音档案，不包含大型模型文件。密码不会上传或保存在应用中；忘记密码将无法恢复备份。"
+                if (restoring) "恢复会合并词汇本、课程掌握进度、六阶段教学开始与完成记录、课程测验错题和学习计划；不会覆盖本机对话记忆、个人事实或本地声音档案。旧版包含对话或声音文件的备份不再支持导入。密码不会上传或保存在应用中。"
+                else "备份包含词汇本、课程掌握进度、六阶段教学开始与完成记录、课程测验错题和学习计划；不包含对话记录、个人事实、自动摘要、ASR 转写、声音样本、处理后音频或说话人特征。密码不会上传或保存在应用中；忘记密码将无法恢复备份。"
             )
             .setView(layout)
             .setNegativeButton("取消", null)
@@ -5365,6 +9948,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TUTOR_CAMERA_CAPTURE_REQUEST) {
+            val capturedFile = pendingTutorCameraFile
+            pendingTutorCameraFile = null
+            if (resultCode == RESULT_OK && capturedFile != null && capturedFile.isFile && capturedFile.length() > 0L) {
+                val capturedUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", capturedFile)
+                prepareTutorImage(capturedUri, capturedFile)
+            } else {
+                capturedFile?.delete()
+                tutorImageButton.isEnabled = true
+                if (pendingTutorImage == null) tutorImageButton.text = "📷 识别图片"
+                engineStatus.text = "已取消拍摄，未保存照片。"
+            }
+            return
+        }
+        if (requestCode == TUTOR_IMAGE_PICK_REQUEST) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                prepareTutorImage(data.data!!)
+            } else {
+                tutorImageButton.isEnabled = true
+                if (pendingTutorImage == null) tutorImageButton.text = "📷 识别图片"
+            }
+            return
+        }
         if (requestCode == VOICE_AUDIO_PICK_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let { importVoiceAudio(it, selectedVoiceLanguage) }
             return
@@ -5405,7 +10011,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         val count = input.read(buffer)
                                         if (count < 0) break
                                         total += count
-                                        require(total <= 512L * 1024L * 1024L) { "备份文件超过 512 MB。" }
+                                        require(total <= 12L * 1024L * 1024L) { "备份文件超过 12 MB。" }
                                         output.write(buffer, 0, count)
                                     }
                                     output.fd.sync()
@@ -5431,7 +10037,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     result.fold(
                         onSuccess = { _ ->
                             if (restoring) {
-                                engineStatus.text = "备份恢复成功。记忆和声音档案已重新加密并保存到本机。"
+                                engineStatus.text = "学习进度恢复成功。本机对话记忆和声音档案保持不变。"
                             } else {
                                 engineStatus.text = "加密备份已创建。请妥善保管备份文件和密码。"
                             }
@@ -5452,14 +10058,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (requestCode == SPEECH_REQUEST && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) input.setText(spoken)
+        if (requestCode == SPEECH_REQUEST) {
+            dictationButton.isEnabled = true
+            setDictationButtonState("🎙")
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    input.setText(spoken)
+                    input.setSelection(input.text.length)
+                    engineStatus.text = "语音已转为文字，请检查后点击发送。"
+                }
+            }
         }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
+            // Keep system TTS and the native AudioTrack speech path on the same
+            // media/speech routing semantics (Bluetooth, wired and device output).
+            val speechAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val audioAttributesResult = tts?.setAudioAttributes(speechAttributes)
+                ?: TextToSpeech.ERROR
+            if (audioAttributesResult == TextToSpeech.ERROR) {
+                if (::engineStatus.isInitialized) {
+                    engineStatus.text = "系统语音音频路由配置失败，将使用系统默认音频属性。"
+                }
+            }
             tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
@@ -5482,20 +10109,75 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             })
+        } else {
+            if (::engineStatus.isInitialized) {
+                engineStatus.text = "Android 系统语音初始化失败。请检查系统文字转语音引擎及已安装的中文/意大利语语音数据。"
+            }
         }
     }
 
     override fun onStop() {
+        if (chatDraftWritePending && ::input.isInitialized && ::memoryStore.isInitialized) {
+            mainHandler.removeCallbacks(chatDraftPersistRunnable)
+            chatDraftWritePending = false
+            val draft = input.text.toString()
+            // Keep lifecycle callbacks non-blocking; the process-wide serial worker
+            // orders this flush before the next Activity's initial history read.
+            runCatching { memoryExecutor.execute({ memoryStore.setPendingChatDraft(draft) }) { } }
+        }
         mainHandler.removeCallbacks(automaticSummaryRunnable)
         mainHandler.removeCallbacks(progressCheck)
         mainHandler.removeCallbacks(downloadStatusRunnable)
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
+        // Chat streams and memory preparation share one lifecycle. Cancel all active
+        // providers on backgrounding so no provider continues after speech epochs
+        // are invalidated, and so partial replies follow the same persistence path.
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // Invalidate callbacks before cancelling the recognizer so late results from
+        // a backgrounded session cannot overwrite a newer draft in the composer.
+        systemSpeechSessionId += 1
+        if (::dictationButton.isInitialized) {
+            dictationButton.isEnabled = true
+            setDictationButtonState("🎙")
+        }
+        // The lightweight Android SpeechRecognizer path owns a separate microphone
+        // session from OfflineAsrRecorder. Stop and destroy it as soon as this
+        // Activity leaves the foreground; otherwise it can keep listening behind
+        // another screen even though the offline recorder was correctly stopped.
+        activeRecognizer?.let { recognizer ->
+            runCatching { recognizer.cancel() }
+            runCatching { recognizer.destroy() }
+        }
+        activeRecognizer = null
+        // Do not let an OCR completion callback auto-send an AI request after the
+        // user has left the screen. The worker may finish, but its ownership is
+        // invalidated and the next foreground send can safely retry OCR.
+        if (tutorOcrInProgress) invalidateTutorOcrState()
         asrCancelled = true
+        // A queued ZONOS3 load must not occupy the process-wide gate while the
+        // Activity is stopped. Keep its persisted auto-load intent for onResume.
+        pendingTtsModelLoadRequest?.cancel()
+        pendingTtsModelLoadRequest = null
+        val chatWorkActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
+            chatContextPreparationInProgress ||
+            (activeChatLease != null && !memorySendInProgress) ||
+            (localEngine.isGenerating && !automaticSummaryInProgress) ||
+            cloudflareWorkersAiClient.isGenerating ||
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+        if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
+        else stopSpeechOutputForBackground()
+        finishVoiceConversationTurn()
+        // Do not let a queued model installation acquire the exclusive device
+        // lease after the Activity moves to the background. The grant callback
+        // also checks foreground state for the grant-to-main-thread race.
+        pendingAsrInstallRequest?.let { request ->
+            if (request.isPending) request.cancel()
+        }
+        pendingAsrInstallRequest = null
         // A queued request must not acquire the microphone after the Activity
         // moves to the background. Handle both still-pending requests and the
         // narrow grant-to-main-thread handoff window.
@@ -5540,7 +10222,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         asrActivityForeground = true
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
-            speechInputButton.text = "🎙 离线识别"
+            speechInputButton.text = "◉ 语音聊天"
         }
         if (activeDownloadId >= 0L) mainHandler.post(progressCheck)
         if (activeSpeakerEncoderDownloadId >= 0L || activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L) {
@@ -5548,6 +10230,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             mainHandler.post(downloadStatusRunnable)
         }
         refreshRestoredConversationIfNeeded()
+        if (initialMemoryLoaded && AppStorageCoordinator.conversationGeneration > lastSeenConversationRevision) {
+            pendingConversationRefresh = true
+            refreshConversationHistoryIfNeeded()
+        }
         if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
             verifyDownloadedSpeakerEncoder()
         }
@@ -5602,6 +10288,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        refreshAsrRuntimeStatus()
         scheduleAutomaticSummary()
     }
 
@@ -5625,6 +10312,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun onConversationHistoryChanged() {
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed) return
+        if (!initialMemoryLoaded) {
+            loadInitialMemoryContext()
+            return
+        }
+        if (AppStorageCoordinator.conversationGeneration <= lastSeenConversationRevision) return
+        pendingConversationRefresh = true
+        refreshConversationHistoryIfNeeded()
+    }
+
+    private fun refreshConversationHistoryIfNeeded() {
+        if (!pendingConversationRefresh || conversationRefreshQueued || !initialMemoryLoaded ||
+            backupBusy || AppStorageCoordinator.backupRecoveryFailed || activityDestroyed
+        ) return
+        if (memorySendInProgress || chatContextPreparationInProgress) return
+        conversationRefreshQueued = true
+        runMemoryTask(
+            operation = {
+                memoryStore.historySnapshot()
+            },
+            onSuccess = { (savedHistory, revision) ->
+                conversationRefreshQueued = false
+                if (revision > lastSeenConversationRevision && ::conversation.isInitialized) {
+                    conversation.removeAllViews()
+                    lastAssistantReply = ""
+                    savedHistory.takeLast(80).forEach { saved ->
+                        addViewMessage(saved.content, saved.role == "user")
+                        if (saved.role == "assistant") lastAssistantReply = saved.content
+                    }
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                    lastSeenConversationRevision = revision
+                }
+                pendingConversationRefresh =
+                    AppStorageCoordinator.conversationGeneration > lastSeenConversationRevision
+                if (pendingConversationRefresh) refreshConversationHistoryIfNeeded()
+            },
+            onFailure = {
+                conversationRefreshQueued = false
+                pendingConversationRefresh = true
+            }
+        )
+    }
+
+    private fun drainPendingConversationRefresh() {
+        if (pendingConversationRefresh) refreshConversationHistoryIfNeeded()
+    }
+
     private fun loadInitialMemoryContext() {
         if (initialMemoryLoaded || initialMemoryLoadQueued || backupBusy ||
             AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized
@@ -5632,20 +10367,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         initialMemoryLoadQueued = true
         runMemoryTask(
             operation = {
-                val history = memoryStore.history()
+                val (history, revision) = memoryStore.historySnapshot()
                 val context = memoryStore.contextForModel()
-                history to context
+                val pendingDraft = memoryStore.pendingChatDraft()
+                Triple(history, context, pendingDraft to revision)
             },
-            onSuccess = { (savedHistory, context) ->
+            onSuccess = { (savedHistory, context, draftState) ->
+                val (pendingDraft, historyRevision) = draftState
                 initialMemoryLoadQueued = false
                 initialMemoryLoaded = true
                 lastSeenRestoreGeneration = AppStorageCoordinator.restoreGeneration
-                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context) { status ->
+                lastSeenConversationRevision = historyRevision
+                if (input.text.isNullOrBlank()) {
+                    val draft = pendingDraft.ifBlank {
+                        lessonSessionPrefs.getString("pending_prompt", null).orEmpty()
+                    }
+                    if (draft.isNotBlank()) {
+                        input.setText(draft)
+                        input.setSelection(input.text.length)
+                        engineStatus.text = if (pendingDraft.isNotBlank()) {
+                            "已恢复上次未完成的消息草稿。"
+                        } else {
+                            "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
+                        }
+                    }
+                }
+                localEngine.configureLearningMode(learningModeEnabled, learningFocus, context, level = learningLevel) { status ->
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = status }
                 }
                 if (savedHistory.isEmpty()) {
                     addViewMessage(
-                        "Benvenuto! Possiamo imparare italiano e cinese insieme.\n欢迎！这里将支持意大利语和中文学习。",
+                        "Benvenuto! Impariamo l'italiano passo dopo passo.\n欢迎！这里专注学习意大利语，中文只用于辅助解释和理解。",
                         false
                     )
                     addViewMessage(
@@ -5658,6 +10410,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (saved.role == "assistant") lastAssistantReply = saved.content
                     }
                 }
+                if (AppStorageCoordinator.conversationGeneration > historyRevision) {
+                    pendingConversationRefresh = true
+                    refreshConversationHistoryIfNeeded()
+                }
             },
             onFailure = {
                 initialMemoryLoadQueued = false
@@ -5668,6 +10424,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
+        AppStorageCoordinator.removeConversationListener(conversationListener)
         activityDestroyed = true
         pendingChatRequest?.cancel()
         pendingChatRequest = null
@@ -5702,12 +10459,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (pendingBackupPassword != null) backupBusy = false
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
-        finishPronunciationPractice()
         asrCancelled = true
         asrRecorder.close()
         // A configuration recreation must not destroy a valid in-flight model transfer.
         // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
+        cloudflareWorkersAiClient.close()
+        if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
+        pendingTutorImage?.clear()
+        pendingTutorImage = null
+        invalidateTutorOcrState()
+        clearTutorImagePreview()
+        pendingTutorCameraFile?.delete()
+        pendingTutorCameraFile = null
+        tutorImageExecutor.shutdownNow()
         asrExecutor.execute { closeAsrEngineSynchronously() }
         asrExecutor.shutdown()
         if (::memoryExecutor.isInitialized) memoryExecutor.close()
@@ -5787,10 +10552,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private val voiceTempCleanupLock = Any()
         private var voiceTempCleanupDone = false
         private const val SPEECH_REQUEST = 4102
-        private const val AUDIO_PERMISSION_REQUEST = 4103
+        private const val OFFLINE_ASR_PERMISSION_REQUEST = 4103
+        private const val SYSTEM_SPEECH_PERMISSION_REQUEST = 4104
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107
+        private const val TUTOR_IMAGE_PICK_REQUEST = 4108
+        private const val TUTOR_CAMERA_CAPTURE_REQUEST = 4109
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val ASR_IDLE_EVICTION_MS = 60_000L

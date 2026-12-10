@@ -26,7 +26,9 @@ class VoiceSampleVault(context: Context) {
     private val alias = "personal_ai_voice_samples_aes_gcm_v1"
 
     fun encryptFile(source: File, target: File, profile: String, kind: String) {
-        require(source.isFile && source.length() > 0L) { "声音文件为空，无法加密。" }
+        require(source.isFile && source.length() in 1L..MAX_VOICE_ASSET_BYTES) {
+            "声音文件为空或超过 100 MB，无法加密。"
+        }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         cipher.updateAAD(aad(profile, kind))
@@ -55,8 +57,10 @@ class VoiceSampleVault(context: Context) {
     }
 
     fun decryptFile(source: File, target: File, profile: String, kind: String) {
-        require(source.isFile && source.length() >= HEADER_BYTES + TAG_BYTES) {
-            "加密声音文件已损坏或不完整。"
+        require(source.isFile &&
+            source.length() in (HEADER_BYTES + TAG_BYTES).toLong()..(MAX_VOICE_ASSET_BYTES + HEADER_BYTES + TAG_BYTES)
+        ) {
+            "加密声音文件已损坏、不完整或超过 100 MB。"
         }
         FileInputStream(source).use { input ->
             val magic = ByteArray(MAGIC.size)
@@ -95,7 +99,9 @@ class VoiceSampleVault(context: Context) {
     }
 
     fun encryptBytes(plaintext: ByteArray, profile: String, kind: String): ByteArray {
-        require(plaintext.isNotEmpty()) { "声音数据为空。" }
+        require(plaintext.isNotEmpty() && plaintext.size <= MAX_SMALL_ENVELOPE_BYTES) {
+            "声音数据为空或超过安全大小上限。"
+        }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         cipher.updateAAD(aad(profile, kind))
@@ -104,7 +110,9 @@ class VoiceSampleVault(context: Context) {
     }
 
     fun decryptBytes(envelope: ByteArray, profile: String, kind: String): ByteArray {
-        require(envelope.size >= HEADER_BYTES + TAG_BYTES) { "加密声音文件已损坏或不完整。" }
+        require(envelope.size in (HEADER_BYTES + TAG_BYTES)..(MAX_SMALL_ENVELOPE_BYTES + HEADER_BYTES + TAG_BYTES)) {
+            "加密声音文件已损坏、不完整或超过安全大小上限。"
+        }
         require(envelope.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
             "加密声音文件格式不受支持。"
         }
@@ -137,8 +145,12 @@ class VoiceSampleVault(context: Context) {
     }
 
     private fun writeAtomically(target: File, writer: (FileOutputStream) -> Unit) {
-        target.parentFile?.mkdirs()
-        val temporary = File(target.parentFile, target.name + ".tmp")
+        val parent = target.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("声音文件目标目录无效。")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("无法创建声音文件目录。")
+        }
+        val temporary = File(parent, target.name + ".tmp")
         try {
             FileOutputStream(temporary).use { stream ->
                 writer(stream)
@@ -191,6 +203,8 @@ class VoiceSampleVault(context: Context) {
         private const val TAG_BYTES = TAG_BITS / 8
         private const val HEADER_BYTES = 4 + 1 + IV_BYTES
         private const val BUFFER_BYTES = 64 * 1024
+        private const val MAX_VOICE_ASSET_BYTES = 100L * 1024L * 1024L
+        private const val MAX_SMALL_ENVELOPE_BYTES = 10 * 1024 * 1024
         private val MAGIC = byteArrayOf(0x50, 0x41, 0x49, 0x56) // PAIV
     }
 }

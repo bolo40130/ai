@@ -115,6 +115,10 @@ class OfflineWhisperEngine(
                 segment.fill(0.0f)
             }
         }
+        // Cancellation can arrive after the final native decode but before the
+        // result is handed back to the Activity. Do not publish a completed
+        // transcript for a session the user has already cancelled.
+        check(!isCancelled()) { "Speech recognition cancelled" }
         return OfflineTranscript(
             text = OfflineSpeechChunker.stitch(transcripts),
             detectedLanguage = languages.joinToString("+"),

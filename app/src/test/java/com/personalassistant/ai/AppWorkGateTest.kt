@@ -241,5 +241,38 @@ class AppWorkGateTest {
         assertEquals(null, idle.activeTask)
         assertEquals(0, idle.pendingCount)
     }
+    @Test
+    fun offlineRecognitionAndManualSpeechNeverOwnTheGateAtTheSameTime() {
+        val asrLease = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)!!
+        var ttsGranted = false
+        val ttsRequest = AppWorkGate.request(AppWorkGate.Task.MANUAL_TTS) {
+            ttsGranted = true
+            it.close()
+        }
+
+        assertFalse(ttsGranted)
+        assertEquals(AppWorkGate.Task.OFFLINE_ASR, AppWorkGate.activeTaskForTest())
+        asrLease.close()
+
+        assertTrue(ttsGranted)
+        assertEquals(null, AppWorkGate.activeTaskForTest())
+        ttsRequest.close()
+
+        val ttsLease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)!!
+        var asrGranted = false
+        val asrRequest = AppWorkGate.request(AppWorkGate.Task.OFFLINE_ASR) {
+            asrGranted = true
+            it.close()
+        }
+
+        assertFalse(asrGranted)
+        assertEquals(AppWorkGate.Task.MANUAL_TTS, AppWorkGate.activeTaskForTest())
+        ttsLease.close()
+
+        assertTrue(asrGranted)
+        assertEquals(null, AppWorkGate.activeTaskForTest())
+        asrRequest.close()
+    }
+
 
 }

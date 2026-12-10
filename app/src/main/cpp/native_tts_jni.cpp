@@ -6,6 +6,8 @@
 #include "server/textnorm.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -21,6 +23,32 @@
 
 namespace {
 std::mutex g_tts_mutex;
+constexpr size_t kCancelledGenerationSlots = 64;
+struct CancelledGenerationRegistry {
+    std::array<std::atomic<jlong>, kCancelledGenerationSlots> ids;
+    std::atomic<uint64_t> next{0};
+
+    CancelledGenerationRegistry() {
+        for (auto &id : ids) id.store(-1, std::memory_order_relaxed);
+    }
+
+    void mark(jlong generation_id) {
+        for (const auto &id : ids) {
+            if (id.load(std::memory_order_acquire) == generation_id) return;
+        }
+        const size_t slot = static_cast<size_t>(
+            next.fetch_add(1, std::memory_order_relaxed) % ids.size());
+        ids[slot].store(generation_id, std::memory_order_release);
+    }
+
+    bool contains(jlong generation_id) const {
+        for (const auto &id : ids) {
+            if (id.load(std::memory_order_acquire) == generation_id) return true;
+        }
+        return false;
+    }
+};
+CancelledGenerationRegistry g_cancelled_generations;
 
 // Best-effort zeroization for temporary speaker-conditioned buffers. These
 // vectors can contain biometric-derived embeddings, codec tokens or generated
@@ -32,11 +60,13 @@ public:
     ~ScopedVectorWipe() {
         static_assert(std::is_trivially_copyable<T>::value,
                       "ScopedVectorWipe is only for trivially copyable buffers");
-        // Wipe the entire allocation, not only size(): vectors may have been
-        // shortened with erase() while old audio samples remain in spare capacity.
+        // Re-establish live trivial elements across the full allocation before
+        // wiping. Writing through data() beyond size() would address storage that
+        // is reserved but no longer contains live vector elements after erase().
+        if (values_.size() < values_.capacity()) values_.resize(values_.capacity());
         volatile unsigned char *data =
             reinterpret_cast<volatile unsigned char *>(values_.data());
-        const size_t bytes = values_.capacity() * sizeof(T);
+        const size_t bytes = values_.size() * sizeof(T);
         for (size_t i = 0; i < bytes; ++i) data[i] = 0;
     }
     ScopedVectorWipe(const ScopedVectorWipe &) = delete;
@@ -86,6 +116,19 @@ void throw_java_oom(JNIEnv *env, const char *message) {
     }
 }
 
+void set_tts_load_error(const char *prefix, const char *detail = nullptr) noexcept {
+    // The error string is read under g_tts_mutex by nativeGetTtsLoadError().
+    // Keep every writer under the same lock, including pre-lock validation and
+    // exception handlers that run after the loading lock has unwound.
+    try {
+        std::lock_guard<std::mutex> lock(g_tts_mutex);
+        if (detail) g_tts_load_error = std::string(prefix) + detail;
+        else g_tts_load_error = prefix;
+    } catch (...) {
+        // Never allow diagnostic allocation failure to escape across JNI.
+    }
+}
+
 void unload_locked() {
     if (g_decoder_loaded) {
         zac_free(g_decoder);
@@ -94,6 +137,17 @@ void unload_locked() {
     if (g_backbone_loaded) {
         zonos3_model_free(g_backbone);
         g_backbone_loaded = false;
+    }
+}
+
+// Loading can throw after one runtime has already been initialized. Roll back
+// every component whose successful load was recorded before reporting failure.
+void rollback_failed_tts_load() noexcept {
+    try {
+        std::lock_guard<std::mutex> lock(g_tts_mutex);
+        unload_locked();
+    } catch (...) {
+        // Never allow cleanup diagnostics to escape across the JNI boundary.
     }
 }
 } // namespace
@@ -107,7 +161,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     const std::string backbone = java_string(env, backbone_path);
     const std::string decoder = java_string(env, decoder_path);
     if (backbone.empty() || decoder.empty()) {
-        g_tts_load_error = "TTS model path is empty";
+        set_tts_load_error("TTS model path is empty");
         return JNI_FALSE;
     }
 
@@ -133,17 +187,20 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadTtsRuntime(
     TTS_LOGI("ZONOS3 backbone and keep2 decoder loaded on CPU");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
-        g_tts_load_error = "Not enough native memory to load the ZONOS3 runtime";
-        TTS_LOGE("%s", g_tts_load_error.c_str());
-        throw_java_oom(env, g_tts_load_error.c_str());
+        rollback_failed_tts_load();
+        set_tts_load_error("Not enough native memory to load the ZONOS3 runtime");
+        TTS_LOGE("Not enough native memory to load the ZONOS3 runtime");
+        throw_java_oom(env, "Not enough native memory to load the ZONOS3 runtime");
         return JNI_FALSE;
     } catch (const std::exception &error) {
-        g_tts_load_error = std::string("TTS runtime exception: ") + error.what();
-        TTS_LOGE("%s", g_tts_load_error.c_str());
+        rollback_failed_tts_load();
+        set_tts_load_error("TTS runtime exception: ", error.what());
+        TTS_LOGE("TTS runtime exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
-        g_tts_load_error = "TTS runtime failed with an unknown native exception";
-        TTS_LOGE("%s", g_tts_load_error.c_str());
+        rollback_failed_tts_load();
+        set_tts_load_error("TTS runtime failed with an unknown native exception");
+        TTS_LOGE("TTS runtime failed with an unknown native exception");
         return JNI_FALSE;
     }
 }
@@ -163,13 +220,23 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadTtsRuntime(
 }
 
 
+// Lock-free cancellation signal; the active generation polls it at frame boundaries.
+extern "C" JNIEXPORT void JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
+    JNIEnv *, jclass, jlong generation_id) {
+    // Deliberately lock-free: generation holds g_tts_mutex while running inference.
+    // Keep exact IDs so an old Activity cannot cancel a newer Activity's speech token.
+    g_cancelled_generations.mark(generation_id);
+}
+
 /**
  * Generate one utterance from text and a 192-d MECT-B2 speaker embedding.
  * Returns mono float32 PCM at 44.1 kHz. Call from a worker thread.
  */
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
-    JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value, jstring language_value) {
+    JNIEnv *env, jclass, jstring text_value, jfloatArray embedding_value,
+    jstring language_value, jlong generation_id) {
     try {
     const std::string text = java_string(env, text_value);
     const std::string language = java_string(env, language_value);
@@ -193,6 +260,10 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
 
     std::lock_guard<std::mutex> lock(g_tts_mutex);
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Discarding speech generation cancelled before native inference");
+        return nullptr;
+    }
     if (!g_backbone_loaded || !g_decoder_loaded) {
         TTS_LOGE("TTS runtime is not loaded");
         return nullptr;
@@ -206,7 +277,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     zonos3_prompt prompt;
     std::string prompt_error;
     if (!zonos3_build_prompt(g_backbone, normalized_text, options, prompt, &prompt_error)) {
-        TTS_LOGE("Could not build TTS prompt: %s", prompt_error.c_str());
+        TTS_LOGE("Could not build the TTS prompt");
+        return nullptr;
+    }
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Speech generation cancelled while preparing the prompt");
         return nullptr;
     }
 
@@ -224,8 +299,17 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     int eos_frame = -1;
     const int generated_frames = zonos3_generate(
         g_backbone, prompt, max_frames, sampling, 1.0f,
-        generated, eos_frame, true
+        generated, eos_frame, true, nullptr,
+        [generation_id](int, const int32_t *, int) {
+            // ZONOS3 calls this after every generated audio frame. Returning false
+            // stops the decode loop without waiting for the whole utterance.
+            return !g_cancelled_generations.contains(generation_id);
+        }
     );
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Speech generation cancelled at a frame boundary; dropping partial audio");
+        return nullptr;
+    }
     if (generated_frames <= 0) {
         TTS_LOGE("ZONOS3 text-to-audio generation failed or returned no frames");
         return nullptr;
@@ -271,8 +355,8 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         TTS_LOGE("TTS generation ran out of native memory");
         throw_java_oom(env, "Not enough native memory to generate speech");
         return nullptr;
-    } catch (const std::exception &error) {
-        TTS_LOGE("TTS generation threw an exception: %s", error.what());
+    } catch (const std::exception &) {
+        TTS_LOGE("TTS generation threw a native exception");
         return nullptr;
     } catch (...) {
         TTS_LOGE("TTS generation failed with an unknown native exception");

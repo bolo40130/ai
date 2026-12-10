@@ -198,6 +198,37 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun cancelledModelInstallStopsBeforeCreatingStorageDirectories() {
+        val root = Files.createTempDirectory("whisper-cancel-before-start-").toFile()
+        try {
+            val modelDirectory = File(root, "asr/whisper-tiny")
+            val manager = OfflineAsrModelManager(modelDirectory)
+            manager.cancel()
+
+            assertThrows(InterruptedException::class.java) {
+                manager.install()
+            }
+            assertTrue(!modelDirectory.parentFile.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancellationCanBeResetForAnExplicitRetry() {
+        val root = Files.createTempDirectory("whisper-cancel-reset-").toFile()
+        try {
+            val manager = OfflineAsrModelManager(File(root, "asr/whisper-tiny"))
+            manager.cancel()
+            assertTrue(manager.isCancelled())
+            manager.resetCancellation()
+            assertTrue(!manager.isCancelled())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun retainedWhisperArchiveIsDetectedForResume() {
         val root = Files.createTempDirectory("whisper-resume-").toFile()
         try {

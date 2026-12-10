@@ -1,19 +1,45 @@
 package com.personalassistant.ai
 
 /**
- * Defines which long-lived inference runtimes must be released before loading
- * another runtime on memory-constrained Android devices.
+ * Selects model residency from a live memory/thermal snapshot.
  *
- * Chat and ZONOS3 are mutually exclusive residents. ASR keeps its existing
- * short idle-eviction policy and may coexist temporarily with either one.
+ * TTS may coexist with chat and Whisper only when the device has demonstrated
+ * sufficient headroom. Otherwise the scheduler releases the largest peer first
+ * and re-checks memory before deciding whether chat and ASR can coexist.
  */
 internal object RuntimeResidencyPolicy {
     enum class Runtime { CHAT, TTS, ASR }
-    enum class Target { CHAT, TTS, SPEAKER_ENCODER }
+    enum class Target { CHAT, TTS, ASR, SPEAKER_ENCODER }
 
-    fun evictionsFor(target: Target): List<Runtime> = when (target) {
-        Target.CHAT -> listOf(Runtime.TTS)
-        Target.TTS -> listOf(Runtime.CHAT)
+    fun evictionsFor(target: Target, snapshot: ModelDeviceSnapshot): List<Runtime> = when (target) {
+        Target.CHAT, Target.ASR -> {
+            if (snapshot.ttsResident && !ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot)) {
+                listOf(Runtime.TTS)
+            } else {
+                emptyList()
+            }
+        }
+        Target.TTS -> {
+            if (ModelPerformanceAdvisor.canProbeTts(snapshot)) {
+                emptyList()
+            } else {
+                listOf(Runtime.CHAT, Runtime.ASR)
+            }
+        }
         Target.SPEAKER_ENCODER -> listOf(Runtime.CHAT, Runtime.TTS, Runtime.ASR)
+    }
+
+    /**
+     * Re-check after any initial TTS eviction. The remaining chat/Whisper pair
+     * is retained only when current memory and thermal headroom allow it.
+     */
+    fun memoryPressureEvictionsFor(target: Target, snapshot: ModelDeviceSnapshot): List<Runtime> {
+        if (target != Target.CHAT && target != Target.ASR) return emptyList()
+        if (ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot)) return emptyList()
+        return when (target) {
+            Target.CHAT -> listOf(Runtime.ASR)
+            Target.ASR -> listOf(Runtime.CHAT)
+            else -> emptyList()
+        }
     }
 }

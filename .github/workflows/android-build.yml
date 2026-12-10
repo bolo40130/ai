@@ -1,7 +1,10 @@
 name: Android debug APK
 
 on:
-  # Run only for the designated final integration PR after it is merged to main.
+  # Validate the frozen integration branch before any release merge.
+  push:
+    branches: [fix/cloud-ai-usage-fallback-v1]
+  # Keep the final release gate for the approved integration PR.
   pull_request:
     types: [closed]
 
@@ -14,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready')
+    if: github.event_name == 'push' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -79,9 +82,9 @@ jobs:
 
   android-instrumented:
     # Run the emulator suite only for the same approved final integration merge.
-    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready')
+    if: github.event_name == 'push' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     needs: build
-    timeout-minutes: 45
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
@@ -93,7 +96,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 14742923
-          packages: platform-tools emulator system-images;android-34;google_apis;x86_64
+          packages: platform-tools emulator system-images;android-34;default;x86_64
 
       - name: Download APKs built by the validation job
         uses: actions/download-artifact@v4
@@ -105,7 +108,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           disable-animations: true

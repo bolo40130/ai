@@ -8,18 +8,23 @@ class ItalianStudyPlannerTest {
     @Test fun createsFourTasksThatExactlyMatchTheSelectedDailyTarget() {
         val now=1_798_000_000_000L
         listOf(10,20,30).forEach { target ->
-            val tasks=ItalianStudyPlanner.tasks(target,3,60,2,1,now)
+            val tasks=ItalianStudyPlanner.tasks(target,3,1,now)
             assertEquals(4,tasks.size); assertEquals(target,tasks.sumOf { it.minutes })
             assertEquals(setOf("vocabulary","shadowing","grammar","roleplay"),tasks.map { it.id }.toSet())
         }
     }
-    @Test fun adaptsTasksToDueVocabularyAndWeakLearningAreas() {
+    @Test fun dailyExpressionTaskIsTextOnlyAndIgnoresLegacyPronunciationScores() {
         val now=1_798_000_000_000L
-        val weak=ItalianStudyPlanner.tasks(20,7,62,3,4,now)
-        val healthy=ItalianStudyPlanner.tasks(20,0,92,0,0,now)
-        assertTrue(weak[0].title.contains("复习到期词汇")); assertTrue(weak[1].title.contains("薄弱"))
-        assertTrue(weak[2].title.contains("纠错")); assertTrue(healthy[0].title.contains("积累"))
-        assertTrue(healthy[1].title.contains("发音")); assertTrue(healthy[2].title.contains("句型"))
+        val formerlyWeak=ItalianStudyPlanner.tasks(20,7,4,now)
+        val healthy=ItalianStudyPlanner.tasks(20,0,0,now)
+        assertTrue(formerlyWeak[0].title.contains("复习到期词汇"))
+        assertTrue(formerlyWeak[1].title.contains("日常表达"))
+        assertTrue(formerlyWeak[1].description.contains("无需录音"))
+        assertTrue(formerlyWeak[1].starterPrompt.contains("写 2–3 个简单句子"))
+        assertTrue(formerlyWeak[2].title.contains("纠错"))
+        assertTrue(healthy[0].title.contains("积累"))
+        assertEquals(formerlyWeak[1].title,healthy[1].title)
+        assertEquals(formerlyWeak[1].starterPrompt,healthy[1].starterPrompt)
     }
     @Test fun streakRemainsActiveThroughTodayButResetsAfterAMissedDay() {
         val now=1_798_000_000_000L
@@ -33,6 +38,23 @@ class ItalianStudyPlannerTest {
         assertEquals(0,ItalianStudyPlanner.effectiveStreakDays(6,"",now))
     }
 
+    @Test fun dailyTaskPromptsFollowSelectedCefrLevelWithoutChangingTaskProgress() {
+        val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
+        val a1 = ItalianStudyPlanner.withLearnerLevel(
+            ItalianStudyPlanState(20, "2026-12-09", setOf("vocabulary"), 2, 4, base), "A1"
+        )
+        val b2 = ItalianStudyPlanner.withLearnerLevel(
+            ItalianStudyPlanState(20, "2026-12-09", setOf("vocabulary"), 2, 4, base), "b2"
+        )
+        assertTrue(a1.tasks.first { it.id == "roleplay" }.starterPrompt.contains("A1 入门"))
+        assertTrue(b2.tasks.first { it.id == "roleplay" }.starterPrompt.contains("B2 中高级"))
+        assertTrue(b2.tasks.first { it.id == "grammar" }.starterPrompt.contains("不要默认我是 A1 初学者"))
+        assertTrue(b2.tasks.first { it.id == "vocabulary" }.starterPrompt.contains("符合该等级"))
+        assertEquals(a1.completedTaskIds, b2.completedTaskIds)
+        assertEquals(base.map { it.id }, b2.tasks.map { it.id })
+        assertEquals(base.map { it.minutes }, b2.tasks.map { it.minutes })
+    }
+
     @Test fun dailyGoalIsBoundedAndDatesAdvanceWithoutAccumulatedMissedTasks() {
         assertEquals(10,ItalianStudyPlanner.normalizeDailyMinutes(5))
         assertEquals(20,ItalianStudyPlanner.normalizeDailyMinutes(20))
@@ -41,4 +63,17 @@ class ItalianStudyPlannerTest {
         val next=Calendar.getInstance().apply { timeInMillis=now; add(Calendar.DAY_OF_YEAR,1) }.timeInMillis
         assertTrue(ItalianStudyPlanner.dateKey(now)!=ItalianStudyPlanner.dateKey(next))
     }
+    @Test fun dailyTasksFollowTheNextUnlockedCourseLesson() {
+        val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
+        val lesson = ItalianCurriculum.lessons.first()
+        val basePlan = ItalianStudyPlanState(20, "2026-12-09", emptySet(), 0, 0, base)
+        val linked = ItalianStudyPlanner.withCurriculumLesson(basePlan, lesson)
+        assertTrue(linked.tasks.first { it.id == "vocabulary" }.starterPrompt.contains(lesson.title))
+        assertTrue(linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains(lesson.patterns.first()))
+        assertTrue(linked.tasks.first { it.id == "grammar" }.starterPrompt.contains(lesson.grammarFocus))
+        assertTrue(linked.tasks.first { it.id == "roleplay" }.starterPrompt.contains(lesson.theme))
+        assertEquals(base.map { it.id }, linked.tasks.map { it.id })
+        assertEquals(base.map { it.minutes }, linked.tasks.map { it.minutes })
+    }
+
 }

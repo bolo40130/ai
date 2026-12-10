@@ -13,6 +13,9 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +36,177 @@ class LocalMemoryStoreInstrumentedTest {
     @After
     fun tearDown() {
         resetMemoryFilesAndKey()
+    }
+
+
+    @Test
+    fun cefrCatalogPersistsLevelsAndMistakeBookWithoutResettingProgress() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val seeded = store.vocabulary()
+        assertTrue(seeded.any { it.level == "A1" && it.category == "NOUNS" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "A2" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "B1" && it.isCatalogEntry })
+        assertTrue(seeded.any { it.level == "B2" && it.isCatalogEntry })
+
+        val school = seeded.single { it.italian == "scuola" }
+        store.reviewVocabulary(school.id, VocabularyGrade.AGAIN)
+        assertTrue(store.mistakeVocabulary().any { it.id == school.id })
+
+        repeat(3) { store.reviewVocabulary(school.id, VocabularyGrade.GOOD) }
+        assertFalse(store.mistakeVocabulary().any { it.id == school.id })
+
+        // Re-seeding after progress must not reset review intervals or re-add mistakes.
+        val before = store.vocabulary().single { it.id == school.id }
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val after = store.vocabulary().single { it.id == school.id }
+        assertEquals(before.dueAt, after.dueAt)
+        assertEquals(before.repetitions, after.repetitions)
+        assertFalse(after.mistakeActive)
+    }
+
+    @Test
+    fun dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        assertTrue(store.addVocabulary("biglietto", "车票"))
+        assertTrue(store.addVocabulary("stazione", "车站"))
+        val now = System.currentTimeMillis() + 1_000L
+        val cards = store.vocabulary()
+        val reviewedCard = cards.single { it.italian == "biglietto" }
+        val stillDueCard = cards.single { it.italian == "stazione" }
+
+        // Fresh built-in catalog entries are level-learning material, not review-queue items.
+        assertFalse(store.dueVocabulary(now = now, limit = 100).any { it.italian == "scuola" })
+        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == reviewedCard.id })
+        assertTrue(store.dueVocabulary(now = now, limit = 100).any { it.id == stillDueCard.id })
+
+        store.reviewVocabulary(reviewedCard.id, VocabularyGrade.GOOD, now)
+        val dueAfterReview = store.dueVocabulary(now = now + 1, limit = 100)
+        assertFalse(dueAfterReview.any { it.id == reviewedCard.id })
+        assertTrue(dueAfterReview.any { it.id == stillDueCard.id })
+    }
+
+    @Test
+    fun retryingAnUnansweredUserTurnDoesNotDuplicateHistory() {
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        assertEquals(1, store.history().count { it.role == "user" })
+
+        store.add("assistant", "ancora 可以表示仍然，也可以表示再一次。")
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        assertEquals(2, store.history().count { it.role == "user" })
+        assertEquals(3, store.history().size)
+    }
+
+    @Test
+    fun partialAssistantTurnCanBeReloadedAfterActivityRecreation() {
+        store.addUserMessageForTurn("解释一下 ancora。")
+        store.setPendingChatDraft("解释一下 ancora。")
+        store.completeChatTurn("ancora 有仍然、再一次等意思。", "解释一下 ancora。", clearPendingDraft = false)
+
+        val restored = store.history().takeLast(2)
+        assertEquals("user", restored[0].role)
+        assertEquals("assistant", restored[1].role)
+        assertEquals("解释一下 ancora。", store.pendingChatDraft())
+    }
+
+    @Test
+    fun partialAssistantTurnKeepsRetryDraftAndPublishesHistoryChange() {
+        val before = AppStorageCoordinator.conversationGeneration
+        store.addUserMessageForTurn("解释一下 ancora。")
+        store.setPendingChatDraft("解释一下 ancora。")
+        store.completeChatTurn(
+            assistantContent = "ancora 有仍然、再一次等意思。",
+            expectedUserMessage = "解释一下 ancora。",
+            clearPendingDraft = false
+        )
+
+        assertEquals("解释一下 ancora。", store.pendingChatDraft())
+        assertEquals("assistant", store.history().last().role)
+        assertTrue(AppStorageCoordinator.conversationGeneration >= before + 2L)
+    }
+
+    @Test
+    fun deletingForgettingAndClearingMessagesAdvanceConversationRevision() {
+        store.add("user", "delete this conversation item")
+        var revision = AppStorageCoordinator.conversationGeneration
+        assertTrue(store.deleteConversationMessage(0))
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+
+        store.add("user", "forget this conversation item")
+        revision = AppStorageCoordinator.conversationGeneration
+        assertTrue(store.forget("forget this conversation item") > 0)
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+
+        store.add("user", "clear this conversation item")
+        revision = AppStorageCoordinator.conversationGeneration
+        store.clearConversationHistory()
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+        assertTrue(store.history().isEmpty())
+    }
+
+    @Test
+    fun conversationHistorySnapshotCarriesTheRevisionForTheSameLockedRead() {
+        val before = store.historySnapshot()
+        store.add("user", "检查历史快照版本。")
+        val after = store.historySnapshot()
+
+        assertEquals(before.first.size + 1, after.first.size)
+        assertTrue(after.second > before.second)
+        assertEquals(AppStorageCoordinator.conversationGeneration, after.second)
+    }
+
+    @Test
+    fun encryptedPendingChatDraftSurvivesUntilItsMatchingAssistantTurnCompletes() {
+        store.setPendingChatDraft("请解释一下 ancora。")
+        assertEquals("请解释一下 ancora。", store.pendingChatDraft())
+
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        store.setPendingChatDraft("下一条尚未发送的草稿")
+        store.completeChatTurn("ancora 表示仍然，也可以表示再一次。", "请解释一下 ancora。")
+
+        assertEquals("下一条尚未发送的草稿", store.pendingChatDraft())
+        assertEquals(2, store.history().size)
+        assertEquals("assistant", store.history().last().role)
+    }
+
+    @Test
+    fun sendingAnotherMessageDoesNotOverwriteANewerDraft() {
+        store.setPendingChatDraft("这是一条新草稿")
+        store.addUserMessageForTurn("上一条已经发送的消息")
+        assertEquals("这是一条新草稿", store.pendingChatDraft())
+
+        store.setPendingChatDraft("解释一下 ancora。 ")
+        store.completeChatTurn("ancora 表示仍然或再一次。", "解释一下 ancora。")
+        assertEquals("", store.pendingChatDraft())
+    }
+
+    @Test
+    fun retryingRememberAndForgetCommandsDoesNotDuplicateUnansweredTurns() {
+        store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
+        store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
+        assertEquals(1, store.history().count { it.role == "user" })
+
+        store.forgetAndAdd("不存在的记忆", "忘记：不存在的记忆")
+        store.forgetAndAdd("不存在的记忆", "忘记：不存在的记忆")
+        assertEquals(2, store.history().count { it.role == "user" })
+    }
+
+    @Test
+    fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
+        store.add("user", "最近聊天上下文标记")
+        store.add("assistant", "这是上一轮对话的回答")
+        store.remember("长期记忆私密标记")
+        store.saveStageSummary("阶段总结私密标题", "这是一段用于验证云端上下文隔离的私密阶段总结正文。")
+        store.add("user", "当前提问标记")
+
+        val context = store.recentConversationContextForModel("当前提问标记")
+
+        assertTrue(context.contains("最近聊天上下文标记"))
+        assertTrue(context.contains("上一轮对话的回答"))
+        assertFalse(context.contains("当前提问标记"))
+        assertFalse(context.contains("长期记忆私密标记"))
+        assertFalse(context.contains("阶段总结私密标题"))
+        assertFalse(context.contains("阶段总结私密正文"))
     }
 
     @Test
@@ -602,6 +776,318 @@ class LocalMemoryStoreInstrumentedTest {
         assertFalse(store.deleteStageSummary(summary.id))
         assertTrue(store.stageSummaries().isEmpty())
         assertEquals(listOf("长期偏好：只使用中文和意大利语"), store.facts())
+    }
+
+    @Test
+    fun cefrCourseAttemptsPersistMasteryAndUnlockLessons() {
+        val firstAttempt = store.recordItalianCourseAttempt("a1_u1", 1, 3, 1_800_000_000_000L)!!
+        assertFalse(firstAttempt.mastered)
+        assertEquals(33, firstAttempt.bestScore)
+        assertFalse(ItalianCurriculum.isUnlocked("a1_u2", store.italianCourseProgress()))
+
+        val passed = store.recordItalianCourseAttempt("a1_u1", 2, 3, 1_800_000_100_000L)!!
+        assertTrue(passed.mastered)
+        assertEquals(67, passed.bestScore)
+        assertEquals(2, passed.attempts)
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", store.italianCourseProgress()))
+
+        val reopened = LocalMemoryStore(context)
+        val persisted = reopened.italianCourseProgress().getValue("a1_u1")
+        assertTrue(persisted.mastered)
+        assertEquals(2, persisted.attempts)
+        assertEquals(67, persisted.bestScore)
+        assertEquals(1_800_000_100_000L, persisted.masteredAt)
+        assertNull(reopened.recordItalianCourseAttempt("unknown_lesson", 3, 3))
+    }
+
+    @Test
+    fun courseMasteryIsIncludedInLearningOnlyBackupAndRestoredWithoutChatHistory() {
+        store.add("user", "private chat must not be in learning backup")
+        store.recordItalianCourseAttempt("a1_u1", 3, 3, 1_800_000_000_000L)
+        val snapshot = store.exportLearningSnapshotForBackup()
+        assertTrue(snapshot.contains("italianCourseProgress"))
+        assertFalse(snapshot.contains("private chat must not be in learning backup"))
+
+        resetMemoryFilesAndKey()
+        val restored = LocalMemoryStore(context)
+        restored.restoreLearningSnapshotFromBackup(snapshot)
+
+        assertTrue(restored.italianCourseProgress().getValue("a1_u1").mastered)
+        assertTrue(restored.history().isEmpty())
+        assertTrue(ItalianCurriculum.isUnlocked("a1_u2", restored.italianCourseProgress()))
+    }
+
+    @Test
+    fun learningBackupRejectsUnknownCurriculumLessonIds() {
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray())
+            .put("italianCourseProgress", JSONObject().put("fake_lesson", JSONObject()
+                .put("attempts", 1).put("bestScore", 100).put("mastered", true)))
+            .toString()
+        try {
+            store.validateLearningSnapshotForBackup(snapshot)
+            throw AssertionError("Unknown lesson IDs must not be restored")
+        } catch (_: IllegalArgumentException) {
+            // Expected: only the app's known curriculum IDs can be restored.
+        }
+    }
+
+    @Test
+    fun lockedCourseLessonsCannotRecordQuizAttempts() {
+        assertNull(store.recordItalianCourseAttempt("a2_u1", 3, 3))
+        assertTrue(store.italianCourseProgress().isEmpty())
+    }
+
+    @Test
+    fun learningBackupIdCollisionCannotReplaceAnotherQuizQuestionMistake() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val firstQuestion = lesson.questions[0]
+        val secondQuestion = lesson.questions[1]
+        val firstWrongIndex = (firstQuestion.correctIndex + 1) % firstQuestion.options.size
+        val secondWrongIndex = (secondQuestion.correctIndex + 1) % secondQuestion.options.size
+        val timestamp = 1_900_000_100_000L
+
+        store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = 0,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to firstWrongIndex),
+            now = timestamp
+        )
+        val original = store.italianCourseQuizMistakes().single()
+        val importedCollision = JSONObject()
+            .put("id", original.id)
+            .put("lessonId", lesson.id)
+            .put("questionIndex", 1)
+            .put("prompt", secondQuestion.prompt)
+            .put("selectedAnswer", secondQuestion.options[secondWrongIndex])
+            .put("correctAnswer", secondQuestion.options[secondQuestion.correctIndex])
+            .put("explanation", secondQuestion.explanation)
+            .put("timestamp", timestamp + 1L)
+            .put("resolved", false)
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray())
+            .put("italianCourseQuizMistakes", JSONArray().put(importedCollision))
+            .toString()
+
+        store.restoreLearningSnapshotFromBackup(snapshot)
+
+        // Reopen the encrypted store so the assertion covers durable persistence,
+        // not only the in-memory state used by the restore call.
+        val restored = LocalMemoryStore(context).italianCourseQuizMistakes()
+        assertEquals(2, restored.size)
+        assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 0 })
+        assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 1 })
+        assertEquals(2, restored.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun finishedCourseQuizPersistsProgressAndItsWrongAnswersTogether() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+
+        val outcome = store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = lesson.questions.size - 1,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to wrongIndex),
+            now = now
+        )
+
+        assertNotNull(outcome)
+        val (progress, savedMistakes) = outcome!!
+        assertEquals(1, savedMistakes)
+        assertEquals(1, progress.attempts)
+        val expectedScore = ((lesson.questions.size - 1) * 100 + lesson.questions.size / 2) /
+            lesson.questions.size
+        assertEquals(expectedScore, progress.bestScore)
+        assertEquals(progress, store.italianCourseProgress()[lesson.id])
+
+        val mistake = store.italianCourseQuizMistakes().single()
+        assertEquals(lesson.id, mistake.lessonId)
+        assertEquals(0, mistake.questionIndex)
+        assertEquals(question.options[wrongIndex], mistake.selectedAnswer)
+        assertEquals(question.options[question.correctIndex], mistake.correctAnswer)
+        assertEquals(now, mistake.timestamp)
+    }
+
+    @Test
+    fun repeatedCourseQuizMistakeUpdatesOpenRecordAndCanBeReopenedAfterResolution() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+
+        val first = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_000_000L
+        )!!
+        assertEquals(1, first.second)
+        val original = store.italianCourseQuizMistakes().single()
+
+        val repeated = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_100_000L
+        )!!
+        assertEquals(0, repeated.second)
+        val refreshed = store.italianCourseQuizMistakes().single()
+        assertEquals(original.id, refreshed.id)
+        assertEquals(1_900_000_100_000L, refreshed.timestamp)
+
+        assertTrue(store.resolveItalianCourseQuizMistake(original.id))
+        assertTrue(store.italianCourseQuizMistakes().isEmpty())
+
+        val afterResolution = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_200_000L
+        )!!
+        assertEquals(1, afterResolution.second)
+        val reopened = store.italianCourseQuizMistakes().single()
+        assertNotEquals(original.id, reopened.id)
+        assertEquals(1_900_000_200_000L, reopened.timestamp)
+
+        val retained = JSONObject(store.exportLearningSnapshotForBackup())
+            .getJSONArray("italianCourseQuizMistakes")
+        val historical = (0 until retained.length())
+            .map { retained.getJSONObject(it) }
+        assertTrue(historical.any { it.optString("id") == original.id && it.optBoolean("resolved") })
+        assertTrue(historical.any { it.optString("id") == reopened.id && !it.optBoolean("resolved") })
+    }
+
+    @Test
+    fun grammarAdaptationCanReadOlderEntriesWithinTheRetainedHistory() {
+        repeat(30) { index ->
+            store.recordItalianGrammarCorrection(
+                "原句 $index",
+                "修正句 $index",
+                "已由学习者确认"
+            )
+        }
+
+        val retained = store.italianGrammarCorrections(
+            limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT
+        )
+
+        assertEquals(30, retained.size)
+        assertTrue(retained.any { it.original == "原句 0" && it.corrected == "修正句 0" })
+    }
+
+
+    @Test
+    fun learningBackupRejectsMalformedVocabularyReviewStateAndDuplicateIdentity() {
+        fun card(id: String = "card-1", italian: String = "ciao", chinese: String = "你好") =
+            JSONObject()
+                .put("id", id)
+                .put("italian", italian)
+                .put("chinese", chinese)
+                .put("example", "Ciao, come stai?")
+                .put("createdAt", 1_900_000_000_000L)
+                .put("dueAt", 1_900_000_000_000L)
+                .put("intervalDays", 3)
+                .put("repetitions", 2)
+                .put("lapses", 1)
+                .put("easeFactor", 2.3)
+                .put("level", "A1")
+                .put("category", "DAILY")
+                .put("partOfSpeech", "interiezione")
+                .put("frequencyRank", 1)
+                .put("isCatalogEntry", false)
+                .put("mistakeActive", true)
+                .put("correctStreak", 1)
+
+        fun snapshot(vararg cards: JSONObject) = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray().also { array -> cards.forEach(array::put) })
+            .toString()
+
+        store.validateLearningSnapshotForBackup(snapshot(card()))
+
+        val malformedCards = listOf(
+            card().put("lapses", -1),
+            card().put("dueAt", -1L),
+            card().put("easeFactor", 9.0),
+            card().put("level", "C1"),
+            card().put("category", "UNKNOWN"),
+            card().put("mistakeActive", "true"),
+            card().put("correctStreak", 4),
+            card().put("italian", ""),
+            card().put("createdAt", "1900000000000"),
+            card().put("privateNote", "not allowed")
+        )
+        malformedCards.forEach { malformed ->
+            try {
+                store.validateLearningSnapshotForBackup(snapshot(malformed))
+                throw AssertionError("Malformed vocabulary review state must be rejected: $malformed")
+            } catch (_: IllegalArgumentException) {
+                // Expected: reject before any learning data is merged or written.
+            }
+        }
+
+        try {
+            store.validateLearningSnapshotForBackup(snapshot(card(), card(id = "card-2")))
+            throw AssertionError("Duplicate bilingual vocabulary identity must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+        try {
+            store.validateLearningSnapshotForBackup(snapshot(card(), card(id = "card-1", italian = "grazie", chinese = "谢谢")))
+            throw AssertionError("Duplicate vocabulary IDs must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun reviewingOnePolysemousSenseDoesNotChangeTheOtherSense() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val time = store.vocabulary().single { it.italian == "tempo" && it.chinese == "时间" }
+        val weather = store.vocabulary().single { it.italian == "tempo" && it.chinese == "天气" }
+        val fixedNow = 1_800_000_000_000L
+
+        val reviewedWeather = store.reviewVocabulary(weather.id, VocabularyGrade.AGAIN, fixedNow)
+
+        assertNotNull(reviewedWeather)
+        assertTrue(reviewedWeather!!.mistakeActive)
+        assertEquals(1, reviewedWeather.lapses)
+        assertEquals(fixedNow + VocabularyReview.AGAIN_DELAY_MS, reviewedWeather.dueAt)
+
+        val reloaded = LocalMemoryStore(context).vocabulary()
+        val unchangedTime = reloaded.single { it.id == time.id }
+        val persistedWeather = reloaded.single { it.id == weather.id }
+
+        assertEquals(time, unchangedTime)
+        assertEquals(reviewedWeather, persistedWeather)
+        assertTrue(LocalMemoryStore(context).mistakeVocabulary().any { it.id == weather.id })
+        assertFalse(LocalMemoryStore(context).mistakeVocabulary().any { it.id == time.id })
+    }
+
+    @Test
+    fun lessonStageStartAndCompletionPersistAndEnforcePrerequisites() {
+        val lessonId = "a1_u1"
+        val stages = ItalianLessonStage.values()
+        val first = stages.first()
+        val second = stages[1]
+
+        assertTrue(store.italianLessonStageStarted(lessonId).isEmpty())
+        assertTrue(store.startItalianLessonStage(lessonId, second).isEmpty())
+        assertTrue(store.italianLessonStageStarted(lessonId).isEmpty())
+
+        assertEquals(setOf(first), store.startItalianLessonStage(lessonId, first))
+        assertEquals(setOf(first), store.italianLessonStageStarted(lessonId))
+        assertTrue(store.italianLessonStageProgress(lessonId).isEmpty())
+
+        assertEquals(setOf(first), store.completeItalianLessonStage(lessonId, first))
+        assertEquals(setOf(first), store.italianLessonStageProgress(lessonId))
+        assertEquals(setOf(first), store.startItalianLessonStage(lessonId, second))
+
+        val reloaded = LocalMemoryStore(context)
+        assertEquals(setOf(first), reloaded.italianLessonStageProgress(lessonId))
+        assertEquals(setOf(first, second), reloaded.italianLessonStageStarted(lessonId))
+        assertEquals(
+            setOf(first, second),
+            reloaded.completeItalianLessonStage(lessonId, second)
+        )
+        assertEquals(setOf(first, second), LocalMemoryStore(context).italianLessonStageProgress(lessonId))
     }
 
 }

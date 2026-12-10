@@ -46,6 +46,7 @@ class LocalModelEngine(context: Context) {
 
     @Volatile private var learningModeEnabled = false
     @Volatile private var learningFocus = "餐厅工作"
+    @Volatile private var learningLevel = "A1"
 
     @Volatile var isReady: Boolean = false
         private set
@@ -54,19 +55,28 @@ class LocalModelEngine(context: Context) {
     @Volatile private var activeCancellation: AtomicBoolean? = null
     @Volatile private var activeConversationForGeneration: Conversation? = null
     private val closeRequested = AtomicBoolean(false)
-    // Serializes the final "start native generation" decision with Activity teardown.
+    // Serializes generation startup and close callback registration with Activity teardown.
     private val generationLifecycleLock = Any()
+    private val closeCallbacks = mutableListOf<() -> Unit>()
+    private var teardownCompleted = false // guarded by generationLifecycleLock
 
     /** Change the conversation's teaching policy without changing model weights or saved memory. */
     fun configureLearningMode(
         enabled: Boolean,
         focus: String,
         memoryContext: String = "",
+        level: String = "A1",
         onStatus: (String) -> Unit = {}
     ) {
         learningModeEnabled = enabled
         learningFocus = ItalianLearningPolicy.normalizeTopic(focus)
-        worker.execute {
+        learningLevel = ItalianLearningLevel.normalize(level)
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，学习模式将在下次启动后生效。")
+                return@execute
+            }
             if (!isReady || engine == null) {
                 onStatus(if (enabled) "意大利语学习模式已开启；模型加载后生效。" else "已切换为普通聊天模式。")
                 return@execute
@@ -79,7 +89,7 @@ class LocalModelEngine(context: Context) {
                 conversation?.close()
                 conversation = createConversation(engine!!)
                 onStatus(
-                    if (enabled) "意大利语学习模式已开启 · 主题：$focus"
+                    if (enabled) "意大利语学习模式已开启 · 主题：$focus · 等级：$learningLevel"
                     else "已切换为普通聊天模式。"
                 )
             } catch (_: OutOfMemoryError) {
@@ -89,6 +99,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Exception) {
                 onStatus("切换学习模式失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The engine is already closing; no native state may be touched.
         }
     }
 
@@ -110,7 +123,12 @@ class LocalModelEngine(context: Context) {
     }
 
     fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，无法加载模型。")
+                return@execute
+            }
             if (isReady && activeModelPath == modelPath) {
                 onStatus("本地模型已经就绪")
                 return@execute
@@ -130,6 +148,10 @@ class LocalModelEngine(context: Context) {
                 val gpuEngine = tryLoad(modelPath, useGpu = true)
                 val loaded = gpuEngine ?: tryLoad(modelPath, useGpu = false)
                     ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
+                if (closeRequested.get()) {
+                    runCatching { loaded.close() }
+                    return@execute
+                }
                 engine = loaded
                 usingGpu = gpuEngine != null
                 activeModelPath = modelPath
@@ -144,6 +166,9 @@ class LocalModelEngine(context: Context) {
                 releaseResources()
                 onStatus("模型加载失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onStatus("本地模型引擎已关闭，无法加载模型。")
         }
     }
 
@@ -176,14 +201,19 @@ class LocalModelEngine(context: Context) {
             ConversationConfig(
                 systemInstruction = Contents.of(
                     ItalianLearningPolicy.systemInstruction(
-                        learningModeEnabled, learningFocus
+                        learningModeEnabled, learningFocus, learningLevel
                     )
                 )
             )
         )
 
     fun resetConversation(memoryContext: String = "", onStatus: (String) -> Unit = {}) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onStatus("本地模型引擎正在关闭，无法清除对话上下文。")
+                return@execute
+            }
             val activeEngine = engine
             if (!isReady || activeEngine == null) {
                 onStatus("本地模型尚未就绪")
@@ -200,6 +230,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Exception) {
                 onStatus("清除对话上下文失败：${error.message ?: "未知错误"}")
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onStatus("本地模型引擎已关闭，无法清除对话上下文。")
         }
     }
 
@@ -214,7 +247,12 @@ class LocalModelEngine(context: Context) {
         onCancelled: () -> Unit = {},
         shouldCancel: () -> Boolean = { false }
     ) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onCancelled()
+                return@execute
+            }
             if (shouldCancel()) {
                 onCancelled()
                 return@execute
@@ -424,6 +462,9 @@ class LocalModelEngine(context: Context) {
             } catch (error: Throwable) {
                 finish(error = error, wasCancelled = cancelled.get())
             }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            if (closeRequested.get()) onCancelled() else onError(error)
         }
     }
 
@@ -451,7 +492,6 @@ class LocalModelEngine(context: Context) {
                 onError(IllegalStateException("上一条回复仍在生成，请稍候。"))
                 return@execute
             }
-            isGenerating = true
             val startedAt = SystemClock.elapsedRealtime()
             val startPssKb = runCatching { Debug.getPss().toLong() }.getOrNull()
             val peakPssKb = AtomicLong(startPssKb ?: -1L)
@@ -466,9 +506,6 @@ class LocalModelEngine(context: Context) {
             val characterCount = AtomicInteger(0)
             val completed = AtomicBoolean(false)
             val cancelled = AtomicBoolean(false)
-            activeCancellation = cancelled
-            activeConversationForGeneration = activeConversation
-
             fun finishCancelled() {
                 if (!completed.compareAndSet(false, true)) return
                 // close() owns final native teardown. Do not allocate a replacement
@@ -521,48 +558,94 @@ class LocalModelEngine(context: Context) {
 
             fun finishNormally(error: Throwable? = null) {
                 if (!completed.compareAndSet(false, true)) return
+                if (error != null) {
+                    // A native inference error can leave the LiteRT-LM Conversation
+                    // unusable even when the Engine itself is still healthy. Rebuild
+                    // the chat session on the serialized worker before allowing the
+                    // next turn; otherwise users can get stuck retrying a poisoned KV
+                    // cache until they manually reload the whole model.
+                    if (closeRequested.get()) {
+                        isGenerating = false
+                        activeCancellation = null
+                        activeConversationForGeneration = null
+                        onCancelled.invoke()
+                        return
+                    }
+                    try {
+                        worker.execute {
+                            var recoveryError: Throwable? = null
+                            try {
+                                synchronized(generationLifecycleLock) {
+                                    if (!closeRequested.get() && conversation === activeConversation) {
+                                        try { activeConversation.close() } catch (_: Throwable) {}
+                                        val activeEngine = engine
+                                            ?: throw IllegalStateException("本地模型已关闭，无法恢复对话。")
+                                        conversation = createConversation(activeEngine)
+                                    }
+                                }
+                            } catch (failure: Throwable) {
+                                recoveryError = failure
+                                if (!closeRequested.get()) {
+                                    isReady = false
+                                    activeModelPath = null
+                                    if (failure is OutOfMemoryError) releaseResources()
+                                }
+                            } finally {
+                                isGenerating = false
+                                activeCancellation = null
+                                activeConversationForGeneration = null
+                            }
+                            when {
+                                closeRequested.get() -> onCancelled.invoke()
+                                recoveryError != null -> onError.invoke(
+                                    IllegalStateException(
+                                        "本次回复失败，且本地对话会话恢复失败；请重新加载模型。",
+                                        recoveryError
+                                    )
+                                )
+                                else -> onError.invoke(error)
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        isGenerating = false
+                        activeCancellation = null
+                        activeConversationForGeneration = null
+                        if (closeRequested.get()) onCancelled.invoke() else onError.invoke(error)
+                    }
+                    return
+                }
+
                 isGenerating = false
                 activeCancellation = null
                 activeConversationForGeneration = null
-                if (error == null) {
-                    onDone.invoke()
-                    val firstAt = firstChunkAt.get()
-                    runCatching {
-                        val endPssKb = Debug.getPss().toLong()
-                        recordPeakPss(endPssKb)
-                        onMetrics(
-                            ModelPerformanceMetrics(
-                                timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
-                                    (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
-                                },
-                                totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
-                                chunkCount = chunkCount.get(),
-                                characterCount = characterCount.get(),
-                                processPssKb = endPssKb,
-                                processPssDeltaKb = startPssKb?.let { endPssKb - it },
-                                peakProcessPssKb = peakPssKb.get().takeIf { it >= 0L },
-                                queueAndContextMs = requestStartedAtElapsedMs?.let {
-                                    (startedAt - it).coerceAtLeast(0L)
-                                },
-                                inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
-                                memoryPreparationMs = if (memoryPreparationStartedAtElapsedMs != null && contextReadyAtElapsedMs != null) {
-                                    (contextReadyAtElapsedMs - memoryPreparationStartedAtElapsedMs).coerceAtLeast(0L)
-                                } else null,
-                                workerQueueWaitMs = contextReadyAtElapsedMs?.let {
-                                    (startedAt - it).coerceAtLeast(0L)
-                                }
-                            )
+                onDone.invoke()
+                val firstAt = firstChunkAt.get()
+                runCatching {
+                    val endPssKb = Debug.getPss().toLong()
+                    recordPeakPss(endPssKb)
+                    onMetrics(
+                        ModelPerformanceMetrics(
+                            timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
+                                (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
+                            },
+                            totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+                            chunkCount = chunkCount.get(),
+                            characterCount = characterCount.get(),
+                            processPssKb = endPssKb,
+                            processPssDeltaKb = startPssKb?.let { endPssKb - it },
+                            peakProcessPssKb = peakPssKb.get().takeIf { it >= 0L },
+                            queueAndContextMs = requestStartedAtElapsedMs?.let {
+                                (startedAt - it).coerceAtLeast(0L)
+                            },
+                            inferenceTimeToFirstChunkMs = firstAt.takeIf { it > 0L }?.minus(startedAt),
+                            memoryPreparationMs = if (memoryPreparationStartedAtElapsedMs != null && contextReadyAtElapsedMs != null) {
+                                (contextReadyAtElapsedMs - memoryPreparationStartedAtElapsedMs).coerceAtLeast(0L)
+                            } else null,
+                            workerQueueWaitMs = contextReadyAtElapsedMs?.let {
+                                (startedAt - it).coerceAtLeast(0L)
+                            }
                         )
-                    }
-                } else {
-                    if (error is OutOfMemoryError && !closeRequested.get()) {
-                        // Serialize native teardown after the terminal callback. This
-                        // prevents another queued turn from reusing a poisoned session.
-                        isReady = false
-                        activeModelPath = null
-                        runCatching { worker.execute { releaseResources() } }
-                    }
-                    onError.invoke(error)
+                    )
                 }
             }
 
@@ -595,9 +678,24 @@ class LocalModelEngine(context: Context) {
             }
             try {
                 val prompt = ItalianLearningPolicy.buildUserPrompt(text, memoryContext)
-                activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
+                // Serialize the final start decision with close(): either generation is
+                // published first and teardown can cancel it, or teardown wins and this
+                // queued request exits without entering the native runtime.
+                val started = synchronized(generationLifecycleLock) {
+                    if (closeRequested.get()) {
+                        false
+                    } else {
+                        isGenerating = true
+                        activeCancellation = cancelled
+                        activeConversationForGeneration = activeConversation
+                        activeConversation.sendMessageAsync(prompt, callback, maxOutputToken = 256)
+                        true
+                    }
+                }
+                if (!started) finishCancelled()
             } catch (error: Throwable) {
-                if (cancelled.get()) finishCancelled() else finishNormally(error)
+                if (cancelled.get() || closeRequested.get()) finishCancelled()
+                else finishNormally(error)
             }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -616,7 +714,12 @@ class LocalModelEngine(context: Context) {
 
     /** Release the loaded chat model while keeping the worker reusable for a later reload. */
     fun unload(onComplete: (Boolean) -> Unit = {}) {
-        worker.execute {
+        try {
+            worker.execute {
+            if (closeRequested.get()) {
+                onComplete(false)
+                return@execute
+            }
             if (isGenerating) {
                 onComplete(false)
             } else {
@@ -624,22 +727,37 @@ class LocalModelEngine(context: Context) {
                 activeModelPath = null
                 onComplete(true)
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onComplete(false)
         }
     }
 
     fun close(onClosed: () -> Unit = {}) {
-        // Do not let teardown pass between the final cancellation check and
-        // sendMessageAsync(): either generation starts first and is cancellable,
-        // or close wins and the generation task exits without starting native work.
-        val active = synchronized(generationLifecycleLock) {
-            if (!closeRequested.compareAndSet(false, true)) {
-                runCatching(onClosed)
-                return
+        // Register every caller's completion callback. A repeated close request must
+        // not report completion while the first caller still owns native teardown.
+        var shouldStartTeardown = false
+        var invokeImmediately = false
+        var active: Conversation? = null
+        synchronized(generationLifecycleLock) {
+            if (teardownCompleted) {
+                invokeImmediately = true
+            } else {
+                closeCallbacks += onClosed
+                if (closeRequested.compareAndSet(false, true)) {
+                    shouldStartTeardown = true
+                    active = activeConversationForGeneration
+                }
             }
-            activeConversationForGeneration
         }
+        if (invokeImmediately) {
+            runCatching(onClosed)
+            return
+        }
+        if (!shouldStartTeardown) return
+
         if (isGenerating && active != null) {
-            runCatching { active.cancelProcess() }
+            runCatching { active?.cancelProcess() }
         }
         try {
             worker.execute {
@@ -651,15 +769,25 @@ class LocalModelEngine(context: Context) {
                     isGenerating = false
                 } finally {
                     worker.shutdown()
-                    runCatching(onClosed)
+                    val callbacks = synchronized(generationLifecycleLock) {
+                        teardownCompleted = true
+                        closeCallbacks.toList().also { closeCallbacks.clear() }
+                    }
+                    callbacks.forEach { callback -> runCatching(callback) }
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The private worker is shut down only by this teardown path. If submission
+            // is rejected, report completion consistently to every registered caller.
             isReady = false
             isGenerating = false
             activeConversationForGeneration = null
             activeCancellation = null
-            runCatching(onClosed)
+            val callbacks = synchronized(generationLifecycleLock) {
+                teardownCompleted = true
+                closeCallbacks.toList().also { closeCallbacks.clear() }
+            }
+            callbacks.forEach { callback -> runCatching(callback) }
         }
     }
 }

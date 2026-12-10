@@ -34,11 +34,13 @@ public:
     ~ScopedVectorWipe() {
         static_assert(std::is_trivially_copyable<T>::value,
                       "ScopedVectorWipe is only for trivially copyable buffers");
-        // Wipe the entire allocation, not only size(): vectors may have been
-        // shortened with erase() while old audio samples remain in spare capacity.
+        // Re-establish live trivial elements across the full allocation before
+        // wiping. Writing through data() beyond size() would address storage that
+        // is reserved but no longer contains live vector elements after erase().
+        if (values_.size() < values_.capacity()) values_.resize(values_.capacity());
         volatile unsigned char *data =
             reinterpret_cast<volatile unsigned char *>(values_.data());
-        const size_t bytes = values_.capacity() * sizeof(T);
+        const size_t bytes = values_.size() * sizeof(T);
         for (size_t i = 0; i < bytes; ++i) data[i] = 0;
     }
     ScopedVectorWipe(const ScopedVectorWipe &) = delete;
@@ -198,7 +200,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     std::vector<float> audio;
     ScopedVectorWipe<float> wipe_audio(audio);
     if (!read_pcm16_mono_16k_wav(path, audio)) {
-        LOGE("Expected mono PCM16 16 kHz WAV: %s", path.c_str());
+        LOGE("Speaker reference audio is not a valid mono PCM16 16 kHz WAV");
         return nullptr;
     }
 
@@ -228,8 +230,8 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
         LOGE("Speaker embedding extraction ran out of native memory");
         throw_java_oom(env, "Not enough native memory to extract the speaker embedding");
         return nullptr;
-    } catch (const std::exception &error) {
-        LOGE("Speaker embedding extraction threw an exception: %s", error.what());
+    } catch (const std::exception &) {
+        LOGE("Speaker embedding extraction threw a native exception");
         return nullptr;
     } catch (...) {
         LOGE("Speaker embedding extraction failed with an unknown native exception");

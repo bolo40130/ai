@@ -19,14 +19,24 @@ val downloadSherpaOnnxAar by tasks.registering {
     outputs.file(output)
     doLast {
         val expectedSha256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
-        fun sha256(file: File): String =
-            MessageDigest.getInstance("SHA-256").digest(file.readBytes())
-                .joinToString("") { byte -> "%02x".format(byte) }
-
-        if (output.isFile && output.length() > 0L) {
-            if (sha256(output) == expectedSha256) return@doLast
-            output.delete()
+        val maxAarBytes = 128L * 1024L * 1024L
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
         }
+
+        if (output.isFile && output.length() in 1L..maxAarBytes) {
+            if (sha256(output) == expectedSha256) return@doLast
+        }
+        output.delete()
         output.parentFile.mkdirs()
         val temporary = File(output.parentFile, output.name + ".part")
         val connection = URL(
@@ -34,14 +44,40 @@ val downloadSherpaOnnxAar by tasks.registering {
         ).openConnection() as HttpURLConnection
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
+        connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "PersonalAIAssistant-Gradle")
         try {
-            connection.inputStream.use { input ->
-                temporary.outputStream().buffered().use { sink -> input.copyTo(sink) }
+            connection.connect()
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                "Unexpected HTTP response while downloading sherpa-onnx AAR: ${connection.responseCode}"
             }
-            val digest = sha256(temporary)
-            check(digest == expectedSha256) {
-                "sherpa-onnx AAR SHA-256 mismatch: $digest"
+            val announcedLength = connection.contentLengthLong
+            check(announcedLength <= maxAarBytes) {
+                "sherpa-onnx AAR exceeds the 128 MB download limit"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var downloadedBytes = 0L
+            connection.inputStream.use { input ->
+                temporary.outputStream().buffered().use { sink ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        downloadedBytes += count
+                        check(downloadedBytes <= maxAarBytes) {
+                            "sherpa-onnx AAR exceeds the 128 MB download limit"
+                        }
+                        digest.update(buffer, 0, count)
+                        sink.write(buffer, 0, count)
+                    }
+                }
+            }
+            check(downloadedBytes > 0L && (announcedLength <= 0L || downloadedBytes == announcedLength)) {
+                "sherpa-onnx AAR download was incomplete"
+            }
+            val actualSha = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+            check(actualSha == expectedSha256) {
+                "sherpa-onnx AAR SHA-256 mismatch: $actualSha"
             }
             Files.move(
                 temporary.toPath(),
@@ -112,10 +148,15 @@ kotlin {
 
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    // Bundled Latin-script model: OCR runs on-device without a model download.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
+    implementation("androidx.core:core:1.15.0")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(files(sherpaOnnxAar))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
