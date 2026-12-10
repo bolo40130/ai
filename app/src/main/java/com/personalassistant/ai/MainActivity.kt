@@ -3787,7 +3787,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val contentBeforeUpdate = chatScroll.getChildAt(0)
                     val wasNearBottom = contentBeforeUpdate == null ||
                         chatScroll.scrollY + chatScroll.height >=
-                        contentBeforeUpdate.height - dp(96)
+                        contentBeforeUpdate.height - (96 * resources.displayMetrics.density).toInt()
                     replyBubble.text = snapshot
                     if (wasNearBottom) {
                         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
