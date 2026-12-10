@@ -1,0 +1,48 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NativeTtsPcmDiagnosticsTest {
+    @Test
+    fun acceptsRealisticNonSilentFiniteItalianPcmAndMeasuresDuration() {
+        val samples = FloatArray(44_100) { index ->
+            if (index % 2 == 0) 0.18f else -0.18f
+        }
+
+        val result = NativeTtsPcmDiagnostics.validate(samples)
+
+        assertEquals(44_100, result.sampleCount)
+        assertEquals(1_000L, result.durationMs)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsEmptyPcm() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsSilentPcm() {
+        NativeTtsPcmDiagnostics.validate(FloatArray(4_410))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNanSamples() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, Float.NaN))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInfiniteSamples() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, Float.POSITIVE_INFINITY))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidSampleRate() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f), 0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsPcmShorterThanOneMillisecondAtTheConfiguredRate() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f))
+    }
+}
