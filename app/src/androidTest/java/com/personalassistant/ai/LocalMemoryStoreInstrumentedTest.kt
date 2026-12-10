@@ -126,6 +126,25 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun deletingForgettingAndClearingMessagesAdvanceConversationRevision() {
+        store.add("user", "delete this conversation item")
+        var revision = AppStorageCoordinator.conversationGeneration
+        assertTrue(store.deleteConversationMessage(0))
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+
+        store.add("user", "forget this conversation item")
+        revision = AppStorageCoordinator.conversationGeneration
+        assertTrue(store.forget("forget this conversation item") > 0)
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+
+        store.add("user", "clear this conversation item")
+        revision = AppStorageCoordinator.conversationGeneration
+        store.clearConversationHistory()
+        assertEquals(revision + 1L, AppStorageCoordinator.conversationGeneration)
+        assertTrue(store.history().isEmpty())
+    }
+
+    @Test
     fun conversationHistorySnapshotCarriesTheRevisionForTheSameLockedRead() {
         val before = store.historySnapshot()
         store.add("user", "检查历史快照版本。")
