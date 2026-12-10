@@ -931,4 +931,28 @@ class LocalMemoryStoreInstrumentedTest {
         }
     }
 
+    @Test
+    fun reviewingOnePolysemousSenseDoesNotChangeTheOtherSense() {
+        store.ensureVocabularyCatalog(VocabularyCatalog.entries)
+        val time = store.vocabulary().single { it.italian == "tempo" && it.chinese == "时间" }
+        val weather = store.vocabulary().single { it.italian == "tempo" && it.chinese == "天气" }
+        val fixedNow = 1_800_000_000_000L
+
+        val reviewedWeather = store.reviewVocabulary(weather.id, VocabularyGrade.AGAIN, fixedNow)
+
+        assertNotNull(reviewedWeather)
+        assertTrue(reviewedWeather!!.mistakeActive)
+        assertEquals(1, reviewedWeather.lapses)
+        assertEquals(fixedNow + VocabularyReview.AGAIN_DELAY_MS, reviewedWeather.dueAt)
+
+        val reloaded = LocalMemoryStore(context).vocabulary()
+        val unchangedTime = reloaded.single { it.id == time.id }
+        val persistedWeather = reloaded.single { it.id == weather.id }
+
+        assertEquals(time, unchangedTime)
+        assertEquals(reviewedWeather, persistedWeather)
+        assertTrue(LocalMemoryStore(context).mistakeVocabulary().any { it.id == weather.id })
+        assertFalse(LocalMemoryStore(context).mistakeVocabulary().any { it.id == time.id })
+    }
+
 }
