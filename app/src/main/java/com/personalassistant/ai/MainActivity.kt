@@ -2668,7 +2668,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     append("没有语音模型下载任务成功启动。请检查系统下载服务和存储空间后重试。")
                                 }
                                 if (failedToStart.isNotEmpty()) {
-                                    append("\\n无法启动：")
+                                    append("\n无法启动：")
                                     append(failedToStart.joinToString("、"))
                                 }
                                 if (hasActiveTransfer) {
