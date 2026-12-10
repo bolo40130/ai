@@ -49,4 +49,29 @@ class VocabularySenseQuizTest {
         assertNull(VocabularySenseQuiz.question(card.copy(example = ""), VocabularyCatalog.entries))
         assertNull(VocabularySenseQuiz.question(card, listOf(card, card.copy(id = "duplicate"))))
     }
+
+    @Test
+    fun practiceSetExcludesPolysemousCardsWithoutEnoughDistinctChoices() {
+        fun card(id: String, italian: String, chinese: String) = VocabularyCard(
+            id = id, italian = italian, chinese = chinese, example = "Esempio.",
+            createdAt = 1L, dueAt = 1L, intervalDays = 0, repetitions = 0,
+            lapses = 0, easeFactor = 2.5, isCatalogEntry = true
+        )
+        val limitedCatalog = listOf(
+            card("tempo_time", "tempo", "时间"),
+            card("tempo_weather", "tempo", "天气"),
+            card("casa", "casa", "房子"),
+            card("lavoro", "lavoro", "工作")
+        )
+
+        assertTrue(VocabularySenseQuiz.polysemousCards(limitedCatalog).isEmpty())
+    }
+
+    @Test
+    fun everyCardInPracticeSetCanProduceACompleteQuestion() {
+        val practice = VocabularySenseQuiz.polysemousCards(VocabularyCatalog.entries)
+
+        assertTrue(practice.isNotEmpty())
+        assertTrue(practice.all { VocabularySenseQuiz.question(it, VocabularyCatalog.entries) != null })
+    }
 }
