@@ -75,7 +75,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          mkdir -p native-prepared/upstream/servers
+          mkdir -p native-prepared/upstream/servers native-prepared/upstream/third_party
           # Preserve the upstream relative layout expected by ggml CMake.
           cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
           cp -a upstream/servers/api native-prepared/upstream/servers/api
