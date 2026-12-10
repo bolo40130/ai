@@ -158,6 +158,31 @@ class VocabularyCatalogTest {
     }
 
     @Test
+    fun occupiedAndRequiredSensesHaveDistinctContextualCards() {
+        val expected = mapOf(
+            "occupato" to mapOf(
+                "忙碌的" to "sono occupato",
+                "被占用的" to "Questo tavolo è occupato"
+            ),
+            "richiedere" to mapOf(
+                "申请；请求" to "richiedere un documento",
+                "需要；要求" to "richiede molta pazienza"
+            )
+        )
+        expected.forEach { (italian, senses) ->
+            val cards = VocabularyCatalog.entries.filter {
+                VocabularyAnswer.normalize(it.italian) == italian
+            }
+            assertEquals("$italian should have separate sense cards", senses.size, cards.size)
+            senses.forEach { (meaning, fragment) ->
+                val card = cards.single { it.chinese == meaning }
+                assertTrue("$italian / $meaning has a mismatched example",
+                    card.example.contains(fragment, ignoreCase = true))
+            }
+        }
+    }
+
+    @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
         assertEquals("ciononostante", entry.italian)
