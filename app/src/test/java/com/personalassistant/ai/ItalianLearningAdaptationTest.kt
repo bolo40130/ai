@@ -104,7 +104,7 @@ class ItalianLearningAdaptationTest {
     @Test
     fun adaptationContextIsAppendedWithoutChangingBasePrompt() {
         assertEquals(
-            "基础教学\\n\\n个性化提示",
+            "基础教学\n\n个性化提示",
             ItalianLearningAdaptation.appendContext("基础教学", "个性化提示")
         )
         assertEquals("基础教学", ItalianLearningAdaptation.appendContext("基础教学", ""))

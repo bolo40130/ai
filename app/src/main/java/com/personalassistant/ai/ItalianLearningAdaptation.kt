@@ -71,5 +71,5 @@ object ItalianLearningAdaptation {
         value.trim().lowercase().replace(Regex("\\s+"), " ")
 
     fun appendContext(prompt: String, context: String): String =
-        if (context.isBlank()) prompt else "$prompt\\n\\n$context"
+        if (context.isBlank()) prompt else "$prompt\n\n$context"
 }
