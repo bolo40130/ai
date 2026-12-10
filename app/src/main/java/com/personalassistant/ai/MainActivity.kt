@@ -4099,7 +4099,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (pendingLessonStage != null && input.text.isNullOrBlank()) {
                     input.setText(message)
                 }
-                if (partial.isNotBlank()) replyBubble.text = partial
+                replyBubble.text = if (partial.isNotBlank()) {
+                    partial
+                } else {
+                    "本次回复已停止，可以重新发送。"
+                }
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
                 engineStatus.text = if (partial.isBlank()) "已停止本次回复" else "已停止生成，保留已生成内容"
