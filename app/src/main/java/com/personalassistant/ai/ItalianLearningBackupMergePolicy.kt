@@ -50,15 +50,22 @@ object ItalianLearningBackupMergePolicy {
 
     fun mergeMonotonicCount(current: Int, imported: Int): Int = maxOf(current, imported)
 
-    /** Match vocabulary cards by their learner-visible word and meaning, never by ID alone. */
+    /**
+     * Match cards using the same normalized Italian + Chinese identity used by
+     * curriculum collection and backup validation. This prevents whitespace or
+     * casing differences from creating duplicate learner cards on restore.
+     */
     fun sameVocabularyIdentity(
         existingItalian: String,
         existingChinese: String,
         importedItalian: String,
         importedChinese: String
-    ): Boolean =
-        existingItalian.trim().equals(importedItalian.trim(), ignoreCase = true) &&
-            existingChinese.trim().equals(importedChinese.trim(), ignoreCase = true)
+    ): Boolean = ItalianLessonVocabularyIdentity.matches(
+        existingItalian,
+        existingChinese,
+        importedItalian,
+        importedChinese
+    )
 
     fun hasVocabularyIdCollision(existingId: String, importedId: String): Boolean =
         existingId.isNotBlank() && existingId == importedId
