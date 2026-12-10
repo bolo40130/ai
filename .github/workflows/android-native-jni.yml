@@ -167,22 +167,27 @@ jobs:
           set -euo pipefail
           deadline=$((SECONDS + 2100))
           android_run_id=""
-          android_status=""
+          build_status=""
+          build_conclusion=""
           while (( SECONDS < deadline )); do
             response="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/android-build.yml/runs?head_sha=${GITHUB_SHA}&event=push&per_page=20")"
             android_run_id="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.created_at) | last | .id // empty' <<< "$response")"
             if [[ -n "$android_run_id" ]]; then
-              run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${android_run_id}")"
-              android_status="$(jq -r '.status' <<< "$run")"
-              if [[ "$android_status" == "completed" ]]; then
-                conclusion="$(jq -r '.conclusion // "unknown"' <<< "$run")"
-                echo "Standard Android validation completed for ${GITHUB_SHA} (conclusion: ${conclusion}); proceeding with native packaging."
-                exit 0
+              jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${android_run_id}/jobs?per_page=100")"
+              build_status="$(jq -r '[.jobs[] | select(.name == "build")] | last | .status // empty' <<< "$jobs")"
+              build_conclusion="$(jq -r '[.jobs[] | select(.name == "build")] | last | .conclusion // empty' <<< "$jobs")"
+              if [[ "$build_status" == "completed" ]]; then
+                if [[ "$build_conclusion" == "success" ]]; then
+                  echo "Standard Android build, unit tests and APK verification passed for ${GITHUB_SHA}; proceeding without waiting for emulator instrumentation."
+                  exit 0
+                fi
+                echo "Standard Android build job completed with conclusion: ${build_conclusion:-unknown}." >&2
+                exit 1
               fi
             fi
             sleep 10
           done
-          echo "Timed out waiting for standard Android validation for ${GITHUB_SHA} (last status: ${android_status:-not found})." >&2
+          echo "Timed out waiting for the standard Android build job for ${GITHUB_SHA} (last status: ${build_status:-not found})." >&2
           exit 1
 
       - name: Set up JDK 17
