@@ -152,7 +152,7 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 
 ## 2026-12-10 — Italian native TTS PCM and accelerated validation follow-up
 
-- Current `integration/v1.1-final` head: `ab436b03cb691756f70a7c85e080b6a79ba93b3b`.
+- Latest application-source commit for this PCM probe: `3a71fb269ff82903164c4a72cbb62e075a9dd45d`; later commits in this batch update the focused test workflow and validation documentation.
 - The Italian performance probe still invokes the real JNI `nativeGenerateSpeech` call with the decrypted Italian speaker embedding and `it` language code. Its returned 44.1 kHz float32 PCM is now passed to the pure Kotlin `NativeTtsPcmDiagnostics` validator.
 - Added unit coverage for valid non-silent PCM, empty PCM, silence, NaN, infinity, invalid sample rate and invalid duration. Added this test class to the focused 1.1 module-validation workflow.
 - Source changes and test definitions are committed. The current head has no associated workflow run evidence; the new unit tests have **not** been executed, and no native APK build or emulator pass is claimed.
