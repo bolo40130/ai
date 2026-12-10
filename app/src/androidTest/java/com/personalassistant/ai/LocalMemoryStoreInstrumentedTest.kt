@@ -98,6 +98,22 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun partialAssistantTurnKeepsRetryDraftAndPublishesHistoryChange() {
+        val before = AppStorageCoordinator.conversationGeneration
+        store.addUserMessageForTurn("解释一下 ancora。")
+        store.setPendingChatDraft("解释一下 ancora。")
+        store.completeChatTurn(
+            assistantContent = "ancora 有仍然、再一次等意思。",
+            expectedUserMessage = "解释一下 ancora。",
+            clearPendingDraft = false
+        )
+
+        assertEquals("解释一下 ancora。", store.pendingChatDraft())
+        assertEquals("assistant", store.history().last().role)
+        assertTrue(AppStorageCoordinator.conversationGeneration >= before + 2L)
+    }
+
+    @Test
     fun encryptedPendingChatDraftSurvivesUntilItsMatchingAssistantTurnCompletes() {
         store.setPendingChatDraft("请解释一下 ancora。")
         assertEquals("请解释一下 ancora。", store.pendingChatDraft())
