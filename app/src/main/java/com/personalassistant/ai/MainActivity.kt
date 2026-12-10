@@ -7593,12 +7593,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (autoSwitchRequested) "Parla in italiano o 中文" else if (italianMode) "Parla in italiano" else "请说中文"
             )
             if (autoSwitchRequested) {
-                // Android 14+ services may switch between downloaded Chinese and Italian models.
-                // Unsupported providers are allowed to ignore these optional extras.
-                putExtra(
-                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
-                    RecognizerIntent.LANGUAGE_SWITCH_BALANCED
-                )
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
                 putStringArrayListExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
                     arrayListOf("it-IT", "zh-CN")
@@ -7609,66 +7604,89 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
         }
+        val sessionId = ++systemSpeechSessionId
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
             ) {
-                activeRecognizer?.destroy()
-                activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
-                    setRecognitionListener(object : RecognitionListener {
-                        override fun onReadyForSpeech(params: Bundle?) {
-                            engineStatus.text = if (autoSwitchRequested) "正在使用本机语音识别，尝试自动切换中文/意大利语…" else "正在使用本机语音识别…"
-                        }
-                        override fun onBeginningOfSpeech() {}
-                        override fun onRmsChanged(rmsdB: Float) {}
-                        override fun onBufferReceived(buffer: ByteArray?) {}
-                        override fun onEndOfSpeech() {
-                            engineStatus.text = "正在识别语音…"
-                        }
-                        override fun onError(error: Int) {
-                            activeRecognizer?.destroy()
-                            activeRecognizer = null
-                            engineStatus.text = "语音识别结束（错误代码：$error）"
-                        }
-                        override fun onResults(results: Bundle?) {
-                            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                            if (!spoken.isNullOrBlank()) input.setText(spoken)
-                            activeRecognizer?.destroy()
-                            activeRecognizer = null
-                            engineStatus.text = "本机语音识别完成"
-                        }
-                        override fun onPartialResults(partialResults: Bundle?) {}
-                        override fun onEvent(eventType: Int, params: Bundle?) {}
-                        override fun onLanguageDetection(results: Bundle) {
-                            if (Build.VERSION.SDK_INT < 34) return
-                            val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
-                            val label = when {
-                                detected.startsWith("zh", ignoreCase = true) -> "中文"
-                                detected.startsWith("it", ignoreCase = true) -> "意大利语"
-                                else -> detected
-                            }
-                            val switchResult = results.getInt(
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT,
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_NOT_ATTEMPTED
-                            )
-                            val switchStatus = when (switchResult) {
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SUCCEEDED -> "（已切换）"
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SKIPPED_NO_MODEL -> "（缺少该语言模型，可能无法切换）"
-                                SpeechRecognizer.LANGUAGE_SWITCH_RESULT_FAILED -> "（切换失败）"
-                                else -> ""
-                            }
-                            engineStatus.text = "自动中意语音识别：$label$switchStatus"
-                        }
-                    })
-                    startListening(intent)
+                activeRecognizer?.let { old ->
+                    runCatching { old.cancel() }
+                    runCatching { old.destroy() }
                 }
+                val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                activeRecognizer = recognizer
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    private fun isCurrentSession(): Boolean =
+                        !activityDestroyed && asrActivityForeground && systemSpeechSessionId == sessionId
+
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        if (isCurrentSession()) {
+                            engineStatus.text = if (autoSwitchRequested) {
+                                "正在使用本机语音识别，尝试自动切换中文/意大利语…"
+                            } else {
+                                "正在使用本机语音识别…"
+                            }
+                        }
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {
+                        if (isCurrentSession()) engineStatus.text = "正在识别语音…"
+                    }
+                    override fun onError(error: Int) {
+                        if (!isCurrentSession()) return
+                        if (activeRecognizer === recognizer) activeRecognizer = null
+                        runCatching { recognizer.destroy() }
+                        engineStatus.text = "语音识别结束（错误代码：$error），可以再次点击麦克风重试。"
+                    }
+                    override fun onResults(results: Bundle?) {
+                        if (!isCurrentSession()) return
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!spoken.isNullOrBlank()) {
+                            input.setText(spoken)
+                            input.setSelection(input.text.length)
+                            engineStatus.text = "语音已转为文字，请检查后点击发送。"
+                        } else {
+                            engineStatus.text = "没有识别到清晰语音，请再试一次。"
+                        }
+                        if (activeRecognizer === recognizer) activeRecognizer = null
+                        runCatching { recognizer.destroy() }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onLanguageDetection(results: Bundle) {
+                        if (!isCurrentSession() || Build.VERSION.SDK_INT < 34) return
+                        val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE) ?: return
+                        val label = when {
+                            detected.startsWith("zh", ignoreCase = true) -> "中文"
+                            detected.startsWith("it", ignoreCase = true) -> "意大利语"
+                            else -> detected
+                        }
+                        val switchResult = results.getInt(
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT,
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_NOT_ATTEMPTED
+                        )
+                        val switchStatus = when (switchResult) {
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SUCCEEDED -> "（已切换）"
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_SKIPPED_NO_MODEL -> "（缺少该语言模型，可能无法切换）"
+                            SpeechRecognizer.LANGUAGE_SWITCH_RESULT_FAILED -> "（切换失败）"
+                            else -> ""
+                        }
+                        engineStatus.text = "自动中意语音识别：$label$switchStatus"
+                    }
+                })
+                recognizer.startListening(intent)
+                engineStatus.text = "正在监听；识别结束后只填入输入框，不会自动发送。"
             } else {
                 startActivityForResult(intent, SPEECH_REQUEST)
-                addViewMessage("设备没有可用的离线识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
+                addViewMessage("设备没有可用的本机识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
             }
         } catch (_: Exception) {
-            activeRecognizer?.destroy()
-            activeRecognizer = null
+            if (systemSpeechSessionId == sessionId) {
+                activeRecognizer?.let { runCatching { it.destroy() } }
+                activeRecognizer = null
+            }
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
     }
