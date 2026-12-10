@@ -3713,6 +3713,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        // A failed or cancelled image request keeps the selected bitmap alive so
+        // the learner can retry without reopening the gallery or camera. Successful
+        // completion still clears it through releaseTutorImage().
+        val retainTutorImageForRetry = {
+            if (deepSeekImage != null && !activityDestroyed) {
+                if (pendingTutorImage == null) pendingTutorImage = deepSeekImage
+                if (pendingTutorImage === deepSeekImage) {
+                    mainHandler.post {
+                        if (!activityDestroyed && ::tutorImageButton.isInitialized) {
+                            tutorImageButton.isEnabled = true
+                            tutorImageButton.text = "📷 图片已保留，可重试"
+                        }
+                    }
+                }
+            }
+        }
         val localFallbackStarted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
@@ -3825,7 +3841,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var onError: (Throwable) -> Unit = {}
         var onCancelled: () -> Unit = {}
         onError = onError@{ error ->
-            if (imageAttached) releaseTutorImage()
+            if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
@@ -3919,7 +3935,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         onCancelled = {
-            if (imageAttached) releaseTutorImage()
+            if (imageAttached) retainTutorImageForRetry()
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
