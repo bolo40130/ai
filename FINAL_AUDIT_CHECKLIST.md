@@ -123,3 +123,17 @@ This is a **Debug test candidate**, not a production release. The native-enabled
 - The API 34 emulator booted, but the test script failed before APK installation because the emulator action invoked each line in a separate shell. PR #75 moved the script into `.github/scripts/run-android-instrumentation.sh` and runs it as one process; this fix is merged, but not yet validated by a new emulator run.
 - Standard workflow run #345 then exposed an intermittent `:app:packageDebug` failure caused by `java.lang.OutOfMemoryError: Java heap space`. The app's standard APK contains multiple ABI native libraries and is substantially larger than the ARM64-only voice APK.
 - This change sets Gradle heap to 4 GiB, Kotlin daemon heap to 1 GiB, and caps Gradle workers at 2. A new release-ready merge is required to validate the memory and emulator fixes; no emulator pass is claimed yet.
+
+## 2026-12-10 — current integration branch supersedes earlier workflow notes
+
+This section is authoritative for the current `integration/v1.1-final` branch. Earlier entries in this historical checklist describe older release-gate configurations and must not be used to infer the current trigger policy.
+
+- Current integration head at the time of this audit: `51081f08998916cc67b33819be3538ef88604a86`.
+- Both `.github/workflows/android-native-jni.yml` and `.github/workflows/android-build.yml` now support explicit `workflow_dispatch` on the selected branch.
+- The two final validation workflows share a non-cancelling concurrency group, so only one Android build/test job set runs at a time; the second waits rather than cancelling or competing with the first.
+- Final integration acceptance order is documented in `VOICE_APK_ACCEPTANCE_SCOPE.md`: first run the ARM64 native voice/TTS APK build; after it completes, run the standard Debug APK, JVM suite and API 34 emulator instrumentation.
+- These final full-build workflows have **not** yet been dispatched against the current integration head. Do not claim a final APK build, emulator pass, or native APK artifact from this branch yet.
+- Targeted module workflow run `48579931729` completed successfully for the earlier 18-class validation set. The follow-up run `48579992417`, which includes the latest Whisper Content-Range and test cleanup changes, also completed successfully. These are targeted JVM tests, not the complete release gate.
+- Source review of MainActivity settings found concrete listeners and persistence paths for Italian system speech language, learning mode/topic/CEFR level, Cloudflare/DeepSeek preferences and depth, ASR language mode, voice profile actions, model management, memory/history, and encrypted learning backup. This is static source evidence only; it does not replace interaction testing on Android.
+- Remaining acceptance gates: complete source review; final serial native and standard CI runs; review APK metadata/signature/checksum and dependency notices; install and smoke-test the native ARM64 APK on ROG Phone 7; verify real Whisper download/recognition, TTS, OCR/AI image flow, backup/restore and settings persistence on-device.
+- 1.1 remains local-only: no account login or automatic cross-device cloud sync. Encrypted manual learning backup/restore is in scope. Account binding and multi-device synchronization remain 1.2 work.
