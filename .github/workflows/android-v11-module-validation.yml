@@ -60,6 +60,7 @@ jobs:
             --tests com.personalassistant.ai.VocabularySenseQuizTest
             --tests com.personalassistant.ai.TutorOcrRequestPolicyTest
             --tests com.personalassistant.ai.PortableBackupCryptoTest
+            --tests com.personalassistant.ai.NativeTtsPcmDiagnosticsTest
 
       - name: Upload targeted test reports
         if: always()
