@@ -1602,6 +1602,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelButton = Button(this).apply {
             text = "停止"
             isEnabled = false
+            visibility = View.GONE
+            contentDescription = "停止当前 AI 回复或语音播放"
             setOnClickListener { cancelCurrentResponse() }
         }
         inputRow.addView(cancelButton)
@@ -4135,6 +4137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
             pendingManualTtsCompletions.isNotEmpty()
         cancelButton.isEnabled = chatActive || speechActive
+        cancelButton.visibility = if (chatActive || speechActive) View.VISIBLE else View.GONE
     }
 
     private fun cancelCurrentResponse() {
