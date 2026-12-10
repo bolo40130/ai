@@ -563,34 +563,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFDCE8E0.toInt())
+                setColor(0xFFF3F7F4.toInt())
+                cornerRadius = dp(18).toFloat()
             }
-            elevation = dp(2).toFloat()
         }
-        val chatTabButton = TextView(this).apply {
-            text = "Personal AI"
-            textSize = 21f
-            setTextColor(0xFF202123.toInt())
+        fun createNavigationTab(label: String): TextView = TextView(this).apply {
+            text = label
+            textSize = 13f
+            gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 8, 4, 8)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            isClickable = true
+            isFocusable = true
         }
-        val learningTabButton = Button(this).apply {
-            text = "学习"
-            isAllCaps = false
-            textSize = 13f
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        val toolsTabButton = Button(this).apply {
-            text = "工具"
-            isAllCaps = false
-            textSize = 13f
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
+        val chatTabButton = createNavigationTab("对话")
+        val learningTabButton = createNavigationTab("学习")
+        val toolsTabButton = createNavigationTab("工具")
         listOf<TextView>(chatTabButton, learningTabButton, toolsTabButton).forEach { tab ->
             navigation.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginStart = dp(3)
@@ -826,14 +816,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(contentFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        // The primary destinations remain visible above the content as a compact workspace switcher.
-        chatTabButton.gravity = Gravity.CENTER
-        chatTabButton.textSize = 13f
-
+        // Keep all destinations visually consistent; the selected tab uses a soft tint.
         fun updateNavigation(selectedTab: String) {
-            chatTabButton.text = "对话"
-            learningTabButton.text = "学习"
-            toolsTabButton.text = "工具"
             val tabs: List<Pair<TextView, String>> = listOf(
                 chatTabButton to "chat",
                 learningTabButton to "learning",
@@ -842,11 +826,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tabs.forEach { (tab, key) ->
                 val selected = selectedTab == key
                 tab.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) 0xFF246A51.toInt() else 0xFFFFFFFF.toInt())
-                    cornerRadius = dp(16).toFloat()
-                    if (!selected) setStroke(dp(1), 0xFFE8EFEA.toInt())
+                    setColor(if (selected) 0xFFDDECE2.toInt() else android.graphics.Color.TRANSPARENT)
+                    cornerRadius = dp(13).toFloat()
                 }
-                tab.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFF587064.toInt())
+                tab.setTextColor(if (selected) 0xFF285B46.toInt() else 0xFF718078.toInt())
                 tab.typeface = android.graphics.Typeface.create(
                     "sans-serif-medium", android.graphics.Typeface.NORMAL
                 )
@@ -1633,6 +1616,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorImageButton.visibility = View.GONE
         speechInputButton = Button(this).apply {
             text = "◉ 语音聊天"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(0xFF315F4B.toInt())
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF2EC.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+            elevation = 0f
             contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
@@ -1641,6 +1633,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         stopVoiceConversationButton = Button(this).apply {
             text = "结束语音"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(0xFF64756B.toInt())
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF0F3F0.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+            elevation = 0f
             contentDescription = "结束连续语音对话并停止本地麦克风监听"
             visibility = View.GONE
             setOnClickListener { stopVoiceConversation() }
