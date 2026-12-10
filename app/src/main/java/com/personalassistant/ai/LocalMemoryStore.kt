@@ -690,6 +690,21 @@ class LocalMemoryStore(context: Context) {
         if (appendMessage(root, role, content)) writeRoot(root)
     }
 
+    /**
+     * Append a user turn unless the same user message is already the unfinished tail.
+     * This makes retrying a request cancelled before its first assistant token idempotent,
+     * while still allowing the same text again after an assistant reply.
+     */
+    @Synchronized
+    fun addUserMessageForTurn(content: String) {
+        if (content.isBlank()) return
+        val root = readRoot()
+        val messages = root.optJSONArray("messages") ?: JSONArray()
+        val last = messages.optJSONObject(messages.length() - 1)
+        if (last?.optString("role") == "user" && last.optString("content") == content) return
+        if (appendMessage(root, "user", content)) writeRoot(root)
+    }
+
     /** Store a fact only when the user explicitly asks the app to remember it. */
     @Synchronized
     fun remember(fact: String): Boolean {
