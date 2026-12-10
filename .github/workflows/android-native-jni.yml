@@ -18,6 +18,10 @@ permissions:
 # non-cancelling lock used by android-build.yml.
 jobs:
   prepare-native:
+    # Serialize identical cache writers to avoid concurrent cache reservation races.
+    concurrency:
+      group: native-prepare-${{ github.ref }}
+      cancel-in-progress: false
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.base.ref == 'feature/v1.1-deepseek-vision-teaching') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -33,8 +37,9 @@ jobs:
           packages: platform-tools ndk;27.2.12479018
 
       - name: Install Rust with Android target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           targets: aarch64-linux-android
 
       - name: Check out pinned ZONOS3 sources
