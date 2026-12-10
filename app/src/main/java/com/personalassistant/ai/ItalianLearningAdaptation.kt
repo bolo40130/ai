@@ -72,4 +72,13 @@ object ItalianLearningAdaptation {
 
     fun appendContext(prompt: String, context: String): String =
         if (context.isBlank()) prompt else "$prompt\n\n$context"
+
+    /** Adds the learner profile to the shared tutor context without duplicating
+     * hints already embedded by a dedicated lesson/practice entry point. */
+    fun mergeWithMemoryContext(memoryContext: String, userMessage: String, adaptation: String): String {
+        if (adaptation.isBlank() || userMessage.contains("本机学习记忆（仅用于调整本次教学")) {
+            return memoryContext
+        }
+        return if (memoryContext.isBlank()) adaptation else "$memoryContext\n\n$adaptation"
+    }
 }

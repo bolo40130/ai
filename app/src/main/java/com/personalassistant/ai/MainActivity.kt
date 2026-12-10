@@ -3543,17 +3543,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.add("user", message)
-                if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
                 }
+                val adaptation = if (learningModeEnabled || selectedTutorImage != null || voiceConversationTurnActive) {
+                    ItalianLearningAdaptation.buildContext(
+                        memoryStore.vocabulary(),
+                        memoryStore.italianCourseQuizMistakes(),
+                        memoryStore.italianGrammarCorrections(limit = 20)
+                    )
+                } else ""
+                memoryContext to adaptation
             },
-            onSuccess = { memoryContext ->
+            onSuccess = { (memoryContext, adaptation) ->
+                val tutorContext = ItalianLearningAdaptation.mergeWithMemoryContext(
+                    memoryContext,
+                    messageWithOcr,
+                    adaptation
+                )
                 val contextReadyAt = SystemClock.elapsedRealtime()
                 replyBubble.text = ""
                 startStreamingMessage(
-                    messageWithOcr, memoryContext, replyBubble, requestStartedAt,
+                    messageWithOcr, tutorContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
                     pendingLessonStage
                 )

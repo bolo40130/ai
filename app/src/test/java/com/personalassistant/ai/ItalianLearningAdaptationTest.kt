@@ -102,6 +102,27 @@ class ItalianLearningAdaptationTest {
     }
 
     @Test
+    fun sharedTutorContextIncludesAdaptationWithoutDroppingMemory() {
+        assertEquals(
+            "长期记忆\\n\\n个性化提示",
+            ItalianLearningAdaptation.mergeWithMemoryContext("长期记忆", "请教我意大利语", "个性化提示")
+        )
+        assertEquals(
+            "个性化提示",
+            ItalianLearningAdaptation.mergeWithMemoryContext("", "请教我意大利语", "个性化提示")
+        )
+    }
+
+    @Test
+    fun sharedTutorContextDoesNotDuplicateLessonAdaptation() {
+        val message = "课程提示\\n\\n本机学习记忆（仅用于调整本次教学）：已有提示"
+        assertEquals(
+            "长期记忆",
+            ItalianLearningAdaptation.mergeWithMemoryContext("长期记忆", message, "另一份提示")
+        )
+    }
+
+    @Test
     fun adaptationContextIsAppendedWithoutChangingBasePrompt() {
         assertEquals(
             "基础教学\n\n个性化提示",
