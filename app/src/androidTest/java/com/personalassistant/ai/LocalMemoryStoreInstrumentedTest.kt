@@ -807,4 +807,43 @@ class LocalMemoryStoreInstrumentedTest {
         assertEquals(now, mistake.timestamp)
     }
 
+    @Test
+    fun repeatedCourseQuizMistakeUpdatesOpenRecordAndCanBeReopenedAfterResolution() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+
+        val first = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_000_000L
+        )!!
+        assertEquals(1, first.second)
+        val original = store.italianCourseQuizMistakes().single()
+
+        val repeated = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_100_000L
+        )!!
+        assertEquals(0, repeated.second)
+        val refreshed = store.italianCourseQuizMistakes().single()
+        assertEquals(original.id, refreshed.id)
+        assertEquals(1_900_000_100_000L, refreshed.timestamp)
+
+        assertTrue(store.resolveItalianCourseQuizMistake(original.id))
+        assertTrue(store.italianCourseQuizMistakes().isEmpty())
+
+        val afterResolution = store.recordItalianCourseQuizResult(
+            lesson.id, 0, lesson.questions.size, listOf(0 to wrongIndex), 1_900_000_200_000L
+        )!!
+        assertEquals(1, afterResolution.second)
+        val reopened = store.italianCourseQuizMistakes().single()
+        assertNotEquals(original.id, reopened.id)
+        assertEquals(1_900_000_200_000L, reopened.timestamp)
+
+        val retained = JSONObject(store.exportLearningSnapshotForBackup())
+            .getJSONArray("italianCourseQuizMistakes")
+        val historical = (0 until retained.length())
+            .map { retained.getJSONObject(it) }
+        assertTrue(historical.any { it.optString("id") == original.id && it.optBoolean("resolved") })
+        assertTrue(historical.any { it.optString("id") == reopened.id && !it.optBoolean("resolved") })
+    }
+
 }
