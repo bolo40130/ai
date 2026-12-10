@@ -955,4 +955,33 @@ class LocalMemoryStoreInstrumentedTest {
         assertFalse(LocalMemoryStore(context).mistakeVocabulary().any { it.id == time.id })
     }
 
+    @Test
+    fun lessonStageStartAndCompletionPersistAndEnforcePrerequisites() {
+        val lessonId = "a1_u1"
+        val stages = ItalianLessonStage.values()
+        val first = stages.first()
+        val second = stages[1]
+
+        assertTrue(store.italianLessonStageStarted(lessonId).isEmpty())
+        assertTrue(store.startItalianLessonStage(lessonId, second).isEmpty())
+        assertTrue(store.italianLessonStageStarted(lessonId).isEmpty())
+
+        assertEquals(setOf(first), store.startItalianLessonStage(lessonId, first))
+        assertEquals(setOf(first), store.italianLessonStageStarted(lessonId))
+        assertTrue(store.italianLessonStageProgress(lessonId).isEmpty())
+
+        assertEquals(setOf(first), store.completeItalianLessonStage(lessonId, first))
+        assertEquals(setOf(first), store.italianLessonStageProgress(lessonId))
+        assertEquals(setOf(first), store.startItalianLessonStage(lessonId, second))
+
+        val reloaded = LocalMemoryStore(context)
+        assertEquals(setOf(first), reloaded.italianLessonStageProgress(lessonId))
+        assertEquals(setOf(first, second), reloaded.italianLessonStageStarted(lessonId))
+        assertEquals(
+            setOf(first, second),
+            reloaded.completeItalianLessonStage(lessonId, second)
+        )
+        assertEquals(setOf(first, second), LocalMemoryStore(context).italianLessonStageProgress(lessonId))
+    }
+
 }
