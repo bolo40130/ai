@@ -42,6 +42,16 @@ class NativeTtsPcmDiagnosticsTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsSamplesAboveNormalizedPcmRange() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, 1.01f))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsSamplesBelowNormalizedPcmRange() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(-1.01f, -0.1f))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsPcmShorterThanOneMillisecondAtTheConfiguredRate() {
         NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f))
     }
