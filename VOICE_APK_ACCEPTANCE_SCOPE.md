@@ -31,12 +31,13 @@ After the native artifact is available, install it on the ROG Phone 7 and verify
 
 A successful CI build proves that the APK was built and passed the listed automated checks. It does not prove that the app has been installed or that microphone recognition, voice similarity, model inference, thermal behavior or long-session reliability works on a physical phone. This is a Debug test APK, not a production-signed release.
 
-## Final integration-branch CI run order
+## Final integration-branch CI run order — accelerated
 
-Both final validation workflows support manual dispatch against the selected branch. For `integration/v1.1-final`, run them sequentially:
+Both final validation workflows support manual dispatch against the selected branch. For `integration/v1.1-final`:
 
-1. Dispatch **Android native voice and TTS build** first. Confirm the ARM64 JNI build, native-enabled APK checks, APK checksum, and `personal-ai-native-tts-debug-apk` artifact all succeed.
-2. Only after step 1 completes, dispatch **Android debug APK**. Confirm the full JVM unit suite, debug/instrumentation APK assembly, and API 34 emulator instrumentation suite succeed.
-3. Keep the two workflows in their shared non-cancelling concurrency group; do not start a second Android validation run while one is active.
+1. Dispatch **Android debug APK** first. It runs the complete JVM unit suite, standard APK integrity checks and API 34 emulator instrumentation.
+2. While that workflow is running, dispatch **Android native voice and TTS build**. Its independent `prepare-native` job can run in parallel: it checks out pinned sources, cross-compiles the ARM64 text normalizer, uses Cargo/native caches and uploads the prepared inputs.
+3. The native workflow's `build-native-apk` job uses the same non-cancelling concurrency group as the standard Android workflow. It waits until the standard Gradle/instrumentation workflow releases the lock, then packages and verifies the native ARM64 APK. This overlaps preparation but never runs competing Gradle packaging jobs.
+4. Confirm the ARM64 JNI build, APK metadata and ELF checks, SHA-256, and `personal-ai-native-tts-debug-apk` artifact all succeed. Record the source commit and artifact run ID.
 
-The standard workflow's emulator APK is a non-native build. Its instrumentation result validates the covered Android persistence/backup paths, but it does not replace the native ARM64 artifact or ROG Phone 7 native TTS/ASR device acceptance.
+Do not dispatch duplicate full or module test suites while the standard workflow is already running them. The standard workflow's emulator APK is a non-native build. Its instrumentation result validates the covered Android persistence/backup paths, but it does not replace the native ARM64 artifact or ROG Phone 7 native TTS/ASR device acceptance.
