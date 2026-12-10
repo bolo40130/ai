@@ -1514,13 +1514,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(9), dp(10), dp(8))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFFDCE8E0.toInt())
+                setColor(0xFFFAFCFA.toInt())
+                cornerRadius = dp(27).toFloat()
+                setStroke(dp(1), 0xFFE8EFE9.toInt())
             }
-            elevation = dp(5).toFloat()
+            elevation = dp(1).toFloat()
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
@@ -1546,11 +1546,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 16f
             setTextColor(0xFF202123.toInt())
             setHintTextColor(0xFF8A8A8A.toInt())
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(13), dp(11), dp(13), dp(11))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF7FAF8.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFDCE8E0.toInt())
+                setColor(0xFFF1F5F2.toInt())
+                cornerRadius = dp(19).toFloat()
             }
         }
         lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
@@ -1584,8 +1583,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dictationButton = Button(this).apply {
-            text = "🎙"
+            text = ""
             contentDescription = "语音输入：识别中文或意大利语并填入文字，不自动发送"
+            gravity = Gravity.CENTER
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_btn_speak_now, 0, 0, 0)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
@@ -1594,10 +1596,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(4)
         })
-        inputRow.addView(Button(this).apply {
-            text = "发送"
+        val sendButton = Button(this).apply {
+            text = "↑"
             contentDescription = "发送当前文字给 AI"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(0, 0, 0, dp(2))
             setOnClickListener { sendMessage() }
+        }
+        inputRow.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            marginStart = dp(5)
         })
         cancelButton = Button(this).apply {
             text = "停止"
@@ -1645,13 +1655,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         controls.addView(inputRow)
         controls.addView(actionRow)
-        controls.addView(TextView(this).apply {
-            text = "麦克风：先转成文字再由你发送  ·  语音聊天：自动对话并朗读回复"
-            textSize = 10.5f
-            setTextColor(0xFF718078.toInt())
-            setPadding(dp(4), dp(3), dp(4), 0)
-            contentDescription = "麦克风只进行语音转文字；语音聊天会自动发送识别结果并朗读 AI 回复"
-        })
         tutorImagePreview = ImageView(this).apply {
             visibility = View.GONE
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -1735,27 +1738,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // are quiet icon actions, Send is primary, and continuous voice is separate.
         attachmentButton.apply {
             textSize = 25f
-            setTextColor(0xFF315C4C.toInt())
+            setTextColor(0xFF527064.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEAF2EC.toInt())
-                cornerRadius = dp(15).toFloat()
+                setColor(0xFFEDF3EF.toInt())
+                cornerRadius = dp(22).toFloat()
             }
         }
         dictationButton.apply {
-            textSize = 18f
-            setTextColor(0xFF315C4C.toInt())
+            setTextColor(0xFF527064.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEAF2EC.toInt())
-                cornerRadius = dp(15).toFloat()
+                setColor(0xFFEDF3EF.toInt())
+                cornerRadius = dp(22).toFloat()
             }
         }
-        speechInputButton.apply {
-            textSize = 14f
-            setTextColor(0xFF245B45.toInt())
+        sendButton.apply {
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFE5F0E9.toInt())
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), 0xFFD4E5DA.toInt())
+                setColor(0xFF477966.toInt())
+                cornerRadius = dp(22).toFloat()
+            }
+            elevation = dp(1).toFloat()
+        }
+        speechInputButton.apply {
+            textSize = 13f
+            setTextColor(0xFF496B5B.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF0F5F1.toInt())
+                cornerRadius = dp(18).toFloat()
             }
         }
         setContentView(root)
@@ -7610,11 +7620,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         )
     }
+    private fun setDictationButtonState(label: String) {
+        if (!::dictationButton.isInitialized) return
+        if (label == "🎙") {
+            dictationButton.text = ""
+            dictationButton.setCompoundDrawablesWithIntrinsicBounds(
+                android.R.drawable.ic_btn_speak_now, 0, 0, 0
+            )
+            dictationButton.compoundDrawableTintList =
+                android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
+        } else {
+            dictationButton.text = label
+            dictationButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+        }
+    }
+
     private fun toggleSpeechDictation() {
         val recognizer = activeRecognizer
         if (recognizer != null) {
             dictationButton.isEnabled = false
-            dictationButton.text = "…"
+            setDictationButtonState("…")
             engineStatus.text = "正在结束录音并整理识别文字…"
             runCatching { recognizer.stopListening() }
         } else {
@@ -7691,7 +7716,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (activeRecognizer === recognizer) activeRecognizer = null
                         runCatching { recognizer.destroy() }
                         dictationButton.isEnabled = true
-                        dictationButton.text = "🎙"
+                        setDictationButtonState("🎙")
                         engineStatus.text = "语音识别结束（错误代码：$error），可以再次点击麦克风重试。"
                     }
                     override fun onResults(results: Bundle?) {
@@ -7706,7 +7731,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         if (activeRecognizer === recognizer) activeRecognizer = null
                         dictationButton.isEnabled = true
-                        dictationButton.text = "🎙"
+                        setDictationButtonState("🎙")
                         runCatching { recognizer.destroy() }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
@@ -7734,11 +7759,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 })
                 recognizer.startListening(intent)
                 dictationButton.isEnabled = true
-                dictationButton.text = "■"
+                setDictationButtonState("■")
                 engineStatus.text = "正在监听；识别结束后只填入输入框，不会自动发送。"
             } else {
                 dictationButton.isEnabled = false
-                dictationButton.text = "…"
+                setDictationButtonState("…")
                 startActivityForResult(intent, SPEECH_REQUEST)
                 addViewMessage("设备没有可用的本机识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
             }
@@ -7748,7 +7773,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeRecognizer = null
             }
             dictationButton.isEnabled = true
-            dictationButton.text = "🎙"
+            setDictationButtonState("🎙")
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
     }
@@ -9906,7 +9931,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (requestCode == SPEECH_REQUEST) {
             dictationButton.isEnabled = true
-            dictationButton.text = "🎙"
+            setDictationButtonState("🎙")
             if (resultCode == RESULT_OK) {
                 val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
@@ -9978,7 +10003,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         systemSpeechSessionId += 1
         if (::dictationButton.isInitialized) {
             dictationButton.isEnabled = true
-            dictationButton.text = "🎙"
+            setDictationButtonState("🎙")
         }
         // The lightweight Android SpeechRecognizer path owns a separate microphone
         // session from OfflineAsrRecorder. Stop and destroy it as soon as this
