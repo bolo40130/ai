@@ -142,7 +142,7 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 - Current integration head at the time of this audit: `51081f08998916cc67b33819be3538ef88604a86`.
 - Both `.github/workflows/android-native-jni.yml` and `.github/workflows/android-build.yml` now support explicit `workflow_dispatch` on the selected branch.
 - The two final validation workflows share a non-cancelling concurrency group, so only one Android build/test job set runs at a time; the second waits rather than cancelling or competing with the first.
-- Final integration acceptance order is documented in `VOICE_APK_ACCEPTANCE_SCOPE.md`: first run the ARM64 native voice/TTS APK build; after it completes, run the standard Debug APK, JVM suite and API 34 emulator instrumentation.
+- Final integration acceptance order is documented in `VOICE_APK_ACCEPTANCE_SCOPE.md` and `DEVELOPMENT_RULES.md`: dispatch the standard Android workflow first; while it runs, dispatch the native voice workflow so `prepare-native` overlaps; the native Gradle packaging job waits on the shared non-cancelling concurrency lock. Do not launch the focused module suite in parallel with the full JVM suite.
 - These final full-build workflows have **not** yet been dispatched against the current integration head. Do not claim a final APK build, emulator pass, or native APK artifact from this branch yet.
 - Targeted module workflow run `48579931729` completed successfully for the earlier 18-class validation set. The follow-up run `48579992417`, which includes the latest Whisper Content-Range and test cleanup changes, also completed successfully. These are targeted JVM tests, not the complete release gate.
 - Source review of MainActivity settings found concrete listeners and persistence paths for Italian system speech language, learning mode/topic/CEFR level, Cloudflare/DeepSeek preferences and depth, ASR language mode, voice profile actions, model management, memory/history, and encrypted learning backup. This is static source evidence only; it does not replace interaction testing on Android.
@@ -159,3 +159,11 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 - The accelerated CI sequence is documented in `DEVELOPMENT_RULES.md` and `VOICE_APK_ACCEPTANCE_SCOPE.md`: start the standard Android workflow, dispatch the native workflow while it runs, let `prepare-native` overlap, and let native Gradle packaging wait on the shared non-cancelling lock.
 - Remaining gates: execute the current-head JVM suite and API 34 instrumentation, build and verify the ARM64 native APK, then run real Italian profile/JNI generation and audible playback on the ROG Phone 7.
 
+
+
+## 2026-12-10 — accelerated CI order consistency review
+
+- Reviewed the actual workflow definitions on `integration/v1.1-final`: `.github/workflows/android-build.yml` runs `testDebugUnitTest`, APK checks and API 34 instrumentation; `.github/workflows/android-native-jni.yml` has an independent `prepare-native` job and a Gradle packaging job in the shared non-cancelling concurrency group.
+- Corrected the acceptance-scope document so its order matches `DEVELOPMENT_RULES.md`: standard workflow first, native preparation in parallel, native Gradle packaging after the shared lock is released.
+- `NativeTtsPcmDiagnosticsTest` is included in the complete `testDebugUnitTest` task automatically; the focused module workflow also includes it, but should not be run concurrently with the complete suite.
+- This is a workflow/source review only. No current-head CI run has been dispatched or passed; no native APK artifact or physical-device TTS result is available yet.
