@@ -323,7 +323,7 @@ class PortableAppBackupInstrumentedTest {
         backup.restoreEncryptedBackup(backupFile, password)
         assertEquals(expectedCompleted, store.italianLessonStageProgress(lesson.id))
         assertEquals(expectedStarted, store.italianLessonStageStarted(lesson.id))
-        password.fill('\\u0000')
+        password.fill('\u0000')
     }
 
 }
