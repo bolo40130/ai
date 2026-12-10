@@ -2,6 +2,7 @@ package com.personalassistant.ai
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OfflineAsrReleaseDigestTest {
@@ -61,4 +62,28 @@ class OfflineAsrReleaseDigestTest {
             )
         }
     }
+    @Test
+    fun parsesExactContentRangeForResumedArchive() {
+        assertEquals(
+            ParsedContentRange(start = 1024L, endInclusive = 4095L, total = 4096L),
+            OfflineAsrModelManager.parseContentRange("bytes 1024-4095/4096")
+        )
+    }
+
+    @Test
+    fun rejectsMalformedOrInconsistentContentRanges() {
+        listOf(
+            null,
+            "",
+            "bytes */4096",
+            "bytes 0-4096/4096",
+            "bytes 10-9/4096",
+            "bytes 0-10/*",
+            "bytes 0-10/10",
+            "bytes 0-10/4096 extra"
+        ).forEach { header ->
+            assertNull(OfflineAsrModelManager.parseContentRange(header))
+        }
+    }
+
 }
