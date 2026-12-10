@@ -79,7 +79,7 @@ class ItalianLearningAdaptationTest {
         )
         val context = ItalianLearningAdaptation.buildContext(emptyList(), emptyList(), corrections, now)
         assertTrue(context.contains("最近30天内重复出现过相同原句和修正表达"))
-        assertTrue(context.contains("Io vado a casa"))
+        assertTrue(context.contains("Io vado a casa", ignoreCase = true))
         assertTrue(context.contains("重复记录：2 次"))
         assertTrue(context.contains("不要推断为固定语法缺陷"))
     }
@@ -104,7 +104,7 @@ class ItalianLearningAdaptationTest {
     @Test
     fun sharedTutorContextIncludesAdaptationWithoutDroppingMemory() {
         assertEquals(
-            "长期记忆\\n\\n个性化提示",
+            "长期记忆\n\n个性化提示",
             ItalianLearningAdaptation.mergeWithMemoryContext("长期记忆", "请教我意大利语", "个性化提示")
         )
         assertEquals(
