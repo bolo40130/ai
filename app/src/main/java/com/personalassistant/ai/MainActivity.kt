@@ -6269,7 +6269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (index + 1 < cards.size) {
                 showVocabularySenseQuiz(cards, index + 1, correctCount, catalog)
             } else {
-                showVocabularySenseQuizResult(cards.size, correctCount)
+                showVocabularySenseQuizResult(cards, correctCount, catalog)
             }
             return
         }
@@ -6392,7 +6392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (index + 1 < cards.size) {
                         showVocabularySenseQuiz(cards, index + 1, sessionCorrect, catalog)
                     } else {
-                        showVocabularySenseQuizResult(cards.size, sessionCorrect)
+                        showVocabularySenseQuizResult(cards, sessionCorrect, catalog)
                     }
                     return@setOnClickListener
                 }
@@ -6423,13 +6423,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
-    private fun showVocabularySenseQuizResult(total: Int, correct: Int) {
+    private fun showVocabularySenseQuizResult(
+        cards: List<VocabularyCard>,
+        correct: Int,
+        catalog: List<VocabularyCard>
+    ) {
         AlertDialog.Builder(this)
             .setTitle("义项理解练习完成")
-            .setMessage("本组共 $total 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
+            .setMessage("本组共 ${cards.size} 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
             .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
-            .setNegativeButton("再练一次") {
-                    _, _ -> showVocabularyNotebook()
+            .setNegativeButton("再练一次") { _, _ ->
+                showVocabularySenseQuiz(cards, 0, 0, catalog)
             }
             .show()
     }
