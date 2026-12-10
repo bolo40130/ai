@@ -86,6 +86,27 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun hardCorrectReviewsContributeToMistakeRecovery() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.HARD, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.HARD, now + 2)
+        assertEquals(true, second.mistakeActive)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.HARD, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+    }
+
+    @Test
+    fun easyCorrectReviewsContributeToMistakeRecovery() {
+        val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
+        val first = VocabularyReview.schedule(wrong, VocabularyGrade.EASY, now + 1)
+        val second = VocabularyReview.schedule(first, VocabularyGrade.EASY, now + 2)
+        val third = VocabularyReview.schedule(second, VocabularyGrade.EASY, now + 3)
+        assertEquals(false, third.mistakeActive)
+        assertEquals(3, third.correctStreak)
+    }
+
+    @Test
     fun aNewWrongAnswerResetsMistakeRecoveryStreak() {
         val wrong = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         val firstCorrect = VocabularyReview.schedule(wrong, VocabularyGrade.GOOD, now + 1)
