@@ -5654,7 +5654,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setOnClickListener {
                         val catalogCards = cards.filter { it.isCatalogEntry }
                         val practiceCards = VocabularySenseQuiz.polysemousCards(catalogCards)
-                            .filter { it.example.isNotBlank() }
+                            .filter {
+                                it.example.isNotBlank() &&
+                                    VocabularySenseQuiz.question(it, catalogCards) != null
+                            }
                         showVocabularySenseQuiz(practiceCards, 0, 0, catalogCards)
                     }
                 }
