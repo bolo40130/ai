@@ -86,6 +86,18 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun retryingAnUnansweredUserTurnDoesNotDuplicateHistory() {
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        assertEquals(1, store.history().count { it.role == "user" })
+
+        store.add("assistant", "ancora 可以表示仍然，也可以表示再一次。")
+        store.addUserMessageForTurn("请解释一下 ancora。")
+        assertEquals(2, store.history().count { it.role == "user" })
+        assertEquals(3, store.history().size)
+    }
+
+    @Test
     fun cloudSafeConversationContextExcludesLongTermFactsAndStageSummaries() {
         store.add("user", "最近聊天上下文标记")
         store.add("assistant", "这是上一轮对话的回答")
