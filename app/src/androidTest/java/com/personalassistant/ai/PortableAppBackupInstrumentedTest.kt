@@ -218,6 +218,52 @@ class PortableAppBackupInstrumentedTest {
     }
 
     @Test
+    fun restoreRoundTripsCourseProgressStagesAndMistakesWithoutReplacingDestinationData() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+        val wrongIndex = (question.correctIndex + 1) % question.options.size
+        val now = 1_900_000_000_000L
+        assertTrue(store.recordItalianCourseQuizResult(
+            lesson.id,
+            lesson.questions.size - 1,
+            lesson.questions.size,
+            listOf(0 to wrongIndex),
+            now
+        ) != null)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.completeItalianLessonStage(lesson.id, ItalianLessonStage.ORIENTATION)
+        store.startItalianLessonStage(lesson.id, ItalianLessonStage.DIALOGUE)
+
+        val backupFile = File(cache, "course-roundtrip.paib")
+        val password = "course roundtrip backup password".toCharArray()
+        val backup = PortableAppBackup(cache, voice, store, prefs, vault)
+        backup.createEncryptedBackup(backupFile, password)
+
+        // Simulate restoring onto a destination that already has its own local data.
+        store.clear()
+        store.add("user", "DESTINATION_CHAT_MUST_SURVIVE")
+        store.remember("DESTINATION_FACT_MUST_SURVIVE")
+        store.addVocabulary("Grazie", "谢谢", "Grazie mille.")
+        backup.restoreEncryptedBackup(backupFile, password)
+
+        val restoredProgress = store.italianCourseProgress().getValue(lesson.id)
+        assertEquals(1, restoredProgress.attempts)
+        assertTrue(restoredProgress.mastered)
+        assertEquals(setOf(ItalianLessonStage.ORIENTATION),
+            store.italianLessonStageProgress(lesson.id))
+        assertTrue(store.italianLessonStageStarted(lesson.id).containsAll(
+            setOf(ItalianLessonStage.ORIENTATION, ItalianLessonStage.DIALOGUE)
+        ))
+        val restoredMistake = store.italianCourseQuizMistakes().single()
+        assertEquals(question.options[wrongIndex], restoredMistake.selectedAnswer)
+        assertEquals(question.options[question.correctIndex], restoredMistake.correctAnswer)
+        assertTrue(store.history().any { it.content == "DESTINATION_CHAT_MUST_SURVIVE" })
+        assertTrue(store.facts().contains("DESTINATION_FACT_MUST_SURVIVE"))
+        assertTrue(store.vocabulary().any { it.italian == "Grazie" })
+        password.fill(0.toChar())
+    }
+
+    @Test
     fun wrongPasswordDoesNotChangeExistingLearningOrLocalData() {
         Log.i("BackupInstrumentedTest", "wrong-password: begin")
         store.remember("当前设备上的数据")
