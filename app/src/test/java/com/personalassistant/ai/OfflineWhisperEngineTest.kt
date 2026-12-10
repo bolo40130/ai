@@ -208,7 +208,7 @@ class OfflineWhisperEngineTest {
             assertThrows(InterruptedException::class.java) {
                 manager.install()
             }
-            assertTrue(!modelDirectory.parentFile.exists())
+            assertTrue(!File(root, "asr").exists())
         } finally {
             root.deleteRecursively()
         }
