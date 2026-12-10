@@ -74,6 +74,16 @@ class DeepSeekTutorSettingsStoreInstrumentedTest {
     }
 
     @Test
+    fun teacherPreferenceAndExplanationDepthPersistAcrossStoreInstances() {
+        store.setPreferred(true)
+        store.setDepth(TutorDepth.DEEP)
+
+        val recreated = DeepSeekTutorSettingsStore(context)
+        assertTrue(recreated.isPreferred())
+        assertEquals(TutorDepth.DEEP, recreated.depth())
+    }
+
+    @Test
     fun invalidProxySchemesAndEmbeddedCredentialsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             store.save(DeepSeekTutorCredentials("http://proxy.example"))
