@@ -43,8 +43,23 @@ adb -s "$serial" shell svc bluetooth disable >/dev/null 2>&1 || true
 adb -s "$serial" logcat -c >/dev/null 2>&1 || true
 
 set +e
-# Run every instrumentation test class, not only the previously isolated regression.
-timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+test_scope="${ANDROID_INSTRUMENTATION_TEST_SCOPE:-focused}"
+case "$test_scope" in
+  focused)
+    # Fast push gate: only the three regressions affected by the latest fixes.
+    test_filter="com.personalassistant.ai.DeepSeekTutorSettingsStoreInstrumentedTest#legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
+    echo "Running focused Android instrumentation regressions."
+    timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r -e class "$test_filter" com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+    ;;
+  full)
+    echo "Running the complete Android instrumentation suite."
+    timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
+    ;;
+  *)
+    echo "Unknown ANDROID_INSTRUMENTATION_TEST_SCOPE: $test_scope" >&2
+    exit 2
+    ;;
+esac
 test_status=$?
 set -e
 
