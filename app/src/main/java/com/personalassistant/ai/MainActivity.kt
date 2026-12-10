@@ -8911,6 +8911,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFFE4F1EA.toInt())
         })
         panel.addView(header)
+        var modelManagementDialog: AlertDialog? = null
         entries.forEachIndexed { index, (name, file) ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -8985,7 +8986,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setPositiveButton("取消下载") { _, _ -> cancelManagedModelTransfer(index, name) }
                         .show()
                 } else if (!file.exists()) {
-                    engineStatus.text = "$name 尚未安装，无需删除。"
+                    val installDescription = when (index) {
+                        0 -> "下载本地聊天模型（约 614 MB），下载后会进行完整性校验。"
+                        1 -> "下载离线 Whisper 识别模型（约 116 MB），安装后可断网识别。"
+                        2 -> "下载说话人特征模型（约 45 MB），用于提取已授权声音样本的特征。"
+                        else -> "检查并下载缺少的本地语音合成模型文件（完整模型约 1.12 GB）。"
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("安装$name？")
+                        .setMessage("$installDescription 建议使用 Wi-Fi，并确认设备有足够存储空间。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("继续") { _, _ ->
+                            modelManagementDialog?.dismiss()
+                            when (index) {
+                                0 -> installModel()
+                                1 -> installOfflineAsrModel()
+                                2 -> installSpeakerEncoder()
+                                3, 4 -> installTtsModels()
+                            }
+                        }
+                        .show()
                 } else {
                     AlertDialog.Builder(this)
                         .setTitle("删除$name？")
@@ -9007,6 +9027,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setView(scroll)
             .setNegativeButton("关闭", null)
             .create()
+        modelManagementDialog = dialog
         dialog.show()
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
