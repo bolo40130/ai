@@ -5,6 +5,19 @@ diag="$PWD/.ci/android-test-diagnostics"
 mkdir -p "$diag"
 serial="emulator-5554"
 
+capture_failure_diagnostics() {
+  local status=$?
+  if [[ "$status" -ne 0 ]]; then
+    echo "Instrumentation setup/test failed with exit code $status; collecting emulator diagnostics." >&2
+    adb devices -l > "$diag/adb-devices-failure.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/failure-logcat.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys package > "$diag/failure-package-service.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys activity > "$diag/failure-activity.txt" 2>&1 || true
+  fi
+  return "$status"
+}
+trap capture_failure_diagnostics EXIT
+
 adb start-server
 online=""
 for attempt in $(seq 1 60); do
@@ -36,8 +49,27 @@ if [[ "$booted" != "1" ]]; then
   exit 1
 fi
 
-adb -s "$serial" install -r artifacts/debug/app-debug.apk
-adb -s "$serial" install -r -t artifacts/androidTest/debug/app-debug-androidTest.apk
+install_with_retry() {
+  local description="$1"
+  shift
+  local attempt
+  for attempt in 1 2 3; do
+    echo "Installing $description (attempt $attempt/3)."
+    if adb -s "$serial" install "$@"; then
+      return 0
+    fi
+    echo "Install attempt $attempt failed; checking emulator/package service before retry." >&2
+    adb devices -l > "$diag/adb-devices-install-attempt-$attempt.txt" 2>&1 || true
+    timeout 20s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/install-attempt-$attempt-logcat.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" wait-for-device || true
+    sleep 8
+  done
+  echo "Failed to install $description after three attempts." >&2
+  return 1
+}
+
+install_with_retry "application APK" -r artifacts/debug/app-debug.apk
+install_with_retry "instrumentation APK" -r -t artifacts/androidTest/debug/app-debug-androidTest.apk
 # Keep the emulator run free of unrelated Bluetooth startup churn.
 adb -s "$serial" shell svc bluetooth disable >/dev/null 2>&1 || true
 adb -s "$serial" logcat -c >/dev/null 2>&1 || true
