@@ -140,6 +140,17 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun sendingAnotherMessageDoesNotOverwriteANewerDraft() {
+        store.setPendingChatDraft("这是一条新草稿")
+        store.addUserMessageForTurn("上一条已经发送的消息")
+        assertEquals("这是一条新草稿", store.pendingChatDraft())
+
+        store.setPendingChatDraft("解释一下 ancora。 ")
+        store.completeChatTurn("ancora 表示仍然或再一次。", "解释一下 ancora。")
+        assertEquals("", store.pendingChatDraft())
+    }
+
+    @Test
     fun retryingRememberAndForgetCommandsDoesNotDuplicateUnansweredTurns() {
         store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
         store.rememberAndAdd("喜欢学习意大利语", "请记住：喜欢学习意大利语")
