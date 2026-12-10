@@ -9885,6 +9885,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // Invalidate callbacks before cancelling the recognizer so late results from
+        // a backgrounded session cannot overwrite a newer draft in the composer.
+        systemSpeechSessionId += 1
         // The lightweight Android SpeechRecognizer path owns a separate microphone
         // session from OfflineAsrRecorder. Stop and destroy it as soon as this
         // Activity leaves the foreground; otherwise it can keep listening behind
