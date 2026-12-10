@@ -42,7 +42,7 @@ class ItalianLearningCaptureTest {
             """
             今天我们讨论如何点餐。
             - grazie — 谢谢
-            - GRAZIE — 多谢
+            - GRAZIE — 谢谢
             https://example.com
             """.trimIndent()
         )
