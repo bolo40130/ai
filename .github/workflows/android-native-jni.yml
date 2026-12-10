@@ -79,6 +79,12 @@ jobs:
           # Preserve the upstream relative layout expected by ggml CMake.
           cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
           cp -a upstream/servers/api native-prepared/upstream/servers/api
+          # This pinned upstream revision ships OpenAPI as YAML, while its
+          # CMake embed step consumes JSON. Generate the expected JSON artifact.
+          ruby -rjson -ryaml -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0]))' \
+            native-prepared/upstream/servers/api/openapi.yaml \
+            > native-prepared/upstream/servers/api/openapi.json
+          python3 -m json.tool native-prepared/upstream/servers/api/openapi.json > /dev/null
           cp -a upstream/model native-prepared/upstream/model
           cp -a upstream/third_party/zyphra-textnorm native-prepared/upstream/third_party/zyphra-textnorm
           cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
