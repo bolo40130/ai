@@ -701,7 +701,7 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val messages = root.optJSONArray("messages") ?: JSONArray()
         val last = messages.optJSONObject(messages.length() - 1)
-        if (last?.optString("role") == "user" && last.optString("content") == content) return
+        if (last != null && last.optString("role") == "user" && last.optString("content") == content) return
         if (appendMessage(root, "user", content)) writeRoot(root)
     }
 
