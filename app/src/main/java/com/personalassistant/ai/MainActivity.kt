@@ -5645,6 +5645,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(10) })
 
+                val senseAction = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = cardBackground()
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val practiceCards = cards.filter { it.isCatalogEntry && it.example.isNotBlank() && it.chinese.isNotBlank() }
+                        showVocabularySenseQuiz(practiceCards, 0, 0, cards)
+                    }
+                }
+                senseAction.addView(makeText("义项理解练习  ·  看例句选词义", 15f, 0xFF244B39.toInt(), true))
+                senseAction.addView(makeText(
+                    "通过意大利语真实语境区分同一个词的不同意思，例如 tempo 的“时间”和“天气”。",
+                    12f, 0xFF718078.toInt()
+                ).apply { setPadding(0, dp(4), 0, 0) })
+                content.addView(senseAction, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+
                 content.addView(makeText("学习等级", 17f, 0xFF244B39.toInt(), true).apply {
                     setPadding(0, dp(20), 0, dp(9))
                 })
@@ -6227,6 +6247,191 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.78f).toInt()
         )
+    }
+
+    private fun showVocabularySenseQuiz(
+        cards: List<VocabularyCard>,
+        startIndex: Int,
+        correctCount: Int,
+        catalog: List<VocabularyCard>
+    ) {
+        if (cards.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("义项理解练习")
+                .setMessage("目前没有带有例句的词条可以练习。")
+                .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+                .show()
+            return
+        }
+        val index = startIndex.coerceIn(0, cards.lastIndex)
+        val card = cards[index]
+        val question = VocabularySenseQuiz.question(card, catalog)
+        if (question == null) {
+            if (index + 1 < cards.size) {
+                showVocabularySenseQuiz(cards, index + 1, correctCount, catalog)
+            } else {
+                showVocabularySenseQuizResult(cards.size, correctCount)
+            }
+            return
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(15), dp(18), dp(12))
+            setBackgroundColor(0xFFF1F6F3.toInt())
+        }
+        val progress = TextView(this).apply {
+            text = "${card.level} 语境理解 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            textSize = 12f
+            setTextColor(0xFF47705A.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        }
+        val prompt = TextView(this).apply {
+            text = "这句话中的「${card.italian}」是什么意思？"
+            textSize = 20f
+            setTextColor(0xFF214C39.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            gravity = Gravity.CENTER
+            setPadding(dp(13), dp(18), dp(13), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = dp(17).toFloat()
+                setStroke(dp(1), 0xFFE0EAE3.toInt())
+            }
+        }
+        val example = TextView(this).apply {
+            text = "语境例句 · ESEMPIO\n${question.example}"
+            textSize = 17f
+            setTextColor(0xFF315C48.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(15), dp(14), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE5F0E9.toInt())
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        val options = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(dp(5), dp(8), dp(5), dp(5))
+        }
+        question.options.forEachIndexed { optionIndex, meaning ->
+            val choice = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = meaning
+                textSize = 15f
+                setTextColor(0xFF244B39.toInt())
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                tag = meaning
+            }
+            options.addView(choice, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val feedback = TextView(this).apply {
+            text = "选择最符合这句话语境的中文意思。"
+            textSize = 12f
+            setTextColor(0xFF557064.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel.addView(progress)
+        panel.addView(prompt)
+        panel.addView(example, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        panel.addView(options)
+        panel.addView(feedback)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("看例句，理解词义")
+            .setView(panel)
+            .setNegativeButton("退出", null)
+            .setPositiveButton("检查答案", null)
+            .create()
+        dialog.setOnShowListener {
+            val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            var submitted = false
+            var reviewSaved = false
+            var savingReview = false
+            var pendingGrade: VocabularyGrade? = null
+            var sessionCorrect = correctCount
+
+            fun saveReview() {
+                val grade = pendingGrade ?: return
+                if (savingReview || reviewSaved) return
+                savingReview = true
+                check.isEnabled = false
+                check.text = "正在保存…"
+                runMemoryTask(
+                    operation = {
+                        memoryStore.reviewVocabulary(card.id, grade)
+                            ?: throw IllegalStateException("词汇卡片已不存在，无法保存复习记录。")
+                    },
+                    onSuccess = {
+                        savingReview = false
+                        reviewSaved = true
+                        check.isEnabled = true
+                        check.text = if (index + 1 < cards.size) "下一题" else "完成"
+                        feedback.append("\n复习记录已保存。")
+                    },
+                    onFailure = {
+                        savingReview = false
+                        check.isEnabled = true
+                        check.text = "重试保存"
+                        feedback.text = "答案已判定，但复习记录尚未保存。请点击「重试保存」，保存成功后才能继续。"
+                    }
+                )
+            }
+
+            check.setOnClickListener {
+                if (submitted) {
+                    if (pendingGrade != null && !reviewSaved) {
+                        saveReview()
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    if (index + 1 < cards.size) {
+                        showVocabularySenseQuiz(cards, index + 1, sessionCorrect, catalog)
+                    } else {
+                        showVocabularySenseQuizResult(cards.size, sessionCorrect)
+                    }
+                    return@setOnClickListener
+                }
+                val selectedId = options.checkedRadioButtonId
+                if (selectedId == -1) {
+                    feedback.text = "请先选择一个中文释义。"
+                    return@setOnClickListener
+                }
+                val selected = options.findViewById<android.widget.RadioButton>(selectedId)?.tag as? String
+                if (selected == null) {
+                    feedback.text = "选项状态无效，请重新选择。"
+                    return@setOnClickListener
+                }
+                submitted = true
+                options.isEnabled = false
+                for (i in 0 until options.childCount) options.getChildAt(i).isEnabled = false
+                val isCorrect = selected == question.correctMeaning
+                pendingGrade = if (isCorrect) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
+                if (isCorrect) sessionCorrect++
+                feedback.text = if (isCorrect) {
+                    "回答正确！「${card.italian}」在这里表示：${question.correctMeaning}。"
+                } else {
+                    "这次还需要巩固。你选了：$selected\n正确词义：${question.correctMeaning}"
+                }
+                saveReview()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showVocabularySenseQuizResult(total: Int, correct: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("义项理解练习完成")
+            .setMessage("本组共 $total 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
+            .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+            .setNegativeButton("再练一次") {
+                    _, _ -> showVocabularyNotebook()
+            }
+            .show()
     }
 
     private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
