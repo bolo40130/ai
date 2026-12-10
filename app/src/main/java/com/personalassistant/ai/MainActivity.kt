@@ -10026,7 +10026,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (automaticSummaryInProgress && localEngine.isGenerating) {
             localEngine.cancelGeneration()
         }
-        if (cloudflareWorkersAiClient.isGenerating) cloudflareWorkersAiClient.cancelActive()
+        // Ordinary text chat may finish while this Activity is temporarily stopped.
+        // Keep provider behavior consistent: voice turns are cancelled below, while
+        // all active chat providers are closed if the Activity is actually destroyed.
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
