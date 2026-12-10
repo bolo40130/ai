@@ -55,9 +55,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/textnorm-android
-          key: ${{ runner.os }}-zonos3-textnorm-aarch64-a50e14117d99181ba7f28047b451ba03ba1a09a9-${{ hashFiles('upstream/third_party/zyphra-textnorm/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-zonos3-textnorm-aarch64-a50e14117d99181ba7f28047b451ba03ba1a09a9-
+          key: ${{ runner.os }}-zonos3-textnorm-aarch64-a50e14117d99181ba7f28047b451ba03ba1a09a9-ndk-27.2.12479018-rust-1.100.1-${{ hashFiles('upstream/third_party/zyphra-textnorm/Cargo.lock') }}
 
       - name: Cross-compile ZONOS3 text normalizer for Android arm64
         shell: bash
@@ -66,10 +64,257 @@ jobs:
           NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" >> "$GITHUB_ENV"
-          cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
-            --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
-            --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
-          test -f "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+          ARCHIVE="$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a"
+          STAMP="$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/build-fingerprint.txt"
+          FINGERPRINT="$(printf '%s\n' \
+            "$UPSTREAM_COMMIT" \
+            "$(sha256sum upstream/third_party/zyphra-textnorm/Cargo.lock | cut -d' ' -f1)" \
+            "ndk=$ANDROID_NDK_VERSION" \
+            "rust=$(rustc --version)" \
+            "target=aarch64-linux-android" \
+            "$("$NDK_BIN/clang" --version | head -n1)")"
+
+          if [[ -s "$ARCHIVE" && -f "$STAMP" && "$(cat "$STAMP")" == "$FINGERPRINT" ]] \
+            && "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\.o
+
+      - name: Package pinned native build inputs
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p native-prepared/upstream/servers native-prepared/upstream/third_party
+          # Preserve the upstream relative layout expected by ggml CMake.
+          cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
+          cp -a upstream/servers/api native-prepared/upstream/servers/api
+          # This pinned upstream revision ships OpenAPI as YAML, while its
+          # CMake embed step consumes JSON. Generate the expected JSON artifact.
+          ruby -rjson -ryaml -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0], aliases: true))' \
+            native-prepared/upstream/servers/api/openapi.yaml \
+            > native-prepared/upstream/servers/api/openapi.json
+          python3 -m json.tool native-prepared/upstream/servers/api/openapi.json > /dev/null
+          cp -a upstream/model native-prepared/upstream/model
+          cp -a upstream/third_party/zyphra-textnorm native-prepared/upstream/third_party/zyphra-textnorm
+          cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
+          printf '%s\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
+          test -s native-prepared/libzyphra_textnorm.a
+
+      - name: Upload prepared ARM64 native inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-native-apk:
+    needs: prepare-native
+    concurrency:
+      # Serialize Gradle packaging with the standard Android build workflow.
+      group: android-v1.1-final-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK, platform, NDK and build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
+
+      - name: Install CMake
+        run: sdkmanager "cmake;3.22.1"
+
+      - name: Download prepared ARM64 native inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared
+
+      - name: Verify pinned native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat native-prepared/UPSTREAM_COMMIT.txt)" = "$UPSTREAM_COMMIT"
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
+          test -s native-prepared/libzyphra_textnorm.a
+
+      - name: Build native-enabled ARM64 Debug APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          # Unit tests run once in the standard Android gate. This job only packages
+          # the native-enabled variant from the same commit, avoiding duplicate tests.
+          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/upstream/servers/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
+
+      - name: Verify APK metadata, native ARM64 library and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          bash .github/scripts/verify-apk-metadata.sh "$apk" native
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
+          native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
+          unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
+          "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          sha256sum "$apk" | tee "$apk.sha256"
+
+      - name: Upload native-enabled debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-ai-native-tts-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+; then
+            echo "Verified ARM64 text-normalizer cache hit; skipping Rust compilation."
+          else
+            echo "No matching validated ARM64 archive; compiling pinned text normalizer."
+            cargo rustc --release --locked --lib -p zyphra-textnorm --features capi --crate-type staticlib \
+              --manifest-path upstream/third_party/zyphra-textnorm/Cargo.toml \
+              --target aarch64-linux-android --target-dir "$RUNNER_TEMP/textnorm-android"
+            test -s "$ARCHIVE"
+            "$NDK_BIN/llvm-ar" t "$ARCHIVE" | grep -q '\.o
+
+      - name: Package pinned native build inputs
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p native-prepared/upstream/servers native-prepared/upstream/third_party
+          # Preserve the upstream relative layout expected by ggml CMake.
+          cp -a upstream/servers/ggml native-prepared/upstream/servers/ggml
+          cp -a upstream/servers/api native-prepared/upstream/servers/api
+          # This pinned upstream revision ships OpenAPI as YAML, while its
+          # CMake embed step consumes JSON. Generate the expected JSON artifact.
+          ruby -rjson -ryaml -e 'puts JSON.pretty_generate(YAML.load_file(ARGV[0], aliases: true))' \
+            native-prepared/upstream/servers/api/openapi.yaml \
+            > native-prepared/upstream/servers/api/openapi.json
+          python3 -m json.tool native-prepared/upstream/servers/api/openapi.json > /dev/null
+          cp -a upstream/model native-prepared/upstream/model
+          cp -a upstream/third_party/zyphra-textnorm native-prepared/upstream/third_party/zyphra-textnorm
+          cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
+          printf '%s\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
+          test -s native-prepared/libzyphra_textnorm.a
+
+      - name: Upload prepared ARM64 native inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-native-apk:
+    needs: prepare-native
+    concurrency:
+      # Serialize Gradle packaging with the standard Android build workflow.
+      group: android-v1.1-final-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UPSTREAM_COMMIT: a50e14117d99181ba7f28047b451ba03ba1a09a9
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK, platform, NDK and build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
+
+      - name: Install CMake
+        run: sdkmanager "cmake;3.22.1"
+
+      - name: Download prepared ARM64 native inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: zonos3-arm64-prepared-${{ github.run_id }}
+          path: native-prepared
+
+      - name: Verify pinned native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat native-prepared/UPSTREAM_COMMIT.txt)" = "$UPSTREAM_COMMIT"
+          test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
+          test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
+          test -f native-prepared/upstream/model/src/zonos3/registries/short_text.json
+          test -f native-prepared/upstream/servers/api/openapi.json
+          test -f native-prepared/upstream/third_party/zyphra-textnorm/Cargo.toml
+          test -s native-prepared/libzyphra_textnorm.a
+
+      - name: Build native-enabled ARM64 Debug APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          # Unit tests run once in the standard Android gate. This job only packages
+          # the native-enabled variant from the same commit, avoiding duplicate tests.
+          arguments: assembleDebug -Pzonos3Source=${{ github.workspace }}/native-prepared/upstream/servers/ggml -PtextnormAndroidLib=${{ github.workspace }}/native-prepared/libzyphra_textnorm.a --no-daemon
+
+      - name: Verify APK metadata, native ARM64 library and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          bash .github/scripts/verify-apk-metadata.sh "$apk" native
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
+          native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
+          unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
+          "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          sha256sum "$apk" | tee "$apk.sha256"
+
+      - name: Upload native-enabled debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-ai-native-tts-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+            printf '%s\n' "$FINGERPRINT" > "$STAMP"
+          fi
+          test -s "$ARCHIVE"
 
       - name: Package pinned native build inputs
         shell: bash
