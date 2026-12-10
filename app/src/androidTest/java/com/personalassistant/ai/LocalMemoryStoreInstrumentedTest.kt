@@ -848,4 +848,22 @@ class LocalMemoryStoreInstrumentedTest {
         assertTrue(historical.any { it.optString("id") == reopened.id && !it.optBoolean("resolved") })
     }
 
+    @Test
+    fun grammarAdaptationCanReadOlderEntriesWithinTheRetainedHistory() {
+        repeat(30) { index ->
+            store.recordItalianGrammarCorrection(
+                "原句 $index",
+                "修正句 $index",
+                "已由学习者确认"
+            )
+        }
+
+        val retained = store.italianGrammarCorrections(
+            limit = ItalianLearningAdaptation.GRAMMAR_HISTORY_LIMIT
+        )
+
+        assertEquals(30, retained.size)
+        assertTrue(retained.any { it.original == "原句 0" && it.corrected == "修正句 0" })
+    }
+
 }
