@@ -4286,37 +4286,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun dp(value: Int): Int = (value * density).toInt()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or
-                (if (fromUser) Gravity.END else Gravity.START)
-        }
-        val avatar = TextView(this).apply {
-            text = if (fromUser) "我" else "AI"
-            textSize = if (fromUser) 11f else 10f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL
-            )
-            gravity = Gravity.CENTER
-            setTextColor(if (fromUser) 0xFF245B45.toInt() else 0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (fromUser) 0xFFDDECE2.toInt() else 0xFF246A51.toInt())
-            }
-        }
-        val avatarParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-            if (fromUser) leftMargin = dp(8) else rightMargin = dp(8)
+            gravity = if (fromUser) Gravity.END else Gravity.START
         }
         val bubble = TextView(this).apply {
             text = message
-            textSize = 16f
-            setTextColor(0xFF1F2937.toInt())
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt()
+            textSize = 15.5f
+            setTextColor(0xFF26332D.toInt())
+            setPadding(
+                dp(if (fromUser) 15 else 3),
+                dp(if (fromUser) 11 else 7),
+                dp(if (fromUser) 15 else 3),
+                dp(if (fromUser) 11 else 7)
+            )
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.80f else 0.91f).toInt()
             includeFontPadding = false
-            setLineSpacing(dp(2).toFloat(), 1.04f)
+            setLineSpacing(dp(3).toFloat(), 1.06f)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFFE3F0E7.toInt() else 0xFFFFFFFF.toInt())
-                cornerRadius = dp(19).toFloat()
-                if (!fromUser) setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setColor(if (fromUser) 0xFFE7F1E9.toInt() else android.graphics.Color.TRANSPARENT)
+                cornerRadii = if (fromUser) floatArrayOf(
+                    dp(20).toFloat(), dp(20).toFloat(),
+                    dp(20).toFloat(), dp(20).toFloat(),
+                    dp(7).toFloat(), dp(7).toFloat(),
+                    dp(20).toFloat(), dp(20).toFloat()
+                ) else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
             }
         }
         fun copyMessage() {
@@ -4331,21 +4323,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             true
         }
         bubble.contentDescription = if (fromUser) "你的消息，长按复制" else "AI 回复，长按复制"
-        if (fromUser) {
-            row.addView(bubble)
-            row.addView(avatar, avatarParams)
-        } else {
-            row.addView(avatar, avatarParams)
-            row.addView(bubble)
-        }
+        row.addView(bubble)
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = dp(7)
-            bottomMargin = if (fromUser) dp(7) else dp(1)
-            leftMargin = dp(2)
-            rightMargin = dp(2)
+            topMargin = dp(if (fromUser) 9 else 4)
+            bottomMargin = dp(if (fromUser) 9 else 3)
+            leftMargin = dp(8)
+            rightMargin = dp(8)
             gravity = if (fromUser) Gravity.END else Gravity.START
         }
         conversation.addView(row, params)
@@ -4353,15 +4339,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START
-                setPadding(dp(38), 0, 0, dp(7))
+                setPadding(dp(7), 0, 0, dp(5))
             }
             fun action(label: String, description: String, callback: () -> Unit) =
                 TextView(this).apply {
                     text = label
                     contentDescription = description
-                    textSize = 12f
-                    setTextColor(0xFF47705A.toInt())
-                    setPadding(dp(8), dp(5), dp(12), dp(5))
+                    textSize = 11f
+                    setTextColor(0xFF8A9B91.toInt())
+                    setPadding(dp(7), dp(4), dp(10), dp(4))
+                    minHeight = dp(30)
+                    gravity = Gravity.CENTER_VERTICAL
                     setOnClickListener { callback() }
                 }
             actions.addView(action("复制", "复制 AI 回复") { copyMessage() })
