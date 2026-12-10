@@ -23,8 +23,8 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 ## 3. TTS/PCM verification rules
 
 - The Italian probe must call the real JNI method `NativeVoiceEngine.nativeGenerateSpeech` with the decrypted Italian 192-float speaker embedding and language code `it`. A system-TTS fallback, mock PCM, model-load success or APK build is not proof of native TTS generation.
-- Validate the returned float32 PCM for non-empty samples, finite values, non-silence and a positive duration at the expected 44.1 kHz sample rate. Clear temporary embeddings and generated PCM in `finally` blocks.
-- Keep PCM validation in a pure Kotlin helper with unit tests for valid audio, empty output, silence, NaN, infinity, invalid sample rate and invalid duration. These tests validate the acceptance logic, not the native model itself.
+- Validate the returned float32 PCM for non-empty samples, finite values, normalized amplitude within [-1, 1], non-silence and a positive duration at the expected 44.1 kHz sample rate. The native bridge must reject non-finite decoder output rather than silently replacing it with zero. Clear temporary embeddings and generated PCM in `finally` blocks.
+- Keep PCM validation in a pure Kotlin helper with unit tests for valid audio, empty output, silence, NaN, infinity, out-of-range amplitudes, invalid sample rate and invalid duration. These tests validate the acceptance logic, not the native model itself.
 - Native TTS acceptance has separate gates: (a) unit tests for PCM validation, (b) native ARM64 compilation and APK packaging/ELF checks, (c) real Italian profile decryption and JNI inference on the phone, (d) actual audible playback and cancellation/lifecycle checks on the ROG Phone 7. Do not collapse these into one green status.
 - A successful CI native build proves that the JNI library was compiled and packaged. It does not prove that the library loads, the model fits in memory, the Italian voice is intelligible/similar, or playback succeeds on the device.
 
