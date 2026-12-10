@@ -1480,6 +1480,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isSmoothScrollingEnabled = true
             clipToPadding = false
         }
+        // IME resize changes the viewport without necessarily changing input focus.
+        // Re-anchor the latest conversation content after the resized layout settles.
+        chatScroll.addOnLayoutChangeListener { view, left, top, right, bottom,
+                                               oldLeft, oldTop, oldRight, oldBottom ->
+            val heightChanged = (bottom - top) != (oldBottom - oldTop)
+            if (heightChanged && ::input.isInitialized && input.hasFocus()) {
+                view.post { (view as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(16), dp(5), dp(18))
