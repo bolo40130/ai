@@ -11,6 +11,7 @@ internal object NativeTtsPcmDiagnostics {
         require(sampleRateHz > 0) { "PCM sample rate must be positive." }
         require(samples.isNotEmpty()) { "ZONOS3 returned empty PCM." }
         require(samples.all { it.isFinite() }) { "Generated PCM contains non-finite values." }
+        require(samples.all { it in -1.0f..1.0f }) { "Generated PCM contains samples outside the normalized range [-1, 1]." }
         require(samples.any { it != 0f }) { "Generated PCM is silent." }
         val durationMs = samples.size.toLong() * 1_000L / sampleRateHz
         require(durationMs > 0L) { "Generated PCM duration is invalid." }
