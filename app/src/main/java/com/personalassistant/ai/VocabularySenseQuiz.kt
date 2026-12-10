@@ -15,26 +15,40 @@ data class VocabularySenseQuestion(
  * an isolated Chinese translation.
  */
 object VocabularySenseQuiz {
+    private fun normalize(value: String): String =
+        java.text.Normalizer.normalize(value.trim(), java.util.Locale.ITALIAN.let {
+            java.text.Normalizer.Form.NFC
+        }).replace(Regex("\\s+"), " ")
+
+    /** Return only cards whose Italian headword has at least two distinct meanings. */
+    fun polysemousCards(catalog: List<VocabularyCard>): List<VocabularyCard> {
+        val groups = catalog.filter { it.isCatalogEntry && it.italian.isNotBlank() && it.chinese.isNotBlank() }
+            .groupBy { normalize(it.italian) }
+        return groups.values
+            .filter { senses -> senses.map { normalize(it.chinese) }.distinct().size > 1 }
+            .flatten()
+            .sortedWith(compareBy<VocabularyCard>(
+                { when (it.level) { "A1" -> 1; "A2" -> 2; "B1" -> 3; "B2" -> 4; else -> 5 } },
+                { it.frequencyRank }, { it.italian }, { it.chinese }
+            ))
+    }
+
     fun question(card: VocabularyCard, catalog: List<VocabularyCard>): VocabularySenseQuestion? {
         val meaning = card.chinese.trim()
         val example = card.example.trim()
         if (meaning.isBlank() || example.isBlank()) return null
 
-        fun normalized(value: String): String =
-            java.text.Normalizer.normalize(value.trim(), java.text.Normalizer.Form.NFC)
-                .replace(Regex("\\s+"), " ")
-
-        val targetMeaning = normalized(meaning)
+        val targetMeaning = normalize(meaning)
         val sameWordSenses = catalog.asSequence()
-            .filter { it.id != card.id && normalized(it.italian) == normalized(card.italian) }
-            .map { normalized(it.chinese) }
+            .filter { it.id != card.id && normalize(it.italian) == normalize(card.italian) }
+            .map { normalize(it.chinese) }
             .filter { it.isNotBlank() && it != targetMeaning }
             .distinct()
             .toList()
         val otherMeanings = catalog.asSequence()
             .filter { it.id != card.id }
             .sortedWith(compareBy<VocabularyCard>({ if (it.level == card.level) 0 else 1 }, { it.frequencyRank }))
-            .map { normalized(it.chinese) }
+            .map { normalize(it.chinese) }
             .filter { it.isNotBlank() && it != targetMeaning }
             .distinct()
             .toList()
