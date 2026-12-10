@@ -16,9 +16,10 @@ data class VocabularySenseQuestion(
  */
 object VocabularySenseQuiz {
     private fun normalize(value: String): String =
-        java.text.Normalizer.normalize(value.trim(), java.util.Locale.ITALIAN.let {
+        java.text.Normalizer.normalize(
+            value.trim().lowercase(java.util.Locale.ITALIAN),
             java.text.Normalizer.Form.NFC
-        }).replace(Regex("\\s+"), " ")
+        ).replace(Regex("\\s+"), " ")
 
     /** Return only cards whose Italian headword has at least two distinct meanings. */
     fun polysemousCards(catalog: List<VocabularyCard>): List<VocabularyCard> {
