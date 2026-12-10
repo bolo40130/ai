@@ -86,6 +86,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
+    private val chatDraftPrefs by lazy { getSharedPreferences("chat_draft", Context.MODE_PRIVATE) }
+    private var suppressChatDraftPersistence = false
     private var learningModeEnabled = false
     private var learningFocus = "餐厅工作"
     private var learningLevel = "A1"
@@ -1544,10 +1546,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(19).toFloat()
             }
         }
-        lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
-            if (input.text.isNullOrBlank()) input.setText(pendingPrompt)
-            engineStatus.text = "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
+        val restoredChatDraft = chatDraftPrefs.getString("pending_draft", null)
+        if (!restoredChatDraft.isNullOrBlank()) {
+            input.setText(restoredChatDraft)
+            input.setSelection(input.text.length)
+            engineStatus.text = "已恢复上次未完成的消息草稿。"
+        } else {
+            lessonSessionPrefs.getString("pending_prompt", null)?.takeIf { it.isNotBlank() }?.let { pendingPrompt ->
+                if (input.text.isNullOrBlank()) input.setText(pendingPrompt)
+                engineStatus.text = "已恢复上次未发送的课程教学内容；发送后才会记录为已开始。"
+            }
         }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (suppressChatDraftPersistence) return
+                val draft = s?.toString().orEmpty()
+                chatDraftPrefs.edit().apply {
+                    if (draft.isBlank()) remove("pending_draft") else putString("pending_draft", draft)
+                }.apply()
+            }
+        })
         input.setOnEditorActionListener { _, actionId, event ->
             val sendAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             val enterSend = event != null &&
@@ -3359,6 +3379,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun clearPersistedChatDraftIfMatches(message: String) {
+        if (input.text.isNotBlank()) return
+        if (chatDraftPrefs.getString("pending_draft", null) == message) {
+            chatDraftPrefs.edit().remove("pending_draft").apply()
+        }
+    }
+
     private fun createDeepSeekTutorClient(): DeepSeekTutorClient {
         val managedService = ManagedTutorServiceConnector(applicationContext)
         return DeepSeekTutorClient(
@@ -3574,7 +3601,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshCancelButtonState()
         val requestStartedAt = SystemClock.elapsedRealtime()
         addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
-        if (input.text.toString().trim() == message) input.text.clear()
+        if (input.text.toString().trim() == message) {
+            suppressChatDraftPersistence = true
+            input.text.clear()
+            suppressChatDraftPersistence = false
+        }
         val pendingLessonPrompt = lessonSessionPrefs.getString("pending_prompt", null)
         val pendingLessonStage = if (ItalianLessonTeachingPlan.matchesPrompt(pendingLessonPrompt, message)) {
             val lessonId = lessonSessionPrefs.getString("lesson_id", null)
@@ -3597,6 +3628,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memoryStore.rememberAndAdd(fact, message)
                 },
                 onSuccess = { saved ->
+                    clearPersistedChatDraftIfMatches(message)
                     memorySendInProgress = false
                     closeChatLease(chatLease)
                     finishVoiceConversationTurn()
@@ -3629,6 +3661,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     removed to memoryStore.contextForModel()
                 },
                 onSuccess = { (removed, context) ->
+                    clearPersistedChatDraftIfMatches(message)
                     localEngine.resetConversation(context) { status ->
                         runOnUiThread {
                             memorySendInProgress = false
@@ -3664,7 +3697,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val memoryPreparationStartedAt = SystemClock.elapsedRealtime()
         runMemoryTask(
             operation = {
-                memoryStore.add("user", message)
+                memoryStore.addUserMessageForTurn(message)
                 val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
@@ -3946,6 +3979,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // listening status overwritten by the previous answer's completion UI.
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
+                if (complete.isNotBlank()) clearPersistedChatDraftIfMatches(message)
                 val emptyLessonReply = complete.isBlank() && pendingLessonStage != null
                 if (emptyLessonReply) {
                     // An empty completion is not a successful lesson response. Keep
@@ -4061,8 +4095,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
                     else -> "联网教学请求失败：${error.message ?: "未知错误"}"
                 }
-                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                if (input.text.isNullOrBlank()) {
                     input.setText(message)
+                    input.setSelection(input.text.length)
                 }
                 replyBubble.text = if (partial.isBlank()) failureMessage else partial
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -4096,8 +4131,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 if (activityDestroyed) return@runOnUiThread
                 memorySendInProgress = false
-                if (pendingLessonStage != null && input.text.isNullOrBlank()) {
+                if (input.text.isNullOrBlank()) {
                     input.setText(message)
+                    input.setSelection(input.text.length)
                 }
                 replyBubble.text = if (partial.isNotBlank()) {
                     partial
