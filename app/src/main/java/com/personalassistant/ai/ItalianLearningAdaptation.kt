@@ -14,7 +14,7 @@ object ItalianLearningAdaptation {
         courseMistakes: List<ItalianCourseQuizMistake>
     ): String {
         val repeatedDifficulties = vocabulary
-            .filter { it.lapses >= MIN_LAPSES_FOR_WEAKNESS }
+            .filter { it.mistakeActive && it.lapses >= MIN_LAPSES_FOR_WEAKNESS }
             .sortedWith(compareByDescending<VocabularyCard> { it.lapses }.thenBy { it.dueAt })
             .take(MAX_WEAK_WORDS)
         val unresolved = courseMistakes
