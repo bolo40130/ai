@@ -111,6 +111,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
+      # Pushes run the focused regression set; manual dispatch runs all tests.
+      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'focused' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -127,7 +129,7 @@ jobs:
           name: android-instrumentation-apks
           path: artifacts
 
-      - name: Run Android Keystore and migration instrumentation tests
+      - name: Run focused regressions or full instrumentation suite
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
