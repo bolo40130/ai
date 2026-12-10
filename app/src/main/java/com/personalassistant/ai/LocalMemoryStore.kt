@@ -756,6 +756,7 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val added = rememberInRoot(root, clean)
         appendUserMessageIfUnanswered(root, commandMessage)
+        root.remove("pendingChatDraft")
         writeRoot(root)
         return added
     }
@@ -774,6 +775,7 @@ class LocalMemoryStore(context: Context) {
         val root = readRoot()
         val removed = forgetInRoot(root, query)
         appendUserMessageIfUnanswered(root, commandMessage)
+        root.remove("pendingChatDraft")
         writeRoot(root)
         return removed
     }
