@@ -9872,7 +9872,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     "三模型虽然加载成功，但内存余量或温度不理想，不建议同时常驻。"
                                 }
                             }
-                        }
                             if (ttsPassed) {
                                 val italianEmbedding = voiceEmbeddingFile("it")
                                 if (!italianEmbedding.isFile) {
