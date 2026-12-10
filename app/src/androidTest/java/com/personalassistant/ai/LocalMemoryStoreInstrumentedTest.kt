@@ -732,6 +732,48 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun learningBackupIdCollisionCannotReplaceAnotherQuizQuestionMistake() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val firstQuestion = lesson.questions[0]
+        val secondQuestion = lesson.questions[1]
+        val firstWrongIndex = (firstQuestion.correctIndex + 1) % firstQuestion.options.size
+        val secondWrongIndex = (secondQuestion.correctIndex + 1) % secondQuestion.options.size
+        val timestamp = 1_900_000_100_000L
+
+        store.recordItalianCourseQuizResult(
+            lessonId = lesson.id,
+            correctAnswers = 0,
+            totalQuestions = lesson.questions.size,
+            wrongAnswers = listOf(0 to firstWrongIndex),
+            now = timestamp
+        )
+        val original = store.italianCourseQuizMistakes().single()
+        val importedCollision = JSONObject()
+            .put("id", original.id)
+            .put("lessonId", lesson.id)
+            .put("questionIndex", 1)
+            .put("prompt", secondQuestion.prompt)
+            .put("selectedAnswer", secondQuestion.options[secondWrongIndex])
+            .put("correctAnswer", secondQuestion.options[secondQuestion.correctIndex])
+            .put("explanation", secondQuestion.explanation)
+            .put("timestamp", timestamp + 1L)
+            .put("resolved", false)
+        val snapshot = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray())
+            .put("italianCourseQuizMistakes", JSONArray().put(importedCollision))
+            .toString()
+
+        store.restoreLearningSnapshotFromBackup(snapshot)
+
+        val restored = store.italianCourseQuizMistakes()
+        assertEquals(2, restored.size)
+        assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 0 })
+        assertTrue(restored.any { it.lessonId == lesson.id && it.questionIndex == 1 })
+        assertEquals(2, restored.map { it.id }.toSet().size)
+    }
+
+    @Test
     fun finishedCourseQuizPersistsProgressAndItsWrongAnswersTogether() {
         val lesson = ItalianCurriculum.lessons.first()
         val question = lesson.questions.first()
