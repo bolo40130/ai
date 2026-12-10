@@ -82,7 +82,7 @@ jobs:
           cp -a upstream/model native-prepared/upstream/model
           cp -a upstream/third_party/zyphra-textnorm native-prepared/upstream/third_party/zyphra-textnorm
           cp "$RUNNER_TEMP/textnorm-android/aarch64-linux-android/release/libzyphra_textnorm.a" native-prepared/
-          printf '%s\\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
+          printf '%s\n' "$UPSTREAM_COMMIT" > native-prepared/UPSTREAM_COMMIT.txt
           test -f native-prepared/upstream/servers/ggml/CMakeLists.txt
           test -f native-prepared/upstream/model/src/zonos3/registries/languages.json
           test -f native-prepared/upstream/model/src/zonos3/registries/generation.json
