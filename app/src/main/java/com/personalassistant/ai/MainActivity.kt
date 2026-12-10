@@ -1589,7 +1589,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
-            setOnClickListener { startSpeechInput() }
+            setOnClickListener { toggleSpeechDictation() }
         }
         inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(4)
@@ -7571,6 +7571,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         )
     }
+    private fun toggleSpeechDictation() {
+        val recognizer = activeRecognizer
+        if (recognizer != null) {
+            dictationButton.isEnabled = false
+            dictationButton.text = "…"
+            engineStatus.text = "正在结束录音并整理识别文字…"
+            runCatching { recognizer.stopListening() }
+        } else {
+            dictationButton.isEnabled = true
+            startSpeechInput()
+        }
+    }
+
     private fun startSpeechInput() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -7638,6 +7651,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!isCurrentSession()) return
                         if (activeRecognizer === recognizer) activeRecognizer = null
                         runCatching { recognizer.destroy() }
+                        dictationButton.isEnabled = true
+                        dictationButton.text = "🎙"
                         engineStatus.text = "语音识别结束（错误代码：$error），可以再次点击麦克风重试。"
                     }
                     override fun onResults(results: Bundle?) {
@@ -7651,6 +7666,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             engineStatus.text = "没有识别到清晰语音，请再试一次。"
                         }
                         if (activeRecognizer === recognizer) activeRecognizer = null
+                        dictationButton.isEnabled = true
+                        dictationButton.text = "🎙"
                         runCatching { recognizer.destroy() }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
@@ -7677,8 +7694,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 })
                 recognizer.startListening(intent)
+                dictationButton.isEnabled = true
+                dictationButton.text = "■"
                 engineStatus.text = "正在监听；识别结束后只填入输入框，不会自动发送。"
             } else {
+                dictationButton.text = "…"
                 startActivityForResult(intent, SPEECH_REQUEST)
                 addViewMessage("设备没有可用的本机识别服务，已请求系统语音识别；是否联网取决于系统服务设置。", false)
             }
@@ -7687,6 +7707,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeRecognizer?.let { runCatching { it.destroy() } }
                 activeRecognizer = null
             }
+            dictationButton.isEnabled = true
+            dictationButton.text = "🎙"
             addViewMessage("无法启动语音识别。请检查系统语音服务和麦克风权限。", false)
         }
     }
