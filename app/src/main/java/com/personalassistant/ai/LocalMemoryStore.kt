@@ -728,13 +728,14 @@ class LocalMemoryStore(context: Context) {
     }
 
     private fun appendUserMessageIfUnanswered(root: JSONObject, content: String): Boolean {
-        if (content.isBlank()) return false
+        val clean = content.take(MAX_MESSAGE_CHARS)
+        if (clean.isBlank()) return false
         val messages = root.optJSONArray("messages") ?: JSONArray()
         val last = messages.optJSONObject(messages.length() - 1)
-        if (last != null && last.optString("role") == "user" && last.optString("content") == content) {
+        if (last != null && last.optString("role") == "user" && last.optString("content") == clean) {
             return false
         }
-        return appendMessage(root, "user", content)
+        return appendMessage(root, "user", clean)
     }
 
     /** Store a fact only when the user explicitly asks the app to remember it. */
