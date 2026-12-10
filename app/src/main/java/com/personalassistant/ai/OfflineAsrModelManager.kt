@@ -649,6 +649,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val ARCHIVE_NAME = "sherpa-onnx-whisper-tiny.tar.bz2"
         const val ARCHIVE_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
+        const val RELEASE_PAGE_URL =
+            "https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models"
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
         const val RELEASE_METADATA_URL =
