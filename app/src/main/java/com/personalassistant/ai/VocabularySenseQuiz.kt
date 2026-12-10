@@ -32,6 +32,9 @@ object VocabularySenseQuiz {
                 { when (it.level) { "A1" -> 1; "A2" -> 2; "B1" -> 3; "B2" -> 4; else -> 5 } },
                 { it.frequencyRank }, { it.italian }, { it.chinese }
             ))
+            // Do not count cards in the practice total if they cannot form a complete
+            // four-choice question from the currently available, distinct meanings.
+            .filter { question(it, catalog) != null }
     }
 
     fun question(card: VocabularyCard, catalog: List<VocabularyCard>): VocabularySenseQuestion? {
