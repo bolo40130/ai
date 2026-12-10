@@ -38,6 +38,17 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 
 Do not uninstall an existing installation merely to work around a signing mismatch before backing up. Debug APKs built on separate GitHub-hosted runners may use different ephemeral debug signing keys; uninstalling clears app-private memory and voice profiles.
 
+## Italian native TTS PCM diagnostic
+
+- [x] The performance probe calls the real JNI `nativeGenerateSpeech` path using the decrypted Italian 192-float speaker embedding and `it` language code.
+- [x] Validate non-empty, finite, non-silent PCM and positive duration through a pure Kotlin helper.
+- [x] Add unit tests for valid PCM, empty output, silence, NaN, infinity, invalid sample rate and invalid duration.
+- [ ] Run the new PCM diagnostics unit tests on the current integration head and retain the test report.
+- [ ] Build and package the native ARM64 JNI/TTS APK on the same integration head.
+- [ ] On the ROG Phone 7, decrypt the real Italian profile, load pinned TTS assets, generate PCM through JNI, play audible Italian speech, and verify stop/cancel and lifecycle cleanup.
+
+The first three checked items are source changes only. They are not evidence that the unit tests have run or that native inference/playback has passed on a physical phone.
+
 ## ROG Phone 7 — model and audio acceptance (later, after smoke test)
 
 - [ ] Download/load the local chat model; verify GPU and CPU fallback.
