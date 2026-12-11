@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Download official manifest and inspect release metadata
+      - name: Download current official manifest and authenticate release asset
         shell: bash
         run: |
           set -euo pipefail
@@ -24,22 +24,29 @@ jobs:
             https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt \
             -o checksum.txt
           curl -fL --retry 3 --retry-all-errors \
-            https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models \
-            -o release.json
+            "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/130628817/assets?per_page=100&page=1" \
+            -o release-assets.json
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
           manifest = Path("checksum.txt").read_bytes()
-          release = json.loads(Path("release.json").read_text())
-          asset = next(a for a in release["assets"] if a["id"] == 853559466)
+          assets = json.loads(Path("release-assets.json").read_text())
+          matches = [a for a in assets if a["name"] == "checksum.txt"]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one current checksum.txt asset in latest release assets page; found {len(matches)}")
+          asset = matches[0]
           actual = hashlib.sha256(manifest).hexdigest()
-          print(f"Downloaded official manifest bytes: {len(manifest)}")
-          print(f"Downloaded official manifest SHA-256: {actual}")
-          print(f"Release API manifest bytes: {asset['size']}")
-          print(f"Release API manifest digest: {asset.get('digest')}")
-          print(f"Release API metadata matches downloaded bytes: {asset['size'] == len(manifest) and asset.get('digest') == 'sha256:' + actual}")
-          if len(manifest) != 69806 or actual != "6dff611ee8d84edca764e49c70479057d2e993d485c33d08315609602484d7f8":
-              raise SystemExit("Official checksum manifest changed; require fresh review before trusting it")
+          print(f"Current checksum asset id: {asset['id']}")
+          print(f"Current checksum asset updated_at: {asset['updated_at']}")
+          print(f"Downloaded manifest bytes: {len(manifest)}; API bytes: {asset['size']}")
+          print(f"Downloaded manifest SHA-256: {actual}")
+          print(f"API asset SHA-256: {asset.get('digest')}")
+          if asset["id"] != 863523955 or asset["size"] != 69806:
+              raise SystemExit("Upstream checksum asset identity or size changed; require fresh review")
+          if asset.get("digest") != "sha256:6dff611ee8d84edca764e49c70479057d2e993d485c33d08315609602484d7f8":
+              raise SystemExit("Upstream checksum asset digest changed; require fresh review")
+          if len(manifest) != asset["size"] or actual != asset["digest"].removeprefix("sha256:"):
+              raise SystemExit("Downloaded manifest bytes do not match current GitHub asset metadata")
           PY
 
       - name: Extract the exact multilingual Whisper tiny checksum
@@ -107,19 +114,16 @@ jobs:
           python3 - <<'PY' > whisper-model-verification.txt
           import hashlib, json
           from pathlib import Path
-          release = json.loads(Path("release.json").read_text())
-          asset = next(a for a in release["assets"] if a["id"] == 853559466)
+          assets = json.loads(Path("release-assets.json").read_text())
+          asset = next(a for a in assets if a["id"] == 863523955)
           manifest = Path("checksum.txt").read_bytes()
           archive = Path("sherpa-onnx-whisper-tiny.tar.bz2").read_bytes()
-          print(f"Manifest actual bytes: {len(manifest)}")
-          print(f"Manifest actual SHA-256: {hashlib.sha256(manifest).hexdigest()}")
-          print(f"Release API manifest bytes: {asset['size']}")
-          print(f"Release API manifest SHA-256: {asset.get('digest')}")
-          print(f"Manifest metadata size matches: {len(manifest) == asset['size']}")
-          print(f"Manifest metadata SHA-256 matches: {asset.get('digest') == 'sha256:' + hashlib.sha256(manifest).hexdigest()}")
+          print(f"Manifest asset id: {asset['id']}")
+          print(f"Manifest bytes: {len(manifest)}")
+          print(f"Manifest SHA-256: {hashlib.sha256(manifest).hexdigest()}")
           print(f"Archive bytes: {len(archive)}")
           print(f"Archive SHA-256: {hashlib.sha256(archive).hexdigest()}")
-          print("Archive SHA-256 matches the official manifest entry: PASS")
+          print("Archive SHA-256 matches authenticated current manifest: PASS")
           print("Required multilingual encoder, decoder and tokens: PASS")
           PY
           cat whisper-model-verification.txt
@@ -131,7 +135,7 @@ jobs:
           name: official-whisper-tiny-integrity-evidence
           path: |
             checksum.txt
-            release.json
+            release-assets.json
             whisper-model-verification.txt
             sherpa-onnx-whisper-tiny.tar.bz2
           if-no-files-found: ignore
