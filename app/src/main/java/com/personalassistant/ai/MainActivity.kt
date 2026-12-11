@@ -5960,7 +5960,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 fun cardBackground(): android.graphics.drawable.GradientDrawable =
                     android.graphics.drawable.GradientDrawable().apply {
                         setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(19).toFloat()
+                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                         setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                     }
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
@@ -5978,26 +5978,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val hero = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(19), dp(19), dp(19), dp(19))
+                    setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
                     background = android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                         intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
                     ).apply { cornerRadius = dp(23).toFloat() }
                     elevation = dp(3).toFloat()
                 }
-                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-                hero.addView(makeText("意大利语词汇库", 24f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+                hero.addView(makeText("意大利语词汇库", AppDesignSystem.Typography.pageTitleSp + 2f, AppDesignSystem.Colors.surface.toInt(), true).apply {
                     setPadding(0, dp(7), 0, dp(5))
                 })
                 hero.addView(makeText(
                     "从 A1 到 B2，循序渐进积累真正常用的意大利语。",
-                    13f, AppDesignSystem.Colors.accentSoft.toInt()
+                    AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.accentSoft.toInt()
                 ))
                 content.addView(hero)
                 content.addView(makeText(
                     "新词按等级练习；完成学习后，才会进入间隔复习。",
-                    12f, AppDesignSystem.Colors.textSecondary.toInt()
-                ).apply { setPadding(dp(2), dp(12), dp(2), dp(13)) })
+                    AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()
+                ).apply { setPadding(dp(2), dp(AppDesignSystem.Spacing.sm), dp(2), dp(AppDesignSystem.Spacing.sm)) })
 
                 val catalogCount = cards.count { it.isCatalogEntry }
                 val personalCount = cards.count { !it.isCatalogEntry }
@@ -6017,7 +6017,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setPadding(dp(6), dp(12), dp(6), dp(12))
                     }
                     tile.addView(makeText(value, 21f, tint, true))
-                    tile.addView(makeText(label, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                    tile.addView(makeText(label, AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                         setPadding(0, dp(3), 0, 0)
                     })
                     stats.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -6859,7 +6859,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val progress = TextView(this).apply {
             text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
-            textSize = 12f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
