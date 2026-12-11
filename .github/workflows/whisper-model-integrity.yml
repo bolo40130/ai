@@ -1,0 +1,104 @@
+name: Verify official Whisper multilingual tiny model
+
+on:
+  push:
+    branches:
+      - integration/v1.1-final
+    paths:
+      - .github/workflows/whisper-model-integrity.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-official-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download official checksum manifest and authenticate it
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt \
+            -o checksum.txt
+          echo "03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19  checksum.txt" | sha256sum -c -
+
+      - name: Extract the exact multilingual Whisper tiny checksum
+        id: checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          from pathlib import Path
+          target = "sherpa-onnx-whisper-tiny.tar.bz2"
+          matches = []
+          for line in Path("checksum.txt").read_text(encoding="utf-8-sig").splitlines():
+              if target not in line:
+                  continue
+              digests = re.findall(r"(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", line)
+              if len(digests) == 1:
+                  matches.append(digests[0].lower())
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one checksum for {target}; found {len(matches)}")
+          print(f"sha256={matches[0]}")
+          print(f"manifest_line=" + next(
+              line for line in Path("checksum.txt").read_text(encoding="utf-8-sig").splitlines()
+              if target in line
+          ))
+          PY
+          echo "Official archive SHA-256: ${{ steps.checksum.outputs.sha256 }}"
+          echo "Official manifest entry: ${{ steps.checksum.outputs.manifest_line }}"
+
+      - name: Download and verify the official multilingual archive
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2 \
+            -o sherpa-onnx-whisper-tiny.tar.bz2
+          actual_size="$(stat -c '%s' sherpa-onnx-whisper-tiny.tar.bz2)"
+          test "$actual_size" = "116204861"
+          echo "$EXPECTED_SHA256  sherpa-onnx-whisper-tiny.tar.bz2" | sha256sum -c -
+
+      - name: Extract and validate required multilingual model files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir extracted
+          tar -xjf sherpa-onnx-whisper-tiny.tar.bz2 -C extracted
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("extracted")
+          required = [
+              "tiny-encoder.int8.onnx",
+              "tiny-decoder.int8.onnx",
+              "tiny-tokens.txt",
+          ]
+          for name in required:
+              matches = list(root.rglob(name))
+              if len(matches) != 1 or not matches[0].is_file() or matches[0].stat().st_size <= 0:
+                  raise SystemExit(f"Missing, duplicate, or empty model file: {name}")
+              print(f"PASS {name}: {matches[0].stat().st_size} bytes")
+          if any(root.rglob("tiny.en-encoder.int8.onnx")):
+              raise SystemExit("English-only tiny.en model detected; multilingual model required")
+          PY
+          {
+            echo "Manifest SHA-256: 03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19"
+            echo "Archive SHA-256: ${{ steps.checksum.outputs.sha256 }}"
+            echo "Archive bytes: $(stat -c '%s' sherpa-onnx-whisper-tiny.tar.bz2)"
+            echo "Required multilingual encoder, decoder and tokens: PASS"
+          } | tee whisper-model-verification.txt
+
+      - name: Upload verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-whisper-tiny-integrity-evidence
+          path: |
+            checksum.txt
+            whisper-model-verification.txt
+          retention-days: 30
