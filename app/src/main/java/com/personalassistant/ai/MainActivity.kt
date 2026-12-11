@@ -5204,10 +5204,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(13), dp(12), dp(13), dp(12))
+                    setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(if (!unlocked) AppDesignSystem.Colors.surfaceMuted.toInt() else AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(14).toFloat()
+                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                         setStroke(dp(1), if (state?.mastered == true) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
                     }
                     isClickable = unlocked
@@ -5312,9 +5312,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val progressLabel = TextView(this).apply {
             text = "阶段进度：$doneCount / ${stages.size} 已完成"
-            textSize = 14f
-            setTextColor(AppDesignSystem.Colors.accent.toInt())
-            setPadding(0, dp(14), 0, dp(8))
+            textSize = AppDesignSystem.Typography.bodySp
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.pillDp,
+                AppDesignSystem.Colors.accentSoft
+            )
         }
         content.addView(TextView(this).apply {
             text = "本课核心词汇"
@@ -5352,10 +5358,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val isAvailable = stages.take(index).all { it in completed }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (isDone) AppDesignSystem.Colors.accentSoft.toInt() else AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(12).toFloat()
+                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                     setStroke(dp(1), if (isDone) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
                 }
             }
@@ -5382,6 +5388,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
                 isAllCaps = false
                 isEnabled = isDone || isAvailable
+                AppDesignSystem.styleToolButton(
+                    this@MainActivity,
+                    this,
+                    primary = isAvailable && !isDone
+                )
                 setOnClickListener {
                     runMemoryTask(
                         operation = {
@@ -5427,6 +5438,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
                     isAllCaps = false
                     isEnabled = stage in started
+                    AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
                     setOnClickListener {
                         runMemoryTask(
                             operation = {
@@ -5450,7 +5462,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         content.addView(android.widget.Button(this).apply {
             text = "进入本课单元小测"
-            isAllCaps = false
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             setOnClickListener {
                 sessionDialog.dismiss()
                 showItalianCurriculumQuestion(lesson, 0, 0)
