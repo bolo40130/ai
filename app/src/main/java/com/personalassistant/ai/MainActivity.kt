@@ -7025,13 +7025,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                    }
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                    )
                     isClickable = true
                     isFocusable = true
+                    minimumHeight = dp(52)
+                    foreground = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x1A28644F),
+                        null,
+                        AppDesignSystem.roundedSurface(
+                            this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface
+                        )
+                    )
                     setOnClickListener { showVocabularyRecall(personal[index]) }
                 }
                 item.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true))
