@@ -143,6 +143,7 @@ class AppWorkGateTest {
     fun cancellingHandleAfterGrantDoesNotReleaseOwnedLease() {
         var grantedLease: AppWorkGate.Lease? = null
         val request = AppWorkGate.request(AppWorkGate.Task.CHAT) { grantedLease = it }
+        assertTrue(request.isGranted)
         request.cancel()
         assertTrue(AppWorkGate.activeTaskForTest() == AppWorkGate.Task.CHAT)
         grantedLease!!.close()
