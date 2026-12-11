@@ -98,6 +98,61 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun lessonReplyAndStartedMarkerArePersistedTogether() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val stage = ItalianLessonStage.ORIENTATION
+        val userMessage = ItalianLessonTeachingPlan.prompt(lesson, stage)
+        store.addUserMessageForTurn(userMessage)
+        store.setPendingChatDraft(userMessage)
+
+        assertTrue(store.completeChatTurnAndStartItalianLessonStage(
+            assistantContent = "本课先学习问候语。",
+            expectedUserMessage = userMessage,
+            lessonId = lesson.id,
+            stage = stage
+        ))
+
+        val reloaded = LocalMemoryStore(context)
+        assertTrue(stage in reloaded.italianLessonStageStarted(lesson.id))
+        assertEquals("assistant", reloaded.history().last().role)
+        assertEquals("本课先学习问候语。", reloaded.history().last().content)
+        assertNull(reloaded.pendingChatDraft())
+    }
+
+    @Test
+    fun staleLessonReplyIsSavedWithoutUnlockingAnOutOfOrderStage() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val userMessage = "旧的课程草稿"
+        store.addUserMessageForTurn(userMessage)
+        store.setPendingChatDraft(userMessage)
+
+        assertFalse(store.completeChatTurnAndStartItalianLessonStage(
+            assistantContent = "这是已完成的回复。",
+            expectedUserMessage = userMessage,
+            lessonId = lesson.id,
+            stage = ItalianLessonStage.DIALOGUE
+        ))
+
+        assertTrue(store.italianLessonStageStarted(lesson.id).isEmpty())
+        assertEquals("assistant", store.history().last().role)
+        assertNull(store.pendingChatDraft())
+    }
+
+    @Test
+    fun emptyLessonReplyCannotStartStageOrChangeHistory() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val before = store.history().size
+        assertFalse(store.completeChatTurnAndStartItalianLessonStage(
+            assistantContent = "   ",
+            expectedUserMessage = "课程提示",
+            lessonId = lesson.id,
+            stage = ItalianLessonStage.ORIENTATION
+        ))
+        assertTrue(store.italianLessonStageStarted(lesson.id).isEmpty())
+        assertEquals(before, store.history().size)
+    }
+
+    @Test
     fun partialAssistantTurnCanBeReloadedAfterActivityRecreation() {
         store.addUserMessageForTurn("解释一下 ancora。")
         store.setPendingChatDraft("解释一下 ancora。")
