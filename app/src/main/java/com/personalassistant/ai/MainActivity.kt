@@ -4016,6 +4016,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                     clearTutorImagePreview()
                     tutorImageButton.isEnabled = true
+                    if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
+                    if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                     tutorImageButton.text = "📷 识别图片"
                 }
             }
