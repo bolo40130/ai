@@ -5375,18 +5375,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
         content.addView(hero)
-        content.addView(section("本课学习目标", lesson.objectives.joinToString("\n") { "•  $it" }).apply {
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10)
-        })
-        content.addView(section("语法重点", lesson.grammarFocus).apply {
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
-        })
-        content.addView(section("核心词汇", lesson.vocabulary.joinToString("\n") { "•  $it" }).apply {
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
-        })
-        content.addView(section("实用句型", lesson.patterns.joinToString("\n") { "•  $it" }).apply {
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
-        })
+        fun addSection(title: String, body: String) {
+            content.addView(section(title, body), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(9) })
+        }
+        addSection("本课学习目标", lesson.objectives.joinToString("\n") { "•  $it" })
+        addSection("语法重点", lesson.grammarFocus)
+        addSection("核心词汇", lesson.vocabulary.joinToString("\n") { "•  $it" })
+        addSection("实用句型", lesson.patterns.joinToString("\n") { "•  $it" })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this)
             .setView(scroll)
