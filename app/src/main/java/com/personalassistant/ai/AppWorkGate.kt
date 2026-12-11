@@ -59,6 +59,7 @@ internal object AppWorkGate {
         internal fun markGranted(): Boolean = state.compareAndSet(0, 1)
         internal fun markRejected() { state.compareAndSet(0, 2) }
         val isPending: Boolean get() = state.get() == 0
+        val isGranted: Boolean get() = state.get() == 1
     }
 
     private data class Pending(
