@@ -1420,16 +1420,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Group the long tools page into readable cards instead of one flat button list.
         val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
         toolsContent.removeAllViews()
-        toolsContent.setPadding(dp(2), dp(10), dp(2), dp(24))
+        toolsContent.setPadding(
+            dp(AppDesignSystem.Spacing.xxs),
+            dp(AppDesignSystem.Spacing.sm),
+            dp(AppDesignSystem.Spacing.xxs),
+            dp(AppDesignSystem.Spacing.xl)
+        )
         toolsContent.setBackgroundColor(AppDesignSystem.Colors.canvas)
         var currentToolCard: LinearLayout? = null
         fun startToolCard() {
             currentToolCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(14))
+                setPadding(
+                    dp(AppDesignSystem.Spacing.md),
+                    dp(AppDesignSystem.Spacing.sm),
+                    dp(AppDesignSystem.Spacing.md),
+                    dp(AppDesignSystem.Spacing.md)
+                )
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(19).toFloat()
+                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                     setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                 }
                 elevation = dp(1).toFloat()
@@ -1454,20 +1464,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startToolCard()
                 (child as TextView).apply {
                     setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                    textSize = 16f
+                    textSize = AppDesignSystem.Typography.sectionTitleSp
                     typeface = android.graphics.Typeface.create(
                         "sans-serif-medium", android.graphics.Typeface.NORMAL
                     )
-                    setPadding(0, 0, 0, dp(7))
+                    setPadding(0, 0, 0, dp(AppDesignSystem.Spacing.xs))
                 }
             } else if (currentToolCard == null) {
                 startToolCard()
             }
+            if (child is Button) {
+                child.apply {
+                    isAllCaps = false
+                    textSize = AppDesignSystem.Typography.bodySp
+                    minHeight = dp(44)
+                    setPadding(
+                        dp(AppDesignSystem.Spacing.md),
+                        dp(AppDesignSystem.Spacing.xs),
+                        dp(AppDesignSystem.Spacing.md),
+                        dp(AppDesignSystem.Spacing.xs)
+                    )
+                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(
+                        AppDesignSystem.Colors.surfaceMuted.toInt()
+                    )
+                }
+            }
             if (child is CheckBox) {
                 child.apply {
-                    textSize = 13f
+                    textSize = AppDesignSystem.Typography.bodySmallSp
                     setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                    setPadding(dp(3), dp(8), dp(3), dp(8))
+                    setPadding(dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xs))
                     buttonTintList = android.content.res.ColorStateList(
                         arrayOf(
                             intArrayOf(android.R.attr.state_checked),
@@ -1482,8 +1509,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ?: LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-            params.topMargin = maxOf(params.topMargin, dp(2))
-            params.bottomMargin = maxOf(params.bottomMargin, dp(3))
+            params.topMargin = maxOf(params.topMargin, dp(AppDesignSystem.Spacing.xxs / 2))
+            params.bottomMargin = maxOf(params.bottomMargin, dp(AppDesignSystem.Spacing.xxs - 1))
             currentToolCard?.addView(child, params)
         }
 

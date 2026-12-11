@@ -23,6 +23,23 @@ internal object AppDesignSystem {
         val danger = 0xFF9B3D36.toInt()
     }
 
+    object Spacing {
+        const val xxs = 4
+        const val xs = 8
+        const val sm = 12
+        const val md = 16
+        const val lg = 20
+        const val xl = 24
+    }
+
+    object Typography {
+        const val captionSp = 11f
+        const val bodySmallSp = 13f
+        const val bodySp = 14f
+        const val sectionTitleSp = 16f
+        const val pageTitleSp = 22f
+    }
+
     object Radius {
         const val controlDp = 15
         const val cardDp = 19
