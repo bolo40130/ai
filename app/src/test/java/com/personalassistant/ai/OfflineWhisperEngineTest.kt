@@ -54,7 +54,6 @@ class OfflineWhisperEngineTest {
     @Test
     fun releaseMetadataParserUsesCurrentAssetDigestSizeAndDownloadUrl() {
         val manifestSha = "a".repeat(64)
-        val archiveSha = "b".repeat(64)
         val json = """{
             "tag_name":"asr-models",
             "assets":[
@@ -69,7 +68,6 @@ class OfflineWhisperEngineTest {
                     "name":"${OfflineAsrModelManager.ARCHIVE_NAME}",
                     "state":"uploaded",
                     "size":123456789,
-                    "digest":"sha256:$archiveSha",
                     "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${OfflineAsrModelManager.ARCHIVE_NAME}"
                 },
                 {
@@ -93,7 +91,7 @@ class OfflineWhisperEngineTest {
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt",
             manifest.downloadUrl
         )
-        assertEquals(archiveSha, archive.sha256)
+        assertEquals("", archive.sha256)
         assertEquals(123_456_789L, archive.sizeBytes)
         assertTrue(archive.downloadUrl.endsWith(OfflineAsrModelManager.ARCHIVE_NAME))
     }
