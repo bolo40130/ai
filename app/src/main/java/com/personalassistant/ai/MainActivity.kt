@@ -5718,35 +5718,168 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = { memoryStore.italianCourseQuizMistakes() },
             onSuccess = { mistakes ->
-                if (mistakes.isEmpty()) {
-                    AlertDialog.Builder(this).setTitle("课程测验错题")
-                        .setMessage("目前没有待复习的课程错题。单元测验答错的题目会自动保存在这里。")
-                        .setPositiveButton("知道了", null).show()
-                    return@runMemoryTask
-                }
-                val titles = mistakes.map { mistake ->
+                fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+                fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+                    TextView(this).apply {
+                        text = value
+                        textSize = size
+                        setTextColor(color)
+                        if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                    }
+                fun cardSurface(color: Int = AppDesignSystem.Colors.surface.toInt()) =
+                    AppDesignSystem.roundedSurface(
+                        this, AppDesignSystem.Radius.cardDp, color, AppDesignSystem.Colors.border.toInt()
+                    )
+                fun openMistake(mistake: ItalianCourseQuizMistake) {
                     val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
-                    "${lesson?.level ?: ""} · ${lesson?.title ?: mistake.lessonId}\n${mistake.prompt}"
-                }.toTypedArray()
-                AlertDialog.Builder(this).setTitle("课程测验错题 · ${mistakes.size} 道")
-                    .setItems(titles) { _, which ->
-                        val mistake = mistakes[which]
-                        AlertDialog.Builder(this).setTitle("错题复习")
-                            .setMessage("${mistake.prompt}\n\n你的答案：${mistake.selectedAnswer}\n正确答案：${mistake.correctAnswer}\n\n解析：${mistake.explanation}")
-                            .setPositiveButton("我已掌握") { _, _ ->
-                                runMemoryTask(
-                                    operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
-                                    onSuccess = { resolved ->
-                                        engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
-                                        showItalianCourseQuizMistakes()
-                                    }
-                                )
-                            }
-                            .setNegativeButton("稍后再复习", null).show()
-                    }.setNegativeButton("关闭", null).show()
+                    val detail = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(16), dp(15), dp(16), dp(17))
+                        setBackgroundColor(AppDesignSystem.Colors.canvas)
+                    }
+                    val questionCard = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(16), dp(15), dp(16), dp(15))
+                        background = cardSurface()
+                    }
+                    questionCard.addView(label("题目 · DOMANDA", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted.toInt(), true))
+                    questionCard.addView(label(mistake.prompt, AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                        setPadding(0, dp(7), 0, dp(2))
+                    })
+                    detail.addView(questionCard)
+                    fun answerCard(title: String, answer: String, color: Int) {
+                        val panel = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(15), dp(12), dp(15), dp(12))
+                            background = cardSurface()
+                        }
+                        panel.addView(label(title, AppDesignSystem.Typography.captionSp, color, true))
+                        panel.addView(label(answer.ifBlank { "未记录" }, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textPrimary.toInt()).apply {
+                            setPadding(0, dp(5), 0, 0)
+                        })
+                        detail.addView(panel, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) })
+                    }
+                    answerCard("你的答案", mistake.selectedAnswer, AppDesignSystem.Colors.danger.toInt())
+                    answerCard("正确答案", mistake.correctAnswer, AppDesignSystem.Colors.success.toInt())
+                    val explanation = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(15), dp(13), dp(15), dp(13))
+                        background = cardSurface()
+                    }
+                    explanation.addView(label("答案解析", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true))
+                    explanation.addView(label(mistake.explanation, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                        setPadding(0, dp(6), 0, 0)
+                        setLineSpacing(dp(3).toFloat(), 1f)
+                    })
+                    detail.addView(explanation, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) })
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle(lesson?.let { "${it.level} · ${it.title}" } ?: "课程错题复习")
+                        .setView(ScrollView(this).apply { isFillViewport = true; addView(detail) })
+                        .setPositiveButton("我已掌握") { _, _ ->
+                            runMemoryTask(
+                                operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                                onSuccess = { resolved ->
+                                    engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
+                                    showItalianCourseQuizMistakes()
+                                }
+                            )
+                        }
+                        .setNegativeButton("稍后再复习", null)
+                        .create()
+                    dialog.show()
+                    dialog.window?.setLayout(
+                        (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+                        (resources.displayMetrics.heightPixels * 0.78f).toInt()
+                    )
+                }
+
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(15), dp(15), dp(15), dp(18))
+                    setBackgroundColor(AppDesignSystem.Colors.canvas)
+                }
+                val hero = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(17), dp(18), dp(17))
+                    background = AppDesignSystem.heroSurface(this@MainActivity)
+                }
+                hero.addView(label("RIPASSO  ·  ERRORI DEL TEST", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.accentSoft.toInt(), true))
+                hero.addView(label("课程测验错题", AppDesignSystem.Typography.pageTitleSp, AppDesignSystem.Colors.surface.toInt(), true).apply {
+                    setPadding(0, dp(5), 0, dp(4))
+                })
+                hero.addView(label(
+                    if (mistakes.isEmpty()) "目前没有待复习的课程错题。" else "${mistakes.size} 道尚未掌握 · 点击题目查看答案与解析",
+                    AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.accentSoft.toInt()
+                ))
+                content.addView(hero)
+                if (mistakes.isEmpty()) {
+                    val empty = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(17), dp(18), dp(17), dp(18))
+                        background = cardSurface()
+                    }
+                    empty.addView(label("✓", 25f, AppDesignSystem.Colors.success.toInt(), true))
+                    empty.addView(label("错题已经清空", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                        setPadding(0, dp(5), 0, dp(3))
+                    })
+                    empty.addView(label("单元测验中答错的题目会自动保存在这里，之后可以随时回来复习。", AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.textSecondary.toInt()))
+                    content.addView(empty, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(12) })
+                } else {
+                    content.addView(label("待巩固题目", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                        setPadding(dp(2), dp(16), 0, dp(8))
+                    })
+                    mistakes.forEachIndexed { index, mistake ->
+                        val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
+                        val item = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(14), dp(13), dp(14), dp(13))
+                            background = cardSurface()
+                            minimumHeight = dp(56)
+                            isClickable = true
+                            isFocusable = true
+                            foreground = android.graphics.drawable.RippleDrawable(
+                                android.content.res.ColorStateList.valueOf(0x1A28644F),
+                                null,
+                                cardSurface()
+                            )
+                            setOnClickListener { openMistake(mistake) }
+                        }
+                        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                        header.addView(label(
+                            "${lesson?.level ?: "课程"} · ${lesson?.title ?: mistake.lessonId}",
+                            AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.accent.toInt(), true
+                        ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        header.addView(label("查看解析  ›", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()))
+                        item.addView(header)
+                        item.addView(label(mistake.prompt, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                            setPadding(0, dp(7), 0, dp(5))
+                            maxLines = 3
+                        })
+                        item.addView(label("你的答案：${mistake.selectedAnswer}", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.danger.toInt()))
+                        content.addView(item, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(8) })
+                    }
+                }
+                val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+                val dialog = AlertDialog.Builder(this).setView(scroll)
+                    .setNegativeButton("关闭", null)
+                    .create()
+                dialog.show()
+                dialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(280)),
+                    (resources.displayMetrics.heightPixels * 0.82f).toInt()
+                )
             }
         )
     }
+
     private fun showItalianStudyPlan() {
         runMemoryTask(operation = { memoryStore.italianStudyPlan() }, onSuccess = { renderItalianStudyPlan(it) })
     }
