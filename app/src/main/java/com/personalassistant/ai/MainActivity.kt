@@ -5731,6 +5731,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         this, AppDesignSystem.Radius.cardDp, color, AppDesignSystem.Colors.border.toInt()
                     )
                 fun openMistake(
+                    mistakeId: String,
                     lessonId: String,
                     prompt: String,
                     selectedAnswer: String,
@@ -5787,7 +5788,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setView(ScrollView(this).apply { isFillViewport = true; addView(detail) })
                         .setPositiveButton("我已掌握") { _, _ ->
                             runMemoryTask(
-                                operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                                operation = { memoryStore.resolveItalianCourseQuizMistake(mistakeId) },
                                 onSuccess = { resolved ->
                                     engineStatus.text = if (resolved) "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
                                     showItalianCourseQuizMistakes()
@@ -5854,7 +5855,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 null,
                                 cardSurface()
                             )
-                            setOnClickListener { openMistake(mistake.lessonId, mistake.prompt, mistake.selectedAnswer, mistake.correctAnswer, mistake.explanation) }
+                            setOnClickListener { openMistake(mistake.id, mistake.lessonId, mistake.prompt, mistake.selectedAnswer, mistake.correctAnswer, mistake.explanation) }
                         }
                         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                         header.addView(label(
