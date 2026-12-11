@@ -5818,49 +5818,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val courseProgress = memoryStore.italianCourseProgress()
                 val stageProgress = memoryStore.italianLessonStageProgress()
                 val courseMistakes = memoryStore.italianCourseQuizMistakes().size
-                Triple(
-                    cards,
-                    corrections.size,
-                    ItalianCourseDashboard.calculate(courseProgress, courseMistakes, stageProgress)
-                )
+                Triple(cards, corrections.size, ItalianCourseDashboard.calculate(courseProgress, courseMistakes, stageProgress))
             },
             onSuccess = { (cards, correctionsCount, course) ->
                 val now = System.currentTimeMillis()
                 val due = cards.count { VocabularyReview.isDueForReview(it, now) }
-                val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
-                val report = "词汇卡片：${cards.size} 张 · 今日待复习：${due} 张\n" +
-                    "初步熟练词汇：${mastered} 张（复习至少 3 次且未记录遗忘）\n" +
-                    "课程掌握：${course.masteredLessons}/${course.totalLessons} 课（${course.progressPercent}%）\n" +
-                    "课程测验：${course.totalAttempts} 次 · 参与课程：${course.attemptedLessons} 课 · 平均最佳成绩：${course.averageBestScore}%\n" +
-                    "教学环节：${course.completedStages}/${course.totalStages} 已完成\n" +
-                    "待复习课程错题：${course.unresolvedMistakes} 道\n" +
-                    "已保存语法纠错：${correctionsCount} 条最近记录"
-                AlertDialog.Builder(this)
-                    .setTitle("意大利语学习进度")
-                    .setMessage(report)
-                    .setItems(arrayOf(
-                        "查看 A1–B2 课程地图",
-                        "复习课程测验错题",
-                        "打开学习计划",
-                        "查看语法纠错历史",
-                        "记录一条已确认的语法纠错",
-                        "打开今日词汇复习"
-                    )) { _, which ->
-                        when (which) {
-                            0 -> showItalianCurriculum()
-                            1 -> showItalianCourseQuizMistakes()
-                            2 -> showItalianStudyPlan()
-                            3 -> showGrammarCorrectionHistory()
-                            4 -> showGrammarCorrectionDialog()
-                            5 -> showDueVocabulary()
-                        }
+                val mistakes = cards.count { it.mistakeActive }
+                fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+                fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+                    TextView(this).apply {
+                        text = value
+                        textSize = size
+                        setTextColor(color)
+                        if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                     }
-                    .setNegativeButton("关闭", null)
-                    .show()
+                fun surface() = AppDesignSystem.roundedSurface(this, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt())
+                fun ripple(): android.graphics.drawable.RippleDrawable {
+                    val mask = AppDesignSystem.roundedSurface(this, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface.toInt())
+                    return android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt()), surface(), mask)
+                }
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(16), dp(16), dp(20))
+                    setBackgroundColor(AppDesignSystem.Colors.canvas.toInt())
+                }
+                val hero = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(20), dp(20), dp(18))
+                    background = AppDesignSystem.heroSurface(this@MainActivity)
+                }
+                hero.addView(label("IL MIO ITALIANO  ·  LEARNING", 11f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+                hero.addView(label("学习总览", 24f, AppDesignSystem.Colors.surface.toInt(), true).apply { setPadding(0, dp(7), 0, dp(5)) })
+                hero.addView(label("课程掌握 ${course.masteredLessons} / ${course.totalLessons}  ·  ${course.progressPercent}%", 13f, AppDesignSystem.Colors.accentSoft.toInt()))
+                hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = course.progressPercent.coerceIn(0, 100)
+                    progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x557FFFFFFF)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(12) })
+                content.addView(hero)
+                val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 3f }
+                listOf(
+                    Triple(course.attemptedLessons.toString(), "已参与课程", AppDesignSystem.Colors.accent.toInt()),
+                    Triple(due.toString(), "待复习词汇", AppDesignSystem.Colors.warning),
+                    Triple(mistakes.toString(), "错词待巩固", AppDesignSystem.Colors.danger)
+                ).forEachIndexed { index, item ->
+                    val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = surface(); setPadding(dp(5), dp(12), dp(5), dp(12)) }
+                    tile.addView(label(item.first, 21f, item.third, true))
+                    tile.addView(label(item.second, 11f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(3), 0, 0) })
+                    metrics.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (index > 0) marginStart = dp(7) })
+                }
+                content.addView(metrics, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = surface(); setPadding(dp(15), dp(13), dp(15), dp(13)) }
+                details.addView(label("学习记录", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+                details.addView(label("词汇卡片 ${cards.size} 张（其中个人词汇 ${cards.count { !it.isCatalogEntry }} 张）\n课程测验 ${course.totalAttempts} 次 · 平均最佳成绩 ${course.averageBestScore}%\n教学环节 ${course.completedStages} / ${course.totalStages} 已完成\n课程错题 ${course.unresolvedMistakes} 道 · 语法纠错记录 ${correctionsCount} 条", 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(7), 0, 0) })
+                content.addView(details, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+                content.addView(label("继续学习", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply { setPadding(dp(2), dp(20), 0, dp(8)) })
+                fun addAction(title: String, description: String, action: () -> Unit) {
+                    val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = ripple(); minimumHeight = dp(48); setPadding(dp(15), dp(12), dp(15), dp(12)); isClickable = true; isFocusable = true; setOnClickListener { action() } }
+                    item.addView(label(title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+                    item.addView(label(description, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(3), 0, 0) })
+                    content.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                }
+                addAction("A1–B2 课程地图", "查看课程进度、教学环节和下一课") { showItalianCurriculum() }
+                addAction("课程测验错题  ·  ${course.unresolvedMistakes} 道", "集中复习课程测验中尚未解决的问题") { showItalianCourseQuizMistakes() }
+                addAction("学习计划", "查看接下来适合完成的学习任务") { showItalianStudyPlan() }
+                addAction("语法纠错历史", "回顾已经确认并保存的表达修改") { showGrammarCorrectionHistory() }
+                addAction("记录语法纠错", "手动保存原句、正确表达和中文说明") { showGrammarCorrectionDialog() }
+                addAction("今日词汇复习  ·  ${due} 个到期词", "继续间隔复习，巩固已经学过的词汇") { showDueVocabulary() }
+                val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+                val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("关闭", null).create()
+                dialog.show()
+                dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)), (resources.displayMetrics.heightPixels * 0.82f).toInt())
             }
         )
     }
-
     private fun showGrammarCorrectionDialog() {
         val original = EditText(this).apply {
             hint = "我原来怎么说（意大利语）"
