@@ -6077,15 +6077,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
-        content.addView(text("今日任务", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
-            setPadding(dp(2), dp(19), 0, dp(9))
+        content.addView(text("TODAY'S ROUTINE  ·  ${plan.tasks.size} 项任务", 10f,
+            AppDesignSystem.Colors.accent.toInt(), true).apply {
+            setPadding(dp(2), dp(20), 0, dp(5))
         })
-        plan.tasks.forEach { task ->
+        content.addView(text("今日任务", 18f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            setPadding(dp(2), 0, 0, dp(9))
+        })
+        plan.tasks.forEachIndexed { taskIndex, task ->
             val done = task.id in plan.completedTaskIds
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(13))
-                background = surface()
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (done) AppDesignSystem.Colors.surfaceSelected.toInt()
+                        else AppDesignSystem.Colors.surface.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(if (done) 1 else 1),
+                        (if (done) AppDesignSystem.Colors.accentSoft
+                            else AppDesignSystem.Colors.surfaceMuted).toInt())
+                }
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { showItalianStudyTaskDetail(plan, task.id) }
@@ -6094,15 +6105,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            row.addView(text(if (done) "✓" else "○", 20f,
-                if (done) AppDesignSystem.Colors.accent.toInt() else AppDesignSystem.Colors.textSecondary.toInt(), true))
+            row.addView(text(if (done) "✓" else "${taskIndex + 1}", 15f,
+                if (done) AppDesignSystem.Colors.success.toInt()
+                else AppDesignSystem.Colors.accent.toInt(), true))
             row.addView(text(task.title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
-                setPadding(dp(10), 0, 0, 0)
+                setPadding(dp(11), 0, dp(5), 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(text("${task.minutes} 分钟  ›", 12f, AppDesignSystem.Colors.textSecondary.toInt()))
+            row.addView(text(if (done) "已完成" else "${task.minutes} 分钟  ›", 11f,
+                if (done) AppDesignSystem.Colors.success.toInt()
+                else AppDesignSystem.Colors.textSecondary.toInt(), done))
             item.addView(row)
-            item.addView(text(if (done) "已完成 · 点按查看任务" else task.description,
-                12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(dp(30), dp(6), 0, 0) })
+            item.addView(text(if (done) "今日目标已记录 · 点按查看任务内容" else task.description,
+                12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                setPadding(dp(30), dp(7), 0, 0)
+            })
             content.addView(item, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
@@ -6115,9 +6131,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFocusable = true
             setOnClickListener { chooseItalianStudyTarget(plan.dailyMinutes) }
         }
-        adjust.addView(text("调整每日目标", 15f, AppDesignSystem.Colors.accent.toInt(), true))
-        adjust.addView(text("当前 ${plan.dailyMinutes} 分钟 · 可选择 10、20 或 30 分钟",
-            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(4), 0, 0) })
+        adjust.addView(text("每日学习目标", 10f, AppDesignSystem.Colors.accent.toInt(), true))
+        adjust.addView(text("${plan.dailyMinutes} 分钟", 19f,
+            AppDesignSystem.Colors.textPrimary.toInt(), true).apply { setPadding(0, dp(4), 0, 0) })
+        adjust.addView(text("点击调整 · 10 / 20 / 30 分钟",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(3), 0, 0) })
         content.addView(adjust)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this).setView(scroll)
