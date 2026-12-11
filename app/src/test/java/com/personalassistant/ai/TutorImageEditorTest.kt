@@ -28,6 +28,36 @@ class TutorImageEditorTest {
         )
     }
 
+
+    @Test
+    fun extremelyWideAspectRatioStillProducesValidCropBounds() {
+        val bounds = TutorImageEditor.centeredCropBounds(4000, 3000, 100000f)
+        assertEquals(1, bounds.height)
+        assertEquals(4000, bounds.width)
+        assertEquals(0, bounds.left)
+        assertEquals(1499, bounds.top)
+        assertEquals(3000, bounds.top + bounds.height - 1 + 1)
+    }
+
+    @Test
+    fun extremelyTallAspectRatioStillProducesValidCropBounds() {
+        val bounds = TutorImageEditor.centeredCropBounds(4000, 3000, 0.00001f)
+        assertEquals(1, bounds.width)
+        assertEquals(3000, bounds.height)
+        assertEquals(1999, bounds.left)
+        assertEquals(0, bounds.top)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNanAspectRatio() {
+        TutorImageEditor.centeredCropBounds(100, 100, Float.NaN)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInfiniteAspectRatio() {
+        TutorImageEditor.centeredCropBounds(100, 100, Float.POSITIVE_INFINITY)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidAspectRatio() {
         TutorImageEditor.centeredCropBounds(100, 100, 0f)
