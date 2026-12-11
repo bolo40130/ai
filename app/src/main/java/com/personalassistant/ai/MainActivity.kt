@@ -6455,12 +6455,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setPadding(dp(2), dp(2), 0, dp(8))
                 })
                 val actions = listOf(
-                    "A1–B2 课程地图" to { showItalianCurriculum() },
+                    "继续 A1–B2 课程学习" to { showItalianCurriculum() },
+                    "打开 A1–B2 高频词汇库" to { showVocabularyNotebook() },
+                    "复习错词本" to { showVocabularyMistakes() },
+                    "复习今日到期词汇" to { showDueVocabulary() },
                     "复习课程测验错题" to { showItalianCourseQuizMistakes() },
-                    "打开每日学习计划" to { showItalianStudyPlan() },
+                    "查看每日学习计划" to { showItalianStudyPlan() },
                     "查看语法纠错历史" to { showGrammarCorrectionHistory() },
-                    "记录一条语法纠错" to { showGrammarCorrectionDialog() },
-                    "开始今日词汇复习" to { showDueVocabulary() }
+                    "记录一条语法纠错" to { showGrammarCorrectionDialog() }
                 )
                 actions.forEachIndexed { index, action ->
                     val item = LinearLayout(this).apply {
