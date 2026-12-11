@@ -1595,12 +1595,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (hasFocus) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
         val attachmentButton = Button(this).apply {
-            text = "＋"
+            text = ""
             contentDescription = "添加图片或拍摄学习内容"
-            textSize = 25f
+            gravity = Gravity.CENTER
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            stateListAnimator = null
+            elevation = 0f
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_plus_minimal, 0, 0, 0)
             setOnClickListener { showTutorAttachmentMenu() }
         }
         inputRow.addView(attachmentButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
@@ -1792,12 +1796,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Keep the composer controls visually distinct: attachment and dictation
         // are quiet icon actions, Send is primary, and continuous voice is separate.
         attachmentButton.apply {
-            textSize = 25f
             setTextColor(0xFF527064.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEDF3EF.toInt())
-                cornerRadius = dp(22).toFloat()
-            }
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            stateListAnimator = null
+            elevation = 0f
         }
         dictationButton.apply {
             setTextColor(0xFF527064.toInt())
@@ -1807,12 +1809,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         sendButton.apply {
             isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(android.graphics.Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF477966.toInt())
-                cornerRadius = dp(22).toFloat()
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF245F49.toInt())
             }
-            elevation = dp(1).toFloat()
+            stateListAnimator = null
+            elevation = 0f
         }
         speechInputButton.apply {
             textSize = 13f
