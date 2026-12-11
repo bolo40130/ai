@@ -10169,8 +10169,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun tryRemoveManagedDownload(downloadId: Long): Boolean {
         if (downloadId < 0L) return true
         return runCatching {
-            downloadManager.remove(downloadId)
-            true
+            val removedRows = downloadManager.remove(downloadId)
+            if (removedRows > 0L) {
+                true
+            } else {
+                // A zero removal count is ambiguous: the row may already have
+                // disappeared, or the transfer may have completed/changed state.
+                // Only clear our persisted ID when DownloadManager confirms that
+                // the row is gone. Keep terminal rows for the normal completion
+                // reconciliation/verification path instead of silently discarding them.
+                val cursor = downloadManager.query(
+                    DownloadManager.Query().setFilterById(downloadId)
+                ) ?: return@runCatching false
+                cursor.use { !it.moveToFirst() }
+            }
         }.getOrDefault(false)
     }
 
