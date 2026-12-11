@@ -177,3 +177,14 @@ This section is authoritative for the current `integration/v1.1-final` branch. E
 - Updated `DEVELOPMENT_RULES.md` to make normalized PCM bounds and native non-finite rejection part of the acceptance contract.
 - Workflow trigger review: both final workflows declare `workflow_dispatch`, but their push branch allowlists do not include `integration/v1.1-final`. Commits on this integration branch therefore do not automatically start these workflows; explicit manual dispatch is required. Do not change trigger policy or create dummy commits just to start CI.
 - No current-head CI run has been dispatched or passed. Native ARM64 packaging, emulator instrumentation, APK artifact checks and ROG Phone 7 runtime/audio acceptance remain pending.
+
+## 2026-12-11 — defer full APK validation until feature and UI integration is complete
+
+This entry supersedes the earlier workflow-trigger notes above for the current integration branch.
+
+- Removed automatic `push` triggers from both Android build workflows. They now run only by explicit `workflow_dispatch` or when a PR carrying the `release-ready` label is merged into `main`.
+- Intermediate commits to `integration/v1.1-final`, ordinary PR updates, and unlabelled PR merges no longer consume Gradle/native build capacity.
+- The previous workflow configuration still triggered builds on integration pushes despite older README wording. A small number of runs were therefore already started by the source commits immediately before this trigger correction; they are not new acceptance runs requested after the policy change.
+- Continue functional implementation, source review, test coverage and visual integration first. Run the standard Debug APK, emulator suite and native ARM64 APK together at the next agreed integration checkpoint.
+- Fixed lesson-stage launch: entering a lesson stage now persists the started state, rejects an invalid prerequisite state, and dismisses the lesson workspace before switching to the tutor conversation. This allows the learner to return and explicitly confirm completion.
+- Applied shared AppDesignSystem spacing, rounded-card and action-button styling to the curriculum lesson workspace. No new APK build is claimed for these source changes.
