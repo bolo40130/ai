@@ -6967,11 +6967,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
         val progress = TextView(this).apply {
-            text = "${card.level} 语境理解 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
+            text = "COMPRENSIONE  ·  ${card.level}"
+            textSize = 10f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        }
+        val stepLabel = TextView(this).apply {
+            text = "语境理解  ·  第 ${index + 1} 题 / 共 ${cards.size} 题"
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(9))
+        }
+        val progressBar = android.widget.ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = cards.size
+            progress = index + 1
+            progressTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.accent.toInt()
+            )
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.border.toInt()
+            )
         }
         val prompt = TextView(this).apply {
             text = "这句话中的「${card.italian}」是什么意思？"
@@ -6980,11 +7001,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(dp(13), dp(18), dp(13), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(17).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         val example = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${question.example}"
@@ -6992,10 +7012,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(15), dp(14), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft.toInt()
+            )
         }
         val options = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
@@ -7004,44 +7024,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         question.options.forEachIndexed { optionIndex, meaning ->
             val choice = android.widget.RadioButton(this).apply {
                 id = View.generateViewId()
-                text = meaning
+                text = "${('A'.code + optionIndex).toChar()}   $meaning"
                 textSize = 15f
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                 minHeight = dp(54)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setPadding(dp(15), dp(12), dp(15), dp(12))
+                gravity = Gravity.CENTER_VERTICAL
                 buttonTintList = android.content.res.ColorStateList.valueOf(
                     AppDesignSystem.Colors.accentStrong.toInt()
                 )
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(13).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.controlDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 tag = meaning
             }
             options.addView(choice, android.widget.RadioGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dp(7)
+                bottomMargin = dp(8)
             })
+        }
+        options.setOnCheckedChangeListener { group, checkedId ->
+            for (i in 0 until group.childCount) {
+                val choice = group.getChildAt(i) as? android.widget.RadioButton ?: continue
+                val selected = choice.id == checkedId
+                choice.background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.controlDp,
+                    if (selected) AppDesignSystem.Colors.surfaceSelected.toInt()
+                    else AppDesignSystem.Colors.surface.toInt(),
+                    if (selected) AppDesignSystem.Colors.accent.toInt()
+                    else AppDesignSystem.Colors.border.toInt()
+                )
+            }
         }
         val feedback = TextView(this).apply {
             text = "选择最符合这句话语境的中文意思。"
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt()
+            )
         }
         panel.addView(progress)
+        panel.addView(stepLabel)
+        panel.addView(progressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
+        ).apply { bottomMargin = dp(14) })
         panel.addView(prompt)
         panel.addView(example, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
         panel.addView(options)
         panel.addView(feedback)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(panel)
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("看例句，理解词义")
-            .setView(panel)
+            .setView(scroll)
             .setNegativeButton("退出", null)
             .setPositiveButton("检查答案", null)
             .create()
@@ -7119,6 +7166,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(280)),
+                (resources.displayMetrics.heightPixels * 0.78f).toInt()
+            )
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 
     private fun showVocabularySenseQuizResult(
