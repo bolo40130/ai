@@ -79,7 +79,7 @@ test_scope="${ANDROID_INSTRUMENTATION_TEST_SCOPE:-focused}"
 case "$test_scope" in
   focused)
     # Fast push gate: only the three regressions affected by the latest fixes.
-    test_filter="com.personalassistant.ai.DeepSeekTutorSettingsStoreInstrumentedTest#legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
+    test_filter="com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolsSettingsControlsPersistChangesThroughVisibleUi,com.personalassistant.ai.DeepSeekTutorSettingsStoreInstrumentedTest#legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
     echo "Running focused Android instrumentation regressions."
     timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r -e class "$test_filter" com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
     ;;
