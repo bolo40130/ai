@@ -5982,6 +5982,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                         setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                     }
+                fun interactiveCardBackground(): android.graphics.drawable.RippleDrawable {
+                    val mask = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(AppDesignSystem.Colors.surface.toInt())
+                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
+                    }
+                    return android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt()),
+                        cardBackground(),
+                        mask
+                    )
+                }
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
                         text = value
@@ -6047,7 +6058,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val searchAction = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = cardBackground()
+                    background = interactiveCardBackground()
+                    minimumHeight = dp(48)
                     setPadding(dp(14), dp(13), dp(14), dp(13))
                     isClickable = true
                     isFocusable = true
@@ -6063,7 +6075,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 val senseAction = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = cardBackground()
+                    background = interactiveCardBackground()
+                    minimumHeight = dp(48)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     isClickable = true
                     isFocusable = true
@@ -6097,7 +6110,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val levelMistakes = levelCards.count { it.mistakeActive }
                     val levelCard = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        background = cardBackground()
+                        background = interactiveCardBackground()
+                        minimumHeight = dp(48)
                         setPadding(dp(14), dp(12), dp(14), dp(12))
                         isClickable = true
                         isFocusable = true
@@ -6135,7 +6149,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 fun addAction(title: String, detail: String, onClick: () -> Unit) {
                     val action = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        background = cardBackground()
+                        background = interactiveCardBackground()
+                        minimumHeight = dp(48)
                         setPadding(dp(14), dp(11), dp(14), dp(11))
                         isClickable = true
                         isFocusable = true
@@ -6183,7 +6198,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(24, 8, 24, 8)
         }
         val query = EditText(this).apply {
-            hint = "输入意大利语单词或中文释义"
+            hint = "输入意大利语或中文释义（可省略重音符号）"
             setSingleLine(true)
             textSize = 16f
         }
@@ -6219,13 +6234,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         results.adapter = adapter
         fun refreshResults(value: String) {
-            val needle = VocabularyAnswer.normalize(value)
+            val needle = VocabularyAnswer.normalizeForSearch(value)
             matches.clear()
             matches.addAll(
                 if (needle.isBlank()) emptyList()
                 else cards.filter { card ->
-                    VocabularyAnswer.normalize(card.italian).contains(needle) ||
-                        VocabularyAnswer.normalize(card.chinese).contains(needle)
+                    VocabularyAnswer.normalizeForSearch(card.italian).contains(needle) ||
+                        VocabularyAnswer.normalizeForSearch(card.chinese).contains(needle)
                 }.sortedWith(compareBy<VocabularyCard> { !it.isCatalogEntry }.thenBy { it.frequencyRank })
                     .take(100)
             )
