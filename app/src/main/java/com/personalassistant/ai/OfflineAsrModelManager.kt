@@ -813,9 +813,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestFirst = Regex("""^([a-fA-F0-9]{64})\s+\\*?(.+?)$""")
+            val digestFirst = Regex("""^([a-fA-F0-9]{64})\s+\*?(.+?)$""")
             val digestLast = Regex("""^(.+?)\s+([a-fA-F0-9]{64})$""")
-            val bsd = Regex("""^SHA256\s*\\((.+)\\)\s*=\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
+            val bsd = Regex("""^SHA256\s*\((.+)\)\s*=\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
             val matches = manifest.lineSequence().mapNotNull { rawLine ->
                 val line = rawLine.removePrefix("\uFEFF").trim()
                 if (line.isEmpty()) return@mapNotNull null
