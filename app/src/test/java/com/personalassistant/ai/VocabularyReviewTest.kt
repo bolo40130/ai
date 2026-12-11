@@ -43,6 +43,15 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun revealingAnAnswerSchedulesAgainAndActivatesTheMistakeBook() {
+        val grade = VocabularyAnswer.grade("prenotazione", "prenotazione", revealed = true)!!
+        val result = VocabularyReview.schedule(fresh.copy(isCatalogEntry = true), grade, now)
+        assertEquals(true, result.mistakeActive)
+        assertEquals(1, result.lapses)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
+    }
+
+    @Test
     fun againSchedulesShortRetryAndRecordsLapse() {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
