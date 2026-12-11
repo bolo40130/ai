@@ -439,8 +439,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             try {
                 val manifest = downloadChecksumManifestWithRetries(checksumAsset)
                 val manifestArchiveSha = parseExpectedSha256(manifest, ARCHIVE_NAME)
-                check(manifestArchiveSha.equals(archiveAsset.sha256, ignoreCase = true)) {
-                    "Official Whisper checksum manifest and Release asset metadata disagree"
+                if (!manifestArchiveSha.equals(archiveAsset.sha256, ignoreCase = true)) {
+                    throw ManifestDigestMismatchException(
+                        "Official Whisper checksum manifest and Release asset metadata disagree"
+                    )
                 }
                 return ResolvedReleaseAssets(archiveAsset)
             } catch (error: ManifestDigestMismatchException) {
@@ -864,10 +866,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
             val assets = release.optJSONArray("assets")
                 ?: throw IllegalStateException("GitHub release metadata has no asset list")
-            return (0 until assets.length()).mapNotNull { index ->
+            val parsed = (0 until assets.length()).mapNotNull { index ->
                 val item = assets.optJSONObject(index) ?: return@mapNotNull null
                 val name = item.optString("name", "")
                 if (name != CHECKSUM_ASSET_NAME && name != ARCHIVE_NAME) return@mapNotNull null
+                require(item.optString("state", "uploaded") == "uploaded") {
+                    "GitHub Release asset $name is not fully uploaded"
+                }
                 val digest = item.optString("digest", "").removePrefix("sha256:")
                 val size = item.optLong("size", -1L)
                 val downloadUrl = item.optString("browser_download_url", "")
@@ -879,6 +884,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 WhisperReleaseAsset(name, size, digest.lowercase(), downloadUrl)
             }
+            listOf(CHECKSUM_ASSET_NAME, ARCHIVE_NAME).forEach { requiredName ->
+                val count = parsed.count { it.name == requiredName }
+                require(count == 1) {
+                    "GitHub Release must contain exactly one $requiredName asset"
+                }
+            }
+            return parsed
         }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
