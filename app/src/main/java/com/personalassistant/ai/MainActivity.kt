@@ -1518,7 +1518,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(7))
             background = AppDesignSystem.roundedSurface(
-                this, AppDesignSystem.Radius.composerDp, 0xFFFAFCFA.toInt(), 0xFFE8EFE9.toInt()
+                this@MainActivity, AppDesignSystem.Radius.composerDp, 0xFFFAFCFA.toInt(), 0xFFE8EFE9.toInt()
             )
             elevation = dp(1).toFloat()
             clipToPadding = false
@@ -1551,7 +1551,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(0xFF8A8A8A.toInt())
             setPadding(dp(13), dp(11), dp(13), dp(11))
             background = AppDesignSystem.roundedSurface(
-                this, AppDesignSystem.Radius.cardDp, 0xFFF1F5F2.toInt()
+                this@MainActivity, AppDesignSystem.Radius.cardDp, 0xFFF1F5F2.toInt()
             )
         }
         lateinit var sendButton: Button
