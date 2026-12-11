@@ -21,6 +21,19 @@ class VocabularyAnswerTest {
 
 
     @Test
+    fun searchIgnoresOptionalItalianDiacriticsButKeepsChineseSearch() {
+        assertEquals(
+            VocabularyAnswer.normalizeForSearch("perché"),
+            VocabularyAnswer.normalizeForSearch("PERCHE")
+        )
+        assertEquals(
+            VocabularyAnswer.normalizeForSearch("città"),
+            VocabularyAnswer.normalizeForSearch("citta")
+        )
+        assertEquals("餐厅 点餐", VocabularyAnswer.normalizeForSearch(" 餐厅   点餐 "))
+    }
+
+    @Test
     fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
         assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
     }
