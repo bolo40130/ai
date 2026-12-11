@@ -21,6 +21,16 @@ internal object AppDesignSystem {
         val accentStrong = 0xFF245F49.toInt()
         val accentSoft = 0xFFE4F0E8.toInt()
         val danger = 0xFF9B3D36.toInt()
+        val success = 0xFF18794E.toInt()
+        val warning = 0xFFB45309.toInt()
+        val caution = 0xFF9A6700.toInt()
+        val statusDanger = 0xFFB42318.toInt()
+        val warningSoft = 0xFFFFF1D6.toInt()
+        val dangerSoft = 0xFFFCEBE8.toInt()
+        val dangerBorder = 0xFFF0D7D1.toInt()
+        val stopSoft = 0xFFF7F1E9.toInt()
+        val stopBorder = 0xFFECE1D2.toInt()
+        val textMuted = 0xFF84948B.toInt()
     }
 
     object Spacing {

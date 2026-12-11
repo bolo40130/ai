@@ -665,7 +665,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "IL TUO PERCORSO  ·  意大利语学习路径"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFFD8EDE2.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         learningHero.addView(TextView(this).apply {
@@ -678,7 +678,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningHero.addView(TextView(this).apply {
             text = "从 A1 到 B2，循序练习词汇、语法、阅读、口语与真实生活表达。中文用于辅助理解。"
             textSize = 13f
-            setTextColor(0xFFE4F1EA.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         learningContent.addView(learningHero)
         learningOverview.apply {
@@ -1262,7 +1262,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrCard.addView(asrCancelButton.apply {
             isAllCaps = false
             setTextColor(AppDesignSystem.Colors.danger.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCEBE8.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.dangerSoft)
         })
         toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
@@ -1500,7 +1500,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else AppDesignSystem.Colors.accentStrong.toInt()
                     )
                     backgroundTintList = android.content.res.ColorStateList.valueOf(
-                        if (destructive) 0xFFFFF0ED.toInt()
+                        if (destructive) AppDesignSystem.Colors.dangerSoft
                         else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
                 }
@@ -1808,14 +1808,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 view.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(when {
                         isPrimary -> AppDesignSystem.Colors.accentStrong.toInt()
-                        isDestructive -> 0xFFFFF0ED.toInt()
-                        isStop -> 0xFFF7F1E9.toInt()
+                        isDestructive -> AppDesignSystem.Colors.dangerSoft
+                        isStop -> AppDesignSystem.Colors.stopSoft
                         else -> AppDesignSystem.Colors.surfaceSoft.toInt()
                     })
                     cornerRadius = dp(15).toFloat()
                     if (!isPrimary) setStroke(dp(1), when {
-                        isDestructive -> 0xFFF0D7D1.toInt()
-                        isStop -> 0xFFECE1D2.toInt()
+                        isDestructive -> AppDesignSystem.Colors.dangerBorder
+                        isStop -> AppDesignSystem.Colors.stopBorder
                         else -> AppDesignSystem.Colors.surfaceMuted.toInt()
                     })
                 }
@@ -4504,7 +4504,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NORMAL
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             textSize = 15.5f
-            setTextColor(0xFF26332D.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(
                 dp(if (fromUser) 15 else 3),
                 dp(if (fromUser) 11 else 7),
@@ -4515,7 +4515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             includeFontPadding = false
             setLineSpacing(dp(3).toFloat(), 1.06f)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFFE7F1E9.toInt() else android.graphics.Color.TRANSPARENT)
+                setColor(if (fromUser) AppDesignSystem.Colors.accentSoft.toInt() else android.graphics.Color.TRANSPARENT)
                 cornerRadii = if (fromUser) floatArrayOf(
                     dp(20).toFloat(), dp(20).toFloat(),
                     dp(20).toFloat(), dp(20).toFloat(),
@@ -4560,7 +4560,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     text = label
                     contentDescription = description
                     textSize = 11f
-                    setTextColor(0xFF8A9B91.toInt())
+                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                     setPadding(dp(7), dp(4), dp(10), dp(4))
                     minHeight = dp(30)
                     gravity = Gravity.CENTER_VERTICAL
@@ -5961,7 +5961,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     android.graphics.drawable.GradientDrawable().apply {
                         setColor(AppDesignSystem.Colors.surface.toInt())
                         cornerRadius = dp(19).toFloat()
-                        setStroke(dp(1), 0xFFE2EAE5.toInt())
+                        setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                     }
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
@@ -6007,8 +6007,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 listOf(
                     Triple(catalogCount.toString(), "高频词", AppDesignSystem.Colors.accent.toInt()),
-                    Triple(dueCount.toString(), "待复习", 0xFFB7791F.toInt()),
-                    Triple(mistakes.toString(), "错词", 0xFFB54747.toInt())
+                    Triple(dueCount.toString(), "待复习", AppDesignSystem.Colors.warning),
+                    Triple(mistakes.toString(), "错词", AppDesignSystem.Colors.danger)
                 ).forEach { (value, label, tint) ->
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -6187,7 +6187,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val resultStatus = TextView(this).apply {
             text = "输入意大利语单词或中文释义开始搜索"
             textSize = 12f
-            setTextColor(0xFF667085.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, dp(8), 0, dp(6))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -6431,11 +6431,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wordCard.addView(text(card.chinese, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(13))
         })
-        wordCard.addView(text("词性", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text("词性", 11f, AppDesignSystem.Colors.textMuted, true))
         wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
             setPadding(0, dp(3), 0, dp(12))
         })
-        wordCard.addView(text("例句 · ESEMPIO", 11f, 0xFF84948B.toInt(), true))
+        wordCard.addView(text("例句 · ESEMPIO", 11f, AppDesignSystem.Colors.textMuted, true))
         wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, AppDesignSystem.Colors.textPrimary.toInt()).apply {
             setPadding(0, dp(5), 0, 0)
         })
@@ -6860,7 +6860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val progress = TextView(this).apply {
             text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
             textSize = 12f
-            setTextColor(0xFF47705A.toInt())
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(9))
@@ -6868,18 +6868,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = cards.size
             this.progress = index + 1
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFDDE9E1.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.border.toInt())
         }
         val prompt = TextView(this).apply {
             text = card.chinese
             textSize = 28f
-            setTextColor(0xFF214C39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(30), dp(14), dp(30))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(19).toFloat()
                 setStroke(dp(1), 0xFFE0EAE3.toInt())
             }
@@ -6887,7 +6887,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val exampleContext = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${card.example}"
             textSize = 14f
-            setTextColor(0xFF557064.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -6898,20 +6898,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val answer = EditText(this).apply {
             hint = "输入意大利语"
             textSize = 18f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             gravity = Gravity.CENTER
             setSingleLine(true)
             setPadding(dp(16), dp(13), dp(16), dp(13))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(15).toFloat()
-                setStroke(dp(1), 0xFFD7E5DC.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
         }
         val feedback = TextView(this).apply {
             text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
             textSize = 12f
-            setTextColor(0xFF557064.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -9121,16 +9121,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val statusColor = when {
                 status == "已校验" -> AppDesignSystem.Colors.accent.toInt()
                 status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
-                    0xFF8A5A12.toInt()
+                    AppDesignSystem.Colors.warning
                 status == "未安装" -> AppDesignSystem.Colors.textSecondary.toInt()
                 else -> AppDesignSystem.Colors.danger.toInt()
             }
             val statusBackground = when {
                 status == "已校验" -> AppDesignSystem.Colors.accentSoft.toInt()
                 status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
-                    0xFFFFF1D6.toInt()
+                    AppDesignSystem.Colors.warningSoft
                 status == "未安装" -> AppDesignSystem.Colors.surfaceMuted.toInt()
-                else -> 0xFFFCEBE8.toInt()
+                else -> AppDesignSystem.Colors.dangerSoft
             }
             titleRow.addView(TextView(this).apply {
                 text = status
@@ -9710,7 +9710,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isAllCaps = false
             visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
             backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCE8E6.toInt())
-            setTextColor(0xFFB42318.toInt())
+            setTextColor(AppDesignSystem.Colors.statusDanger)
         }
         val refreshButton = Button(this).apply {
             text = "刷新"
@@ -9733,25 +9733,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val memoryLabel = ModelPerformanceAdvisor.memoryLabel(snapshot)
             memoryValue.text = memoryLabel
             memoryValue.setTextColor(when (memoryLabel) {
-                "紧张" -> 0xFFB45309.toInt()
-                "一般" -> 0xFF9A6700.toInt()
-                else -> 0xFF18794E.toInt()
+                "紧张" -> AppDesignSystem.Colors.warning
+                "一般" -> AppDesignSystem.Colors.caution
+                else -> AppDesignSystem.Colors.success
             })
             memoryDetail.text = "系统可用内存：%.1f GB".format(Locale.ROOT, snapshot.availableMemoryMb / 1024.0)
             advancedDetail.text = "应用自身内存占用：约 %.0f MB（PSS）".format(Locale.ROOT, snapshot.processPssMb.toDouble())
             thermalValue.text = ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus)
             thermalValue.setTextColor(when {
                 snapshot.thermalStatus < 0 -> AppDesignSystem.Colors.textSecondary.toInt()
-                snapshot.thermalStatus >= ModelPerformanceAdvisor.THERMAL_SEVERE -> 0xFFB42318.toInt()
-                snapshot.thermalStatus == ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
-                else -> 0xFF18794E.toInt()
+                snapshot.thermalStatus >= ModelPerformanceAdvisor.THERMAL_SEVERE -> AppDesignSystem.Colors.statusDanger
+                snapshot.thermalStatus == ModelPerformanceAdvisor.THERMAL_MODERATE -> AppDesignSystem.Colors.warning
+                else -> AppDesignSystem.Colors.success
             })
             chatValue.text = if (snapshot.chatResident) "已驻留" else "未加载"
-            chatValue.setTextColor(if (snapshot.chatResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
+            chatValue.setTextColor(if (snapshot.chatResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             asrRow.second.text = if (snapshot.asrResident) "● 已驻留" else "○ 未加载"
-            asrRow.second.setTextColor(if (snapshot.asrResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
+            asrRow.second.setTextColor(if (snapshot.asrResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
-            ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
+            ttsRow.second.setTextColor(if (snapshot.ttsResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             report.text = lastModelPerformanceReport
                 ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
             reportMeta.text = if (lastModelPerformanceAt > 0L) {
