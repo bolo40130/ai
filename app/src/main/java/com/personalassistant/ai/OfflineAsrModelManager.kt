@@ -813,22 +813,36 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestFirst = Regex("""^([a-fA-F0-9]{64})\s+\*?(.+?)$""")
-            val digestLast = Regex("""^(.+?)\s+([a-fA-F0-9]{64})$""")
-            val bsd = Regex("""^SHA256\s*\((.+)\)\s*=\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
+            val digestPattern = Regex("[a-fA-F0-9]{64}")
             val matches = manifest.lineSequence().mapNotNull { rawLine ->
                 val line = rawLine.removePrefix("\uFEFF").trim()
                 if (line.isEmpty()) return@mapNotNull null
-                val pair = digestFirst.matchEntire(line)?.let {
-                    it.groupValues[1] to it.groupValues[2]
-                } ?: bsd.matchEntire(line)?.let {
-                    it.groupValues[2] to it.groupValues[1]
-                } ?: digestLast.matchEntire(line)?.let {
-                    it.groupValues[2] to it.groupValues[1]
-                } ?: return@mapNotNull null
+
+                // The upstream XDcobra/checksum action writes exactly:
+                // asset-name<TAB>sha256-hex. Parse this format explicitly.
+                val tabFields = line.split('\t', limit = 2)
+                val pair = if (tabFields.size == 2 && digestPattern.matches(tabFields[1].trim())) {
+                    tabFields[1].trim() to tabFields[0].trim()
+                } else {
+                    val digestFirst = Regex("""^([a-fA-F0-9]{64})\s+\*?(.+?)$""")
+                    val digestLast = Regex("""^(.+?)\s+([a-fA-F0-9]{64})$""")
+                    val bsd = Regex("""^SHA256\s*\((.+)\)\s*=\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
+                    digestFirst.matchEntire(line)?.let {
+                        it.groupValues[1] to it.groupValues[2]
+                    } ?: bsd.matchEntire(line)?.let {
+                        it.groupValues[2] to it.groupValues[1]
+                    } ?: digestLast.matchEntire(line)?.let {
+                        it.groupValues[2] to it.groupValues[1]
+                    } ?: return@mapNotNull null
+                }
+
                 val listedName = pair.second.trim()
-                    .removePrefix("\"").removeSuffix("\"").removePrefix("'").removeSuffix("'")
-                    .removePrefix("*").substringAfterLast('/').trim()
+                    .removePrefix("\"").removeSuffix("\"")
+                    .removePrefix("'").removeSuffix("'")
+                    .removePrefix("*")
+                    .replace('\\', '/')
+                    .substringAfterLast('/')
+                    .trim()
                 pair.first.lowercase().takeIf { listedName == fileName }
             }.toList()
             check(matches.size == 1) {
