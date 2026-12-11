@@ -106,7 +106,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 
 ## Build and validation
 
-- Both Android build workflows are deliberately manual-only (`workflow_dispatch`). They are reserved until the integrated release is merged; intermediate pull requests and pushes do not consume build runners.
+- Android APK validation runs only on explicit `workflow_dispatch` or after a `release-ready` PR is merged into `main`. Intermediate integration-branch pushes and ordinary PR updates do not consume build runners; reserve the standard and ARM64 builds until functionality and UI integration are ready.
 - `android-native-jni.yml` is also manually dispatched after the integrated release is merged. It produces the integrated ARM64 JNI/TTS Debug APK, runs JVM unit tests, verifies the packaged AArch64 library and publishes a SHA-256 checksum.
 - The ZONOS3 feasibility probe remains manual-only because it is an exploratory build, not a release gate.
 - The standard Android workflow runs JVM unit tests and builds a basic Debug APK. It does **not** package the ZONOS3 JNI library, so it is not the complete voice-cloning test artifact.
