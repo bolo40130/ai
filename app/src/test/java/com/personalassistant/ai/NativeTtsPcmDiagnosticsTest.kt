@@ -26,6 +26,12 @@ class NativeTtsPcmDiagnosticsTest {
         NativeTtsPcmDiagnostics.validate(FloatArray(4_410))
     }
 
+    @Test
+    fun acceptsQuietButClearlyNonSilentPcm() {
+        val result = NativeTtsPcmDiagnostics.validate(FloatArray(100) { 0.001f })
+        assertEquals(2L, result.durationMs)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNearSilentPcm() {
         NativeTtsPcmDiagnostics.validate(floatArrayOf(0.00001f, -0.00001f))
