@@ -8165,6 +8165,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceConversationTurn() {
+        if (activeRecognizer != null) {
+            engineStatus.text = "请先结束当前语音听写，再开始连续语音对话；两种语音模式不会同时占用麦克风。"
+            return
+        }
         if (voiceConversationTurnActive) {
             toggleOfflineAsrRecording()
             return
@@ -8675,6 +8679,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSpeechInput() {
+        if (voiceConversationTurnActive || asrRecorder.isCaptureActive() || asrBusy || pendingAsrRequest != null) {
+            engineStatus.text = "连续语音对话正在使用麦克风，请先结束语音对话，再使用语音听写。"
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
