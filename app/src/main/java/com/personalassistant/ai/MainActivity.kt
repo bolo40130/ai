@@ -5854,7 +5854,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     max = 100
                     progress = course.progressPercent.coerceIn(0, 100)
                     progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x557FFFFFFF)
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(12) })
                 content.addView(hero)
                 val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; weightSum = 3f }
