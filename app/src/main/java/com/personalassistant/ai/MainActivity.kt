@@ -10061,7 +10061,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         beforeTestSnapshot.availableMemoryMb / 1024.0, afterAsr.availableMemoryMb / 1024.0))
                     append("\n当前温度状态：").append(ModelPerformanceAdvisor.thermalLabel(afterAsr.thermalStatus))
                     append("\n\n建议：").append(recommendation)
-                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；存在意大利语声音档案时会执行真实 TTS PCM 生成检查，但不执行 AudioTrack 播放验收。结果不代表 30 分钟稳定性或持续性能已通过。")
+                    append("\n\nWhisper 阶段包含一次合成信号推理（不评价识别准确率）；存在意大利语声音档案时会执行真实 TTS PCM 生成，并等待 AudioTrack 播放头到达目标帧。该检查不代表真实扬声器音质、音量和听感已验收，也不代表 30 分钟稳定性或持续性能已通过。")
                 }
                 persistModelPerformanceReport(
                     report = report,
