@@ -746,11 +746,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         const val RELEASE_METADATA_URL =
             "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
         const val CHECKSUM_ASSET_NAME = "checksum.txt"
-        // SHA-256 of the official checksum.txt asset verified from the upstream
-        // Release API on 2026-12-10. If upstream replaces the manifest, this
-        // fallback fails closed until the app ships an updated digest.
+        // SHA-256 of the current official checksum.txt asset (ID 863523955),
+        // cross-checked against the downloaded 69,806-byte manifest and the
+        // official multilingual Whisper tiny archive on 2026-12-11. If upstream
+        // replaces the manifest again, this fallback fails closed until reviewed.
         private const val FALLBACK_CHECKSUM_SHA256 =
-            "03663d9b25d3c9dabd1c2ee3699a5852dcabfe5d44723debe5ce17559a167f19"
+            "6dff611ee8d84edca764e49c70479057d2e993d485c33d08315609602484d7f8"
         private const val ARCHIVE_DOWNLOAD_ATTEMPTS = 3
         private const val ARCHIVE_RETRY_BASE_DELAY_MS = 1_500L
         private const val ARCHIVE_INTEGRITY_ATTEMPTS = 2
