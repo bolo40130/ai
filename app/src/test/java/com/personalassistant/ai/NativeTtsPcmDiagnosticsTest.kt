@@ -5,7 +5,7 @@ import org.junit.Test
 
 class NativeTtsPcmDiagnosticsTest {
     @Test
-    fun acceptsRealisticNonSilentFiniteItalianPcmAndMeasuresDuration() {
+    fun acceptsRealisticNonSilentItalianPcmAndMeasuresDuration() {
         val samples = FloatArray(44_100) { index ->
             if (index % 2 == 0) 0.18f else -0.18f
         }
@@ -27,6 +27,11 @@ class NativeTtsPcmDiagnosticsTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsNearSilentPcm() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.00001f, -0.00001f))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsNanSamples() {
         NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, Float.NaN))
     }
@@ -42,6 +47,11 @@ class NativeTtsPcmDiagnosticsTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnexpectedSampleRate() {
+        NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, 0.2f), 48_000)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsSamplesAboveNormalizedPcmRange() {
         NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f, 1.01f))
     }
@@ -54,5 +64,10 @@ class NativeTtsPcmDiagnosticsTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsPcmShorterThanOneMillisecondAtTheConfiguredRate() {
         NativeTtsPcmDiagnostics.validate(floatArrayOf(0.1f))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsPcmLongerThanFifteenSeconds() {
+        NativeTtsPcmDiagnostics.validate(FloatArray(44_100 * 15 + 1) { 0.1f })
     }
 }
