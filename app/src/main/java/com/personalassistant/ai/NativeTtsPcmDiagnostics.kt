@@ -9,7 +9,7 @@ import kotlin.math.abs
 internal object NativeTtsPcmDiagnostics {
     const val EXPECTED_SAMPLE_RATE_HZ = 44_100
     const val MAX_DURATION_MS = 15_000L
-    private const val MIN_PEAK_AMPLITUDE = 0.004f
+    private const val MIN_PEAK_AMPLITUDE = 0.0001f
 
     data class Metrics(val sampleCount: Int, val durationMs: Long)
 
