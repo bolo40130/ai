@@ -52,6 +52,70 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun releaseMetadataParserUsesCurrentAssetDigestSizeAndDownloadUrl() {
+        val manifestSha = "a".repeat(64)
+        val archiveSha = "b".repeat(64)
+        val json = """{
+            "tag_name":"asr-models",
+            "assets":[
+                {
+                    "name":"checksum.txt",
+                    "state":"uploaded",
+                    "size":69806,
+                    "digest":"sha256:$manifestSha",
+                    "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
+                },
+                {
+                    "name":"${OfflineAsrModelManager.ARCHIVE_NAME}",
+                    "state":"uploaded",
+                    "size":123456789,
+                    "digest":"sha256:$archiveSha",
+                    "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${OfflineAsrModelManager.ARCHIVE_NAME}"
+                },
+                {
+                    "name":"unrelated-model.tar.bz2",
+                    "state":"uploaded",
+                    "size":10,
+                    "digest":"sha256:${"c".repeat(64)}",
+                    "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/other.tar.bz2"
+                }
+            ]
+        }""".trimIndent()
+
+        val assets = OfflineAsrModelManager.parseReleaseAssets(json)
+
+        assertEquals(2, assets.size)
+        val manifest = assets.single { it.name == OfflineAsrModelManager.CHECKSUM_ASSET_NAME }
+        val archive = assets.single { it.name == OfflineAsrModelManager.ARCHIVE_NAME }
+        assertEquals(manifestSha, manifest.sha256)
+        assertEquals(69_806L, manifest.sizeBytes)
+        assertEquals(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt",
+            manifest.downloadUrl
+        )
+        assertEquals(archiveSha, archive.sha256)
+        assertEquals(123_456_789L, archive.sizeBytes)
+        assertTrue(archive.downloadUrl.endsWith(OfflineAsrModelManager.ARCHIVE_NAME))
+    }
+
+    @Test
+    fun releaseMetadataParserRejectsMissingDuplicateOrUnexpectedReleaseAssets() {
+        val digest = "d".repeat(64)
+        val checksum = """{"name":"checksum.txt","state":"uploaded","size":10,"digest":"sha256:$digest","browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"}"""
+        val archive = """{"name":"${OfflineAsrModelManager.ARCHIVE_NAME}","state":"uploaded","size":20,"digest":"sha256:$digest","browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${OfflineAsrModelManager.ARCHIVE_NAME}"}"""
+        val validPrefix = """{"tag_name":"asr-models","assets":["""
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseReleaseAssets(validPrefix + checksum + "]}")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseReleaseAssets(validPrefix + checksum + "," + archive + "," + archive + "]}")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OfflineAsrModelManager.parseReleaseAssets("""{"tag_name":"other-tag","assets":[$checksum,$archive]}""")
+        }
+    }
+
+    @Test
     fun checksumParserRequiresMatchingFileAndDigest() {
         val manifest = "abc".padEnd(64, '0') + "  other.tar.bz2\n" +
             "c".padEnd(64, '1') + "  sherpa-onnx-whisper-tiny.tar.bz2"
