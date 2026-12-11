@@ -5397,10 +5397,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runMemoryTask(
                         operation = {
                             val added = memoryStore.ensureLessonVocabulary(lesson)
-                            val startedStages = memoryStore.startItalianLessonStage(lesson.id, stage)
-                            check(stage in startedStages) {
+                            val completedStages = memoryStore.italianLessonStageProgress(lesson.id)
+                            check(ItalianLessonStageProgress.canStart(completedStages, stage)) {
                                 "请先完成前面的教学环节，再进入当前环节。"
                             }
+                            // Opening the composer is not proof that the learner has started
+                            // the lesson. Persist the started flag only after a complete tutor
+                            // reply, so the learner cannot confirm an untouched stage.
                             Triple(
                                 added,
                                 memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
