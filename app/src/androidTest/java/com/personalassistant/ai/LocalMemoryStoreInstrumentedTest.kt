@@ -1117,6 +1117,32 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun dailyPlanAndCurriculumStageProgressRemainIndependentAcrossReloads() {
+        val now = System.currentTimeMillis()
+        val lessonId = ItalianCurriculum.lessons.first().id
+        val stage = ItalianLessonStage.values().first()
+
+        // Completing a curriculum stage must not silently complete a daily-plan task.
+        assertEquals(setOf(stage), store.startItalianLessonStage(lessonId, stage))
+        assertEquals(setOf(stage), store.completeItalianLessonStage(lessonId, stage))
+        assertEquals(0, store.italianStudyPlan(now).completedTasks)
+
+        // Completing a daily task must not alter curriculum stage progress.
+        val initialPlan = store.italianStudyPlan(now)
+        store.completeItalianStudyTask(initialPlan.tasks.first().id, now)
+        assertEquals(1, store.italianStudyPlan(now).completedTasks)
+        assertEquals(setOf(stage), store.italianLessonStageProgress(lessonId))
+
+        // Finish the remaining daily tasks, then verify both independent records survive reload.
+        initialPlan.tasks.drop(1).forEach { task ->
+            store.completeItalianStudyTask(task.id, now)
+        }
+        val reopened = LocalMemoryStore(context)
+        assertTrue(reopened.italianStudyPlan(now).isComplete)
+        assertEquals(setOf(stage), reopened.italianLessonStageProgress(lessonId))
+    }
+
+    @Test
     fun lessonStageStartAndCompletionPersistAndEnforcePrerequisites() {
         val lessonId = "a1_u1"
         val stages = ItalianLessonStage.values()
