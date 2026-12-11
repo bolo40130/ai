@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MicrophonePermissionPolicyTest {
+    @Test fun systemDictationAndOfflineVoiceCannotOwnTheMicrophoneTogether() {
+        assertTrue(MicrophonePermissionPolicy.canStartOfflineVoice(false))
+        assertFalse(MicrophonePermissionPolicy.canStartOfflineVoice(true))
+        assertTrue(MicrophonePermissionPolicy.canStartSystemSpeechInput(false))
+        assertFalse(MicrophonePermissionPolicy.canStartSystemSpeechInput(true))
+    }
+
     @Test fun grantedPermissionResumesOfflineVoiceOnlyWhileItsConversationIsStillActive() {
         assertTrue(MicrophonePermissionPolicy.shouldResumeOfflineVoice(true, true, true, false))
         assertFalse(MicrophonePermissionPolicy.shouldResumeOfflineVoice(true, false, true, false))
