@@ -10289,7 +10289,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!activityDestroyed) {
                             engineStatus.text = if (deleted) "$name 已删除。可从对应下载入口重新安装。"
-                            else "$name 删除失败；原文件仍保留，请稍后重试。"
+                            else "$name 清理未完成；请检查模型状态后重试。"
                             if (deleted) {
                                 when (index) {
                                     0 -> {
