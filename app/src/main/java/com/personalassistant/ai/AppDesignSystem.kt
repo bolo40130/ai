@@ -31,6 +31,8 @@ internal object AppDesignSystem {
         val stopSoft = 0xFFF7F1E9.toInt()
         val stopBorder = 0xFFECE1D2.toInt()
         val textMuted = 0xFF84948B.toInt()
+        val heroStart = 0xFF174B3B.toInt()
+        val heroEnd = 0xFF287356.toInt()
     }
 
     object Spacing {
@@ -77,7 +79,7 @@ internal object AppDesignSystem {
         val density = context.resources.displayMetrics.density
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+            intArrayOf(Colors.heroStart, Colors.heroEnd)
         ).apply { cornerRadius = radiusDp * density }
     }
 }
