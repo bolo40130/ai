@@ -425,9 +425,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     /**
      * Resolve both official assets from the pinned upstream release tag. The
-     * GitHub API digest authenticates checksum.txt; its contents must in turn
-     * agree with the API digest for the archive. No APK-pinned checksum fallback
-     * is used, so normal upstream asset replacement does not require an app update.
+     * GitHub API digest authenticates checksum.txt; its contents authenticate
+     * the archive. If GitHub also publishes an archive digest, cross-check it.
+     * No APK-pinned checksum or archive size is used at runtime.
      */
     private fun resolveVerifiedReleaseAssets(): ResolvedReleaseAssets {
         var lastMismatch: ManifestDigestMismatchException? = null
