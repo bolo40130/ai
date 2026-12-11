@@ -8906,17 +8906,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             SYSTEM_SPEECH_PERMISSION_REQUEST -> {
+                val requestStillOwned = systemSpeechPermissionPending
                 systemSpeechPermissionPending = false
                 if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
                         granted = granted,
+                        requestPending = requestStillOwned,
                         activityForeground = asrActivityForeground,
                         activityDestroyed = activityDestroyed
                     )
                 ) {
                     startSpeechInput()
-                } else if (!granted && !activityDestroyed) {
+                } else if (!granted && requestStillOwned && !activityDestroyed) {
                     addViewMessage("需要麦克风权限才能使用语音输入。", false)
                     engineStatus.text = "未授予麦克风权限；没有录制任何音频。"
+                } else if (requestStillOwned && !activityDestroyed) {
+                    engineStatus.text = "语音听写请求已取消或应用已离开前台；没有启动录音。"
                 }
             }
         }
