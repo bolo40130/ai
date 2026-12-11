@@ -535,6 +535,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 output.toByteArray()
             }
+            require(bytes.size.toLong() == asset.sizeBytes) {
+                "Downloaded Whisper checksum manifest has an unexpected size"
+            }
             val digest = sha256(bytes)
             if (!digest.equals(asset.sha256, ignoreCase = true)) {
                 throw ManifestDigestMismatchException(
@@ -554,6 +557,28 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
      * resolved at runtime and validated before any asset is downloaded.
      */
     private fun downloadReleaseAssets(): List<WhisperReleaseAsset> {
+        var lastError: Exception? = null
+        repeat(METADATA_DOWNLOAD_ATTEMPTS) { attempt ->
+            checkNotCancelled()
+            try {
+                return downloadReleaseAssetsOnce()
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt == METADATA_DOWNLOAD_ATTEMPTS - 1 || !shouldRetryTransientDownload(error)) {
+                    throw error
+                }
+                try {
+                    Thread.sleep(METADATA_RETRY_BASE_DELAY_MS shl attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                }
+            }
+        }
+        throw lastError ?: java.io.IOException("Unable to fetch official Whisper release metadata")
+    }
+
+    private fun downloadReleaseAssetsOnce(): List<WhisperReleaseAsset> {
         val connection = URL(RELEASE_METADATA_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
@@ -586,9 +611,6 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 output.toByteArray()
             }
-            val release = JSONObject(bytes.toString(Charsets.UTF_8))
-            val assets = release.optJSONArray("assets")
-                ?: throw IllegalStateException("GitHub release metadata has no asset list")
             return parseReleaseAssets(bytes.toString(Charsets.UTF_8))
         } finally {
             connectionRegistry.clear(connection)
@@ -797,6 +819,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         private const val ARCHIVE_INTEGRITY_ATTEMPTS = 2
         private const val MANIFEST_DOWNLOAD_ATTEMPTS = 3
         private const val MANIFEST_RETRY_BASE_DELAY_MS = 1_000L
+        private const val METADATA_DOWNLOAD_ATTEMPTS = 3
+        private const val METADATA_RETRY_BASE_DELAY_MS = 1_500L
         const val ENCODER_NAME = "tiny-encoder.int8.onnx"
         const val DECODER_NAME = "tiny-decoder.int8.onnx"
         const val TOKENS_NAME = "tiny-tokens.txt"
