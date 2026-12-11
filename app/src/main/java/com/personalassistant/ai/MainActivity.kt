@@ -1654,6 +1654,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x1A28644F),
+                null,
+                android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.WHITE)
+                }
+            )
             stateListAnimator = null
             elevation = 0f
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_plus_minimal, 0, 0, 0)
@@ -1668,6 +1676,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "语音听写：点按开始或结束录音，识别文字填入输入框"
             gravity = Gravity.CENTER
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x1A28644F),
+                null,
+                android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.WHITE)
+                }
+            )
             stateListAnimator = null
             elevation = 0f
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
@@ -1689,6 +1705,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(AppDesignSystem.Colors.accentStrong.toInt())
             }
+            foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                null,
+                android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.WHITE)
+                }
+            )
             stateListAnimator = null
             elevation = 0f
             setTextColor(android.graphics.Color.WHITE)
