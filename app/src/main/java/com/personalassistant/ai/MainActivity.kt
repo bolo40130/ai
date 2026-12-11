@@ -4542,6 +4542,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = richText
             if (hasWebLinks) {
                 movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                setLinkTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             }
             breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NORMAL
