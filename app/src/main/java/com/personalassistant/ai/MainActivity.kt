@@ -5609,7 +5609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Daily exercises use the selected CEFR level and the next unlocked course lesson.
         val levelPlan = ItalianStudyPlanner.withLearnerLevel(rawPlan, learningLevel)
         val currentLesson = ItalianCurriculum.currentLesson(courseProgress)
-        val plan = ItalianStudyPlanner.withCurriculumLesson(levelPlan, currentLesson)
+        val plan = ItalianStudyPlanner.withCurriculumLesson(levelPlan, currentLesson, learningLevel)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
