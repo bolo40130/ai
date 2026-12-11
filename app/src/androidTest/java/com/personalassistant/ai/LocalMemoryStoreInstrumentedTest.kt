@@ -889,6 +889,38 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
+    fun learningBackupRejectsCourseMasteryThatConflictsWithQuizHistory() {
+        fun snapshot(attempts: Int, bestScore: Int, mastered: Boolean) = JSONObject()
+            .put("format", 1)
+            .put("vocabulary", JSONArray())
+            .put("italianCourseProgress", JSONObject().put("a1_u1", JSONObject()
+                .put("attempts", attempts)
+                .put("bestScore", bestScore)
+                .put("mastered", mastered)
+                .put("masteredAt", if (mastered) 1_900_000_000_000L else 0L)
+                .put("lastAttemptAt", 1_900_000_000_000L)))
+            .toString()
+
+        // A failed quiz is a valid history, but it cannot grant mastery.
+        store.validateLearningSnapshotForBackup(snapshot(1, 0, false))
+        val inconsistent = listOf(
+            snapshot(0, 0, false),
+            snapshot(1, 80, false),
+            snapshot(1, 30, true),
+            snapshot(0, 100, true)
+        )
+        inconsistent.forEach { malformed ->
+            try {
+                store.validateLearningSnapshotForBackup(malformed)
+                throw AssertionError("Inconsistent quiz mastery must be rejected")
+            } catch (_: IllegalArgumentException) {
+                // Expected: invalid mastery records must not unlock curriculum lessons.
+            }
+        }
+        assertTrue(store.italianCourseProgress().isEmpty())
+    }
+
+    @Test
     fun lockedCourseLessonsCannotRecordQuizAttempts() {
         assertNull(store.recordItalianCourseAttempt("a2_u1", 3, 3))
         assertTrue(store.italianCourseProgress().isEmpty())
