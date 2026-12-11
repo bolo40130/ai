@@ -1767,8 +1767,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
-        // The microphone in the composer starts voice chat. Keep this legacy
-        // controller hidden; long-press on the microphone still offers dictation.
+        // Continuous voice chat remains a separate action. The adjacent microphone
+        // button is dedicated to tap-to-toggle dictation; do not bind long-press here.
         stopVoiceConversationButton = Button(this).apply {
             text = "结束语音"
             isAllCaps = false
@@ -8579,14 +8579,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val idle = label == "🎙"
         val recording = label == "■"
         val backgroundColor = when {
-            recording -> 0xFFFFE8E8.toInt()
+            recording -> AppDesignSystem.Colors.dictationRecordingSurface
             idle -> AppDesignSystem.Colors.surfaceSoft.toInt()
-            else -> 0xFFFFF4D6.toInt()
+            else -> AppDesignSystem.Colors.dictationProcessingSurface
         }
         val foregroundColor = when {
-            recording -> 0xFFB42318.toInt()
+            recording -> AppDesignSystem.Colors.statusDanger
             idle -> AppDesignSystem.Colors.textSecondary.toInt()
-            else -> 0xFF9A6700.toInt()
+            else -> AppDesignSystem.Colors.caution
         }
         dictationButton.text = if (idle) "" else if (recording) "■" else "…"
         dictationButton.setTextColor(foregroundColor)
