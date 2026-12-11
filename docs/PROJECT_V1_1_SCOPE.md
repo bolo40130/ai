@@ -15,7 +15,7 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Lessons progress in a defined sequence. Later lessons remain locked until prerequisites are mastered.
 - Curriculum content is original and CEFR-aligned. It may use the gradual teaching progression of established textbooks (including *Nuovo Espresso / 新视线意大利语*) as a structural reference, but must not copy protected textbook passages or exercises.
 - Each lesson includes learning objectives, grammar explanations, vocabulary, fixed expressions, practical scenarios, guided AI instruction and assessable exercises.
-- The current implementation baseline is a 16-lesson scaffold (four per CEFR level). This is an initial 1.1 curriculum milestone, not a claim that the full CEFR syllabus is already complete.
+- The current source baseline contains 32 lessons (eight per CEFR level). This is an expanded 1.1 curriculum scaffold, not a claim that the full CEFR syllabus is already complete; lesson depth, progression quality and practical coverage still require content review.
 
 ### B. Vocabulary and fixed-expression library
 - Curated high-frequency Italian words and multi-word expressions, organized by CEFR level and useful categories. The 1.1 delivery catalog covers A1, A2, B1 and B2 only.
@@ -53,7 +53,7 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Speech quality, permissions, model loading and failure states must be testable on a real device.
 
 ### H. Usability, UI and device diagnostics
-- A coherent, polished Android UI suitable for daily use, with Chinese-first navigation and consistent visual language.
+- A coherent, polished Android UI suitable for daily use, with Chinese-first navigation and consistent visual language. Visual acceptance applies to the actual screens and controls, not merely to shared design tokens or source-level color cleanup.
 - Settings must be editable and persist changes. All feature entry points must lead to working functionality.
 - Provide an understandable local model/runtime status view, including available memory pressure, thermal state where accessible, model residency/load state and a one-tap performance check with practical recommendations.
 - Device-specific constraints and unavailable Android APIs must be reported honestly.
@@ -118,4 +118,4 @@ This scope is frozen for the 1.1 delivery cycle. New ideas are recorded for a la
 
 ## 7. Current implementation snapshot (not acceptance claims)
 
-The current development line contains work for CEFR selection, an initial curriculum, vocabulary capture, spaced review integration and vocabulary expansion. A vocabulary feature branch has reported 505 entries; this is only a branch-level snapshot, not an integrated/released count or a target. The 16-lesson curriculum is an initial scaffold. Vocabulary growth must follow the actual complete A1–B2 course requirements, not a preset count. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
+The current integration source snapshot contains 32 curriculum lessons (eight each at A1, A2, B1 and B2) and 596 vocabulary catalog entries. These are descriptive source counts, not acceptance targets or proof of educational completeness. Lesson depth, naturalness, high-frequency coverage and course-to-catalog quality must still be reviewed. Vocabulary growth must follow the actual A1–B2 teaching requirements, not a preset count. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
