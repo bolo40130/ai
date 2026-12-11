@@ -11150,6 +11150,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrActivityForeground = false
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
+        val dictationWasActive = activeRecognizer != null
         systemSpeechSessionId += 1
         if (::dictationButton.isInitialized) {
             dictationButton.isEnabled = true
@@ -11164,6 +11165,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runCatching { recognizer.destroy() }
         }
         activeRecognizer = null
+        if (dictationWasActive && ::engineStatus.isInitialized) {
+            engineStatus.text = "已离开前台，语音听写已停止；未完成的识别不会自动发送。"
+        }
         // Do not let an OCR completion callback auto-send an AI request after the
         // user has left the screen. The worker may finish, but its ownership is
         // invalidated and the next foreground send can safely retry OCR.
