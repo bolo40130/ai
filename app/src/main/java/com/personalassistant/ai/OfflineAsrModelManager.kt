@@ -395,7 +395,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 output.toString(Charsets.UTF_8.name())
                     .replace(Regex("<[^>]*>"), " ")
-                    .replace(Regex("\\s+"), " ")
+                    .replace(Regex("\s+"), " ")
                     .trim()
                     .take(240)
             }
@@ -813,11 +813,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestFirst = Regex("""^([a-fA-F0-9]{64})\\s+\\*?(.+?)$""")
-            val digestLast = Regex("""^(.+?)\\s+([a-fA-F0-9]{64})$""")
-            val bsd = Regex("""^SHA256\\s*\\((.+)\\)\\s*=\\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
+            val digestFirst = Regex("""^([a-fA-F0-9]{64})\s+\\*?(.+?)$""")
+            val digestLast = Regex("""^(.+?)\s+([a-fA-F0-9]{64})$""")
+            val bsd = Regex("""^SHA256\s*\\((.+)\\)\s*=\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
             val matches = manifest.lineSequence().mapNotNull { rawLine ->
-                val line = rawLine.removePrefix("\\uFEFF").trim()
+                val line = rawLine.removePrefix("\uFEFF").trim()
                 if (line.isEmpty()) return@mapNotNull null
                 val pair = digestFirst.matchEntire(line)?.let {
                     it.groupValues[1] to it.groupValues[2]
