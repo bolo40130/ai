@@ -2571,16 +2571,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 cursor.use {
                     if (!it.moveToFirst()) {
-                        if (asset.id == "backbone") {
-                            activeBackboneDownloadId = -1L
-                            voicePrefs.edit().remove("tts_download_backbone").apply()
-                        } else {
-                            activeDecoderDownloadId = -1L
-                            voicePrefs.edit().remove("tts_download_decoder").apply()
-                        }
-                        ttsModelButton.isEnabled = true
-                        ttsModelButton.text = "重新下载语音合成模型"
-                        engineStatus.text = "下载记录已不存在，请重新下载语音模型。"
+                        // A completed DownloadManager row can disappear independently
+                        // of the destination file. Verify the file before discarding
+                        // the persisted ID; it may be a complete asset awaiting its
+                        // post-download checksum step (for example after process death).
+                        verifyDownloadedTtsAsset(asset, id)
                         return@use
                     }
                     when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
