@@ -658,7 +658,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val learningHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = AppDesignSystem.heroSurface(this)
+            background = AppDesignSystem.heroSurface(this@MainActivity)
             elevation = dp(3).toFloat()
         }
         learningHero.addView(TextView(this).apply {
