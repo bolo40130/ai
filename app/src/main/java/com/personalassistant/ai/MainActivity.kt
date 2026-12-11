@@ -5584,7 +5584,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
                 }
                 textSize = AppDesignSystem.Typography.captionSp
-                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(4), 0, dp(8))
             })
             tile.addView(android.widget.Button(this).apply {
@@ -5669,20 +5669,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         content.addView(TextView(this).apply {
             text = "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary)
+            textSize = AppDesignSystem.Typography.captionSp
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, dp(6), 0, dp(4))
         })
         content.addView(TextView(this).apply {
             text = "语法重点：${lesson.grammarFocus}"
-            textSize = 13f
+            textSize = AppDesignSystem.Typography.bodySmallSp
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, dp(14), 0, dp(4))
         })
         content.addView(TextView(this).apply {
             text = "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary)
+            textSize = AppDesignSystem.Typography.captionSp
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, dp(6), 0, dp(4))
         })
         scroll.addView(content)
