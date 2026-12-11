@@ -54,6 +54,7 @@ class OfflineWhisperEngineTest {
     @Test
     fun releaseMetadataParserUsesCurrentAssetDigestSizeAndDownloadUrl() {
         val manifestSha = "a".repeat(64)
+        val unrelatedSha = "c".repeat(64)
         val json = """{
             "tag_name":"asr-models",
             "assets":[
@@ -75,7 +76,7 @@ class OfflineWhisperEngineTest {
                     "name":"unrelated-model.tar.bz2",
                     "state":"uploaded",
                     "size":10,
-                    "digest":"sha256:${"c".repeat(64)}",
+                    "digest":"sha256:$unrelatedSha",
                     "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/other.tar.bz2"
                 }
             ]
