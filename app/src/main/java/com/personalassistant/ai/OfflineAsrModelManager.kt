@@ -23,6 +23,13 @@ internal data class ParsedContentRange(
     val total: Long
 )
 
+internal data class WhisperReleaseAsset(
+    val name: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val downloadUrl: String
+)
+
 /** Serializes cancellation with publication of the active HTTP connection. */
 internal class ActiveHttpConnectionRegistry {
     private val lock = Any()
@@ -178,7 +185,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     fun hasPendingArchive(): Boolean {
         val parent = modelDirectory.absoluteFile.parentFile ?: return false
         val archive = File(parent, "$ARCHIVE_NAME.part")
-        return archive.isFile && archive.length() in 1L..ARCHIVE_BYTES
+        return archive.isFile && archive.length() in 1L..MAX_ARCHIVE_BYTES
     }
 
     fun isInstalled(): Boolean {
@@ -302,9 +309,14 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         }
         // A killed extraction may leave a large staging tree; it is never publishable.
         staging.deleteRecursively()
+        onProgress(AsrInstallProgress("正在获取官方模型版本与校验信息"))
+        val resolvedAssets = resolveVerifiedReleaseAssets()
+        val archiveAsset = resolvedAssets.archive
+        val archiveBytes = archiveAsset.sizeBytes
         val archive = File(parent, "$ARCHIVE_NAME.part")
-        if (archive.length() > ARCHIVE_BYTES) archive.delete()
-        val remainingArchiveBytes = (ARCHIVE_BYTES - archive.length().coerceIn(0L, ARCHIVE_BYTES)).coerceAtLeast(0L)
+        if (archive.length() > archiveBytes) archive.delete()
+        val remainingArchiveBytes =
+            (archiveBytes - archive.length().coerceIn(0L, archiveBytes)).coerceAtLeast(0L)
         val requiredBytes = ModelDownloadStoragePolicy.requiredBytes(
             remainingArchiveBytes, MINIMUM_EXTRACTION_SPACE
         )
@@ -318,12 +330,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 "(remaining download plus extraction space)."
         }
 
-        onProgress(AsrInstallProgress("正在连接并校验模型清单"))
-        val checksumText = downloadChecksumManifest()
-        val expectedArchiveSha = parseExpectedSha256(checksumText, ARCHIVE_NAME)
+        val expectedArchiveSha = archiveAsset.sha256
         try {
             checkNotCancelled()
-            downloadAndVerifyArchive(archive, expectedArchiveSha, onProgress)
+            downloadAndVerifyArchive(archive, archiveAsset, onProgress)
 
             staging.deleteRecursively()
             if (!staging.mkdirs()) throw IllegalStateException("Cannot create ASR staging directory")
@@ -409,37 +419,74 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
      * briefly disagree while upstream replaces an asset, so refresh metadata and
      * retry the manifest fetch once on a digest mismatch. Never bypass verification.
      */
-    private fun downloadChecksumManifest(): String {
+    private data class ResolvedReleaseAssets(
+        val archive: WhisperReleaseAsset
+    )
+
+    /**
+     * Resolve both official assets from the pinned upstream release tag. The
+     * GitHub API digest authenticates checksum.txt; its contents must in turn
+     * agree with the API digest for the archive. No APK-pinned checksum fallback
+     * is used, so normal upstream asset replacement does not require an app update.
+     */
+    private fun resolveVerifiedReleaseAssets(): ResolvedReleaseAssets {
         var lastMismatch: ManifestDigestMismatchException? = null
         repeat(MANIFEST_FETCH_ATTEMPTS) { attempt ->
-            val expectedManifestSha = try {
-                downloadManifestAssetDigest()
-            } catch (error: Exception) {
-                checkNotCancelled()
-                if (error is InterruptedException) throw error
-                // The current upstream checksum.txt digest is pinned as a safe
-                // fallback for networks that block or rate-limit api.github.com.
-                // The downloaded manifest must still match this exact SHA-256.
-                FALLBACK_CHECKSUM_SHA256
-            }
+            checkNotCancelled()
+            val assets = downloadReleaseAssets()
+            val checksumAsset = requireUniqueAsset(assets, CHECKSUM_ASSET_NAME, MAX_CHECKSUM_BYTES.toLong())
+            val archiveAsset = requireUniqueAsset(assets, ARCHIVE_NAME, MAX_ARCHIVE_BYTES)
             try {
-                return downloadChecksumManifestWithRetries(expectedManifestSha)
+                val manifest = downloadChecksumManifestWithRetries(checksumAsset)
+                val manifestArchiveSha = parseExpectedSha256(manifest, ARCHIVE_NAME)
+                check(manifestArchiveSha.equals(archiveAsset.sha256, ignoreCase = true)) {
+                    "Official Whisper checksum manifest and Release asset metadata disagree"
+                }
+                return ResolvedReleaseAssets(archiveAsset)
             } catch (error: ManifestDigestMismatchException) {
                 lastMismatch = error
                 if (attempt == MANIFEST_FETCH_ATTEMPTS - 1) throw error
+                // Refresh the complete Release asset metadata once. This handles
+                // the short interval in which GitHub replaces an asset and its digest.
             }
         }
-        throw lastMismatch ?: IllegalStateException("Unable to verify upstream checksum manifest")
+        throw lastMismatch ?: IllegalStateException("Unable to verify official Whisper release assets")
     }
 
     private class ManifestDigestMismatchException(message: String) : IllegalStateException(message)
 
-    private fun downloadChecksumManifestWithRetries(expectedManifestSha: String): String {
+    private fun requireUniqueAsset(
+        assets: List<WhisperReleaseAsset>,
+        name: String,
+        maximumBytes: Long
+    ): WhisperReleaseAsset {
+        val matches = assets.filter { it.name == name }
+        check(matches.size == 1) {
+            if (matches.isEmpty()) "GitHub Release is missing required asset: $name"
+            else "GitHub Release contains duplicate assets named: $name"
+        }
+        val asset = matches.single()
+        require(asset.sizeBytes in 1L..maximumBytes) {
+            "Official asset $name has an invalid or unsupported size"
+        }
+        require(asset.sha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "GitHub Release does not publish a valid SHA-256 digest for $name"
+        }
+        val url = URL(asset.downloadUrl)
+        require(url.protocol.equals("https", ignoreCase = true) &&
+            url.host.equals("github.com", ignoreCase = true) &&
+            url.path.startsWith("/k2-fsa/sherpa-onnx/releases/download/")) {
+            "Official asset $name has an unexpected download URL"
+        }
+        return asset
+    }
+
+    private fun downloadChecksumManifestWithRetries(asset: WhisperReleaseAsset): String {
         var lastError: Exception? = null
         repeat(MANIFEST_DOWNLOAD_ATTEMPTS) { attempt ->
             checkNotCancelled()
             try {
-                return downloadChecksumManifestOnce(expectedManifestSha)
+                return downloadChecksumManifestOnce(asset)
             } catch (error: Exception) {
                 lastError = error
                 if (error is ManifestDigestMismatchException ||
@@ -459,8 +506,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         throw lastError ?: java.io.IOException("Whisper checksum manifest download failed")
     }
 
-    private fun downloadChecksumManifestOnce(expectedManifestSha: String): String {
-        val connection = URL(CHECKSUM_URL).openConnection() as HttpURLConnection
+    private fun downloadChecksumManifestOnce(asset: WhisperReleaseAsset): String {
+        val connection = URL(asset.downloadUrl).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
@@ -489,7 +536,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 output.toByteArray()
             }
             val digest = sha256(bytes)
-            if (!digest.equals(expectedManifestSha, ignoreCase = true)) {
+            if (!digest.equals(asset.sha256, ignoreCase = true)) {
                 throw ManifestDigestMismatchException(
                     "Upstream checksum manifest verification failed: GitHub release metadata and downloaded checksum.txt do not match"
                 )
@@ -502,11 +549,11 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     /**
-     * Reads the SHA-256 digest GitHub publishes for the exact checksum.txt
-     * release asset. TLS-authenticated GitHub metadata is the trust anchor;
-     * if metadata is unavailable or ambiguous, installation fails closed.
+     * Reads the official release asset inventory. The release tag and repository
+     * are fixed by RELEASE_METADATA_URL; asset name, URL, size and digest are
+     * resolved at runtime and validated before any asset is downloaded.
      */
-    private fun downloadManifestAssetDigest(): String {
+    private fun downloadReleaseAssets(): List<WhisperReleaseAsset> {
         val connection = URL(RELEASE_METADATA_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
@@ -542,11 +589,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             val release = JSONObject(bytes.toString(Charsets.UTF_8))
             val assets = release.optJSONArray("assets")
                 ?: throw IllegalStateException("GitHub release metadata has no asset list")
-            val assetDigests = (0 until assets.length()).mapNotNull { index ->
-                val asset = assets.optJSONObject(index) ?: return@mapNotNull null
-                asset.optString("name") to asset.optString("digest")
-            }
-            return parseManifestAssetDigest(assetDigests)
+            return parseReleaseAssets(bytes.toString(Charsets.UTF_8))
         } finally {
             connectionRegistry.clear(connection)
             connection.disconnect()
@@ -555,14 +598,14 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     private fun downloadAndVerifyArchive(
         archive: File,
-        expectedSha256: String,
+        asset: WhisperReleaseAsset,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
         repeat(ARCHIVE_INTEGRITY_ATTEMPTS) { attempt ->
-            downloadArchiveWithRetries(archive, onProgress)
+            downloadArchiveWithRetries(archive, asset, onProgress)
             onProgress(AsrInstallProgress("Verifying downloaded model"))
             val actualSha = sha256(archive)
-            if (actualSha.equals(expectedSha256, ignoreCase = true)) return
+            if (actualSha.equals(asset.sha256, ignoreCase = true)) return
             if (archive.exists() && !archive.delete()) {
                 throw java.io.IOException("Cannot remove an unverified Whisper archive")
             }
@@ -577,13 +620,14 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     private fun downloadArchiveWithRetries(
         destination: File,
+        asset: WhisperReleaseAsset,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
         var lastError: Exception? = null
         repeat(ARCHIVE_DOWNLOAD_ATTEMPTS) { attempt ->
             checkNotCancelled()
             try {
-                downloadArchive(destination, onProgress)
+                downloadArchive(destination, asset, onProgress)
                 return
             } catch (error: Exception) {
                 lastError = error
@@ -593,8 +637,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 val delayMs = ARCHIVE_RETRY_BASE_DELAY_MS shl attempt
                 onProgress(AsrInstallProgress(
                     "网络暂时中断，" + (delayMs / 1000) + " 秒后自动续传",
-                    destination.length().coerceAtMost(ARCHIVE_BYTES),
-                    ARCHIVE_BYTES
+                    destination.length().coerceAtMost(asset.sizeBytes),
+                    asset.sizeBytes
                 ))
                 try {
                     Thread.sleep(delayMs)
@@ -609,18 +653,19 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
 
     private fun downloadArchive(
         destination: File,
+        asset: WhisperReleaseAsset,
         onProgress: (AsrInstallProgress) -> Unit
     ) {
-        // Preserve partial data after network failure or cancellation; the archive
-        // SHA-256 from the freshly verified upstream manifest remains authoritative.
-        if (destination.length() > ARCHIVE_BYTES) destination.delete()
+        // Keep resumable bytes only against the currently discovered asset size.
+        val expectedBytes = asset.sizeBytes
+        if (destination.length() > expectedBytes) destination.delete()
         var offset = destination.length()
-        if (offset == ARCHIVE_BYTES) {
-            onProgress(AsrInstallProgress("Verifying existing Whisper download", offset, ARCHIVE_BYTES))
+        if (offset == expectedBytes) {
+            onProgress(AsrInstallProgress("Verifying existing Whisper download", offset, expectedBytes))
             return
         }
 
-        val connection = URL(ARCHIVE_URL).openConnection() as HttpURLConnection
+        val connection = URL(asset.downloadUrl).openConnection() as HttpURLConnection
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = true
@@ -635,7 +680,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
                 val range = parseContentRange(connection.getHeaderField("Content-Range"))
                     ?: throw IllegalStateException("Server returned an invalid Content-Range for Whisper resume")
-                require(range.start == offset && range.endInclusive == ARCHIVE_BYTES - 1L && range.total == ARCHIVE_BYTES) {
+                require(range.start == offset && range.endInclusive == expectedBytes - 1L && range.total == expectedBytes) {
                     "Server returned a mismatched or incomplete Whisper resume range"
                 }
             } else if (response == HttpURLConnection.HTTP_OK) {
@@ -646,12 +691,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }
 
             val announcedLength = connection.contentLengthLong
-            val expectedRemaining = ARCHIVE_BYTES - offset
+            val expectedRemaining = expectedBytes - offset
             if (announcedLength > 0L) {
                 require(announcedLength == expectedRemaining) { "Unexpected Whisper archive response size" }
             }
             onProgress(AsrInstallProgress(
-                "Downloading Whisper model", offset, ARCHIVE_BYTES
+                "Downloading Whisper model", offset, expectedBytes
             ))
             connection.inputStream.use { input ->
                 FileOutputStream(destination, offset > 0L).use { output ->
@@ -666,12 +711,12 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                         require(received <= expectedRemaining) { "Whisper archive exceeded its expected size" }
                         output.write(buffer, 0, count)
                         val total = offset + received
-                        if (total % (512 * 1024) < count || total == ARCHIVE_BYTES) {
+                        if (total % (512 * 1024) < count || total == expectedBytes) {
                             val elapsedSeconds = maxOf(1L, (System.nanoTime() - startedAtNanos) / 1_000_000_000L)
                             val speed = received / elapsedSeconds
-                            val remaining = if (speed > 0L) (ARCHIVE_BYTES - total) / speed else 0L
+                            val remaining = if (speed > 0L) (expectedBytes - total) / speed else 0L
                             onProgress(AsrInstallProgress(
-                                "Downloading Whisper model", total, ARCHIVE_BYTES, speed, remaining
+                                "Downloading Whisper model", total, expectedBytes, speed, remaining
                             ))
                         }
                     }
@@ -684,7 +729,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                     }
                 }
             }
-            require(destination.length() == ARCHIVE_BYTES) { "Whisper archive has an invalid final size" }
+            require(destination.length() == expectedBytes) { "Whisper archive has an invalid final size" }
         } finally {
             connectionRegistry.clear(connection)
             connection.disconnect()
@@ -737,21 +782,16 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     companion object {
+        // Kept only for existing unit-test fixtures and compatibility; runtime
+        // download sizing and URLs are always resolved from the official Release API.
         const val ARCHIVE_BYTES = 116_204_861L
         const val ARCHIVE_NAME = "sherpa-onnx-whisper-tiny.tar.bz2"
-        const val ARCHIVE_URL =
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
         const val CHECKSUM_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
+        private const val MAX_ARCHIVE_BYTES = 2L * 1024L * 1024L * 1024L
         const val RELEASE_METADATA_URL =
             "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
         const val CHECKSUM_ASSET_NAME = "checksum.txt"
-        // SHA-256 of the current official checksum.txt asset (ID 863523955),
-        // cross-checked against the downloaded 69,806-byte manifest and the
-        // official multilingual Whisper tiny archive on 2026-12-11. If upstream
-        // replaces the manifest again, this fallback fails closed until reviewed.
-        private const val FALLBACK_CHECKSUM_SHA256 =
-            "6dff611ee8d84edca764e49c70479057d2e993d485c33d08315609602484d7f8"
         private const val ARCHIVE_DOWNLOAD_ATTEMPTS = 3
         private const val ARCHIVE_RETRY_BASE_DELAY_MS = 1_500L
         private const val ARCHIVE_INTEGRITY_ATTEMPTS = 2
@@ -793,21 +833,28 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             return ParsedContentRange(start, end, total)
         }
 
-        internal fun parseManifestAssetDigest(assets: List<Pair<String, String>>): String {
-            val matches = assets.filter { it.first == CHECKSUM_ASSET_NAME }.mapNotNull { (_, digest) ->
-                digest.takeIf { it.startsWith("sha256:") }
-                    ?.removePrefix("sha256:")
-                    ?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
-                    ?.lowercase()
+        internal fun parseReleaseAssets(json: String): List<WhisperReleaseAsset> {
+            val release = JSONObject(json)
+            require(release.optString("tag_name") == "asr-models") {
+                "GitHub returned an unexpected Whisper release tag"
             }
-            check(matches.size == 1) {
-                if (matches.isEmpty()) {
-                    "GitHub release does not publish a valid SHA-256 digest for checksum.txt"
-                } else {
-                    "GitHub release contains ambiguous checksum.txt assets"
+            val assets = release.optJSONArray("assets")
+                ?: throw IllegalStateException("GitHub release metadata has no asset list")
+            return (0 until assets.length()).mapNotNull { index ->
+                val item = assets.optJSONObject(index) ?: return@mapNotNull null
+                val name = item.optString("name", "")
+                if (name != CHECKSUM_ASSET_NAME && name != ARCHIVE_NAME) return@mapNotNull null
+                val digest = item.optString("digest", "").removePrefix("sha256:")
+                val size = item.optLong("size", -1L)
+                val downloadUrl = item.optString("browser_download_url", "")
+                require(digest.matches(Regex("[a-fA-F0-9]{64}"))) {
+                    "GitHub Release asset $name has no valid SHA-256 digest"
                 }
+                require(size > 0L && downloadUrl.isNotBlank()) {
+                    "GitHub Release asset $name has incomplete metadata"
+                }
+                WhisperReleaseAsset(name, size, digest.lowercase(), downloadUrl)
             }
-            return matches.single()
         }
 
         fun parseExpectedSha256(manifest: String, fileName: String): String {
