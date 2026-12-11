@@ -5754,6 +5754,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.listView?.apply {
+            dividerHeight = (6 * resources.displayMetrics.density).toInt()
+            clipToPadding = false
+        }
     }
 
     private fun showItalianCourseQuizMistakes() {
