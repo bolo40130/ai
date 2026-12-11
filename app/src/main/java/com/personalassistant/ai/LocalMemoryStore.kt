@@ -407,10 +407,16 @@ class LocalMemoryStore(context: Context) {
                     val value = item.opt(key)
                     require(value is Number && value.toDouble() == value.toInt().toDouble()) { "课程测验数值格式无效。" }
                 }
-                require(item.optInt("attempts", -1) in 0..100000) { "课程测验次数无效。" }
-                require(item.optInt("bestScore", -1) in 0..100) { "课程测验分数无效。" }
+                val attempts = item.optInt("attempts", -1)
+                val bestScore = item.optInt("bestScore", -1)
+                require(attempts in 1..100000) { "课程测验次数无效。" }
+                require(bestScore in 0..100) { "课程测验分数无效。" }
                 if (item.has("mastered")) {
                     require(item.get("mastered") is Boolean) { "课程掌握状态格式无效。" }
+                }
+                val mastered = item.optBoolean("mastered", false)
+                require(mastered == (bestScore >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT)) {
+                    "课程掌握状态与最佳测验成绩不一致。"
                 }
                 listOf("masteredAt", "lastAttemptAt").forEach { key ->
                     if (item.has(key)) {
