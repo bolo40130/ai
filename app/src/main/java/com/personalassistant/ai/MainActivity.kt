@@ -5448,7 +5448,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(17), dp(18), dp(17))
+            setPadding(dp(19), dp(18), dp(19), dp(18))
             background = AppDesignSystem.heroSurface(this@MainActivity)
         }
         hero.addView(TextView(this).apply {
@@ -5489,7 +5489,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "阶段进度：$doneCount / ${stages.size} 已完成"
             textSize = AppDesignSystem.Typography.bodySp
             setTextColor(AppDesignSystem.Colors.accent.toInt())
-            setPadding(0, dp(14), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(8))
         }
         content.addView(TextView(this).apply {
             text = "本课核心词汇"
@@ -5501,14 +5501,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lesson.vocabulary.forEach { entry ->
             content.addView(TextView(this).apply {
                 text = "• $entry"
-                textSize = 13f
+                textSize = AppDesignSystem.Typography.bodySmallSp
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
         content.addView(TextView(this).apply {
             text = "实用句型"
-            textSize = 16f
+            textSize = AppDesignSystem.Typography.sectionTitleSp
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
@@ -5516,20 +5516,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lesson.patterns.forEach { pattern ->
             content.addView(TextView(this).apply {
                 text = "• $pattern"
-                textSize = 13f
+                textSize = AppDesignSystem.Typography.bodySmallSp
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
-        content.addView(progressLabel)
-        content.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        val progressPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
+        }
+        progressPanel.addView(progressLabel)
+        progressPanel.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = stages.size
             progress = doneCount
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
-            bottomMargin = dp(12)
-        })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
+        content.addView(progressPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
         stages.forEachIndexed { index, stage ->
             val isDone = stage in completed
             val isAvailable = stages.take(index).all { it in completed }
