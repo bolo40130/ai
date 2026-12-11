@@ -104,3 +104,14 @@
 - 最终交付只以最新冻结提交的验证结果为准；历史提交的绿色构建不能替代最新提交验收。
 - 用户提出的新想法先记录为 1.2，不在 1.1 收尾阶段插入开发。
 
+## 2026-12-12 — current integration status reconciliation
+
+This snapshot supersedes the older progress snapshot above; the frozen 1.1 scope and delivery definition remain unchanged.
+
+- Audited application-source head: `d74f45d545b43366b26a2be73ef2c3dfa06e79d3` on `integration/v1.1-final`.
+- This audited head is 30 commits ahead of the previously recorded functional baseline `d95c0d19bb7bb927ba1b4929adc4781bbbc4792a`. The intervening work includes UI refinements to the learning dashboard, curriculum map, vocabulary browsing/search/detail, vocabulary quizzes/results, mistake review, daily study plan and lesson workspace; learning-progress and backup consistency tests; ASR install cancellation during resource-gate handoff; DownloadManager state-preservation fixes; and TTS asset verification when a DownloadManager row is missing.
+- The latest TTS recovery change calls the normal asset size/SHA verification path before discarding a persisted transfer ID when its DownloadManager row is absent. This is source-reviewed only; no latest-head runtime result is implied.
+- The ASR resource-gate cancellation path now distinguishes a queued request from a request whose lease has been granted but whose main-thread handoff has not yet started. The caller closes the granted lease before allowing the install to proceed when cancellation wins. Source and unit-test definitions exist; latest-head execution remains pending.
+- Visible-UI instrumentation currently covers selected Tools/Settings controls and persistence. OCR instrumentation covers bundled Italian Latin text recognition and blank-image handling. These focused tests do not establish that every screen and every control in the frozen UI scope has been exercised.
+- Current-head evidence check: no `push` or `workflow_dispatch` run is associated with the audited head. Full JVM, API 34 instrumentation, standard APK, ARM64 native APK and ROG Phone 7 acceptance remain pending.
+- Next work remains within 1.1: complete source/interaction review by screen family, close high-priority reliability gaps with regression coverage, then run the documented standard/native integration gates in their required order. No 1.2 feature expansion is authorized by this status update.
