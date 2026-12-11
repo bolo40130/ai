@@ -7731,30 +7731,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularyAnswer(card: VocabularyCard) {
         val dp = { value: Int -> (value * resources.displayMetrics.density).toInt() }
-        val grades = arrayOf("忘记了（10 分钟后再复习）", "有点困难", "记得", "很熟悉")
-        val values = arrayOf(
-            VocabularyGrade.AGAIN,
-            VocabularyGrade.HARD,
-            VocabularyGrade.GOOD,
-            VocabularyGrade.EASY
-        )
         val dialog = AlertDialog.Builder(this)
             .setTitle("${card.italian} — ${card.chinese}")
             .setMessage(
                 (if (card.example.isBlank()) "" else "例句：${card.example}\n\n") +
+                    "你刚刚查看了中文释义，因此本题按未掌握处理。系统会安排再次复习，不提供看完答案后自评为正确的选项。\n\n" +
                     "当前复习间隔：${card.intervalDays} 天 · 已复习：${card.repetitions} 次 · 遗忘：${card.lapses} 次"
             )
-            .setItems(grades) { _, which ->
-                runMemoryTask(
-                    operation = { memoryStore.reviewVocabulary(card.id, values[which]) },
-                    onSuccess = { updated ->
-                        if (updated != null) {
-                            engineStatus.text = "已更新“${card.italian}”的复习计划。"
-                            showVocabularyNotebook()
-                        }
-                    }
-                )
-            }
+            .setPositiveButton("重试保存", null)
             .setNeutralButton("删除词条") { _, _ ->
                 val confirmDelete = AlertDialog.Builder(this)
                     .setTitle("删除词条")
@@ -7777,13 +7761,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("稍后", null)
             .create()
+        var saving = false
+        var saved = false
+        fun saveAsAgain() {
+            if (saving || saved) return
+            saving = true
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                isEnabled = false
+                text = "正在保存…"
+            }
+            runMemoryTask(
+                operation = {
+                    memoryStore.reviewVocabulary(card.id, VocabularyGrade.AGAIN)
+                        ?: throw IllegalStateException("词汇卡片已不存在，无法保存复习记录。")
+                },
+                onSuccess = {
+                    saving = false
+                    saved = true
+                    dialog.setMessage(
+                        (if (card.example.isBlank()) "" else "例句：${card.example}\n\n") +
+                            "已记录为未掌握，并安排约 10 分钟后再次复习。\n\n" +
+                            "本次遗忘次数：${it.lapses} · 当前复习间隔：${it.intervalDays} 天"
+                    )
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                        text = "已保存"
+                        isEnabled = false
+                    }
+                    if (::engineStatus.isInitialized) {
+                        engineStatus.text = "已将“${card.italian}”标记为未掌握，并安排再次复习。"
+                    }
+                },
+                onFailure = { error ->
+                    saving = false
+                    dialog.setMessage(
+                        "查看答案后必须按未掌握记录，但本次保存失败：${error.message ?: "未知错误"}。请点击重试保存，不会跳过这条复习记录。"
+                    )
+                    dialog.getButton(AlertDialog.BUTTON.POSITIVE)?.apply {
+                        text = "重试保存"
+                        isEnabled = true
+                    }
+                }
+            )
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                AppDesignSystem.styleToolButton(this, it, primary = true)
+                it.setOnClickListener { saveAsAgain() }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let {
+                AppDesignSystem.styleToolButton(this, it, primary = false, destructive = true)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+                AppDesignSystem.styleToolButton(this, it, primary = false)
+            }
+            saveAsAgain()
+        }
         dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let {
-            AppDesignSystem.styleToolButton(this, it, primary = false, destructive = true)
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
-            AppDesignSystem.styleToolButton(this, it, primary = false)
-        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.62f).toInt()
