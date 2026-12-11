@@ -8166,7 +8166,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceConversationTurn() {
-        if (activeRecognizer != null || systemSpeechPermissionPending) {
+        if (!MicrophonePermissionPolicy.canStartOfflineVoice(
+                systemSpeechInputActive = activeRecognizer != null || systemSpeechPermissionPending
+            )
+        ) {
             engineStatus.text = "请先结束当前语音听写，再开始连续语音对话；两种语音模式不会同时占用麦克风。"
             return
         }
@@ -8680,7 +8683,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSpeechInput() {
-        if (voiceConversationTurnActive || asrRecorder.isCaptureActive() || asrBusy || pendingAsrRequest != null) {
+        if (!MicrophonePermissionPolicy.canStartSystemSpeechInput(
+                offlineVoiceActive = voiceConversationTurnActive || asrRecorder.isCaptureActive() ||
+                    asrBusy || pendingAsrRequest != null
+            )
+        ) {
             engineStatus.text = "连续语音对话正在使用麦克风，请先结束语音对话，再使用语音听写。"
             return
         }
