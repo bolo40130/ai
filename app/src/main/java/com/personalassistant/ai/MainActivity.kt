@@ -6489,6 +6489,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(dp(15), dp(13), dp(15), dp(13))
                 isClickable = true
                 isFocusable = true
+                minimumHeight = dp(48)
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x1A28644F),
+                    null,
+                    AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface
+                    )
+                )
                 setOnClickListener { onClick() }
             }
             item.addView(text(title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
@@ -6572,6 +6580,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 isClickable = true
                 isFocusable = true
+                minimumHeight = dp(48)
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x1A28644F),
+                    null,
+                    AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface
+                    )
+                )
                 setOnClickListener { showVocabularyBrowseDetail(cards, level, index) }
             }
             val top = LinearLayout(this).apply {
@@ -6716,6 +6732,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     isClickable = true
                     isFocusable = true
+                    minimumHeight = dp(48)
+                    foreground = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x1A28644F),
+                        null,
+                        AppDesignSystem.roundedSurface(
+                            this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface
+                        )
+                    )
                     setOnClickListener { showVocabularyQuiz(cards, index, 0) }
                 }
                 val row = LinearLayout(this).apply {
