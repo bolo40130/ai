@@ -1484,9 +1484,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         dp(AppDesignSystem.Spacing.md),
                         dp(AppDesignSystem.Spacing.xs)
                     )
-                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                    val destructive = text?.toString()?.contains("清除") == true
+                    setTextColor(
+                        if (destructive) AppDesignSystem.Colors.danger.toInt()
+                        else AppDesignSystem.Colors.accentStrong.toInt()
+                    )
                     backgroundTintList = android.content.res.ColorStateList.valueOf(
-                        AppDesignSystem.Colors.surfaceMuted.toInt()
+                        if (destructive) 0xFFFFF0ED.toInt()
+                        else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
                 }
             }
