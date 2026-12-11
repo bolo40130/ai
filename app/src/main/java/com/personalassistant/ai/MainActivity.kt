@@ -792,26 +792,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val toolsHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(
+                dp(AppDesignSystem.Spacing.lg),
+                dp(AppDesignSystem.Spacing.lg),
+                dp(AppDesignSystem.Spacing.lg),
+                dp(AppDesignSystem.Spacing.lg)
+            )
             background = AppDesignSystem.heroSurface(this@MainActivity)
             elevation = dp(2).toFloat()
         }
         toolsHero.addView(TextView(this).apply {
             text = "STRUMENTI  ·  工具"
-            textSize = 10f
+            textSize = AppDesignSystem.Typography.captionSp
             letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         toolsHero.addView(TextView(this).apply {
             text = "模型与工具中心"
-            textSize = 22f
+            textSize = AppDesignSystem.Typography.pageTitleSp
             setTextColor(AppDesignSystem.Colors.surface)
             typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
             setPadding(0, dp(7), 0, dp(5))
         })
         toolsHero.addView(TextView(this).apply {
             text = "管理离线模型、语音功能、隐私和设备运行状态。"
-            textSize = 13f
+            textSize = AppDesignSystem.Typography.bodySmallSp
             setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         toolsContent.addView(toolsHero)
