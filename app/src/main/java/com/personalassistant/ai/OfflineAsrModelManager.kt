@@ -811,12 +811,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     }
 
     companion object {
-        // Kept only for existing unit-test fixtures and compatibility; runtime
-        // download sizing and URLs are always resolved from the official Release API.
-        const val ARCHIVE_BYTES = 116_204_861L
         const val ARCHIVE_NAME = "sherpa-onnx-whisper-tiny.tar.bz2"
-        const val CHECKSUM_URL =
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
         private const val MAX_ARCHIVE_BYTES = 2L * 1024L * 1024L * 1024L
         const val RELEASE_METADATA_URL =
             "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models"
