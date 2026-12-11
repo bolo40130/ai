@@ -5419,13 +5419,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(12))
+            setPadding(dp(15), dp(14), dp(15), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
-        content.addView(TextView(this).apply {
-            text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
-            textSize = 13f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = AppDesignSystem.heroSurface(this@MainActivity)
+        }
+        hero.addView(TextView(this).apply {
+            text = "${lesson.level}  ·  UNIT ${lesson.unit}"
+            textSize = AppDesignSystem.Typography.captionSp
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
+        hero.addView(TextView(this).apply {
+            text = lesson.title
+            textSize = AppDesignSystem.Typography.pageTitleSp
+            setTextColor(AppDesignSystem.Colors.surface)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(TextView(this).apply {
+            text = lesson.theme
+            textSize = AppDesignSystem.Typography.bodySmallSp
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+        })
+        content.addView(hero)
         content.addView(TextView(this).apply {
             text = "学习目标"
             textSize = 17f
@@ -5478,20 +5498,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
         content.addView(progressLabel)
+        content.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = stages.size
+            progress = doneCount
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
+            bottomMargin = dp(12)
+        })
         stages.forEachIndexed { index, stage ->
             val isDone = stage in completed
             val isAvailable = stages.take(index).all { it in completed }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isDone) AppDesignSystem.Colors.accentSoft.toInt() else AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), if (isDone) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                minimumHeight = dp(58)
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    if (isDone) AppDesignSystem.Colors.accentSoft else AppDesignSystem.Colors.surface,
+                    AppDesignSystem.Colors.border
+                )
+                if (isAvailable) {
+                    foreground = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x1A28644F),
+                        null,
+                        AppDesignSystem.roundedSurface(this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.surface)
+                    )
                 }
             }
             tile.addView(TextView(this).apply {
-                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
+                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; !isAvailable -> "等待前置环节"; stage in started -> "学习中"; else -> "待学习" }}"
                 textSize = 15f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
@@ -5513,6 +5549,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
                 isAllCaps = false
                 isEnabled = isDone || isAvailable
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = isAvailable && !isDone)
                 setOnClickListener {
                     runMemoryTask(
                         operation = {
@@ -5558,6 +5595,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
                     isAllCaps = false
                     isEnabled = stage in started
+                    AppDesignSystem.styleToolButton(this@MainActivity, this, primary = stage in started)
                     setOnClickListener {
                         runMemoryTask(
                             operation = {
@@ -5581,7 +5619,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         content.addView(android.widget.Button(this).apply {
             text = "进入本课单元小测"
-            isAllCaps = false
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             setOnClickListener {
                 sessionDialog.dismiss()
                 showItalianCurriculumQuestion(lesson, 0, 0)
@@ -5612,6 +5650,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回课程", null)
             .create()
         sessionDialog.show()
+        sessionDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(22)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.84f).toInt()
+        )
     }
 
     private fun showItalianCurriculumQuestion(
