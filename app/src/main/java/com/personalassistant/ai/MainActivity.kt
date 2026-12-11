@@ -6133,38 +6133,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val task = plan.tasks.firstOrNull { it.id == taskId } ?: return
         val done = task.id in plan.completedTaskIds
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface() = android.graphics.drawable.GradientDrawable().apply {
+            setColor(AppDesignSystem.Colors.surface.toInt())
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
+        }
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(17), dp(17), dp(17), dp(18))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
-        val card = LinearLayout(this).apply {
+        val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(17), dp(17), dp(17), dp(17))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-            }
+            setPadding(dp(19), dp(19), dp(19), dp(19))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(),
+                    AppDesignSystem.Colors.accentStrong.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
         }
-        card.addView(TextView(this).apply {
-            text = task.title
-            textSize = 21f
-            setTextColor(AppDesignSystem.Colors.accent.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        hero.addView(label("DAILY PRACTICE  ·  ITALIANO", 10f,
+            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(label(task.title, 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            setPadding(0, dp(7), 0, dp(6))
         })
-        card.addView(TextView(this).apply {
-            text = "${task.minutes} 分钟"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary)
-            setPadding(0, dp(5), 0, dp(12))
+        hero.addView(label("${task.minutes} 分钟 · ${if (done) "已完成" else "今日待完成"}",
+            12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        content.addView(hero)
+
+        val detail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(16))
+            background = surface()
+        }
+        detail.addView(label("本次练习", 10f, AppDesignSystem.Colors.accent.toInt(), true))
+        detail.addView(label(task.description, 14f,
+            AppDesignSystem.Colors.textPrimary.toInt()).apply {
+            setPadding(0, dp(8), 0, dp(3))
         })
-        card.addView(TextView(this).apply {
-            text = task.description
-            textSize = 14f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-        })
-        content.addView(card)
+        content.addView(detail, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = surface()
+        }
+        status.addView(label(if (done) "✓" else "○", 20f,
+            if (done) AppDesignSystem.Colors.success.toInt()
+            else AppDesignSystem.Colors.textSecondary.toInt(), true))
+        status.addView(label(
+            if (done) "已记录为今日完成，进度已保存。"
+            else "开始练习后，可在完成时手动记录进度。",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()
+        ).apply { setPadding(dp(10), 0, 0, 0) })
+        content.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(9) })
+
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this).setView(scroll)
             .setNeutralButton(if (done) "已完成" else "开始练习") { _, _ ->
@@ -6180,8 +6216,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             engineStatus.text = "已载入当前课程的词汇练习。点击发送开始学习，学到的表达会自动进入词库。"
                         }
                         task.id == "grammar" && task.title.contains("已确认的语法纠错") -> {
-                            // Load the actual saved correction into the tutor prompt instead
-                            // of asking the learner to review a record that was never supplied.
                             runMemoryTask(
                                 operation = { memoryStore.italianGrammarCorrections(1) },
                                 onSuccess = { corrections ->
@@ -6217,9 +6251,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回计划") { _, _ -> renderItalianStudyPlan(plan) }
             .create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
+            isAllCaps = false
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = false)
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+            isAllCaps = false
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = !done)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+            isAllCaps = false
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = false)
+        }
         dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
         )
     }
 
