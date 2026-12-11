@@ -4077,6 +4077,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // Freeze the attachment while the provider is using its immutable snapshot.
             // This prevents edits/removal racing with request completion or retry handling.
             tutorImageButton.isEnabled = false
+            attachmentButton.isEnabled = false
             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = false
             if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = false
         }
@@ -4088,6 +4089,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                     clearTutorImagePreview()
                     tutorImageButton.isEnabled = true
+                    attachmentButton.isEnabled = true
                     if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
                     if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                     tutorImageButton.text = "📷 识别图片"
@@ -4104,6 +4106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                             tutorImageButton.isEnabled = true
+                            attachmentButton.isEnabled = true
                             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
                             if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                             tutorImageButton.text = "📷 图片已保留，可重试"
