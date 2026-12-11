@@ -6759,12 +6759,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = meaning
                 textSize = 15f
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                minHeight = dp(54)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                buttonTintList = android.content.res.ColorStateList.valueOf(
+                    AppDesignSystem.Colors.accentStrong.toInt()
+                )
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(AppDesignSystem.Colors.surface.toInt())
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
+                }
                 tag = meaning
             }
             options.addView(choice, android.widget.RadioGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            ).apply {
+                bottomMargin = dp(7)
+            })
         }
         val feedback = TextView(this).apply {
             text = "选择最符合这句话语境的中文意思。"
