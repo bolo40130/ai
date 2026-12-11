@@ -3422,13 +3422,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
-        pendingTutorImage?.clear()
-        pendingTutorImage = null
+        // Keep the current attachment alive until the replacement has been fully
+        // decoded, orientation-corrected and compressed. A failed picker/camera
+        // result must never destroy the learner's previous image.
+        val previousImage = pendingTutorImage
         invalidateTutorOcrState()
-        clearTutorImagePreview()
         tutorImageButton.isEnabled = false
-        tutorImageButton.text = "正在处理图片…"
-        engineStatus.text = "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
+        tutorImageButton.text = if (previousImage != null) "正在处理替换图片…" else "正在处理图片…"
+        if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = false
+        if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = false
+        engineStatus.text = if (previousImage != null) {
+            "正在处理新图片；原图片会暂时保留，只有新图片处理成功后才会替换。"
+        } else {
+            "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
+        }
         try {
             tutorImageExecutor.execute {
                 var decoded: Bitmap? = null
@@ -3485,10 +3492,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             prepared.clear()
                             return@runOnUiThread
                         }
-                        pendingTutorImage?.clear()
+                        if (pendingTutorImage !== previousImage) {
+                            prepared.clear()
+                            return@runOnUiThread
+                        }
                         pendingTutorImage = prepared
+                        previousImage?.clear()
+                        invalidateTutorOcrState()
                         runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
+                        if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
+                        if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageEditRow.visibility = View.VISIBLE
                         engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
@@ -3496,9 +3510,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (error: Exception) {
                     runOnUiThread {
                         if (!activityDestroyed) {
+                            val retainedImage = pendingTutorImage
                             tutorImageButton.isEnabled = true
-                            tutorImageButton.text = "📷 识别图片"
-                            engineStatus.text = error.message ?: "图片处理失败，请重新选择。"
+                            if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
+                            if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = retainedImage != null
+                            tutorImageButton.text = if (retainedImage != null) {
+                                "图片已保留 · 更换失败"
+                            } else {
+                                "📷 识别图片"
+                            }
+                            if (retainedImage != null && ::tutorImageEditRow.isInitialized) {
+                                tutorImageEditRow.visibility = View.VISIBLE
+                            }
+                            engineStatus.text = (error.message ?: "图片处理失败，请重新选择。") +
+                                if (retainedImage != null) "；原图片仍保留，可以继续发送或重新更换。" else ""
                         }
                     }
                 } finally {
@@ -3509,9 +3534,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             sourceFileToDelete?.delete()
+            val retainedImage = pendingTutorImage
             tutorImageButton.isEnabled = true
-            tutorImageButton.text = "📷 识别图片"
-            engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
+            if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
+            if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = retainedImage != null
+            tutorImageButton.text = if (retainedImage != null) "图片已保留 · 更换失败" else "📷 识别图片"
+            if (retainedImage != null && ::tutorImageEditRow.isInitialized) {
+                tutorImageEditRow.visibility = View.VISIBLE
+            }
+            engineStatus.text = if (retainedImage != null) {
+                "图片处理队列暂不可用；原图片仍保留，可以继续发送或重新更换。"
+            } else {
+                "图片处理队列暂不可用，请稍后重试。"
+            }
         }
     }
 
