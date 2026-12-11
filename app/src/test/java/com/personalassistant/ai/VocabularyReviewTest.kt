@@ -43,6 +43,23 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun revealingAnswerSchedulesAgainAndReturnsTheWordToShortRetryQueue() {
+        val revealedGrade = VocabularyAnswer.grade(
+            answer = "prenotazione",
+            expected = "prenotazione",
+            revealed = true
+        ) ?: error("Revealing an answer must produce an AGAIN grade")
+        val result = VocabularyReview.schedule(fresh, revealedGrade, now)
+
+        assertEquals(VocabularyGrade.AGAIN, revealedGrade)
+        assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
+        assertEquals(1, result.lapses)
+        assertEquals(0, result.repetitions)
+        assertEquals(true, result.mistakeActive)
+        assertEquals(true, VocabularyReview.isDueForReview(result, result.dueAt))
+    }
+
+    @Test
     fun againSchedulesShortRetryAndRecordsLapse() {
         val result = VocabularyReview.schedule(fresh, VocabularyGrade.AGAIN, now)
         assertEquals(now + VocabularyReview.AGAIN_DELAY_MS, result.dueAt)
