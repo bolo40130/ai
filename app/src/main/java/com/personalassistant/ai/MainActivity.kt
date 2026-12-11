@@ -6650,11 +6650,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { showVocabularyBrowseDetail(cards, level, index) }
@@ -6670,8 +6669,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             top.addView(text("›", 20f, AppDesignSystem.Colors.textSecondary.toInt()))
             item.addView(top)
             item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
-                setPadding(dp(27), dp(4), 0, 0)
+                setPadding(dp(27), dp(5), 0, 0)
             })
+            val meta = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(27), dp(8), 0, 0)
+            }
+            meta.addView(text(
+                card.partOfSpeech.ifBlank { "常用词汇" },
+                10f, AppDesignSystem.Colors.textSecondary.toInt()
+            ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val stateLabel = when {
+                card.mistakeActive -> "需要巩固"
+                card.repetitions > 0 -> "已练习 ${card.repetitions} 次"
+                else -> "尚未练习"
+            }
+            val stateColor = if (card.mistakeActive) AppDesignSystem.Colors.danger.toInt()
+                else AppDesignSystem.Colors.accent.toInt()
+            meta.addView(text(stateLabel, 10f, stateColor, true))
+            item.addView(meta)
             content.addView(item, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(7) })
