@@ -27,6 +27,8 @@ internal object AppDesignSystem {
         val warning = 0xFFB45309.toInt()
         val caution = 0xFF9A6700.toInt()
         val statusDanger = 0xFFB42318.toInt()
+        val dictationRecordingSurface = 0xFFFFE8E8.toInt()
+        val dictationProcessingSurface = 0xFFFFF4D6.toInt()
         val warningSoft = 0xFFFFF1D6.toInt()
         val dangerSoft = 0xFFFCEBE8.toInt()
         val dangerBorder = 0xFFF0D7D1.toInt()
