@@ -21,9 +21,10 @@ class MicrophonePermissionPolicyTest {
     }
 
     @Test fun grantedPermissionResumesSystemSpeechInputThatRequestedIt() {
-        assertTrue(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, true, false))
-        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(false, true, false))
-        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, false, false))
-        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, true, true))
+        assertTrue(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, true, true, false))
+        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(false, true, true, false))
+        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, false, true, false))
+        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, true, false, false))
+        assertFalse(MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(true, true, true, true))
     }
 }
