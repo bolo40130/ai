@@ -34,8 +34,13 @@ class VocabularyAnswerTest {
     }
 
     @Test
-    fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
-        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+    fun revealingAnswerCountsAsAgainEvenWhenDisplayedAnswerIsCorrect() {
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+    }
+
+    @Test
+    fun revealingAnswerCountsAsAgainEvenWhenInputIsBlank() {
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("", "scuola", revealed = true))
     }
 
     @Test
