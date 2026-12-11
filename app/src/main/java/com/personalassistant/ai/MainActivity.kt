@@ -5188,7 +5188,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             max = 100
             progress = dashboard.progressPercent.coerceIn(0, 100)
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x557FFFFFFF.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF.toInt())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
             topMargin = dp(11)
         })
@@ -5327,23 +5327,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lesson: ItalianCurriculumLesson,
         progress: Map<String, ItalianCourseProgress>
     ) {
-        val message = buildString {
-            append("学习目标：\n")
-            lesson.objectives.forEach { append("• $it\n") }
-            append("\n语法重点：\n${lesson.grammarFocus}\n")
-            append("\n核心词汇：\n${lesson.vocabulary.joinToString("；")}\n")
-            append("\n实用句型：\n${lesson.patterns.joinToString("\n")}")
-            progress[lesson.id]?.let { append("\n\n测验记录：${it.attempts} 次，最佳 ${it.bestScore}%") }
-        }
-        AlertDialog.Builder(this)
-            .setTitle("${lesson.level} · 第 ${lesson.unit} 单元：${lesson.title}")
-            .setMessage(message)
-            .setPositiveButton("选择学习环节") { _, _ ->
-                showItalianLessonStagePicker(lesson)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }
+        fun section(title: String, body: String): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                )
+            }
+            card.addView(label(title, AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true))
+            card.addView(label(body, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                setPadding(0, dp(7), 0, 0)
+                setLineSpacing(dp(3).toFloat(), 1f)
+            })
+            return card
+        }
+
+        val state = progress[lesson.id]
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = AppDesignSystem.heroSurface(this@MainActivity)
+        }
+        hero.addView(label("${lesson.level}  ·  UNIT ${lesson.unit}", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.accentSoft.toInt(), true))
+        hero.addView(label(lesson.title, AppDesignSystem.Typography.pageTitleSp, AppDesignSystem.Colors.surface, true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        hero.addView(label(lesson.theme, AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.accentSoft.toInt()))
+        state?.let {
+            hero.addView(label("测验 ${it.attempts} 次  ·  最佳成绩 ${it.bestScore}%  ·  ${if (it.mastered) "已掌握" else "学习中"}",
+                AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surface).apply {
+                setPadding(0, dp(9), 0, 0)
+            })
+        }
+        content.addView(hero)
+        content.addView(section("本课学习目标", lesson.objectives.joinToString("\n") { "•  $it" }).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10)
+        })
+        content.addView(section("语法重点", lesson.grammarFocus).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
+        })
+        content.addView(section("核心词汇", lesson.vocabulary.joinToString("\n") { "•  $it" }).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
+        })
+        content.addView(section("实用句型", lesson.patterns.joinToString("\n") { "•  $it" }).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(9)
+        })
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setPositiveButton("选择学习环节") { _, _ -> showItalianLessonStagePicker(lesson) }
             .setNeutralButton("单元小测") { _, _ -> showItalianCurriculumQuestion(lesson, 0, 0) }
             .setNegativeButton("返回课程", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(22)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
