@@ -28,7 +28,6 @@ class TutorImageEditorTest {
         )
     }
 
-
     @Test
     fun extremelyWideAspectRatioStillProducesValidCropBounds() {
         val bounds = TutorImageEditor.centeredCropBounds(4000, 3000, 100000f)
