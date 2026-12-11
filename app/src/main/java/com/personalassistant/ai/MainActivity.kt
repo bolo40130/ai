@@ -1598,7 +1598,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dictationButton = Button(this).apply {
             text = ""
-            contentDescription = "语音输入：识别中文或意大利语并填入文字，不自动发送"
+            contentDescription = "启动连续语音聊天；长按进行语音听写"
             gravity = Gravity.CENTER
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             stateListAnimator = null
@@ -1607,7 +1607,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
-            setOnClickListener { toggleSpeechDictation() }
+            setOnClickListener { startVoiceConversationTurn() }
+            setOnLongClickListener {
+                if (!voiceConversationTurnActive) toggleSpeechDictation()
+                true
+            }
         }
         inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(4)
@@ -1666,9 +1670,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
-        actionRow.addView(speechInputButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
+        // The microphone in the composer starts voice chat. Keep this legacy
+        // controller hidden; long-press on the microphone still offers dictation.
         stopVoiceConversationButton = Button(this).apply {
             text = "结束语音"
             isAllCaps = false
@@ -1685,8 +1688,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { stopVoiceConversation() }
         }
         actionRow.addView(stopVoiceConversationButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.72f
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        actionRow.visibility = View.GONE
         controls.addView(inputRow)
         controls.addView(actionRow)
         tutorImagePreview = ImageView(this).apply {
@@ -1780,10 +1784,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         dictationButton.apply {
             setTextColor(0xFF527064.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEDF3EF.toInt())
-                cornerRadius = dp(22).toFloat()
-            }
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            stateListAnimator = null
+            elevation = 0f
         }
         sendButton.apply {
             isAllCaps = false
@@ -7349,6 +7352,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceConversationAwaitingReply = false
         if (::stopVoiceConversationButton.isInitialized) {
             stopVoiceConversationButton.visibility = View.VISIBLE
+            (stopVoiceConversationButton.parent as? View)?.visibility = View.VISIBLE
         }
         streamingVoiceEnabled = true
         speechInputButton.text = "⏹ 停止并发送"
@@ -7383,6 +7387,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (::stopVoiceConversationButton.isInitialized) {
             stopVoiceConversationButton.visibility = View.GONE
+            (stopVoiceConversationButton.parent as? View)?.visibility = View.GONE
         }
     }
 
