@@ -7750,16 +7750,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
             .setNeutralButton("删除词条") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setMessage("确定删除“${card.italian}”吗？")
+                val confirmDelete = AlertDialog.Builder(this)
+                    .setTitle("删除词条")
+                    .setMessage("确定删除“${card.italian}”吗？此操作会从个人词汇本中移除该词条。")
                     .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ ->
+                    .setPositiveButton("确认删除") { _, _ ->
                         runMemoryTask(
                             operation = { memoryStore.removeVocabulary(card.id) },
                             onSuccess = { showVocabularyNotebook() }
                         )
                     }
-                    .show()
+                    .create()
+                confirmDelete.show()
+                confirmDelete.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                    AppDesignSystem.styleToolButton(this@MainActivity, it, primary = false, destructive = true)
+                }
+                confirmDelete.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+                    AppDesignSystem.styleToolButton(this@MainActivity, it, primary = false)
+                }
             }
             .setNegativeButton("稍后", null)
             .create()
