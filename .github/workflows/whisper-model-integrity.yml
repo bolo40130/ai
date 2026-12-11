@@ -16,38 +16,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Download checksum asset through both official GitHub endpoints
+      - name: Download official manifest and inspect release metadata
         shell: bash
         run: |
           set -euo pipefail
           curl -fL --retry 3 --retry-all-errors \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt \
-            -o checksum-direct.txt
-          curl -fL --retry 3 --retry-all-errors \
-            -H "Accept: application/octet-stream" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/853559466 \
-            -o checksum-api.txt
+            -o checksum.txt
           curl -fL --retry 3 --retry-all-errors \
             https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models \
             -o release.json
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
-          direct = Path("checksum-direct.txt").read_bytes()
-          api = Path("checksum-api.txt").read_bytes()
+          manifest = Path("checksum.txt").read_bytes()
           release = json.loads(Path("release.json").read_text())
           asset = next(a for a in release["assets"] if a["id"] == 853559466)
-          sha = lambda b: hashlib.sha256(b).hexdigest()
-          print(f"direct_bytes={len(direct)} direct_sha256={sha(direct)}")
-          print(f"api_bytes={len(api)} api_sha256={sha(api)}")
-          print(f"metadata_bytes={asset['size']} metadata_sha256={asset.get('digest')}")
-          print(f"manifest_endpoints_identical={direct == api}")
-          if direct != api:
-              raise SystemExit("Official direct URL and GitHub asset API returned different manifest bytes")
-          if not direct or direct.lstrip().startswith(b"{"):
-              raise SystemExit("GitHub asset API did not return the raw checksum manifest")
-          Path("checksum.txt").write_bytes(direct)
+          actual = hashlib.sha256(manifest).hexdigest()
+          print(f"Downloaded official manifest bytes: {len(manifest)}")
+          print(f"Downloaded official manifest SHA-256: {actual}")
+          print(f"Release API manifest bytes: {asset['size']}")
+          print(f"Release API manifest digest: {asset.get('digest')}")
+          print(f"Release API metadata matches downloaded bytes: {asset['size'] == len(manifest) and asset.get('digest') == 'sha256:' + actual}")
+          if len(manifest) != 69806 or actual != "6dff611ee8d84edca764e49c70479057d2e993d485c33d08315609602484d7f8":
+              raise SystemExit("Official checksum manifest changed; require fresh review before trusting it")
           PY
 
       - name: Extract the exact multilingual Whisper tiny checksum
@@ -73,7 +65,6 @@ jobs:
           print(f"sha256={matches[0]}")
           print(f"manifest_line={matching_lines[0]}")
           PY
-          echo "Manifest SHA-256: $(sha256sum checksum.txt | cut -d' ' -f1)"
           echo "Official archive entry: ${{ steps.checksum.outputs.manifest_line }}"
           echo "Expected archive SHA-256: ${{ steps.checksum.outputs.sha256 }}"
 
@@ -128,7 +119,7 @@ jobs:
           print(f"Manifest metadata SHA-256 matches: {asset.get('digest') == 'sha256:' + hashlib.sha256(manifest).hexdigest()}")
           print(f"Archive bytes: {len(archive)}")
           print(f"Archive SHA-256: {hashlib.sha256(archive).hexdigest()}")
-          print("Archive SHA-256 matches the downloaded official manifest entry: PASS")
+          print("Archive SHA-256 matches the official manifest entry: PASS")
           print("Required multilingual encoder, decoder and tokens: PASS")
           PY
           cat whisper-model-verification.txt
@@ -139,8 +130,6 @@ jobs:
         with:
           name: official-whisper-tiny-integrity-evidence
           path: |
-            checksum-direct.txt
-            checksum-api.txt
             checksum.txt
             release.json
             whisper-model-verification.txt
