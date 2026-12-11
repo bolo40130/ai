@@ -542,8 +542,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 output.toByteArray()
             }
-            require(bytes.size.toLong() == asset.sizeBytes) {
-                "Downloaded Whisper checksum manifest has an unexpected size"
+            if (bytes.size.toLong() != asset.sizeBytes) {
+                throw ManifestDigestMismatchException(
+                    "Downloaded Whisper checksum manifest size differs from current Release metadata"
+                )
             }
             val digest = sha256(bytes)
             if (!digest.equals(asset.sha256, ignoreCase = true)) {
@@ -846,6 +848,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             }) return true
             val messages = chain.mapNotNull { it.message }.joinToString(" ").lowercase()
             return messages.contains("http 429") ||
+                messages.contains("api rate limit exceeded") ||
                 Regex("""http 5\d\d""").containsMatchIn(messages) ||
                 messages.contains("whisper archive download was incomplete")
         }
