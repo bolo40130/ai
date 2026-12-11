@@ -1560,10 +1560,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(19).toFloat()
             }
         }
+        lateinit var sendButton: Button
+        val updateComposerAction = {
+            val hasText = input.text?.toString()?.isNotBlank() == true
+            sendButton.text = if (hasText) "↑" else ""
+            sendButton.setCompoundDrawablesWithIntrinsicBounds(
+                if (hasText) 0 else R.drawable.ic_voice_chat_minimal, 0, 0, 0
+            )
+            sendButton.contentDescription = if (hasText) "发送当前文字给 AI" else "启动语音聊天"
+            sendButton.textSize = if (hasText) 25f else 0f
+        }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
+                updateComposerAction()
                 if (suppressChatDraftPersistence) return
                 chatDraftWritePending = true
                 mainHandler.removeCallbacks(chatDraftPersistRunnable)
@@ -1598,7 +1609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dictationButton = Button(this).apply {
             text = ""
-            contentDescription = "启动连续语音聊天；长按进行语音听写"
+            contentDescription = "语音听写：点按开始或结束录音，识别文字填入输入框"
             gravity = Gravity.CENTER
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             stateListAnimator = null
@@ -1607,25 +1618,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
-            setOnClickListener { startVoiceConversationTurn() }
-            setOnLongClickListener {
-                if (!voiceConversationTurnActive) toggleSpeechDictation()
-                true
-            }
+            setOnClickListener { toggleSpeechDictation() }
         }
         inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(4)
         })
-        val sendButton = Button(this).apply {
-            text = "↑"
-            contentDescription = "发送当前文字给 AI"
-            textSize = 25f
+        sendButton = Button(this).apply {
+            text = ""
             gravity = Gravity.CENTER
             minWidth = dp(44)
             minHeight = dp(44)
-            setPadding(0, 0, 0, dp(2))
-            setOnClickListener { sendMessage() }
+            setPadding(0, 0, 0, 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF245F49.toInt())
+            }
+            stateListAnimator = null
+            elevation = 0f
+            setTextColor(android.graphics.Color.WHITE)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+            setOnClickListener {
+                if (input.text?.toString()?.isNotBlank() == true) sendMessage()
+                else startVoiceConversationTurn()
+            }
         }
+        updateComposerAction()
         inputRow.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(5)
         })
