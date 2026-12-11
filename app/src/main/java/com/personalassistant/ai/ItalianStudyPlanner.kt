@@ -55,29 +55,39 @@ object ItalianStudyPlanner {
     /** Tie daily vocabulary, expressions, grammar and role-play to the current course lesson. */
     fun withCurriculumLesson(
         plan: ItalianStudyPlanState,
-        lesson: ItalianCurriculumLesson?
+        lesson: ItalianCurriculumLesson?,
+        learnerLevel: String? = null
     ): ItalianStudyPlanState {
         if (lesson == null) return plan
         val words = lesson.vocabulary.joinToString("；")
-        val patterns = lesson.patterns.joinToString("\\n")
+        val patterns = lesson.patterns.joinToString("\n")
         val lessonLabel = "${lesson.level} 第${lesson.unit}单元《${lesson.title}》"
+        val level = learnerLevel?.let(ItalianLearningLevel::normalize)
+        val levelLabel = when (level) {
+            "A1" -> "A1 入门"
+            "A2" -> "A2 初级"
+            "B1" -> "B1 中级"
+            "B2" -> "B2 中高级"
+            else -> null
+        }
+        val levelGuidance = levelLabel?.let { "学习者当前选择的水平为 $it。请保持该难度，不要默认降为 A1；必要时可先用中文解释较难表达。" }.orEmpty()
         val tasks = plan.tasks.map { task ->
             when (task.id) {
                 "vocabulary" -> task.copy(
                     description = task.description + " 当前课程：$lessonLabel。重点词汇：$words",
-                    starterPrompt = "请把今天的词汇任务与当前课程 $lessonLabel 联动。重点词汇：$words。先检查到期词汇（如有），再解释本课词汇的中文含义、词性和自然例句，并从本课表达中选 2 个让我造句。"
+                    starterPrompt = "请把今天的词汇任务与当前课程 $lessonLabel 联动。$levelGuidance 重点词汇：$words。先检查到期词汇（如有），再解释本课词汇的中文含义、词性和自然例句，并从本课表达中选 2 个让我造句。"
                 )
                 "shadowing" -> task.copy(
                     description = task.description + " 当前课程句型：${lesson.patterns.joinToString("；")}",
-                    starterPrompt = "请根据当前课程 $lessonLabel 练习日常表达。先让我理解并使用这些句型：\\n$patterns\\n再让我自己写 2–3 句，等我回答后逐句温和修改。"
+                    starterPrompt = "请根据当前课程 $lessonLabel 练习日常表达。$levelGuidance 先让我理解并使用这些句型：\n$patterns\n再让我自己写 2–3 句符合当前水平的表达，等我回答后逐句温和修改。"
                 )
                 "grammar" -> task.copy(
                     description = task.description + " 本课语法重点：${lesson.grammarFocus}",
-                    starterPrompt = "请围绕当前课程 $lessonLabel 练习语法重点：${lesson.grammarFocus}。先用中文简洁解释，再给一个生活化例句，然后一次只出一道题，等我回答后再纠正。"
+                    starterPrompt = "请围绕当前课程 $lessonLabel 练习语法重点：${lesson.grammarFocus}。$levelGuidance 先用中文简洁解释，再给一个符合当前水平的生活化例句，然后一次只出一道题，等我回答后再纠正。"
                 )
                 "roleplay" -> task.copy(
                     description = task.description + " 场景来自当前课程：${lesson.theme}",
-                    starterPrompt = "请进行当前课程 $lessonLabel 的真实情景对话，场景：${lesson.theme}。目标：${lesson.objectives.joinToString("；")}。把本课固定句型自然融入对话，一次只说一句，等我回答后继续。"
+                    starterPrompt = "请进行当前课程 $lessonLabel 的真实情景对话，场景：${lesson.theme}。$levelGuidance 目标：${lesson.objectives.joinToString("；")}。把本课固定句型自然融入对话，一次只说一句，等我回答后继续，并按当前水平调整句长和词汇复杂度。"
                 )
                 else -> task
             }
