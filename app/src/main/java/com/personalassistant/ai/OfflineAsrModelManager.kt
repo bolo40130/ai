@@ -499,7 +499,13 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             } catch (error: Exception) {
                 lastError = error
                 if (error is ManifestDigestMismatchException ||
-                    attempt == MANIFEST_DOWNLOAD_ATTEMPTS - 1 ||
+                    error.message?.contains("HTTP 404", ignoreCase = true) == true
+                ) {
+                    throw ManifestDigestMismatchException(
+                        "Official checksum asset changed while it was being downloaded"
+                    )
+                }
+                if (attempt == MANIFEST_DOWNLOAD_ATTEMPTS - 1 ||
                     !shouldRetryTransientDownload(error)
                 ) {
                     throw error
