@@ -62,7 +62,7 @@ object ItalianStudyPlanner {
         val words = lesson.vocabulary.joinToString("；")
         val patterns = lesson.patterns.joinToString("\n")
         val lessonLabel = "${lesson.level} 第${lesson.unit}单元《${lesson.title}》"
-        val level = learnerLevel?.let(ItalianLearningLevel::normalize)
+        val level = learnerLevel?.let { ItalianLearningLevel.normalize(it) }
         val levelLabel = when (level) {
             "A1" -> "A1 入门"
             "A2" -> "A2 初级"
