@@ -7,7 +7,7 @@ This checklist separates source/build evidence from actual ROG Phone 7 runtime a
 - [x] PR #21 (memory v2) merged into `main`.
 - [x] PR #22 (resource scheduler diagnostics) merged into `main`.
 - [x] Configure both Android workflows to trigger automatically only when a PR is merged into `main` with the `release-ready` label.
-- [x] Remove `workflow_dispatch`; there is no manual rerun/dispatch entry point.
+- [x] Retain `workflow_dispatch` for explicit final validation of the frozen integration branch; ordinary pushes and PR updates do not trigger APK builds.
 - [x] Keep ordinary pushes and unlabelled/intermediate PR merges from consuming build capacity.
 - [x] Add model inventory policy tests for verification, retained Whisper data and verified-model precedence.
 - [x] Add 100-iteration AppWorkGate cancellation-versus-grant race test.
