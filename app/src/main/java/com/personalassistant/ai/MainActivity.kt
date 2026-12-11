@@ -4039,11 +4039,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // A lesson stage is considered started only after the tutor has
                         // produced a complete, non-empty answer. Failed/cancelled requests
                         // keep their draft and cannot unlock a false completion path.
-                        pendingLessonStage?.let { (lessonId, stage) ->
-                            memoryStore.startItalianLessonStage(lessonId, stage)
+                        val lessonStageStarted = pendingLessonStage?.let { (lessonId, stage) ->
+                            memoryStore.completeChatTurnAndStartItalianLessonStage(
+                                assistantContent = complete,
+                                expectedUserMessage = message,
+                                lessonId = lessonId,
+                                stage = stage
+                            )
+                        } ?: run {
+                            memoryStore.completeChatTurn(complete, message)
+                            false
                         }
-                        memoryStore.completeChatTurn(complete, message)
-                        ItalianLearningCapture.extract(complete).count { candidate ->
+                        val captured = ItalianLearningCapture.extract(complete).count { candidate ->
                             memoryStore.addVocabulary(
                                 italian = candidate.italian,
                                 chinese = candidate.chinese,
@@ -4053,14 +4060,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 partOfSpeech = candidate.partOfSpeech
                             )
                         }
+                        lessonStageStarted to captured
                     },
-                    onSuccess = { captured ->
+                    onSuccess = { (lessonStageStarted, captured) ->
                         if (pendingLessonStage != null) {
                             lessonSessionPrefs.edit().clear().apply()
                             val stage = pendingLessonStage.second
                             runOnUiThread {
                                 if (!activityDestroyed) {
-                                    engineStatus.text = "AI 已完成“${stage.title}”教学回复，并记录了学习开始；环节完成仍需你确认。"
+                                    engineStatus.text = if (lessonStageStarted) {
+                                        "AI 已完成“${stage.title}”教学回复，并记录了学习开始；环节完成仍需你确认。"
+                                    } else {
+                                        "AI 回复已保存，但课程环节状态未能确认；请返回课程页检查前置进度。"
+                                    }
                                 }
                             }
                         }
