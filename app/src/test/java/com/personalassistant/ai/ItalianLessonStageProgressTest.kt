@@ -29,6 +29,18 @@ class ItalianLessonStageProgressTest {
     }
 
     @Test
+    fun openingAnEligibleStageDoesNotCountAsStartedOrCompletable() {
+        val first = stages.first()
+        assertTrue(ItalianLessonStageProgress.canStart(emptySet(), first))
+        val completedBeforeTutorReply = ItalianLessonStageProgress.complete(
+            completed = emptySet(),
+            started = emptySet(),
+            stage = first
+        )
+        assertTrue(completedBeforeTutorReply.isEmpty())
+    }
+
+    @Test
     fun completingStartedStageUnlocksExactlyTheNextStage() {
         val first = stages.first()
         val completed = ItalianLessonStageProgress.complete(
