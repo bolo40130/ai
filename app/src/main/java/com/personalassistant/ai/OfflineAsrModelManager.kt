@@ -878,7 +878,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 require(item.optString("state", "uploaded") == "uploaded") {
                     "GitHub Release asset $name is not fully uploaded"
                 }
-                val digest = (item.opt("digest")?.toString() ?: "").removePrefix("sha256:")
+                val rawDigest = item.opt("digest")
+                val digest = if (rawDigest == null || rawDigest == JSONObject.NULL) ""
+                    else rawDigest.toString().removePrefix("sha256:")
                 val size = item.optLong("size", -1L)
                 val downloadUrl = item.optString("browser_download_url", "")
                 if (name == CHECKSUM_ASSET_NAME) {
