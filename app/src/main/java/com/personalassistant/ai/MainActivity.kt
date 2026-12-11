@@ -8747,7 +8747,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             systemSpeechPermissionPending = true
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), SYSTEM_SPEECH_PERMISSION_REQUEST)
+            try {
+                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), SYSTEM_SPEECH_PERMISSION_REQUEST)
+            } catch (error: Exception) {
+                systemSpeechPermissionPending = false
+                engineStatus.text = error.message ?: "无法请求麦克风权限，请检查应用权限设置后重试。"
+            }
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
