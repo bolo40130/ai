@@ -6541,16 +6541,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 8)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         val query = EditText(this).apply {
             hint = "输入意大利语或中文释义（可省略重音符号）"
             setSingleLine(true)
-            textSize = 16f
+            textSize = 15f
+            minHeight = dp(48)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setHintTextColor(AppDesignSystem.Colors.textMuted.toInt())
         }
         val clearQuery = Button(this).apply {
             text = "清除"
             contentDescription = "清除词汇搜索内容"
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = false)
             setOnClickListener {
                 query.text.clear()
                 query.requestFocus()
@@ -6572,7 +6581,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val results = android.widget.ListView(this).apply {
-            dividerHeight = 1
+            dividerHeight = dp(1)
+            divider = android.graphics.drawable.ColorDrawable(AppDesignSystem.Colors.border.toInt())
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+            selector = android.graphics.drawable.ColorDrawable(AppDesignSystem.Colors.accentSoft.toInt())
         }
         val matches = mutableListOf<VocabularyCard>()
         val adapter = android.widget.ArrayAdapter<String>(
@@ -6615,11 +6627,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT,
             (360 * resources.displayMetrics.density).toInt()
         ))
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("搜索词汇 · ${cards.size} 个词条")
             .setView(layout)
             .setNegativeButton("关闭", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
     }
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
