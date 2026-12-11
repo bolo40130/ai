@@ -1117,29 +1117,46 @@ class LocalMemoryStoreInstrumentedTest {
     }
 
     @Test
-    fun dailyPlanAndCurriculumStageProgressRemainIndependentAcrossReloads() {
+    fun dailyPlanStageProgressAndQuizMasteryRemainIndependentAcrossReloads() {
         val now = System.currentTimeMillis()
-        val lessonId = ItalianCurriculum.lessons.first().id
+        val lesson = ItalianCurriculum.lessons.first()
+        val lessonId = lesson.id
         val stage = ItalianLessonStage.values().first()
 
-        // Completing a curriculum stage must not silently complete a daily-plan task.
+        // Completing a curriculum stage must not silently complete a daily-plan task or quiz.
         assertEquals(setOf(stage), store.startItalianLessonStage(lessonId, stage))
         assertEquals(setOf(stage), store.completeItalianLessonStage(lessonId, stage))
         assertEquals(0, store.italianStudyPlan(now).completedTasks)
+        assertTrue(store.italianCourseProgress().isEmpty())
 
-        // Completing a daily task must not alter curriculum stage progress.
+        // Completing a daily task must not alter curriculum stage progress or quiz mastery.
         val initialPlan = store.italianStudyPlan(now)
         store.completeItalianStudyTask(initialPlan.tasks.first().id, now)
         assertEquals(1, store.italianStudyPlan(now).completedTasks)
         assertEquals(setOf(stage), store.italianLessonStageProgress(lessonId))
+        assertTrue(store.italianCourseProgress().isEmpty())
 
-        // Finish the remaining daily tasks, then verify both independent records survive reload.
+        // A passed unit quiz updates mastery only; it must not complete the other two domains.
+        val passedQuiz = store.recordItalianCourseAttempt(
+            lessonId, lesson.questions.size, lesson.questions.size, now + 1L
+        )!!
+        assertTrue(passedQuiz.mastered)
+        assertEquals(setOf(stage), store.italianLessonStageProgress(lessonId))
+        assertEquals(1, store.italianStudyPlan(now).completedTasks)
+
+        // Finish the remaining daily tasks and verify repeated completion is idempotent.
         initialPlan.tasks.drop(1).forEach { task ->
             store.completeItalianStudyTask(task.id, now)
         }
+        val repeatedCompletion = store.completeItalianStudyTask(initialPlan.tasks.first().id, now)
+        assertTrue(repeatedCompletion.isComplete)
+        assertEquals(1, repeatedCompletion.totalCompletedDays)
+
+        // All three independently persisted records must survive a fresh store instance.
         val reopened = LocalMemoryStore(context)
         assertTrue(reopened.italianStudyPlan(now).isComplete)
         assertEquals(setOf(stage), reopened.italianLessonStageProgress(lessonId))
+        assertTrue(reopened.italianCourseProgress().getValue(lessonId).mastered)
     }
 
     @Test
