@@ -6924,26 +6924,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this@MainActivity)
+            elevation = dp(2).toFloat()
         }
         hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text(title, 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text(subtitle, 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text(subtitle, AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.accentSoft.toInt()))
         content.addView(hero)
+        if (cards.isNotEmpty()) {
+            val progressPanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                )
+            }
+            progressPanel.addView(text("复习队列", AppDesignSystem.Typography.sectionTitleSp,
+                AppDesignSystem.Colors.textPrimary.toInt(), true))
+            progressPanel.addView(text("共 ${cards.size} 个词条 · 点击任意词条可从该处开始练习",
+                AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            progressPanel.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = cards.size
+                progress = 0
+                progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)))
+            content.addView(progressPanel, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) })
+        }
         if (cards.isEmpty()) {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(17), dp(18), dp(17), dp(18))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                setPadding(dp(18), dp(19), dp(18), dp(19))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                )
             }
             empty.addView(text("✓", 25f, AppDesignSystem.Colors.accent.toInt(), true))
             empty.addView(text(emptyMessage, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
@@ -6964,6 +6986,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
                         AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
                     )
+                    elevation = dp(1).toFloat()
                     isClickable = true
                     isFocusable = true
                     minimumHeight = dp(48)
@@ -6980,12 +7003,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                row.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true),
+                row.addView(text(card.italian, AppDesignSystem.Typography.sectionTitleSp,
+                    AppDesignSystem.Colors.accent.toInt(), true),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(text("练习 ›", 11f, AppDesignSystem.Colors.textSecondary.toInt(), true))
+                val levelLabel = VocabularyLevel.values().firstOrNull { it.name == card.level }?.label ?: card.level
+                val categoryLabel = VocabularyCategory.values().firstOrNull { it.name == card.category }?.label ?: card.category
+                row.addView(text("$levelLabel  ·  练习 ›", AppDesignSystem.Typography.captionSp,
+                    AppDesignSystem.Colors.textSecondary.toInt(), true))
                 item.addView(row)
-                item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
-                    setPadding(0, dp(4), 0, 0)
+                item.addView(text(card.chinese, AppDesignSystem.Typography.bodySmallSp,
+                    AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                    setPadding(0, dp(5), 0, 0)
+                })
+                val meta = listOf(categoryLabel, if (card.intervalDays > 0) "间隔 ${card.intervalDays} 天" else "新词")
+                    .joinToString("  ·  ")
+                item.addView(text(meta, AppDesignSystem.Typography.captionSp,
+                    AppDesignSystem.Colors.textMuted.toInt()).apply {
+                    setPadding(0, dp(5), 0, 0)
                 })
                 if (card.mistakeActive || card.lapses > 0) {
                     item.addView(text("累计答错 ${card.lapses} 次", 11f, AppDesignSystem.Colors.danger.toInt()).apply {
