@@ -7073,6 +7073,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -7178,6 +7184,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("检查答案", null)
             .create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                AppDesignSystem.styleToolButton(this@MainActivity, it, primary = true)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+                AppDesignSystem.styleToolButton(this@MainActivity, it, primary = false)
+            }
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             var submitted = false
             var reviewSaved = false
@@ -7251,6 +7263,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     private fun showVocabularySenseQuizResult(
@@ -7258,14 +7274,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         correct: Int,
         catalog: List<VocabularyCard>
     ) {
-        AlertDialog.Builder(this)
+        val dp = { value: Int -> (value * resources.displayMetrics.density).toInt() }
+        val dialog = AlertDialog.Builder(this)
             .setTitle("义项理解练习完成")
             .setMessage("本组共 ${cards.size} 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
             .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
             .setNegativeButton("再练一次") { _, _ ->
                 showVocabularySenseQuiz(cards, 0, 0, catalog)
             }
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
