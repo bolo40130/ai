@@ -5397,6 +5397,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runMemoryTask(
                         operation = {
                             val added = memoryStore.ensureLessonVocabulary(lesson)
+                            val startedStages = memoryStore.startItalianLessonStage(lesson.id, stage)
+                            check(stage in startedStages) {
+                                "请先完成前面的教学环节，再进入当前环节。"
+                            }
                             Triple(
                                 added,
                                 memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
