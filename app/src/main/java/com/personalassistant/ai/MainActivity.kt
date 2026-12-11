@@ -800,7 +800,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "STRUMENTI  ·  工具"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFFD8EDE2.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         toolsHero.addView(TextView(this).apply {
             text = "模型与工具中心"
@@ -812,7 +812,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsHero.addView(TextView(this).apply {
             text = "管理离线模型、语音功能、隐私和设备运行状态。"
             textSize = 13f
-            setTextColor(0xFFE4F1EA.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
@@ -841,7 +841,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setColor(if (selected) AppDesignSystem.Colors.surfaceSelected else android.graphics.Color.TRANSPARENT)
                     cornerRadius = dp(13).toFloat()
                 }
-                tab.setTextColor(if (selected) AppDesignSystem.Colors.accentStrong else 0xFF718078.toInt())
+                tab.setTextColor(if (selected) AppDesignSystem.Colors.accentStrong else AppDesignSystem.Colors.textSecondary.toInt())
                 tab.typeface = android.graphics.Typeface.create(
                     "sans-serif-medium", android.graphics.Typeface.NORMAL
                 )
@@ -997,13 +997,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "本地模型"
             textSize = 16f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1021,13 +1021,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "联网 AI（免费额度优先）"
             textSize = 16f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1116,7 +1116,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "AI 意大利语教师 · DeepSeek"
             textSize = 16f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(8))
         })
@@ -1157,22 +1157,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFFE4E9E5.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
         }
         asrCard.addView(TextView(this).apply {
             text = "VOICE INPUT  ·  LOCAL ONLY"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFF6D8A79.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         asrCard.addView(TextView(this).apply {
             text = "离线语音识别"
             textSize = 19f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
             setPadding(0, dp(4), 0, dp(1))
         })
@@ -1183,7 +1183,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         asrStatus = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFF476454.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             text = if (asrModelManager.isInstalled()) "模型已安装并校验，录音只在本机处理。" else "首次使用需下载约 116 MB；安装后支持断网识别。"
             setPadding(0, dp(9), 0, dp(9))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -1201,8 +1201,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             progress = 0
             isIndeterminate = false
             visibility = View.GONE
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF527A65.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EEE9.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
             contentDescription = "离线语音模型下载进度"
         }
         asrCard.addView(asrProgressBar, LinearLayout.LayoutParams(
@@ -1212,16 +1212,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrModeButton = Button(this).apply {
             text = asrModeLabel(asrMode)
             isAllCaps = false
-            setTextColor(0xFF245B45.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt())
             setOnClickListener { chooseAsrMode() }
         }
         asrControls.addView(asrModeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
         asrDownloadButton = Button(this).apply {
             text = when { asrModelManager.isInstalled() -> "模型已安装"; asrModelManager.hasPendingArchive() -> "继续下载"; else -> "下载模型" }
             isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
+            setTextColor(AppDesignSystem.Colors.surface.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
             setOnClickListener { installOfflineAsrModel() }
         }
         asrControls.addView(asrDownloadButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
@@ -1251,7 +1251,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         asrCard.addView(asrCancelButton.apply {
             isAllCaps = false
-            setTextColor(0xFF9B3F35.toInt())
+            setTextColor(AppDesignSystem.Colors.danger.toInt())
             backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCEBE8.toInt())
         })
         toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -1341,13 +1341,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsContent.addView(TextView(this).apply {
             text = "记忆与数据"
             textSize = 16f
-            setTextColor(0xFF244B39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1428,9 +1428,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(13), dp(15), dp(14))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
+                    setColor(AppDesignSystem.Colors.surface.toInt())
                     cornerRadius = dp(19).toFloat()
-                    setStroke(dp(1), 0xFFE0EAE3.toInt())
+                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                 }
                 elevation = dp(1).toFloat()
             }
@@ -1453,7 +1453,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (isSectionTitle) {
                 startToolCard()
                 (child as TextView).apply {
-                    setTextColor(0xFF1E293B.toInt())
+                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                     textSize = 16f
                     typeface = android.graphics.Typeface.create(
                         "sans-serif-medium", android.graphics.Typeface.NORMAL
@@ -1466,14 +1466,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (child is CheckBox) {
                 child.apply {
                     textSize = 13f
-                    setTextColor(0xFF40564A.toInt())
+                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                     setPadding(dp(3), dp(8), dp(3), dp(8))
                     buttonTintList = android.content.res.ColorStateList(
                         arrayOf(
                             intArrayOf(android.R.attr.state_checked),
                             intArrayOf()
                         ),
-                        intArrayOf(0xFF28644F.toInt(), 0xFF9AA99F.toInt())
+                        intArrayOf(AppDesignSystem.Colors.accentStrong.toInt(), AppDesignSystem.Colors.border.toInt())
                     )
                     minHeight = dp(48)
                 }
@@ -1515,7 +1515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(7))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.composerDp, 0xFFFAFCFA.toInt(), 0xFFE8EFE9.toInt()
+                this@MainActivity, AppDesignSystem.Radius.composerDp, AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
             elevation = dp(1).toFloat()
             clipToPadding = false
@@ -1544,11 +1544,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isVerticalScrollBarEnabled = true
             textSize = 16f
-            setTextColor(0xFF202123.toInt())
-            setHintTextColor(0xFF8A8A8A.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setHintTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(13), dp(11), dp(13), dp(11))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.cardDp, 0xFFF1F5F2.toInt()
+                this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.canvas.toInt()
             )
         }
         lateinit var sendButton: Button
@@ -1626,7 +1626,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 0, 0, 0)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xFF245F49.toInt())
+                setColor(AppDesignSystem.Colors.accentStrong.toInt())
             }
             stateListAnimator = null
             elevation = 0f
@@ -1672,10 +1672,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "◉ 语音聊天"
             isAllCaps = false
             textSize = 13f
-            setTextColor(0xFF315F4B.toInt())
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             setPadding(dp(14), dp(9), dp(14), dp(9))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEAF2EC.toInt())
+                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
                 cornerRadius = dp(16).toFloat()
             }
             elevation = 0f
@@ -1688,10 +1688,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "结束语音"
             isAllCaps = false
             textSize = 13f
-            setTextColor(0xFF64756B.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(10), dp(9), dp(10), dp(9))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF0F3F0.toInt())
+                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
                 cornerRadius = dp(16).toFloat()
             }
             elevation = 0f
@@ -1710,9 +1710,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             contentDescription = "待发送图片预览"
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF7FAF8.toInt())
+                setColor(AppDesignSystem.Colors.surfaceSoft.toInt())
                 cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), 0xFFDCE8E0.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
             clipToOutline = true
         }
@@ -1759,22 +1759,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 view.minHeight = dp(44)
                 view.setPadding(dp(14), dp(8), dp(14), dp(8))
                 view.setTextColor(when {
-                    isPrimary -> 0xFFFFFFFF.toInt()
-                    isDestructive -> 0xFF9B3D36.toInt()
-                    else -> 0xFF34463D.toInt()
+                    isPrimary -> AppDesignSystem.Colors.surface.toInt()
+                    isDestructive -> AppDesignSystem.Colors.danger.toInt()
+                    else -> AppDesignSystem.Colors.textPrimary.toInt()
                 })
                 view.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(when {
-                        isPrimary -> 0xFF28644F.toInt()
+                        isPrimary -> AppDesignSystem.Colors.accentStrong.toInt()
                         isDestructive -> 0xFFFFF0ED.toInt()
                         isStop -> 0xFFF7F1E9.toInt()
-                        else -> 0xFFF7F9F6.toInt()
+                        else -> AppDesignSystem.Colors.surfaceSoft.toInt()
                     })
                     cornerRadius = dp(15).toFloat()
                     if (!isPrimary) setStroke(dp(1), when {
                         isDestructive -> 0xFFF0D7D1.toInt()
                         isStop -> 0xFFECE1D2.toInt()
-                        else -> 0xFFE1E9E0.toInt()
+                        else -> AppDesignSystem.Colors.surfaceMuted.toInt()
                     })
                 }
                 view.elevation = if (isPrimary) dp(1).toFloat() else 0f
@@ -1787,13 +1787,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Keep the composer controls visually distinct: attachment and dictation
         // are quiet icon actions, Send is primary, and continuous voice is separate.
         attachmentButton.apply {
-            setTextColor(0xFF527064.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             stateListAnimator = null
             elevation = 0f
         }
         dictationButton.apply {
-            setTextColor(0xFF527064.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             stateListAnimator = null
             elevation = 0f
@@ -1803,16 +1803,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(android.graphics.Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xFF245F49.toInt())
+                setColor(AppDesignSystem.Colors.accentStrong.toInt())
             }
             stateListAnimator = null
             elevation = 0f
         }
         speechInputButton.apply {
             textSize = 13f
-            setTextColor(0xFF496B5B.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFF0F5F1.toInt())
+                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
                 cornerRadius = dp(18).toFloat()
             }
         }
@@ -9029,26 +9029,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(17), dp(17), dp(17), dp(17))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(21).toFloat() }
         }
         header.addView(TextView(this).apply {
             text = "MODEL LIBRARY  ·  离线模型"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(0xFFD8EDE2.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         header.addView(TextView(this).apply {
             text = "模型管理"
             textSize = 22f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(AppDesignSystem.Colors.surface.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
             setPadding(0, dp(6), 0, dp(4))
         })
         header.addView(TextView(this).apply {
             text = "可用空间  ${available} MB  ·  点击模型查看下载或删除操作"
             textSize = 12f
-            setTextColor(0xFFE4F1EA.toInt())
+            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         panel.addView(header)
         var modelManagementDialog: AlertDialog? = null
@@ -9057,9 +9057,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(13), dp(15), dp(13))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
+                    setColor(AppDesignSystem.Colors.surface.toInt())
                     cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), 0xFFDDE9E1.toInt())
+                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
                 }
                 elevation = dp(1).toFloat()
                 isClickable = true
@@ -9072,22 +9072,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             titleRow.addView(TextView(this).apply {
                 text = name
                 textSize = 14f
-                setTextColor(0xFF244B39.toInt())
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val status = labels[index].substringAfter(" · ").substringBefore(" · ")
             val statusColor = when {
-                status == "已校验" -> 0xFF246A51.toInt()
+                status == "已校验" -> AppDesignSystem.Colors.accent.toInt()
                 status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
                     0xFF8A5A12.toInt()
-                status == "未安装" -> 0xFF718078.toInt()
-                else -> 0xFF9A4B3D.toInt()
+                status == "未安装" -> AppDesignSystem.Colors.textSecondary.toInt()
+                else -> AppDesignSystem.Colors.danger.toInt()
             }
             val statusBackground = when {
-                status == "已校验" -> 0xFFE4F0E8.toInt()
+                status == "已校验" -> AppDesignSystem.Colors.accentSoft.toInt()
                 status == "下载 / 安装中" || status == "校验中" || status.contains("可继续") ->
                     0xFFFFF1D6.toInt()
-                status == "未安装" -> 0xFFEDF1EE.toInt()
+                status == "未安装" -> AppDesignSystem.Colors.surfaceMuted.toInt()
                 else -> 0xFFFCEBE8.toInt()
             }
             titleRow.addView(TextView(this).apply {
@@ -9114,7 +9114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else if (file.exists()) "已安装文件 · 点按可管理  ›"
                     else "尚未安装 · 点按查看  ›"
                 textSize = 11f
-                setTextColor(0xFF47705A.toInt())
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(5), 0, 0)
             })
             card.setOnClickListener {
@@ -9522,13 +9522,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFCFEFD.toInt())
+                setColor(AppDesignSystem.Colors.surfaceSoft.toInt())
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFFE1EAE5.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
             elevation = dp(2).toFloat()
         }
-        fun label(value: String, size: Float = 13f, color: Int = 0xFF64748B.toInt()) =
+        fun label(value: String, size: Float = 13f, color: Int = AppDesignSystem.Colors.textSecondary.toInt()) =
             TextView(this).apply {
                 text = value
                 textSize = size
@@ -9536,7 +9536,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         fun valueText(size: Float = 22f) = TextView(this).apply {
             textSize = size
-            setTextColor(0xFF1F2937.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         }
         fun addGap(parent: LinearLayout, height: Int = 10) {
@@ -9552,26 +9552,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(19), dp(19), dp(19), dp(18))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF246A51.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accent.toInt())
             ).apply { cornerRadius = dp(23).toFloat() }
             elevation = dp(3).toFloat()
         }
-        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, 0xFFD4E9DE.toInt()).apply {
+        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             letterSpacing = 0.08f
         })
         hero.addView(TextView(this).apply {
             text = "设备性能与模型管理"
             textSize = 23f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(AppDesignSystem.Colors.surface.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setPadding(0, dp(7), 0, dp(5))
         })
-        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, 0xFFE0EEE7.toInt()))
+        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         root.addView(hero)
         addGap(root, 16)
 
-        root.addView(label("实时状态", 14f, 0xFF315B49.toInt()).apply {
+        root.addView(label("实时状态", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         addGap(root, 8)
@@ -9581,7 +9581,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         memoryCard.addView(memoryValue)
         val memoryDetail = label("")
         memoryCard.addView(memoryDetail)
-        val advanced = label("高级信息：查看应用自身内存占用", 12f, 0xFF28644F.toInt()).apply {
+        val advanced = label("高级信息：查看应用自身内存占用", 12f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             setPadding(0, dp(9), 0, 0)
         }
         val advancedDetail = label("", 12f)
@@ -9612,7 +9612,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(metricsRow)
 
         addGap(root, 16)
-        root.addView(label("模型驻留", 14f, 0xFF315B49.toInt()).apply {
+        root.addView(label("模型驻留", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         addGap(root, 8)
@@ -9623,8 +9623,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(7), 0, dp(7))
             }
-            val title = label(name, 14f, 0xFF334155.toInt())
-            val state = label("读取中", 13f, 0xFF64748B.toInt()).apply {
+            val title = label(name, 14f, AppDesignSystem.Colors.textPrimary.toInt())
+            val state = label("读取中", 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                 gravity = Gravity.END
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }
@@ -9638,13 +9638,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(modelCard)
 
         addGap(root, 16)
-        root.addView(label("测试结果与运行建议", 14f, 0xFF315B49.toInt()).apply {
+        root.addView(label("测试结果与运行建议", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         addGap(root, 8)
         val reportCard = card()
-        val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, 0xFF334155.toInt())
-        val reportMeta = label("", 11f, 0xFF64748B.toInt()).apply {
+        val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, AppDesignSystem.Colors.textPrimary.toInt())
+        val reportMeta = label("", 11f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
             setPadding(0, dp(9), 0, 0)
         }
         reportCard.addView(report)
@@ -9659,8 +9659,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
             isEnabled = !modelPerformanceTestInProgress
             isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF246A51.toInt())
+            setTextColor(AppDesignSystem.Colors.surface.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
             minHeight = dp(48)
         }
         val cancelButton = Button(this).apply {
@@ -9673,8 +9673,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val refreshButton = Button(this).apply {
             text = "刷新"
             isAllCaps = false
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE4EFE9.toInt())
-            setTextColor(0xFF245B45.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt())
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
         }
         buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
         buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
@@ -9699,17 +9699,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             advancedDetail.text = "应用自身内存占用：约 %.0f MB（PSS）".format(Locale.ROOT, snapshot.processPssMb.toDouble())
             thermalValue.text = ModelPerformanceAdvisor.thermalLabel(snapshot.thermalStatus)
             thermalValue.setTextColor(when {
-                snapshot.thermalStatus < 0 -> 0xFF64748B.toInt()
+                snapshot.thermalStatus < 0 -> AppDesignSystem.Colors.textSecondary.toInt()
                 snapshot.thermalStatus >= ModelPerformanceAdvisor.THERMAL_SEVERE -> 0xFFB42318.toInt()
                 snapshot.thermalStatus == ModelPerformanceAdvisor.THERMAL_MODERATE -> 0xFFB45309.toInt()
                 else -> 0xFF18794E.toInt()
             })
             chatValue.text = if (snapshot.chatResident) "已驻留" else "未加载"
-            chatValue.setTextColor(if (snapshot.chatResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            chatValue.setTextColor(if (snapshot.chatResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
             asrRow.second.text = if (snapshot.asrResident) "● 已驻留" else "○ 未加载"
-            asrRow.second.setTextColor(if (snapshot.asrResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            asrRow.second.setTextColor(if (snapshot.asrResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
             ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
-            ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else 0xFF64748B.toInt())
+            ttsRow.second.setTextColor(if (snapshot.ttsResident) 0xFF18794E.toInt() else AppDesignSystem.Colors.textSecondary.toInt())
             report.text = lastModelPerformanceReport
                 ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
             reportMeta.text = if (lastModelPerformanceAt > 0L) {
