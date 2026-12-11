@@ -3426,7 +3426,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Keep the current attachment alive until the replacement has been fully
         // decoded, orientation-corrected and compressed. A failed picker/camera
         // result must never destroy the learner's previous image.
+        if (tutorImageEditing) return
         val previousImage = pendingTutorImage
+        tutorImageEditing = true
         invalidateTutorOcrState()
         tutorImageButton.isEnabled = false
         tutorImageButton.text = if (previousImage != null) "正在处理替换图片…" else "正在处理图片…"
@@ -3499,6 +3501,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         pendingTutorImage = prepared
                         previousImage?.clear()
+                        tutorImageEditing = false
                         invalidateTutorOcrState()
                         runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
@@ -3511,6 +3514,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (error: Exception) {
                     runOnUiThread {
                         if (!activityDestroyed) {
+                            tutorImageEditing = false
                             val retainedImage = pendingTutorImage
                             tutorImageButton.isEnabled = true
                             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
@@ -3535,6 +3539,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             sourceFileToDelete?.delete()
+            tutorImageEditing = false
             val retainedImage = pendingTutorImage
             tutorImageButton.isEnabled = true
             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
