@@ -5422,6 +5422,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 .putString("stage", stage.name)
                                 .putString("pending_prompt", prompt)
                                 .apply()
+                            sessionDialog.dismiss()
                             navigateToChatTab()
                             input.setText(prompt)
                             input.setSelection(input.text.length)
