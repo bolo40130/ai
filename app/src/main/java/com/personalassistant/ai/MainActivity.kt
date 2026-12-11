@@ -7022,7 +7022,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 submitted = true
                 pendingGrade = grade
                 feedback.text = when {
-                    revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
+                    revealed -> "已查看答案，本题按未掌握处理，已加入错词本，10 分钟后重新练习。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
                     isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
                     else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}\n${card.example}"
                 }
