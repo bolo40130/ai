@@ -6444,46 +6444,72 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularySearch(cards: List<VocabularyCard>) {
         fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-        val layout = LinearLayout(this).apply {
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 8)
+            setPadding(dp(16), dp(15), dp(16), dp(14))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(15), dp(17), dp(15))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
+            ).apply { cornerRadius = dp(19).toFloat() }
+        }
+        hero.addView(text("VOCABULARY  ·  SEARCH", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text("查找你的意大利语词汇", 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        hero.addView(text("支持意大利语和中文释义搜索", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        content.addView(hero)
         val query = EditText(this).apply {
-            hint = "输入意大利语单词或中文释义"
+            hint = "输入单词或中文释义"
             setSingleLine(true)
-            textSize = 16f
+            textSize = 15f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setHintTextColor(AppDesignSystem.Colors.textMuted.toInt())
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = surface()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         }
-        val clearQuery = Button(this).apply {
+        val clearQuery = TextView(this).apply {
             text = "清除"
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.accent.toInt())
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
             contentDescription = "清除词汇搜索内容"
             setOnClickListener {
                 query.text.clear()
                 query.requestFocus()
             }
         }
-        val queryRow = LinearLayout(this).apply {
+        val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(clearQuery, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            addView(query, LinearLayout.LayoutParams(0, dp(50), 1f))
+            addView(clearQuery, LinearLayout.LayoutParams(dp(54), dp(50)))
         }
-        val resultStatus = TextView(this).apply {
-            text = "输入意大利语单词或中文释义开始搜索"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(0, dp(8), 0, dp(6))
+        val status = text("输入关键词开始搜索 · 共 ${cards.size} 个词条", 12f,
+            AppDesignSystem.Colors.textSecondary.toInt()).apply {
+            setPadding(dp(2), dp(12), dp(2), dp(8))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        val results = android.widget.ListView(this).apply {
-            dividerHeight = 1
-        }
+        val resultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val matches = mutableListOf<VocabularyCard>()
-        val adapter = android.widget.ArrayAdapter<String>(
-            this, android.R.layout.simple_list_item_1, mutableListOf()
-        )
-        results.adapter = adapter
         fun refreshResults(value: String) {
             val needle = VocabularyAnswer.normalize(value)
             matches.clear()
@@ -6495,13 +6521,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }.sortedWith(compareBy<VocabularyCard> { !it.isCatalogEntry }.thenBy { it.frequencyRank })
                     .take(100)
             )
-            adapter.clear()
-            matches.forEach { adapter.add("${it.level} · ${it.italian} — ${it.chinese}") }
-            adapter.notifyDataSetChanged()
-            resultStatus.text = when {
-                needle.isBlank() -> "输入意大利语单词或中文释义开始搜索"
-                matches.isEmpty() -> "没有找到匹配词条。可以尝试更短的单词或中文关键词。"
-                else -> "找到 ${matches.size} 个词条，点击任意词条查看释义和例句"
+            resultList.removeAllViews()
+            matches.forEach { card ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = surface()
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "${card.italian}，${card.chinese}，查看词汇详情"
+                    setOnClickListener { showVocabularyRecall(card) }
+                }
+                val top = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                top.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                top.addView(text(card.level, 10f, AppDesignSystem.Colors.textSecondary.toInt(), true))
+                item.addView(top)
+                item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textPrimary.toInt()).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+                if (card.partOfSpeech.isNotBlank()) {
+                    item.addView(text(card.partOfSpeech, 11f, AppDesignSystem.Colors.textMuted.toInt()).apply {
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                }
+                resultList.addView(item, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+            }
+            status.text = when {
+                needle.isBlank() -> "输入关键词开始搜索 · 共 ${cards.size} 个词条"
+                matches.isEmpty() -> "没有找到匹配词条，试试更短的关键词。"
+                else -> "找到 ${matches.size} 个词条 · 点按查看回忆练习"
+            }
+            if (needle.isNotBlank() && matches.isEmpty()) {
+                resultList.addView(text("没有匹配结果", 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(28), 0, dp(28))
+                })
             }
         }
         query.addTextChangedListener(object : android.text.TextWatcher {
@@ -6511,20 +6571,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
-        results.setOnItemClickListener { _, _, position, _ ->
-            matches.getOrNull(position)?.let { showVocabularyRecall(it) }
-        }
-        layout.addView(queryRow)
-        layout.addView(resultStatus)
-        layout.addView(results, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            (360 * resources.displayMetrics.density).toInt()
-        ))
-        AlertDialog.Builder(this)
-            .setTitle("搜索词汇 · ${cards.size} 个词条")
-            .setView(layout)
+        content.addView(searchRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(13) })
+        content.addView(status)
+        content.addView(resultList)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
             .setNegativeButton("关闭", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun showVocabularyCategories(cards: List<VocabularyCard>, level: String) {
@@ -6717,31 +6778,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(19), dp(18), dp(19), dp(18))
+            setPadding(dp(17), dp(16), dp(17), dp(18))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
-        val wordCard = LinearLayout(this).apply {
+        val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-            }
+            setPadding(dp(19), dp(18), dp(19), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
+            ).apply { cornerRadius = dp(21).toFloat() }
         }
-        wordCard.addView(text(card.italian, 25f, AppDesignSystem.Colors.accent.toInt(), true))
-        wordCard.addView(text(card.chinese, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
-            setPadding(0, dp(7), 0, dp(13))
+        hero.addView(text("ITALIANO  ·  ${card.level}  ·  ${index + 1}/${cards.size}", 10f,
+            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text(card.italian, 27f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            setPadding(0, dp(7), 0, dp(4))
         })
-        wordCard.addView(text("词性", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted, true))
-        wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
-            setPadding(0, dp(3), 0, dp(12))
-        })
-        wordCard.addView(text("例句 · ESEMPIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted, true))
-        wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, AppDesignSystem.Colors.textPrimary.toInt()).apply {
-            setPadding(0, dp(5), 0, 0)
-        })
-        content.addView(wordCard)
+        hero.addView(text(card.chinese, 16f, AppDesignSystem.Colors.accentSoft.toInt(), true))
+        content.addView(hero)
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+        }
+        info.addView(text("词性 · PART OF SPEECH", 10f, AppDesignSystem.Colors.textMuted.toInt(), true))
+        info.addView(text(card.partOfSpeech.ifBlank { "暂未标注" }, 14f,
+            AppDesignSystem.Colors.textPrimary.toInt(), true).apply { setPadding(0, dp(5), 0, dp(13)) })
+        info.addView(text("例句 · ESEMPIO", 10f, AppDesignSystem.Colors.textMuted.toInt(), true))
+        info.addView(text(card.example.ifBlank { "这条词汇暂时没有收录例句。" }, 14f,
+            AppDesignSystem.Colors.textPrimary.toInt()).apply { setPadding(0, dp(6), 0, 0) })
+        content.addView(info, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(11) })
+        content.addView(text(
+            "学习建议：先尝试回忆中文意思，再查看答案。需要看答案时会按未掌握处理，并加入短期复习。",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()
+        ).apply { setPadding(dp(3), dp(12), dp(3), dp(3)) })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this).setView(scroll)
             .setPositiveButton("开始练习") { _, _ -> showVocabularyQuiz(cards, index, 0) }
@@ -6752,9 +6827,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .create()
         dialog.show()
         dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            (resources.displayMetrics.widthPixels - dp(30)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.76f).toInt()
         )
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun showVocabularyQueue(title: String, subtitle: String, cards: List<VocabularyCard>,
