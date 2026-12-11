@@ -21,8 +21,13 @@ class VocabularyAnswerTest {
 
 
     @Test
-    fun revealedAnswerDoesNotBecomeCorrectOrIncorrectReview() {
-        assertEquals(null, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+    fun revealedAnswerIsAlwaysMarkedForAnotherReviewEvenWhenTheFieldMatches() {
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("scuola", "scuola", revealed = true))
+    }
+
+    @Test
+    fun revealedAnswerIsStillAgainWhenTheAnswerFieldIsBlank() {
+        assertEquals(VocabularyGrade.AGAIN, VocabularyAnswer.grade("", "scuola", revealed = true))
     }
 
     @Test
