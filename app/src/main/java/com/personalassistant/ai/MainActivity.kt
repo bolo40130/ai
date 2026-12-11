@@ -8611,7 +8611,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dictationButton.isEnabled = false
             setDictationButtonState("…")
             engineStatus.text = "正在结束录音并整理识别文字…"
-            runCatching { recognizer.stopListening() }
+            val stopResult = runCatching { recognizer.stopListening() }
+            if (stopResult.isFailure && activeRecognizer === recognizer) {
+                // Invalidate any late listener callback before releasing a recognizer
+                // whose stop request failed; otherwise it could overwrite a newer draft.
+                systemSpeechSessionId += 1
+                activeRecognizer = null
+                runCatching { recognizer.cancel() }
+                runCatching { recognizer.destroy() }
+                dictationButton.isEnabled = true
+                setDictationButtonState("🎙")
+                engineStatus.text = "无法正常结束语音识别，已释放识别服务。请重新点击麦克风尝试。"
+            }
         } else {
             dictationButton.isEnabled = true
             startSpeechInput()
