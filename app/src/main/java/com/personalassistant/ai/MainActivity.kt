@@ -5371,117 +5371,155 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         started: Set<ItalianLessonStage>
     ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }
+        fun cardSurface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val stages = ItalianLessonStage.values()
         val doneCount = stages.count { it in completed }
         lateinit var sessionDialog: AlertDialog
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(12))
+            setPadding(dp(15), dp(12), dp(15), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
-        content.addView(TextView(this).apply {
-            text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
-            textSize = 13f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = AppDesignSystem.heroSurface(this@MainActivity)
+        }
+        hero.addView(text("PERCORSO CEFR  ·  ${lesson.level}", 10f,
+            AppDesignSystem.Colors.accentSoft.toInt(), true))
+        hero.addView(text("第 ${lesson.unit} 单元", 12f,
+            AppDesignSystem.Colors.accentSoft.toInt()).apply { setPadding(0, dp(7), 0, dp(2)) })
+        hero.addView(text(lesson.title, 21f, AppDesignSystem.Colors.surface.toInt(), true))
+        hero.addView(text(lesson.theme, 12f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+            setPadding(0, dp(5), 0, dp(12))
         })
-        content.addView(TextView(this).apply {
-            text = "学习目标"
-            textSize = 17f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            setPadding(0, dp(12), 0, dp(4))
-        })
+        hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = stages.size
+            progress = doneCount
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
+        hero.addView(text("$doneCount / ${stages.size} 个教学环节已完成", 11f,
+            AppDesignSystem.Colors.accentSoft.toInt(), true).apply { setPadding(0, dp(8), 0, 0) })
+        content.addView(hero)
+
+        val objectiveCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = cardSurface()
+        }
+        objectiveCard.addView(text("本课学习目标", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
         lesson.objectives.forEach { objective ->
-            content.addView(TextView(this).apply {
-                text = "• $objective"
-                textSize = 13f
-                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                setPadding(0, dp(2), 0, dp(2))
-            })
+            objectiveCard.addView(text("•  $objective", 13f,
+                AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(7), 0, 0) })
         }
-        val progressLabel = TextView(this).apply {
-            text = "阶段进度：$doneCount / ${stages.size} 已完成"
-            textSize = AppDesignSystem.Typography.bodySp
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
-            setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs))
-            background = AppDesignSystem.roundedSurface(
-                this@MainActivity,
-                AppDesignSystem.Radius.pillDp,
-                AppDesignSystem.Colors.accentSoft
-            )
+        content.addView(objectiveCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
+        val vocabularyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardSurface()
         }
-        content.addView(TextView(this).apply {
-            text = "本课核心词汇"
-            textSize = 16f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            setPadding(0, dp(12), 0, dp(4))
-        })
+        vocabularyCard.addView(text("核心词汇", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
         lesson.vocabulary.forEach { entry ->
-            content.addView(TextView(this).apply {
-                text = "• $entry"
-                textSize = 13f
-                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                setPadding(0, dp(2), 0, dp(2))
-            })
+            vocabularyCard.addView(text(entry, 13f,
+                AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(6), 0, 0) })
         }
-        content.addView(TextView(this).apply {
-            text = "实用句型"
-            textSize = 16f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            setPadding(0, dp(12), 0, dp(4))
-        })
+        content.addView(vocabularyCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        val patternCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardSurface()
+        }
+        patternCard.addView(text("实用句型", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
         lesson.patterns.forEach { pattern ->
-            content.addView(TextView(this).apply {
-                text = "• $pattern"
-                textSize = 13f
-                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                setPadding(0, dp(2), 0, dp(2))
-            })
+            patternCard.addView(text(pattern, 13f,
+                AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(6), 0, 0) })
         }
-        content.addView(progressLabel)
+        content.addView(patternCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        content.addView(text("学习环节", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            setPadding(dp(2), dp(17), 0, dp(3))
+        })
+        content.addView(text("按顺序完成六个环节。每个环节都可以重新学习，进度会保存在本机。",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+            setPadding(dp(2), 0, 0, dp(8))
+        })
+
         stages.forEachIndexed { index, stage ->
             val isDone = stage in completed
             val isAvailable = stages.take(index).all { it in completed }
+            val hasStarted = stage in started
+            val stateLabel = when {
+                isDone -> "✓ 已完成"
+                hasStarted -> "学习中 · 可确认完成"
+                isAvailable -> "待学习"
+                else -> "等待前置环节"
+            }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isDone) AppDesignSystem.Colors.accentSoft.toInt() else AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                    setStroke(dp(1), if (isDone) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
-                }
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    if (isDone) AppDesignSystem.Colors.surfaceSelected.toInt()
+                    else AppDesignSystem.Colors.surface.toInt(),
+                    AppDesignSystem.Colors.border.toInt()
+                )
+                alpha = if (isAvailable || isDone) 1f else 0.72f
             }
-            tile.addView(TextView(this).apply {
-                text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
-                textSize = 15f
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            })
-            tile.addView(TextView(this).apply {
-                text = when (stage) {
-                    ItalianLessonStage.ORIENTATION -> "了解本课目标与真实使用场景。"
-                    ItalianLessonStage.DIALOGUE -> "通过原创情景对话理解自然表达。"
-                    ItalianLessonStage.GRAMMAR -> "拆解本课语法规则、结构与常见错误。"
-                    ItalianLessonStage.VOCABULARY -> "学习本课真正需要的高频词汇和固定表达。"
-                    ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
-                    ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
-                }
-                textSize = 12f
-                setTextColor(AppDesignSystem.Colors.textSecondary)
-                setPadding(0, dp(4), 0, dp(8))
+            val heading = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            heading.addView(text("${index + 1}. ${stage.title}", 15f,
+                AppDesignSystem.Colors.textPrimary.toInt(), true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            heading.addView(text(stateLabel, 10f,
+                when {
+                    isDone -> AppDesignSystem.Colors.success.toInt()
+                    hasStarted -> AppDesignSystem.Colors.accent.toInt()
+                    else -> AppDesignSystem.Colors.textSecondary.toInt()
+                }, true))
+            tile.addView(heading)
+            val description = when (stage) {
+                ItalianLessonStage.ORIENTATION -> "了解本课目标与真实使用场景。"
+                ItalianLessonStage.DIALOGUE -> "通过原创情景对话理解自然表达。"
+                ItalianLessonStage.GRAMMAR -> "拆解本课语法规则、结构与常见错误。"
+                ItalianLessonStage.VOCABULARY -> "学习本课真正需要的高频词汇和固定表达。"
+                ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
+                ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
+            }
+            tile.addView(text(description, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                setPadding(0, dp(5), 0, dp(9))
             })
             tile.addView(android.widget.Button(this).apply {
-                text = if (isDone) "重新学习此环节" else if (isAvailable) "进入此环节" else "请先完成前面的环节"
+                text = when {
+                    isDone -> "重新学习此环节"
+                    !isAvailable -> "请先完成前面的环节"
+                    hasStarted -> "继续学习此环节"
+                    else -> "进入此环节"
+                }
                 isAllCaps = false
                 isEnabled = isDone || isAvailable
-                AppDesignSystem.styleToolButton(
-                    this@MainActivity,
-                    this,
-                    primary = isAvailable && !isDone
-                )
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = isAvailable && !isDone)
                 setOnClickListener {
                     runMemoryTask(
                         operation = {
@@ -5490,9 +5528,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             check(ItalianLessonStageProgress.canStart(completedStages, stage)) {
                                 "请先完成前面的教学环节，再进入当前环节。"
                             }
-                            // Opening the composer is not proof that the learner has started
-                            // the lesson. Persist the started flag only after a complete tutor
-                            // reply, so the learner cannot confirm an untouched stage.
                             Triple(
                                 added,
                                 memoryStore.vocabulary() to memoryStore.italianCourseQuizMistakes(),
@@ -5532,9 +5567,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             if (!isDone && isAvailable) {
                 tile.addView(android.widget.Button(this).apply {
-                    text = if (stage in started) "我已完成此环节" else "开始学习后可确认完成"
+                    text = if (hasStarted) "确认完成此环节" else "开始学习后可确认完成"
                     isAllCaps = false
-                    isEnabled = stage in started
+                    isEnabled = hasStarted
                     AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
                     setOnClickListener {
                         runMemoryTask(
@@ -5555,41 +5590,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             content.addView(tile, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(7) })
+            ).apply { topMargin = dp(8) })
         }
+
         content.addView(android.widget.Button(this).apply {
             text = "进入本课单元小测"
+            isAllCaps = false
             AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             setOnClickListener {
                 sessionDialog.dismiss()
                 showItalianCurriculumQuestion(lesson, 0, 0)
             }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        content.addView(text(
+            "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()
+        ).apply { setPadding(dp(2), dp(7), dp(2), dp(4)) })
+        content.addView(text("语法重点：${lesson.grammarFocus}", 13f,
+            AppDesignSystem.Colors.textSecondary.toInt()).apply {
+            setPadding(dp(2), dp(13), dp(2), dp(4))
         })
-        content.addView(TextView(this).apply {
-            text = "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary)
-            setPadding(0, dp(6), 0, dp(4))
-        })
-        content.addView(TextView(this).apply {
-            text = "语法重点：${lesson.grammarFocus}"
-            textSize = 13f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(0, dp(14), 0, dp(4))
-        })
-        content.addView(TextView(this).apply {
-            text = "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。"
-            textSize = 12f
-            setTextColor(AppDesignSystem.Colors.textSecondary)
-            setPadding(0, dp(6), 0, dp(4))
-        })
+        content.addView(text(
+            "完成阶段后，进度会保存在本机；重新进入课程仍可继续。阶段完成由你手动确认，不会根据 AI 回复自动猜测。",
+            12f, AppDesignSystem.Colors.textSecondary.toInt()
+        ).apply { setPadding(dp(2), dp(5), dp(2), dp(4)) })
+
         scroll.addView(content)
         sessionDialog = AlertDialog.Builder(this)
-            .setTitle("${lesson.level} · ${lesson.title}")
+            .setTitle("课程学习")
             .setView(scroll)
             .setNegativeButton("返回课程", null)
             .create()
         sessionDialog.show()
+        sessionDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.84f).toInt()
+        )
     }
 
     private fun showItalianCurriculumQuestion(
