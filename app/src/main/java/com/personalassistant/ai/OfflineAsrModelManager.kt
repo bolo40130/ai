@@ -395,7 +395,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 }
                 output.toString(Charsets.UTF_8.name())
                     .replace(Regex("<[^>]*>"), " ")
-                    .replace(Regex("\s+"), " ")
+                    .replace(Regex("\\s+"), " ")
                     .trim()
                     .take(240)
             }
