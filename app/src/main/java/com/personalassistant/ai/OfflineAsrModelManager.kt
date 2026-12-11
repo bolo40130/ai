@@ -414,11 +414,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         return java.io.IOException("$operation（HTTP $status）$detail")
     }
 
-    /**
-     * Resolve and verify the checksum manifest. Release metadata and the asset can
-     * briefly disagree while upstream replaces an asset, so refresh metadata and
-     * retry the manifest fetch once on a digest mismatch. Never bypass verification.
-     */
+    /** Resolves official metadata and retries transient failures without weakening verification. */
     private data class ResolvedReleaseAssets(
         val archive: WhisperReleaseAsset
     )
