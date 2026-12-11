@@ -1243,14 +1243,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             visibility = View.GONE
             setOnClickListener {
                 val pending = pendingAsrInstallRequest
-                if (pending != null && pending.isPending) {
+                if (pending != null) {
                     pending.cancel()
                     pendingAsrInstallRequest = null
+                    if (pending.isGranted) {
+                        // The grant callback is queued on the main thread; mark it
+                        // for cancellation before it can start the actual transfer.
+                        cancelAsrInstallOnGrant = true
+                        asrCancelButton.isEnabled = false
+                        asrCancelButton.text = "正在取消…"
+                        asrDownloadButton.isEnabled = false
+                        asrStatus.text = "正在取消等待设备资源的安装请求…"
+                        return@setOnClickListener
+                    }
                     asrCancelButton.visibility = View.GONE
                     asrCancelButton.isEnabled = true
                     asrCancelButton.text = "取消下载"
                     asrDownloadButton.isEnabled = true
-                    asrDownloadButton.text = "继续下载"
+                    asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                        "继续下载 / 安装离线模型"
+                    } else {
+                        "下载离线识别模型"
+                    }
                     asrStatus.text = "已取消等待设备资源。"
                     asrProgressBar.visibility = View.GONE
                 } else if (AppStorageCoordinator.asrModelInstallInProgress) {
