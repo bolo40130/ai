@@ -4602,11 +4602,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 TextView(this).apply {
                     text = label
                     contentDescription = description
-                    textSize = 11f
+                    textSize = 12f
+                    includeFontPadding = false
                     setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                    setPadding(dp(7), dp(4), dp(10), dp(4))
-                    minHeight = dp(30)
-                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    minWidth = dp(48)
+                    minHeight = dp(44)
+                    gravity = Gravity.CENTER
+                    background = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x1A28644F),
+                        android.graphics.drawable.GradientDrawable().apply {
+                            setColor(AppDesignSystem.Colors.surfaceSoft.toInt())
+                            cornerRadius = dp(12).toFloat()
+                        },
+                        android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.WHITE)
+                            cornerRadius = dp(12).toFloat()
+                        }
+                    )
                     setOnClickListener { callback() }
                 }
             actions.addView(action("复制", "复制 AI 回复") { copyMessage() })
