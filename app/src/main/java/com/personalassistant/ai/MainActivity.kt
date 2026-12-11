@@ -8572,12 +8572,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun setDictationButtonState(label: String) {
         if (!::dictationButton.isInitialized) return
-        if (label == "🎙") {
-            dictationButton.text = ""
-            dictationButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
-        } else {
-            dictationButton.text = label
-            dictationButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+        val idle = label == "🎙"
+        val recording = label == "■"
+        val backgroundColor = when {
+            recording -> 0xFFFFE8E8.toInt()
+            idle -> AppDesignSystem.Colors.surfaceSoft.toInt()
+            else -> 0xFFFFF4D6.toInt()
+        }
+        val foregroundColor = when {
+            recording -> 0xFFB42318.toInt()
+            idle -> AppDesignSystem.Colors.textSecondary.toInt()
+            else -> 0xFF9A6700.toInt()
+        }
+        dictationButton.text = if (idle) "" else if (recording) "■" else "…"
+        dictationButton.setTextColor(foregroundColor)
+        dictationButton.textSize = 15f
+        dictationButton.setCompoundDrawablesWithIntrinsicBounds(
+            if (idle) R.drawable.ic_mic_minimal else 0, 0, 0, 0
+        )
+        dictationButton.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(backgroundColor)
+        }
+        dictationButton.contentDescription = when {
+            recording -> "正在录音，点按结束听写"
+            idle -> "语音听写：点按开始录音"
+            else -> "正在处理语音识别"
         }
     }
 
