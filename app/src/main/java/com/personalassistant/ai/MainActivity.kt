@@ -6431,11 +6431,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wordCard.addView(text(card.chinese, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(13))
         })
-        wordCard.addView(text("词性", 11f, AppDesignSystem.Colors.textMuted, true))
+        wordCard.addView(text("词性", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted, true))
         wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
             setPadding(0, dp(3), 0, dp(12))
         })
-        wordCard.addView(text("例句 · ESEMPIO", 11f, AppDesignSystem.Colors.textMuted, true))
+        wordCard.addView(text("例句 · ESEMPIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted, true))
         wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, AppDesignSystem.Colors.textPrimary.toInt()).apply {
             setPadding(0, dp(5), 0, 0)
         })
