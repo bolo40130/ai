@@ -3400,7 +3400,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         pendingTutorImage = replacement
                         source.clear()
-                        val previewShown = showTutorImagePreview(replacement)
+                        val previewShown = runCatching {
+                            showTutorImagePreview(replacement)
+                        }.getOrDefault(false)
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageButton.isEnabled = true
                         attachmentButton.isEnabled = true
