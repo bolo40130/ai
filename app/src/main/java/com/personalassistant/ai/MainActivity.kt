@@ -6881,7 +6881,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
         }
         val exampleContext = TextView(this).apply {
@@ -6891,7 +6891,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFE5F0E9.toInt())
+                setColor(AppDesignSystem.Colors.accentSoft.toInt())
                 cornerRadius = dp(15).toFloat()
             }
         }
@@ -6915,7 +6915,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFE5F0E9.toInt())
+                setColor(AppDesignSystem.Colors.accentSoft.toInt())
                 cornerRadius = dp(15).toFloat()
             }
         }
@@ -9709,7 +9709,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "取消"
             isAllCaps = false
             visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFFCE8E6.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.dangerSoft)
             setTextColor(AppDesignSystem.Colors.statusDanger)
         }
         val refreshButton = Button(this).apply {
