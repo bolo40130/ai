@@ -827,7 +827,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                     it.groupValues[2] to it.groupValues[1]
                 } ?: return@mapNotNull null
                 val listedName = pair.second.trim()
-                    .removeSurrounding("\\\"").removeSurrounding("'")
+                    .removePrefix("\"").removeSuffix("\"").removePrefix("'").removeSuffix("'")
                     .removePrefix("*").substringAfterLast('/').trim()
                 pair.first.lowercase().takeIf { listedName == fileName }
             }.toList()
