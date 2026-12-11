@@ -1806,17 +1806,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         tutorImageRotateButton = Button(this).apply {
             text = "旋转 90°"
+            contentDescription = "将待发送图片顺时针旋转 90 度"
             setOnClickListener { rotateTutorImage() }
         }
         tutorImageCropButton = Button(this).apply {
             text = "裁剪图片"
+            contentDescription = "选择裁剪比例并裁剪待发送图片"
             setOnClickListener { chooseTutorImageCrop() }
         }
         tutorImageEditRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            })
             addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         controls.addView(tutorImageEditRow, LinearLayout.LayoutParams(
