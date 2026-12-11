@@ -695,13 +695,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun addLearningAction(title: String, description: String, action: () -> Unit) {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
+                setPadding(
+                    dp(AppDesignSystem.Spacing.md),
+                    dp(AppDesignSystem.Spacing.sm),
+                    dp(AppDesignSystem.Spacing.md),
+                    dp(AppDesignSystem.Spacing.sm)
+                )
                 isClickable = true
                 isFocusable = true
                 contentDescription = "$title。$description"
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(AppDesignSystem.Colors.surface)
-                    cornerRadius = dp(19).toFloat()
+                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                     setStroke(dp(1), AppDesignSystem.Colors.border)
                 }
                 elevation = dp(1).toFloat()
@@ -709,19 +714,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             tile.addView(TextView(this).apply {
                 text = title
-                textSize = 16f
+                textSize = AppDesignSystem.Typography.sectionTitleSp
                 setTextColor(AppDesignSystem.Colors.accentStrong)
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             tile.addView(TextView(this).apply {
                 text = description
-                textSize = 12f
+                textSize = AppDesignSystem.Typography.captionSp
                 setTextColor(AppDesignSystem.Colors.textSecondary)
-                setPadding(0, dp(4), 0, 0)
+                setPadding(0, dp(AppDesignSystem.Spacing.xxs), 0, 0)
             })
             learningContent.addView(tile, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(9) })
+            ).apply { topMargin = dp(AppDesignSystem.Spacing.xs) })
         }
         addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
             showVocabularyNotebook()
