@@ -7455,26 +7455,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
 
     private fun showAddVocabularyDialog() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun inputField(hintText: String, multiline: Boolean = false) = EditText(this).apply {
+            hint = hintText
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setHintTextColor(AppDesignSystem.Colors.textMuted.toInt())
+            minHeight = dp(48)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
+            if (multiline) {
+                minLines = 2
+                maxLines = 3
+                gravity = Gravity.TOP
+            } else {
+                setSingleLine(true)
+            }
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 8, 28, 0)
+            setPadding(dp(18), dp(12), dp(18), dp(4))
         }
-        val italian = EditText(this).apply {
-            hint = "意大利语单词或短语"
-            setSingleLine(true)
+        val italian = inputField("意大利语单词或短语")
+        val chinese = inputField("中文释义")
+        val example = inputField("意大利语例句（可选）", multiline = true)
+        listOf(italian, chinese, example).forEachIndexed { index, field ->
+            layout.addView(field, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(if (index == 2) 0 else 9) })
         }
-        val chinese = EditText(this).apply {
-            hint = "中文释义"
-            setSingleLine(true)
-        }
-        val example = EditText(this).apply {
-            hint = "意大利语例句（可选）"
-            minLines = 2
-            maxLines = 3
-        }
-        layout.addView(italian)
-        layout.addView(chinese)
-        layout.addView(example)
         AlertDialog.Builder(this)
             .setTitle("添加到意大利语词汇本")
             .setView(layout)
