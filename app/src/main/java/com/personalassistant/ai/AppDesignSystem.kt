@@ -1,7 +1,9 @@
 package com.personalassistant.ai
 
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.widget.Button
 
 /**
  * Shared visual tokens for the native app UI.
@@ -81,5 +83,52 @@ internal object AppDesignSystem {
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(Colors.heroStart, Colors.heroEnd)
         ).apply { cornerRadius = radiusDp * density }
+    }
+
+    /**
+     * Applies the shared, soft action-button treatment to the tools screen.
+     * Callers retain click listeners, accessibility labels and enabled state.
+     */
+    fun styleToolButton(
+        context: Context,
+        button: Button,
+        primary: Boolean = false,
+        destructive: Boolean = false
+    ) {
+        val density = context.resources.displayMetrics.density
+        val backgroundColor = when {
+            destructive -> Colors.dangerSoft
+            primary -> Colors.accent
+            else -> Colors.surfaceSoft
+        }
+        val strokeColor = when {
+            destructive -> Colors.dangerBorder
+            primary -> null
+            else -> Colors.border
+        }
+        button.isAllCaps = false
+        button.textSize = Typography.bodySp
+        button.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        button.minimumHeight = (44 * density).toInt()
+        button.setPadding(
+            (Spacing.md * density).toInt(),
+            (Spacing.xs * density).toInt(),
+            (Spacing.md * density).toInt(),
+            (Spacing.xs * density).toInt()
+        )
+        button.background = roundedSurface(
+            context,
+            Radius.controlDp,
+            backgroundColor,
+            strokeColor
+        )
+        button.backgroundTintList = null
+        button.setTextColor(
+            when {
+                destructive -> Colors.danger
+                primary -> Colors.surface
+                else -> Colors.textPrimary
+            }
+        )
     }
 }

@@ -82,6 +82,9 @@ class ToolsSettingsUiInstrumentedTest {
             it == "启用 DeepSeek 意大利语教师" || it == "DeepSeek 教师：已启用"
         }
         assertNotNull("DeepSeek mode button should be present", deepSeekToggle)
+        val minTouchTargetPx = (44 * activity.resources.displayMetrics.density).toInt()
+        assertFalse("Tools action labels should not be forced to all caps", deepSeekToggle!!.isAllCaps)
+        assertTrue("Tools action buttons should provide a 44dp touch target", deepSeekToggle.minimumHeight >= minTouchTargetPx)
         instrumentation.runOnMainSync { deepSeekToggle!!.performClick() }
         instrumentation.waitForIdleSync()
         assertTrue("DeepSeek toggle must persist the enabled state", deepSeekStore.isPreferred())
