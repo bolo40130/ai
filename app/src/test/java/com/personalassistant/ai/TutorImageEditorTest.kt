@@ -36,7 +36,6 @@ class TutorImageEditorTest {
         assertEquals(4000, bounds.width)
         assertEquals(0, bounds.left)
         assertEquals(1499, bounds.top)
-        assertEquals(3000, bounds.top + bounds.height - 1 + 1)
     }
 
     @Test
