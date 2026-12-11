@@ -144,6 +144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var speechInputButton: Button
     private lateinit var dictationButton: Button
     private var systemSpeechSessionId = 0
+    private var systemSpeechPermissionPending = false
     private lateinit var stopVoiceConversationButton: Button
     private lateinit var tutorImageButton: Button
     private lateinit var tutorImagePreview: ImageView
@@ -8165,7 +8166,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceConversationTurn() {
-        if (activeRecognizer != null) {
+        if (activeRecognizer != null || systemSpeechPermissionPending) {
             engineStatus.text = "请先结束当前语音听写，再开始连续语音对话；两种语音模式不会同时占用麦克风。"
             return
         }
@@ -8686,6 +8687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
+            systemSpeechPermissionPending = true
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), SYSTEM_SPEECH_PERMISSION_REQUEST)
             return
         }
@@ -8845,6 +8847,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             SYSTEM_SPEECH_PERMISSION_REQUEST -> {
+                systemSpeechPermissionPending = false
                 if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
                         granted = granted,
                         activityForeground = asrActivityForeground,
@@ -11196,6 +11199,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
         val dictationWasActive = activeRecognizer != null
+        systemSpeechPermissionPending = false
         systemSpeechSessionId += 1
         if (::dictationButton.isInitialized) {
             dictationButton.isEnabled = true
