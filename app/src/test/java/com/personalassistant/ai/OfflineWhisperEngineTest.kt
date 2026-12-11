@@ -68,6 +68,7 @@ class OfflineWhisperEngineTest {
                     "name":"${OfflineAsrModelManager.ARCHIVE_NAME}",
                     "state":"uploaded",
                     "size":123456789,
+                    "digest":null,
                     "browser_download_url":"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${OfflineAsrModelManager.ARCHIVE_NAME}"
                 },
                 {
