@@ -73,6 +73,39 @@ class OfflineWhisperEngineTest {
     }
 
     @Test
+    fun checksumParserAcceptsExactUpstreamTabSeparatedManifestFormat() {
+        val digest = "a".padEnd(64, 'b')
+        val manifest = "\uFEFFother-model.tar.bz2\t" + "c".padEnd(64, 'd') + "\r\n" +
+            OfflineAsrModelManager.ARCHIVE_NAME + "\t" + digest + "\r\n"
+        assertEquals(
+            digest,
+            OfflineAsrModelManager.parseExpectedSha256(
+                manifest,
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        )
+    }
+
+    @Test
+    fun checksumParserAcceptsUpstreamManifestPathPrefixAndRejectsDuplicateTarget() {
+        val digest = "e".padEnd(64, 'f')
+        val manifest = "release-assets/" + OfflineAsrModelManager.ARCHIVE_NAME + "\t" + digest
+        assertEquals(
+            digest,
+            OfflineAsrModelManager.parseExpectedSha256(
+                manifest,
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        )
+        assertThrows(IllegalStateException::class.java) {
+            OfflineAsrModelManager.parseExpectedSha256(
+                manifest + "\n" + OfflineAsrModelManager.ARCHIVE_NAME + "\t" + digest,
+                OfflineAsrModelManager.ARCHIVE_NAME
+            )
+        }
+    }
+
+    @Test
     fun failedWhisperPublicationRestoresPreviousVerifiedDirectory() {
         val root = Files.createTempDirectory("whisper-publish-rollback-").toFile()
         try {
