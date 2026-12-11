@@ -268,12 +268,14 @@ class OfflineWhisperEngineTest {
 
     @Test
     fun contentRangeParserRejectsMalformedAndImpossibleRanges() {
+        // Fixture only: production code reads this size from current Release metadata.
+        val expectedBytes = 116_204_861L
         val valid = OfflineAsrModelManager.parseContentRange(
-            "Bytes 1024-${OfflineAsrModelManager.ARCHIVE_BYTES - 1L}/${OfflineAsrModelManager.ARCHIVE_BYTES}"
+            "Bytes 1024-${expectedBytes - 1L}/${expectedBytes}"
         )
         assertEquals(1024L, valid?.start)
-        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES - 1L, valid?.endInclusive)
-        assertEquals(OfflineAsrModelManager.ARCHIVE_BYTES, valid?.total)
+        assertEquals(expectedBytes - 1L, valid?.endInclusive)
+        assertEquals(expectedBytes, valid?.total)
 
         assertTrue(OfflineAsrModelManager.parseContentRange(null) == null)
         assertTrue(OfflineAsrModelManager.parseContentRange("bytes nope-100/200") == null)
