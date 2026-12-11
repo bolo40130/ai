@@ -5232,7 +5232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = surface()
             }
             card.addView(label(item.first, AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()))
-            card.addView(label(item.second, 19f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            card.addView(label(item.second, AppDesignSystem.Typography.pageTitleSp - 2f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                 setPadding(0, dp(3), 0, 0)
             })
             stats.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -5254,7 +5254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(0, dp(15), 0, dp(7))
             }
             val heading = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-            heading.addView(label(level, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+            heading.addView(label(level, AppDesignSystem.Typography.sectionTitleSp + 1f, AppDesignSystem.Colors.textPrimary.toInt(), true))
             heading.addView(label("  ${levelMastered}/${levelLessons.size} 已掌握", AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.textSecondary.toInt()))
             heading.addView(label("已开放 $levelUnlocked 课", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.accent.toInt(), true).apply {
                 gravity = android.view.Gravity.END
@@ -5288,13 +5288,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setPadding(dp(16), dp(14), dp(16), dp(14))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
                         if (unlocked) AppDesignSystem.Colors.surface else AppDesignSystem.Colors.surfaceMuted,
                         AppDesignSystem.Colors.border
                     )
-                    minimumHeight = dp(56)
+                    minimumHeight = dp(64)
                     isClickable = unlocked
                     isFocusable = unlocked
                     alpha = if (unlocked) 1f else 0.72f
@@ -5310,7 +5310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 val titleRow = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-                titleRow.addView(label("第 ${lesson.unit} 单元 · ${lesson.title}", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true),
+                titleRow.addView(label("第 ${lesson.unit} 单元 · ${lesson.title}", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 titleRow.addView(label(status, AppDesignSystem.Typography.captionSp, statusColor, true))
                 tile.addView(titleRow)
@@ -5326,7 +5326,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tile.addView(label(detail, AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textSecondary.toInt()))
                 content.addView(tile, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(7) })
+                ).apply { bottomMargin = dp(9) })
             }
         }
 
@@ -5443,7 +5443,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(18))
+            setPadding(dp(16), dp(15), dp(16), dp(20))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
         val hero = LinearLayout(this).apply {
@@ -5472,7 +5472,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(hero)
         content.addView(TextView(this).apply {
             text = "学习目标"
-            textSize = 17f
+            textSize = AppDesignSystem.Typography.sectionTitleSp + 1f
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
@@ -5480,20 +5480,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lesson.objectives.forEach { objective ->
             content.addView(TextView(this).apply {
                 text = "• $objective"
-                textSize = 13f
+                textSize = AppDesignSystem.Typography.bodySmallSp
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
         val progressLabel = TextView(this).apply {
             text = "阶段进度：$doneCount / ${stages.size} 已完成"
-            textSize = 14f
+            textSize = AppDesignSystem.Typography.bodySp
             setTextColor(AppDesignSystem.Colors.accent.toInt())
             setPadding(0, dp(14), 0, dp(8))
         }
         content.addView(TextView(this).apply {
             text = "本课核心词汇"
-            textSize = 16f
+            textSize = AppDesignSystem.Typography.sectionTitleSp
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
@@ -5535,8 +5535,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val isAvailable = stages.take(index).all { it in completed }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                minimumHeight = dp(58)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                minimumHeight = dp(64)
                 background = AppDesignSystem.roundedSurface(
                     this@MainActivity, AppDesignSystem.Radius.cardDp,
                     if (isDone) AppDesignSystem.Colors.accentSoft else AppDesignSystem.Colors.surface,
@@ -5552,7 +5552,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             tile.addView(TextView(this).apply {
                 text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; !isAvailable -> "等待前置环节"; stage in started -> "学习中"; else -> "待学习" }}"
-                textSize = 15f
+                textSize = AppDesignSystem.Typography.sectionTitleSp
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             })
@@ -5565,7 +5565,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ItalianLessonStage.GUIDED_PRACTICE -> "逐题完成互动练习并即时纠错。"
                     ItalianLessonStage.PRODUCTION -> "在真实场景中主动组织意大利语表达。"
                 }
-                textSize = 12f
+                textSize = AppDesignSystem.Typography.captionSp
                 setTextColor(AppDesignSystem.Colors.textSecondary)
                 setPadding(0, dp(4), 0, dp(8))
             })
@@ -5639,7 +5639,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             content.addView(tile, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(7) })
+            ).apply { topMargin = dp(9) })
         }
         content.addView(android.widget.Button(this).apply {
             text = "进入本课单元小测"
