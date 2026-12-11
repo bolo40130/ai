@@ -46,9 +46,10 @@ object VocabularyAnswer {
         java.text.Normalizer.normalize(normalize(value), java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
 
-    /** A revealed answer is practice assistance, not a correct or incorrect attempt. */
+    /** Revealing the answer means the learner could not recall it and must review it again. */
     fun grade(answer: String, expected: String, revealed: Boolean = false): VocabularyGrade? {
-        if (revealed || answer.isBlank()) return null
+        if (revealed) return VocabularyGrade.AGAIN
+        if (answer.isBlank()) return null
         return if (normalize(answer) == normalize(expected)) VocabularyGrade.GOOD else VocabularyGrade.AGAIN
     }
 }
