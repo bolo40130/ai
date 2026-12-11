@@ -5169,59 +5169,120 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dashboard: ItalianCourseDashboardStats
     ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-        val scroll = ScrollView(this)
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
-        val mastered = dashboard.masteredLessons
-        content.addView(TextView(this).apply {
-            text = "已掌握 $mastered / ${dashboard.totalLessons} 课 · 总进度 ${dashboard.progressPercent}%"
-            textSize = 14f
-            setTextColor(AppDesignSystem.Colors.accent.toInt())
-            setPadding(0, dp(4), 0, dp(8))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = AppDesignSystem.heroSurface(this@MainActivity)
+        }
+        hero.addView(text("PERCORSO CEFR  ·  ITALIANO", 10f, AppDesignSystem.Colors.accentSoft.toInt(), true))
+        hero.addView(text("A1 — B2 课程地图", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            setPadding(0, dp(6), 0, dp(5))
         })
-        content.addView(TextView(this).apply {
-            text = "测验 ${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课 · 平均最佳成绩 ${dashboard.averageBestScore}%"
-            textSize = 13f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(0, 0, 0, dp(4))
+        hero.addView(text(
+            "已掌握 ${dashboard.masteredLessons} / ${dashboard.totalLessons} 课",
+            13f, AppDesignSystem.Colors.accentSoft.toInt()
+        ))
+        hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = dashboard.progressPercent.coerceIn(0, 100)
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
+            topMargin = dp(11)
         })
-        content.addView(TextView(this).apply {
-            text = "待复习课程错题 ${dashboard.unresolvedMistakes} 道 · 教学环节 ${dashboard.completedStages}/${dashboard.totalStages}"
-            textSize = 13f
-            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(0, 0, 0, dp(12))
-        })
+        hero.addView(text(
+            "${dashboard.progressPercent}% 完成  ·  ${dashboard.completedStages}/${dashboard.totalStages} 个教学环节",
+            11f, AppDesignSystem.Colors.accentSoft.toInt()
+        ).apply { setPadding(0, dp(7), 0, 0) })
+        content.addView(hero, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = surface()
+        }
+        val summaryRows = listOf(
+            "测验记录" to "${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课",
+            "平均最佳成绩" to "${dashboard.averageBestScore}%",
+            "待复习课程错题" to "${dashboard.unresolvedMistakes} 道"
+        )
+        summaryRows.forEachIndexed { index, pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, if (index == 0) 0 else dp(9), 0, if (index == summaryRows.lastIndex) 0 else dp(9))
+            }
+            row.addView(text(pair.first, 12f, AppDesignSystem.Colors.textSecondary.toInt()),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(text(pair.second, 12f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+            summary.addView(row)
+            if (index != summaryRows.lastIndex) {
+                summary.addView(View(this).apply {
+                    setBackgroundColor(AppDesignSystem.Colors.border.toInt())
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            }
+        }
+        content.addView(summary, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
         listOf("A1", "A2", "B1", "B2").forEach { level ->
             val levelLessons = ItalianCurriculum.lessons.filter { it.level == level }
             val levelMastered = levelLessons.count { progress[it.id]?.mastered == true }
-            content.addView(TextView(this).apply {
-                text = "$level · 已掌握 $levelMastered/${levelLessons.size}"
-                textSize = 17f
-                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                setPadding(0, dp(14), 0, dp(6))
+            val levelPercent = if (levelLessons.isEmpty()) 0 else levelMastered * 100 / levelLessons.size
+            val levelHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(16), dp(2), dp(8))
+            }
+            levelHeader.addView(text(level, 18f, AppDesignSystem.Colors.accent.toInt(), true))
+            levelHeader.addView(text(
+                "  ${levelLessons.firstOrNull()?.let { it.title.substringBefore(" ") } ?: "课程"}",
+                11f, AppDesignSystem.Colors.textSecondary.toInt()
+            ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            levelHeader.addView(text("$levelMastered / ${levelLessons.size}", 12f,
+                AppDesignSystem.Colors.textSecondary.toInt(), true))
+            content.addView(levelHeader)
+            content.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = levelLessons.size.coerceAtLeast(1)
+                progress = levelMastered
+                progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                bottomMargin = dp(8)
             })
             ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
                 val state = progress[lesson.id]
                 val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
                 val stageCount = stageProgress[lesson.id]?.size ?: 0
-                val stageStatus = " · 教学环节 $stageCount/6"
                 val status = when {
-                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
-                    !unlocked -> "未解锁 · 请先掌握上一课$stageStatus"
-                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验$stageStatus"
-                    else -> "可开始$stageStatus"
+                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
+                    !unlocked -> "尚未解锁 · 请先掌握上一课"
+                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
+                    else -> "可开始学习"
                 }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (!unlocked) AppDesignSystem.Colors.surfaceMuted.toInt() else AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                        setStroke(dp(1), if (state?.mastered == true) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
-                    }
+                    setPadding(dp(15), dp(13), dp(15), dp(13))
+                    background = surface()
                     isClickable = unlocked
                     isFocusable = unlocked
                     alpha = if (unlocked) 1f else 0.62f
@@ -5229,29 +5290,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (unlocked) showItalianCurriculumLesson(lesson, progress)
                     }
                 }
-                tile.addView(TextView(this).apply {
-                    text = "第 ${lesson.unit} 单元 · ${lesson.title}"
-                    textSize = 15f
-                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                val titleRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                titleRow.addView(text("第 ${lesson.unit} 单元", 11f,
+                    AppDesignSystem.Colors.accent.toInt(), true))
+                titleRow.addView(text(
+                    if (state?.mastered == true) "已掌握" else if (!unlocked) "未解锁" else "课程",
+                    10f, if (state?.mastered == true) AppDesignSystem.Colors.success.toInt()
+                    else AppDesignSystem.Colors.textSecondary.toInt(), true
+                ).apply {
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.pillDp,
+                        if (state?.mastered == true) AppDesignSystem.Colors.accentSoft.toInt()
+                        else AppDesignSystem.Colors.surfaceMuted.toInt()
+                    )
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                titleRow.addView(text("${stageCount}/6 环节", 10f,
+                    AppDesignSystem.Colors.textSecondary.toInt()))
+                tile.addView(titleRow)
+                tile.addView(text(lesson.title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                    setPadding(0, dp(7), 0, dp(3))
                 })
-                tile.addView(TextView(this).apply {
-                    text = "${lesson.theme}  ·  $status"
-                    textSize = 12f
-                    setTextColor(AppDesignSystem.Colors.textSecondary)
-                    setPadding(0, dp(4), 0, 0)
-                })
+                tile.addView(text("${lesson.theme}  ·  $status", 11f,
+                    AppDesignSystem.Colors.textSecondary.toInt()))
                 content.addView(tile, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) })
+                ).apply { bottomMargin = dp(7) })
             }
         }
-        scroll.addView(content)
-        AlertDialog.Builder(this)
-            .setTitle("意大利语课程地图")
-            .setView(scroll)
-            .setNegativeButton("关闭", null)
-            .show()
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this).setTitle("意大利语课程地图")
+            .setView(scroll).setNegativeButton("关闭", null).create()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.84f).toInt()
+        )
     }
 
     private fun showItalianCurriculumLesson(
