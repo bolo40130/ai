@@ -546,7 +546,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val appHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(5), dp(4), dp(10))
+            setPadding(dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.sm))
         }
         val appTitleGroup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -554,26 +554,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         appTitleGroup.addView(TextView(this).apply {
             text = "Italiano"
-            textSize = 25f
+            textSize = AppDesignSystem.Typography.pageTitleSp + 3f
             setTextColor(AppDesignSystem.Colors.textPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
         })
         appTitleGroup.addView(TextView(this).apply {
             text = "AI 意大利语学习伙伴"
-            textSize = 12f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.textSecondary)
             setPadding(0, dp(1), 0, 0)
         })
         appHeader.addView(appTitleGroup)
         appHeader.addView(TextView(this).apply {
             text = "A1 — B2"
-            textSize = 11f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.accent)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(11), dp(7), dp(11), dp(7))
+            setPadding(dp(AppDesignSystem.Spacing.sm), dp(7), dp(AppDesignSystem.Spacing.sm), dp(7))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.accentSoft)
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(AppDesignSystem.Radius.pillDp).toFloat()
             }
         })
         root.addView(appHeader)
@@ -581,18 +581,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.surfaceSoft)
-                cornerRadius = dp(18).toFloat()
+                cornerRadius = dp(AppDesignSystem.Radius.controlDp).toFloat()
             }
         }
         fun createNavigationTab(label: String): TextView = TextView(this).apply {
             text = label
-            textSize = 13f
+            textSize = AppDesignSystem.Typography.bodySmallSp
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            minHeight = dp(44)
+            setPadding(dp(AppDesignSystem.Spacing.xs), dp(7), dp(AppDesignSystem.Spacing.xs), dp(7))
             isClickable = true
             isFocusable = true
         }
