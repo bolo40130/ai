@@ -189,11 +189,17 @@ class OfflineWhisperEngineTest {
     @Test
     fun checksumParserAcceptsCommonChecksumManifestFormatsAndBom() {
         val digest = "a".padEnd(64, 'b')
-        val manifest = "\uFEFF" + digest + "  *sherpa-onnx-whisper-tiny.tar.bz2\r\n" +
-            "SHA256 (folder/sherpa-onnx-whisper-tiny.tar.bz2) = " + digest + "\n" +
-            "folder/sherpa-onnx-whisper-tiny.tar.bz2 " + digest
+        val digestFirst = "\\uFEFF" + digest + "  *sherpa-onnx-whisper-tiny.tar.bz2\\r\\n"
+        val bsd = "SHA256 (folder/sherpa-onnx-whisper-tiny.tar.bz2) = " + digest
+        val digestLast = "folder/sherpa-onnx-whisper-tiny.tar.bz2 " + digest
         assertEquals(digest, OfflineAsrModelManager.parseExpectedSha256(
-            manifest, OfflineAsrModelManager.ARCHIVE_NAME
+            digestFirst, OfflineAsrModelManager.ARCHIVE_NAME
+        ))
+        assertEquals(digest, OfflineAsrModelManager.parseExpectedSha256(
+            bsd, OfflineAsrModelManager.ARCHIVE_NAME
+        ))
+        assertEquals(digest, OfflineAsrModelManager.parseExpectedSha256(
+            digestLast, OfflineAsrModelManager.ARCHIVE_NAME
         ))
     }
 
