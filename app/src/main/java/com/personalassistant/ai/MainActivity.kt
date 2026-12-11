@@ -4001,7 +4001,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val cloudUsageRecorded = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || deepSeekEnabled
         val imageAttached = deepSeekImage != null
-        if (imageAttached) tutorImageButton.isEnabled = false
+        if (imageAttached) {
+            // Freeze the attachment while the provider is using its immutable snapshot.
+            // This prevents edits/removal racing with request completion or retry handling.
+            tutorImageButton.isEnabled = false
+            if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = false
+            if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = false
+        }
         val releaseTutorImage = {
             deepSeekImage?.clear()
             if (pendingTutorImage === deepSeekImage) pendingTutorImage = null
@@ -4024,6 +4030,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     mainHandler.post {
                         if (!activityDestroyed && ::tutorImageButton.isInitialized) {
                             tutorImageButton.isEnabled = true
+                            if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
+                            if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                             tutorImageButton.text = "📷 图片已保留，可重试"
                         }
                     }
