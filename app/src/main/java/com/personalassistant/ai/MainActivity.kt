@@ -3426,11 +3426,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Keep the current attachment alive until the replacement has been fully
         // decoded, orientation-corrected and compressed. A failed picker/camera
         // result must never destroy the learner's previous image.
-        if (tutorImageEditing) return
+        if (tutorImageEditing) {
+            sourceFileToDelete?.delete()
+            return
+        }
         val previousImage = pendingTutorImage
         tutorImageEditing = true
         invalidateTutorOcrState()
         tutorImageButton.isEnabled = false
+        attachmentButton.isEnabled = false
         tutorImageButton.text = if (previousImage != null) "正在处理替换图片…" else "正在处理图片…"
         if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = false
         if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = false
@@ -3497,6 +3501,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         if (pendingTutorImage !== previousImage) {
                             prepared.clear()
+                            tutorImageEditing = false
+                            attachmentButton.isEnabled = true
+                            tutorImageButton.isEnabled = true
+                            val retainedImage = pendingTutorImage
+                            if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
+                            if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = retainedImage != null
+                            if (retainedImage != null) {
+                                tutorImageButton.text = "图片已选 · 点击移除"
+                                tutorImageEditRow.visibility = View.VISIBLE
+                            } else {
+                                tutorImageButton.text = "📷 识别图片"
+                                clearTutorImagePreview()
+                            }
                             return@runOnUiThread
                         }
                         pendingTutorImage = prepared
@@ -3505,6 +3522,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         invalidateTutorOcrState()
                         runCatching { showTutorImagePreview(prepared) }
                         tutorImageButton.isEnabled = true
+                        attachmentButton.isEnabled = true
                         if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
                         if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
@@ -3517,6 +3535,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             tutorImageEditing = false
                             val retainedImage = pendingTutorImage
                             tutorImageButton.isEnabled = true
+                            attachmentButton.isEnabled = true
                             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
                             if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = retainedImage != null
                             tutorImageButton.text = if (retainedImage != null) {
@@ -3542,6 +3561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tutorImageEditing = false
             val retainedImage = pendingTutorImage
             tutorImageButton.isEnabled = true
+            attachmentButton.isEnabled = true
             if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = retainedImage != null
             if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = retainedImage != null
             tutorImageButton.text = if (retainedImage != null) "图片已保留 · 更换失败" else "📷 识别图片"
