@@ -10267,7 +10267,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val deleted = try {
                         // Never remove model files while a native runtime may still
                         // hold them. A failed release must leave the files untouched.
-                        release() && (if (file.isDirectory) file.deleteRecursively() else !file.exists() || file.delete())
+                        val filesToDelete = if (index == 1) {
+                            val parent = file.absoluteFile.parentFile
+                            listOfNotNull(
+                                file,
+                                parent?.let { File(it, "${file.name}.staging") },
+                                parent?.let { File(it, "${file.name}.previous") },
+                                parent?.let { File(it, "${OfflineAsrModelManager.ARCHIVE_NAME}.part") }
+                            )
+                        } else {
+                            listOf(file)
+                        }
+                        release() && filesToDelete.all { target ->
+                            if (target.isDirectory) target.deleteRecursively()
+                            else !target.exists() || target.delete()
+                        }
                     } catch (_: Throwable) { false } finally {
                         deleteLease.close()
                     }
@@ -10283,6 +10297,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         modelIntegrityCache.invalidate()
                                     }
                                     1 -> {
+                                        asrModelManager.invalidateInstalledCache()
                                         asrDownloadButton.isEnabled = true
                                         asrDownloadButton.text = "下载离线识别模型"
                                         asrStatus.text = "离线 Whisper 模型及未完成的下载文件已删除。"
