@@ -7154,12 +7154,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
         val progress = TextView(this).apply {
-            text = "${card.level} 高频词 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
-            textSize = AppDesignSystem.Typography.captionSp
+            text = "VOCABULARIO  ·  ${card.level} 高频词"
+            textSize = 10f
+            letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(9))
+            setPadding(0, 0, 0, dp(5))
+        }
+        val stepLabel = TextView(this).apply {
+            text = "第 ${index + 1} 题 / 共 ${cards.size} 题"
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(9))
         }
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = cards.size
@@ -7173,12 +7181,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(30), dp(14), dp(30))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            setPadding(dp(16), dp(25), dp(16), dp(25))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         val exampleContext = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${card.example}"
@@ -7197,7 +7204,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             gravity = Gravity.CENTER
             setSingleLine(true)
-            setPadding(dp(16), dp(13), dp(16), dp(13))
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(15).toFloat()
@@ -7216,14 +7226,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         panel.addView(progress)
-        panel.addView(bar)
+        panel.addView(stepLabel)
+        panel.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
+        ).apply { bottomMargin = dp(15) })
         panel.addView(prompt)
         if (card.example.isNotBlank()) panel.addView(exampleContext)
         panel.addView(answer)
         panel.addView(feedback)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(panel)
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("看中文，写出意大利语")
-            .setView(panel)
+            .setView(scroll)
             .setNegativeButton("退出", null)
             .setNeutralButton("显示答案", null)
             .setPositiveButton("检查", null)
@@ -7309,6 +7327,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(280)),
+                (resources.displayMetrics.heightPixels * 0.78f).toInt()
+            )
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 
     private fun showVocabularyQuizResult(total: Int, correct: Int) {
