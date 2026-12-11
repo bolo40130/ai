@@ -5730,8 +5730,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppDesignSystem.roundedSurface(
                         this, AppDesignSystem.Radius.cardDp, color, AppDesignSystem.Colors.border.toInt()
                     )
-                fun openMistake(mistake: ItalianCourseQuizMistake) {
-                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
+                fun openMistake(
+                    lessonId: String,
+                    prompt: String,
+                    selectedAnswer: String,
+                    correctAnswer: String,
+                    explanationText: String
+                ) {
+                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == lessonId }
                     val detail = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(16), dp(15), dp(16), dp(17))
@@ -5743,7 +5749,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         background = cardSurface()
                     }
                     questionCard.addView(label("题目 · DOMANDA", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.textMuted.toInt(), true))
-                    questionCard.addView(label(mistake.prompt, AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                    questionCard.addView(label(prompt, AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                         setPadding(0, dp(7), 0, dp(2))
                     })
                     detail.addView(questionCard)
@@ -5761,15 +5767,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(8) })
                     }
-                    answerCard("你的答案", mistake.selectedAnswer, AppDesignSystem.Colors.danger.toInt())
-                    answerCard("正确答案", mistake.correctAnswer, AppDesignSystem.Colors.success.toInt())
+                    answerCard("你的答案", selectedAnswer, AppDesignSystem.Colors.danger.toInt())
+                    answerCard("正确答案", correctAnswer, AppDesignSystem.Colors.success.toInt())
                     val explanation = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(15), dp(13), dp(15), dp(13))
                         background = cardSurface()
                     }
                     explanation.addView(label("答案解析", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true))
-                    explanation.addView(label(mistake.explanation, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                    explanation.addView(label(explanationText, AppDesignSystem.Typography.bodySp, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                         setPadding(0, dp(6), 0, 0)
                         setLineSpacing(dp(3).toFloat(), 1f)
                     })
@@ -5848,7 +5854,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 null,
                                 cardSurface()
                             )
-                            setOnClickListener { openMistake(mistake) }
+                            setOnClickListener { openMistake(mistake.lessonId, mistake.prompt, mistake.selectedAnswer, mistake.correctAnswer, mistake.explanation) }
                         }
                         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                         header.addView(label(
