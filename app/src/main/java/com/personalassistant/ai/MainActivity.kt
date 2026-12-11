@@ -7180,9 +7180,72 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         correct: Int,
         catalog: List<VocabularyCard>
     ) {
+        val total = cards.size
+        val safeCorrect = correct.coerceIn(0, total.coerceAtLeast(0))
+        val percent = if (total == 0) 0 else (safeCorrect * 100 / total)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(16))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        val eyebrow = TextView(this).apply {
+            text = "SESSION COMPLETE"
+            textSize = 10f
+            letterSpacing = 0.1f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            gravity = Gravity.CENTER
+        }
+        val score = TextView(this).apply {
+            text = "$safeCorrect / $total"
+            textSize = 34f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, dp(2))
+        }
+        val description = TextView(this).apply {
+            text = "本组义项理解正确率  $percent%"
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14))
+        }
+        val progress = android.widget.ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            this.progress = percent
+            progressTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.accent.toInt()
+            )
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.border.toInt()
+            )
+        }
+        val note = TextView(this).apply {
+            text = "答错的具体义项已按独立词卡加入复习计划。可以返回词汇本查看错词，或再练一轮巩固。"
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+        }
+        panel.addView(eyebrow)
+        panel.addView(score)
+        panel.addView(description)
+        panel.addView(progress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(6)
+        ).apply { bottomMargin = dp(16) })
+        panel.addView(note)
         AlertDialog.Builder(this)
             .setTitle("义项理解练习完成")
-            .setMessage("本组共 ${cards.size} 题，答对 $correct 题。答错的具体义项已按独立词卡加入复习计划。")
+            .setView(panel)
             .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
             .setNegativeButton("再练一次") { _, _ ->
                 showVocabularySenseQuiz(cards, 0, 0, catalog)
