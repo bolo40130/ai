@@ -657,34 +657,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val learningHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
             background = AppDesignSystem.heroSurface(this@MainActivity)
             elevation = dp(3).toFloat()
         }
         learningHero.addView(TextView(this).apply {
             text = "IL TUO PERCORSO  ·  意大利语学习路径"
-            textSize = 10f
+            textSize = AppDesignSystem.Typography.captionSp
             letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         learningHero.addView(TextView(this).apply {
             text = "意大利语学习中心"
-            textSize = 24f
+            textSize = AppDesignSystem.Typography.pageTitleSp + 2f
             setTextColor(AppDesignSystem.Colors.surface)
             typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(7), 0, dp(5))
         })
         learningHero.addView(TextView(this).apply {
             text = "从 A1 到 B2，循序练习词汇、语法、阅读、口语与真实生活表达。中文用于辅助理解。"
-            textSize = 13f
+            textSize = AppDesignSystem.Typography.bodySmallSp
             setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
         })
         learningContent.addView(learningHero)
         learningOverview.apply {
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.accentStrong)
-            setPadding(dp(15), dp(14), dp(15), dp(14))
+            setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.accentSoft)
                 cornerRadius = dp(17).toFloat()
