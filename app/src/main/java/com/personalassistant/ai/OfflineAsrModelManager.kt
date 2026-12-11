@@ -434,7 +434,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         repeat(MANIFEST_FETCH_ATTEMPTS) { attempt ->
             checkNotCancelled()
             val assets = downloadReleaseAssets()
-            val checksumAsset = requireUniqueAsset(assets, CHECKSUM_ASSET_NAME, MAX_CHECKSUM_BYTES.toLong())
+            val checksumAsset = requireUniqueAsset(
+                assets, CHECKSUM_ASSET_NAME, MAX_CHECKSUM_BYTES.toLong(), requireDigest = true
+            )
             val archiveAsset = requireUniqueAsset(assets, ARCHIVE_NAME, MAX_ARCHIVE_BYTES)
             try {
                 val manifest = downloadChecksumManifestWithRetries(checksumAsset)
@@ -444,7 +446,7 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                         "Official Whisper checksum manifest and Release asset metadata disagree"
                     )
                 }
-                return ResolvedReleaseAssets(archiveAsset)
+                return ResolvedReleaseAssets(archiveAsset.copy(sha256 = manifestArchiveSha))
             } catch (error: ManifestDigestMismatchException) {
                 lastMismatch = error
                 if (attempt == MANIFEST_FETCH_ATTEMPTS - 1) throw error
@@ -460,7 +462,8 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
     private fun requireUniqueAsset(
         assets: List<WhisperReleaseAsset>,
         name: String,
-        maximumBytes: Long
+        maximumBytes: Long,
+        requireDigest: Boolean = false
     ): WhisperReleaseAsset {
         val matches = assets.filter { it.name == name }
         check(matches.size == 1) {
@@ -471,8 +474,10 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
         require(asset.sizeBytes in 1L..maximumBytes) {
             "Official asset $name has an invalid or unsupported size"
         }
-        require(asset.sha256.matches(Regex("[a-fA-F0-9]{64}"))) {
-            "GitHub Release does not publish a valid SHA-256 digest for $name"
+        if (requireDigest) {
+            require(asset.sha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+                "GitHub Release does not publish a valid SHA-256 digest for $name"
+            }
         }
         val url = URL(asset.downloadUrl)
         require(url.protocol.equals("https", ignoreCase = true) &&
@@ -873,11 +878,17 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
                 require(item.optString("state", "uploaded") == "uploaded") {
                     "GitHub Release asset $name is not fully uploaded"
                 }
-                val digest = item.optString("digest", "").removePrefix("sha256:")
+                val digest = (item.opt("digest")?.toString() ?: "").removePrefix("sha256:")
                 val size = item.optLong("size", -1L)
                 val downloadUrl = item.optString("browser_download_url", "")
-                require(digest.matches(Regex("[a-fA-F0-9]{64}"))) {
-                    "GitHub Release asset $name has no valid SHA-256 digest"
+                if (name == CHECKSUM_ASSET_NAME) {
+                    require(digest.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        "GitHub Release asset $name has no valid SHA-256 digest"
+                    }
+                } else {
+                    require(digest.isEmpty() || digest.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        "GitHub Release asset $name has an invalid optional SHA-256 digest"
+                    }
                 }
                 require(size > 0L && downloadUrl.isNotBlank()) {
                     "GitHub Release asset $name has incomplete metadata"
