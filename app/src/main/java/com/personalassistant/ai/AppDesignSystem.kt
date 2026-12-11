@@ -1,0 +1,56 @@
+package com.personalassistant.ai
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+
+/**
+ * Shared visual tokens for the native app UI.
+ * Keep spacing, radii, and surfaces consistent across chat, learning, and tools.
+ */
+internal object AppDesignSystem {
+    object Colors {
+        val canvas = 0xFFF1F6F3.toInt()
+        val surface = 0xFFFFFFFF.toInt()
+        val surfaceSoft = 0xFFF7F9F7.toInt()
+        val surfaceMuted = 0xFFEAF2EC.toInt()
+        val surfaceSelected = 0xFFDDECE2.toInt()
+        val border = 0xFFE0EAE3.toInt()
+        val textPrimary = 0xFF183B32.toInt()
+        val textSecondary = 0xFF718078.toInt()
+        val accent = 0xFF28644F.toInt()
+        val accentStrong = 0xFF245F49.toInt()
+        val accentSoft = 0xFFE4F0E8.toInt()
+        val danger = 0xFF9B3D36.toInt()
+    }
+
+    object Radius {
+        const val controlDp = 15
+        const val cardDp = 19
+        const val heroDp = 22
+        const val composerDp = 27
+        const val pillDp = 999
+    }
+
+    fun roundedSurface(
+        context: Context,
+        radiusDp: Int,
+        color: Int,
+        strokeColor: Int? = null,
+        strokeWidthDp: Int = 1
+    ): GradientDrawable {
+        val density = context.resources.displayMetrics.density
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radiusDp * density
+            strokeColor?.let { setStroke((strokeWidthDp * density).toInt().coerceAtLeast(1), it) }
+        }
+    }
+
+    fun heroSurface(context: Context, radiusDp: Int = Radius.heroDp): GradientDrawable {
+        val density = context.resources.displayMetrics.density
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+        ).apply { cornerRadius = radiusDp * density }
+    }
+}
