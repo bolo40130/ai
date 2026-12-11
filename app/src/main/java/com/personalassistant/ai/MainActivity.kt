@@ -5163,8 +5163,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             }
-        fun surface(color: Int = AppDesignSystem.Colors.surface.toInt()) =
-            AppDesignSystem.roundedSurface(this, AppDesignSystem.Radius.cardDp, color, AppDesignSystem.Colors.border.toInt())
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(20))
