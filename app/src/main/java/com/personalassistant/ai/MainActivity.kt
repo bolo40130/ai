@@ -7548,10 +7548,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             reveal.setOnClickListener {
+                if (submitted || savingReview || reviewSaved) return@setOnClickListener
                 revealed = true
-                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                submitted = true
+                pendingGrade = VocabularyAnswer.grade(card.italian, card.italian, revealed = true)
+                    ?: VocabularyGrade.AGAIN
+                feedback.text = "查看答案也算本题未掌握，已计入错词复习。系统会安排你再次练习。\n${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
+                answer.isEnabled = false
+                reveal.isEnabled = false
+                persistPendingReview()
             }
             check.setOnClickListener {
                 if (submitted) {
@@ -7574,7 +7581,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 submitted = true
                 pendingGrade = grade
                 feedback.text = when {
-                    revealed -> "已查看答案，本题不计入对错，也不会加入错词本。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
                     isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
                     else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}\n${card.example}"
                 }
