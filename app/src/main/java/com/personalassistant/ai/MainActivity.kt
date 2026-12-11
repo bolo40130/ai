@@ -6770,11 +6770,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                )
                 isClickable = true
                 isFocusable = true
                 minimumHeight = dp(48)
@@ -6810,6 +6809,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回分类") { _, _ -> showVocabularyCategories(cards, level) }
             .create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.80f).toInt()
@@ -6862,6 +6867,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回词表") { _, _ -> showVocabularyBrowse(cards, level) }
             .create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(270)),
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -6922,11 +6936,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                    }
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                    )
                     isClickable = true
                     isFocusable = true
                     minimumHeight = dp(48)
@@ -6968,6 +6981,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val dialog = builder.create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.80f).toInt()
