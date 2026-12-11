@@ -5841,7 +5841,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     content.addView(label("待巩固题目", AppDesignSystem.Typography.sectionTitleSp, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                         setPadding(dp(2), dp(16), 0, dp(8))
                     })
-                    mistakes.forEachIndexed { index, mistake ->
+                    mistakes.forEach { mistake ->
                         val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == mistake.lessonId }
                         val item = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
