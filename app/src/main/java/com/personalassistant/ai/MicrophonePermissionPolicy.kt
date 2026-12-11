@@ -1,6 +1,12 @@
 package com.personalassistant.ai
 
 internal object MicrophonePermissionPolicy {
+    fun canStartOfflineVoice(systemSpeechInputActive: Boolean): Boolean =
+        !systemSpeechInputActive
+
+    fun canStartSystemSpeechInput(offlineVoiceActive: Boolean): Boolean =
+        !offlineVoiceActive
+
     fun shouldResumeOfflineVoice(
         granted: Boolean,
         voiceConversationActive: Boolean,
