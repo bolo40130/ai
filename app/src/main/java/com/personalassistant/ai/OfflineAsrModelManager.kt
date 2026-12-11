@@ -441,7 +441,9 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             try {
                 val manifest = downloadChecksumManifestWithRetries(checksumAsset)
                 val manifestArchiveSha = parseExpectedSha256(manifest, ARCHIVE_NAME)
-                if (!manifestArchiveSha.equals(archiveAsset.sha256, ignoreCase = true)) {
+                if (archiveAsset.sha256.isNotBlank() &&
+                    !manifestArchiveSha.equals(archiveAsset.sha256, ignoreCase = true)
+                ) {
                     throw ManifestDigestMismatchException(
                         "Official Whisper checksum manifest and Release asset metadata disagree"
                     )
