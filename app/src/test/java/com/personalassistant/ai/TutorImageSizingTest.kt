@@ -18,6 +18,28 @@ class TutorImageSizingTest {
         assertTrue(portrait.width < 1600)
     }
 
+    @Test fun singlePixelShortEdgeNeverRoundsDownToZero() {
+        val fitted = TutorImageSizing.fit(40_000_000, 1)
+        assertEquals(1600, fitted.width)
+        assertEquals(1, fitted.height)
+    }
+
+    @Test fun customEdgeLimitIsAppliedToLongestDimension() {
+        assertEquals(
+            TutorImageDimensions(640, 480),
+            TutorImageSizing.fit(1280, 960, maxEdge = 640)
+        )
+    }
+
+    @Test fun rejectsEdgeLimitsOutsideSupportedRange() {
+        listOf(0, 319, 1601).forEach { invalid ->
+            try {
+                TutorImageSizing.fit(800, 600, maxEdge = invalid)
+                throw AssertionError("unsupported edge limit should be rejected: $invalid")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
     @Test fun extremePixelCountIsRejectedBeforeScaling() {
         try {
             TutorImageSizing.fit(20_000, 20_000)
