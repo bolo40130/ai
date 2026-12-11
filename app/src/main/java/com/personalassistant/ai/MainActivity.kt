@@ -3314,8 +3314,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.GONE
     }
 
-    private fun showTutorImagePreview(image: PreparedTutorImage) {
-        val decoded = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) ?: return
+    private fun showTutorImagePreview(image: PreparedTutorImage): Boolean {
+        // Clear the previous preview before decoding so a failed decode can never
+        // leave an old photo displayed beside a newly selected attachment.
+        clearTutorImagePreview()
+        val decoded = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) ?: return false
         val scale = minOf(320f / decoded.width, 240f / decoded.height, 1f)
         val preview = if (scale < 1f) {
             Bitmap.createScaledBitmap(
@@ -3325,11 +3328,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 true
             ).also { if (it !== decoded) decoded.recycle() }
         } else decoded
-        clearTutorImagePreview()
         tutorImagePreviewBitmap = preview
         tutorImagePreview.setImageBitmap(preview)
         tutorImagePreview.visibility = View.VISIBLE
         if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.VISIBLE
+        return true
     }
 
     private fun rotateTutorImage() {
@@ -3397,14 +3400,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         pendingTutorImage = replacement
                         source.clear()
-                        showTutorImagePreview(replacement)
+                        val previewShown = showTutorImagePreview(replacement)
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageButton.isEnabled = true
                         attachmentButton.isEnabled = true
                         tutorImageRotateButton.isEnabled = true
                         tutorImageCropButton.isEnabled = true
                         tutorImageEditing = false
-                        engineStatus.text = "图片编辑完成（${replacement.width}×${replacement.height}）。点击“发送”后才会上传；也可继续旋转、裁剪或移除。"
+                        engineStatus.text = if (previewShown) {
+                            "图片编辑完成（${replacement.width}×${replacement.height}）。点击“发送”后才会上传；也可继续旋转、裁剪或移除。"
+                        } else {
+                            "图片已编辑并附加，但预览解码失败；仍可发送，或重新选择图片。"
+                        }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
@@ -3531,14 +3538,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         previousImage?.clear()
                         tutorImageEditing = false
                         invalidateTutorOcrState()
-                        runCatching { showTutorImagePreview(prepared) }
+                        val previewShown = runCatching { showTutorImagePreview(prepared) }.getOrDefault(false)
                         tutorImageButton.isEnabled = true
                         attachmentButton.isEnabled = true
                         if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
                         if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageEditRow.visibility = View.VISIBLE
-                        engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
+                        engineStatus.text = if (previewShown) {
+                            "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
+                        } else {
+                            "图片已压缩并附加，但预览无法显示；仍可发送，或重新选择图片。"
+                        }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
