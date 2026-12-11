@@ -7401,10 +7401,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
         if (cards.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setMessage("这个分类暂时没有词条。")
+            val emptyDialog = AlertDialog.Builder(this)
+                .setTitle("词汇练习")
+                .setMessage("这个分类暂时没有词条。可以先去词汇库添加或选择其他分类。")
                 .setPositiveButton("返回", null)
-                .show()
+                .create()
+            emptyDialog.show()
+            emptyDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                AppDesignSystem.styleToolButton(this, it, primary = true)
+            }
             return
         }
         val index = startIndex.coerceIn(0, cards.lastIndex)
@@ -7432,58 +7437,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val prompt = TextView(this).apply {
             text = card.chinese
-            textSize = 28f
+            textSize = AppDesignSystem.Typography.pageTitleSp + 4f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(30), dp(14), dp(30))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.heroDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
         }
         val exampleContext = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${card.example}"
-            textSize = 14f
+            textSize = AppDesignSystem.Typography.bodySp
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft
+            )
         }
         val answer = EditText(this).apply {
             hint = "输入意大利语"
-            textSize = 18f
+            textSize = AppDesignSystem.Typography.sectionTitleSp
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            minHeight = dp(52)
+            setHintTextColor(AppDesignSystem.Colors.textMuted.toInt())
             gravity = Gravity.CENTER
             setSingleLine(true)
             setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(15).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
         }
         val feedback = TextView(this).apply {
             text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
-            textSize = 12f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft
+            )
         }
         panel.addView(progress)
-        panel.addView(bar)
+        panel.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
+        ).apply { bottomMargin = dp(12) })
         panel.addView(prompt)
-        if (card.example.isNotBlank()) panel.addView(exampleContext)
-        panel.addView(answer)
-        panel.addView(feedback)
+        if (card.example.isNotBlank()) panel.addView(exampleContext, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        panel.addView(answer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        panel.addView(feedback, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(9) })
         val dialog = AlertDialog.Builder(this)
             .setTitle("看中文，写出意大利语")
             .setView(panel)
