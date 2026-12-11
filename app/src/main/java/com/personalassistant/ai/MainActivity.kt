@@ -5414,6 +5414,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("返回课程", null)
             .create()
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(22)).coerceAtLeast(dp(280)),
             (resources.displayMetrics.heightPixels * 0.82f).toInt()
