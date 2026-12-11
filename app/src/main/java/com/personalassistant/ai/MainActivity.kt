@@ -6743,6 +6743,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showVocabularyQueue(title: String, subtitle: String, cards: List<VocabularyCard>,
                                     emptyMessage: String, actionLabel: String) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        val now = System.currentTimeMillis()
+        val orderedCards = cards.sortedWith(
+            compareBy<VocabularyCard> { if (VocabularyReview.isDueForReview(it, now)) 0 else 1 }
+                .thenBy { it.dueAt }
+                .thenByDescending { it.lapses }
+        )
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
                 this.text = value
@@ -6768,8 +6774,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(5), 0, dp(4))
         })
         hero.addView(text(subtitle, 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        if (orderedCards.isNotEmpty()) {
+            val dueNow = orderedCards.count { VocabularyReview.isDueForReview(it, now) }
+            val heroStats = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(13), 0, 0)
+            }
+            heroStats.addView(text("$dueNow", 20f, AppDesignSystem.Colors.surface.toInt(), true))
+            heroStats.addView(text("  到期可复习", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+                setPadding(0, dp(4), dp(12), 0)
+            })
+            heroStats.addView(text("${orderedCards.size - dueNow}", 20f, AppDesignSystem.Colors.surface.toInt(), true))
+            heroStats.addView(text("  尚未到期", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            hero.addView(heroStats)
+        }
         content.addView(hero)
-        if (cards.isEmpty()) {
+        if (orderedCards.isEmpty()) {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(17), dp(18), dp(17), dp(18))
@@ -6779,9 +6802,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
                 }
             }
-            empty.addView(text("✓", 25f, AppDesignSystem.Colors.accent.toInt(), true))
-            empty.addView(text(emptyMessage, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
-                setPadding(0, dp(7), 0, 0)
+            empty.gravity = Gravity.CENTER
+            empty.addView(text("✓", 30f, AppDesignSystem.Colors.accent.toInt(), true).apply {
+                gravity = Gravity.CENTER
+            })
+            empty.addView(text("目前很棒，暂时没有待巩固词汇", 16f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(3))
+            })
+            empty.addView(text(emptyMessage, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, 0)
             })
             content.addView(empty, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -6790,15 +6821,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             content.addView(text("待处理词汇", 16f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                 setPadding(dp(2), dp(16), 0, dp(8))
             })
-            cards.forEachIndexed { index, card ->
+            orderedCards.forEachIndexed { index, card ->
+                val due = VocabularyReview.isDueForReview(card, now)
+                val remaining = (card.dueAt - now).coerceAtLeast(0L)
+                val dueLabel = when {
+                    due -> "现在可复习"
+                    remaining < 60 * 60 * 1000L -> "${(remaining / 60_000L).coerceAtLeast(1)} 分钟后复习"
+                    remaining < VocabularyReview.DAY_MS -> "${(remaining / 3_600_000L).coerceAtLeast(1)} 小时后复习"
+                    else -> "${(remaining / VocabularyReview.DAY_MS).coerceAtLeast(1)} 天后复习"
+                }
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                    }
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                    )
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { showVocabularyQuiz(cards, index, 0) }
@@ -6809,16 +6847,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 row.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(text("练习 ›", 11f, AppDesignSystem.Colors.textSecondary.toInt(), true))
+                row.addView(text(if (due) "现在复习  ›" else "查看  ›", 11f,
+                    if (due) AppDesignSystem.Colors.accent.toInt()
+                    else AppDesignSystem.Colors.textSecondary.toInt(), true))
                 item.addView(row)
                 item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                     setPadding(0, dp(4), 0, 0)
                 })
-                if (card.mistakeActive || card.lapses > 0) {
-                    item.addView(text("累计答错 ${card.lapses} 次", 11f, AppDesignSystem.Colors.danger.toInt()).apply {
-                        setPadding(0, dp(5), 0, 0)
-                    })
+                val meta = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, 0)
                 }
+                val statusColor = if (due) AppDesignSystem.Colors.accent.toInt()
+                    else AppDesignSystem.Colors.warning
+                val status = text(dueLabel, 11f, statusColor, true)
+                meta.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (card.mistakeActive || card.lapses > 0) {
+                    meta.addView(text("错 ${card.lapses} 次", 11f,
+                        AppDesignSystem.Colors.danger.toInt(), true))
+                }
+                item.addView(meta)
                 content.addView(item, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(7) })
@@ -6827,8 +6876,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val builder = AlertDialog.Builder(this).setView(scroll)
             .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
-        if (cards.isNotEmpty()) {
-            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(cards, 0, 0) }
+        if (orderedCards.isNotEmpty()) {
+            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(orderedCards, 0, 0) }
         }
         val dialog = builder.create()
         dialog.show()
