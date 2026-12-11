@@ -187,6 +187,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var cancelChatOnGrant = false
     @Volatile private var pendingAsrRequest: AppWorkGate.Request? = null
     private var pendingAsrInstallRequest: AppWorkGate.Request? = null
+    @Volatile private var cancelAsrInstallOnGrant = false
     private var queuedAsrLease: AppWorkGate.Lease? = null
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
@@ -8194,7 +8195,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingAsrInstallRequest = null
-                        if (activityDestroyed || !asrActivityForeground) {
+                        if (cancelAsrInstallOnGrant) {
+                            cancelAsrInstallOnGrant = false
+                            grantedLease.close()
+                            if (!activityDestroyed) {
+                                asrDownloadButton.isEnabled = true
+                                asrDownloadButton.text = if (asrModelManager.hasPendingArchive()) {
+                                    "继续下载 / 安装离线模型"
+                                } else {
+                                    "下载离线识别模型"
+                                }
+                                asrCancelButton.visibility = View.GONE
+                                asrCancelButton.isEnabled = true
+                                asrCancelButton.text = "取消下载"
+                                asrStatus.text = "已取消等待设备资源的安装请求。"
+                                asrProgressBar.visibility = View.GONE
+                            }
+                        } else if (activityDestroyed || !asrActivityForeground) {
                             // A resource grant may race with onStop() after the
                             // request leaves the pending queue but before this
                             // main-thread handoff runs. Never start a model transfer
@@ -10203,7 +10220,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 downloadButton.text = "重新下载本地模型"
             }
             1 -> {
-                pendingAsrInstallRequest?.cancel()
+                val pendingInstall = pendingAsrInstallRequest
+                pendingInstall?.cancel()
+                if (pendingInstall?.isGranted == true) {
+                    // The gate granted the lease, but its main-thread callback
+                    // has not started the transfer yet. Stop that handoff too.
+                    cancelAsrInstallOnGrant = true
+                }
                 pendingAsrInstallRequest = null
                 if (AppStorageCoordinator.asrModelInstallInProgress) {
                     asrModelManager.cancel()
@@ -11645,6 +11668,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingAsrRequest = null
         pendingAsrInstallRequest?.cancel()
         pendingAsrInstallRequest = null
+        cancelAsrInstallOnGrant = false
         queuedAsrLease?.close()
         queuedAsrLease = null
         cancelAsrOnGrant = false
