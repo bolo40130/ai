@@ -7457,12 +7457,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularyQuizResult(total: Int, correct: Int) {
-        AlertDialog.Builder(this)
+        val dp = { value: Int -> (value * resources.displayMetrics.density).toInt() }
+        val dialog = AlertDialog.Builder(this)
             .setTitle("本组练习完成")
             .setMessage("本组共 $total 个词。答对 $correct 个。答错的词已保存到错词本，可以随时集中复习。")
             .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
             .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
@@ -7508,6 +7520,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .create()
             .also { dialog ->
                 dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                        AppDesignSystem.styleToolButton(this@MainActivity, it, primary = true)
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+                        AppDesignSystem.styleToolButton(this@MainActivity, it, primary = false)
+                    }
+                    dialog.window?.setLayout(
+                        (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val word = italian.text.toString().trim()
                         val meaning = chinese.text.toString().trim()
@@ -7534,7 +7556,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularyRecall(card: VocabularyCard) {
-        AlertDialog.Builder(this)
+        val dp = { value: Int -> (value * resources.displayMetrics.density).toInt() }
+        val dialog = AlertDialog.Builder(this)
             .setTitle("先回忆中文意思：${card.italian}")
             .setMessage(
                 if (card.example.isBlank()) "先在心里回忆它的意思，再查看答案。"
@@ -7542,10 +7565,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             .setNegativeButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
             .setPositiveButton("显示中文释义") { _, _ -> showVocabularyAnswer(card) }
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showVocabularyAnswer(card: VocabularyCard) {
+        val dp = { value: Int -> (value * resources.displayMetrics.density).toInt() }
         val grades = arrayOf("忘记了（10 分钟后再复习）", "有点困难", "记得", "很熟悉")
         val values = arrayOf(
             VocabularyGrade.AGAIN,
@@ -7553,7 +7588,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             VocabularyGrade.GOOD,
             VocabularyGrade.EASY
         )
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("${card.italian} — ${card.chinese}")
             .setMessage(
                 (if (card.example.isBlank()) "" else "例句：${card.example}\n\n") +
@@ -7583,7 +7618,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setNegativeButton("稍后", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false, destructive = true)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
+            AppDesignSystem.styleToolButton(this, it, primary = false)
+        }
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        )
     }
 
     /** Keep encrypted-memory failures visible without crashing the chat UI or overwriting data. */
