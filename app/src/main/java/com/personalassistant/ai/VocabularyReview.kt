@@ -41,6 +41,11 @@ object VocabularyAnswer {
         java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ITALIAN), java.text.Normalizer.Form.NFC)
             .replace(Regex("\\s+"), " ")
 
+    /** Search is accent-insensitive; answer grading deliberately remains accent-sensitive. */
+    fun normalizeForSearch(value: String): String =
+        java.text.Normalizer.normalize(normalize(value), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+
     /** A revealed answer is practice assistance, not a correct or incorrect attempt. */
     fun grade(answer: String, expected: String, revealed: Boolean = false): VocabularyGrade? {
         if (revealed || answer.isBlank()) return null
