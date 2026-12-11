@@ -17,8 +17,9 @@ internal object MicrophonePermissionPolicy {
 
     fun shouldResumeSystemSpeechInput(
         granted: Boolean,
+        requestPending: Boolean,
         activityForeground: Boolean,
         activityDestroyed: Boolean
     ): Boolean =
-        granted && activityForeground && !activityDestroyed
+        granted && requestPending && activityForeground && !activityDestroyed
 }
