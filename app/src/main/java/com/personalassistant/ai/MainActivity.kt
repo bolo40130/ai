@@ -5637,55 +5637,200 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wrongAnswers: List<Pair<Int, Int>> = emptyList()
     ) {
         val question = lesson.questions.getOrNull(questionIndex) ?: return
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface(selected: Boolean = false) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (selected) AppDesignSystem.Colors.surfaceSelected.toInt()
+                else AppDesignSystem.Colors.surface.toInt())
+            cornerRadius = dp(17).toFloat()
+            setStroke(dp(if (selected) 2 else 1),
+                (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.surfaceMuted).toInt())
+        }
+
         var selected = -1
-        val builder = AlertDialog.Builder(this)
-            .setTitle("${lesson.level} · ${lesson.title}（${questionIndex + 1}/${lesson.questions.size}）")
-            .setSingleChoiceItems(question.options.toTypedArray(), -1) { _, which -> selected = which }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        val progress = ((questionIndex + 1) * 100 / lesson.questions.size).coerceIn(0, 100)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(17))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
+            ).apply { cornerRadius = dp(22).toFloat() }
+        }
+        hero.addView(label("UNIT QUIZ  ·  ${lesson.level}", 10f,
+            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(label(lesson.title, 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            setPadding(0, dp(6), 0, dp(5))
+        })
+        hero.addView(label("第 ${questionIndex + 1} / ${lesson.questions.size} 题", 12f,
+            AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            this.progress = progress
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+            topMargin = dp(12)
+        })
+        content.addView(hero)
+
+        val questionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = surface()
+        }
+        questionCard.addView(label("QUESTION", 10f, AppDesignSystem.Colors.accent.toInt(), true))
+        questionCard.addView(label(question.prompt, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            setPadding(0, dp(8), 0, dp(2))
+        })
+        content.addView(questionCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(13) })
+
+        content.addView(label("选择最合适的答案", 12f,
+            AppDesignSystem.Colors.textSecondary.toInt(), true).apply {
+            setPadding(dp(2), dp(17), dp(2), dp(7))
+        })
+        val optionViews = mutableListOf<TextView>()
+        question.options.forEachIndexed { index, option ->
+            val optionView = label("${'A' + index}    $option", 14f,
+                AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                setPadding(dp(15), dp(15), dp(15), dp(15))
+                background = surface(false)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selected = index
+                    optionViews.forEachIndexed { optionIndex, view ->
+                        view.background = surface(optionIndex == selected)
+                        view.setTextColor((if (optionIndex == selected) AppDesignSystem.Colors.accent
+                            else AppDesignSystem.Colors.textPrimary).toInt())
+                    }
+                }
+            }
+            optionViews.add(optionView)
+            content.addView(optionView, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(7) })
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
             .setPositiveButton("确认答案", null)
             .setNegativeButton("退出测验", null)
-        val dialog = builder.create()
+            .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (selected < 0) {
-                    engineStatus.text = "请先选择一个答案。"
-                    return@setOnClickListener
-                }
-                val isCorrect = selected == question.correctIndex
-                val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
-                val nextWrongAnswers = if (isCorrect) wrongAnswers else wrongAnswers + (questionIndex to selected)
-                val resultText = (if (isCorrect) "回答正确。" else "这题还不正确。") + "\n${question.explanation}"
-                dialog.dismiss()
-                AlertDialog.Builder(this)
-                    .setTitle(if (isCorrect) "答对了" else "再记一下")
-                    .setMessage(resultText)
-                    .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
-                        if (questionIndex + 1 < lesson.questions.size) {
-                            showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
-                        } else {
-                            val total = lesson.questions.size
-                            runMemoryTask(
-                                operation = {
-                                    memoryStore.recordItalianCourseQuizResult(
-                                        lesson.id, nextCorrect, total, nextWrongAnswers
-                                    ) ?: throw IllegalStateException("课程测验结果未能保存，请返回课程后重试。")
-                                },
-                                onSuccess = { (result, mistakesSaved) ->
-                                    val percent = (nextCorrect * 100 + total / 2) / total
-                                    val passed = result.mastered
-                                    AlertDialog.Builder(this)
-                                        .setTitle(if (passed) "本课已掌握" else "继续巩固")
-                                        .setMessage("本次答对 $nextCorrect/$total 题（$percent%）。\n${if (passed) "已解锁下一课。" else "至少答对 2/3 题即可掌握本课；你可以重新学习后再测一次。"}\n历史最佳：${result.bestScore}%\n本次新增 $mistakesSaved 道错题，已保存到课程错题本。")
-                                        .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
-                                        .setNeutralButton("复习课程错题") { _, _ -> showItalianCourseQuizMistakes() }
-                                        .show()
-                                }
-                            )
-                        }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                text = "确认答案"
+                isAllCaps = false
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
+                setOnClickListener {
+                    if (selected < 0) {
+                        engineStatus.text = "请先选择一个答案。"
+                        return@setOnClickListener
                     }
-                    .show()
+                    val isCorrect = selected == question.correctIndex
+                    val nextCorrect = correctAnswers + if (isCorrect) 1 else 0
+                    val nextWrongAnswers = if (isCorrect) wrongAnswers else wrongAnswers + (questionIndex to selected)
+                    dialog.dismiss()
+
+                    val feedback = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(19), dp(20), dp(18))
+                        setBackgroundColor(AppDesignSystem.Colors.canvas)
+                    }
+                    feedback.addView(label(if (isCorrect) "回答正确" else "这题还需要巩固",
+                        20f, if (isCorrect) AppDesignSystem.Colors.success.toInt()
+                        else AppDesignSystem.Colors.warning.toInt(), true))
+                    feedback.addView(label(question.explanation, 14f,
+                        AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                        setPadding(0, dp(10), 0, dp(4))
+                    })
+                    AlertDialog.Builder(this@MainActivity)
+                        .setView(feedback)
+                        .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
+                            if (questionIndex + 1 < lesson.questions.size) {
+                                showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
+                            } else {
+                                val total = lesson.questions.size
+                                runMemoryTask(
+                                    operation = {
+                                        memoryStore.recordItalianCourseQuizResult(
+                                            lesson.id, nextCorrect, total, nextWrongAnswers
+                                        ) ?: throw IllegalStateException("课程测验结果未能保存，请返回课程后重试。")
+                                    },
+                                    onSuccess = { (result, mistakesSaved) ->
+                                        val percent = (nextCorrect * 100 + total / 2) / total
+                                        val passed = result.mastered
+                                        val summary = LinearLayout(this@MainActivity).apply {
+                                            orientation = LinearLayout.VERTICAL
+                                            setPadding(dp(20), dp(20), dp(20), dp(18))
+                                            setBackgroundColor(AppDesignSystem.Colors.canvas)
+                                        }
+                                        summary.addView(label(if (passed) "LESSON MASTERED" else "KEEP PRACTISING",
+                                            10f, AppDesignSystem.Colors.accent.toInt(), true))
+                                        summary.addView(label(if (passed) "本课已掌握" else "继续巩固",
+                                            23f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                                            setPadding(0, dp(7), 0, dp(4))
+                                        })
+                                        summary.addView(label("$nextCorrect / $total", 30f,
+                                            AppDesignSystem.Colors.accent.toInt(), true))
+                                        summary.addView(label("本次正确率 $percent%  ·  历史最佳 ${result.bestScore}%",
+                                            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
+                                            setPadding(0, dp(4), 0, dp(12))
+                                        })
+                                        summary.addView(ProgressBar(this@MainActivity, null,
+                                            android.R.attr.progressBarStyleHorizontal).apply {
+                                            max = 100
+                                            progress = percent.coerceIn(0, 100)
+                                            progressTintList = android.content.res.ColorStateList.valueOf(
+                                                AppDesignSystem.Colors.accent.toInt())
+                                        })
+                                        summary.addView(label(
+                                            if (passed) "已达到本课掌握标准，下一课已解锁。"
+                                            else "至少答对 2/3 题即可掌握本课；重新学习后可以再测一次。",
+                                            13f, AppDesignSystem.Colors.textSecondary.toInt()
+                                        ).apply { setPadding(0, dp(12), 0, dp(7)) })
+                                        summary.addView(label("新增 $mistakesSaved 道错题，已保存到课程错题本。",
+                                            12f, AppDesignSystem.Colors.textSecondary.toInt()))
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setView(summary)
+                                            .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
+                                            .setNeutralButton("复习课程错题") { _, _ -> showItalianCourseQuizMistakes() }
+                                            .show()
+                                    }
+                                )
+                            }
+                        }
+                        .show()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                text = "退出测验"
+                isAllCaps = false
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = false)
             }
         }
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     private fun showItalianCourseQuizMistakes() {
