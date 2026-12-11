@@ -742,6 +742,52 @@ class LocalMemoryStore(context: Context) {
         AppStorageCoordinator.notifyConversationChanged()
     }
 
+    /**
+     * Persist a successful tutor reply and its lesson-stage start marker in one encrypted
+     * store replacement. A storage failure therefore cannot leave a stage marked started
+     * when the corresponding assistant turn was not saved.
+     *
+     * The chat reply is retained even if a stale lesson draft no longer meets its
+     * prerequisites; in that case the method returns false and does not unlock the stage.
+     */
+    @Synchronized
+    fun completeChatTurnAndStartItalianLessonStage(
+        assistantContent: String,
+        expectedUserMessage: String,
+        lessonId: String,
+        stage: ItalianLessonStage,
+        clearPendingDraft: Boolean = true
+    ): Boolean {
+        if (assistantContent.isBlank()) return false
+        val root = readRoot()
+        if (!appendMessage(root, "assistant", assistantContent)) return false
+        if (clearPendingDraft && root.optString("pendingChatDraft").trim() == expectedUserMessage.trim()) {
+            root.remove("pendingChatDraft")
+        }
+
+        var stageStarted = false
+        if (ItalianCurriculum.lessons.any { it.id == lessonId }) {
+            val completedArray = root.optJSONObject("italianLessonStageProgress")?.optJSONArray(lessonId)
+                ?: JSONArray()
+            val completed = (0 until completedArray.length()).mapNotNull { index ->
+                ItalianLessonStage.values().firstOrNull { it.name == completedArray.optString(index) }
+            }.toSet()
+            if (ItalianLessonStageProgress.canStart(completed, stage)) {
+                val records = root.optJSONObject("italianLessonStageStarted") ?: JSONObject()
+                val stages = records.optJSONArray(lessonId) ?: JSONArray()
+                val started = (0 until stages.length()).map { stages.optString(it) }.toMutableSet()
+                started.add(stage.name)
+                records.put(lessonId, JSONArray().also { array -> started.forEach(array::put) })
+                root.put("italianLessonStageStarted", records)
+                stageStarted = true
+            }
+        }
+
+        writeRoot(root)
+        AppStorageCoordinator.notifyConversationChanged()
+        return stageStarted
+    }
+
     private fun appendUserMessageIfUnanswered(root: JSONObject, content: String): Boolean {
         val clean = content.take(MAX_MESSAGE_CHARS)
         if (clean.isBlank()) return false
