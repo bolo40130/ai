@@ -5104,19 +5104,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(TextView(this).apply {
             text = "已掌握 $mastered / ${dashboard.totalLessons} 课 · 总进度 ${dashboard.progressPercent}%"
             textSize = 14f
-            setTextColor(0xFF246A51.toInt())
+            setTextColor(AppDesignSystem.Colors.accent.toInt())
             setPadding(0, dp(4), 0, dp(8))
         })
         content.addView(TextView(this).apply {
             text = "测验 ${dashboard.totalAttempts} 次 · 参与课程 ${dashboard.attemptedLessons} 课 · 平均最佳成绩 ${dashboard.averageBestScore}%"
             textSize = 13f
-            setTextColor(0xFF52675B.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, 0, 0, dp(4))
         })
         content.addView(TextView(this).apply {
             text = "待复习课程错题 ${dashboard.unresolvedMistakes} 道 · 教学环节 ${dashboard.completedStages}/${dashboard.totalStages}"
             textSize = 13f
-            setTextColor(0xFF52675B.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, 0, 0, dp(12))
         })
         listOf("A1", "A2", "B1", "B2").forEach { level ->
@@ -5125,7 +5125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             content.addView(TextView(this).apply {
                 text = "$level · 已掌握 $levelMastered/${levelLessons.size}"
                 textSize = 17f
-                setTextColor(0xFF20533D.toInt())
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 setPadding(0, dp(14), 0, dp(6))
             })
@@ -5144,9 +5144,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(13), dp(12), dp(13), dp(12))
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (!unlocked) 0xFFF0F2F0.toInt() else 0xFFFFFFFF.toInt())
+                        setColor(if (!unlocked) AppDesignSystem.Colors.surfaceMuted.toInt() else AppDesignSystem.Colors.surface.toInt())
                         cornerRadius = dp(14).toFloat()
-                        setStroke(dp(1), if (state?.mastered == true) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                        setStroke(dp(1), if (state?.mastered == true) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
                     }
                     isClickable = unlocked
                     isFocusable = unlocked
@@ -5158,7 +5158,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tile.addView(TextView(this).apply {
                     text = "第 ${lesson.unit} 单元 · ${lesson.title}"
                     textSize = 15f
-                    setTextColor(0xFF244C39.toInt())
+                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                     typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                 })
                 tile.addView(TextView(this).apply {
@@ -5231,41 +5231,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(TextView(this).apply {
             text = "${lesson.level} · 第 ${lesson.unit} 单元 · ${lesson.theme}"
             textSize = 13f
-            setTextColor(0xFF557568.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
         })
         content.addView(TextView(this).apply {
             text = "学习目标"
             textSize = 17f
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF244C39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
         })
         lesson.objectives.forEach { objective ->
             content.addView(TextView(this).apply {
                 text = "• $objective"
                 textSize = 13f
-                setTextColor(0xFF45574E.toInt())
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
         val progressLabel = TextView(this).apply {
             text = "阶段进度：$doneCount / ${stages.size} 已完成"
             textSize = 14f
-            setTextColor(0xFF246A51.toInt())
+            setTextColor(AppDesignSystem.Colors.accent.toInt())
             setPadding(0, dp(14), 0, dp(8))
         }
         content.addView(TextView(this).apply {
             text = "本课核心词汇"
             textSize = 16f
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF244C39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
         })
         lesson.vocabulary.forEach { entry ->
             content.addView(TextView(this).apply {
                 text = "• $entry"
                 textSize = 13f
-                setTextColor(0xFF45574E.toInt())
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
@@ -5273,14 +5273,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "实用句型"
             textSize = 16f
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF244C39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(0, dp(12), 0, dp(4))
         })
         lesson.patterns.forEach { pattern ->
             content.addView(TextView(this).apply {
                 text = "• $pattern"
                 textSize = 13f
-                setTextColor(0xFF45574E.toInt())
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(2))
             })
         }
@@ -5292,16 +5292,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isDone) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
+                    setColor(if (isDone) AppDesignSystem.Colors.accentSoft.toInt() else AppDesignSystem.Colors.surface.toInt())
                     cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), if (isDone) 0xFFB9DCC8.toInt() else 0xFFE0EAE3.toInt())
+                    setStroke(dp(1), if (isDone) AppDesignSystem.Colors.border.toInt() else AppDesignSystem.Colors.border.toInt())
                 }
             }
             tile.addView(TextView(this).apply {
                 text = "${index + 1}. ${stage.title}  ${when { isDone -> "✓ 已完成"; isAvailable -> "待学习"; else -> "等待前置环节" }}"
                 textSize = 15f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-                setTextColor(0xFF244C39.toInt())
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             })
             tile.addView(TextView(this).apply {
                 text = when (stage) {
@@ -5403,7 +5403,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(TextView(this).apply {
             text = "语法重点：${lesson.grammarFocus}"
             textSize = 13f
-            setTextColor(0xFF45574E.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, dp(14), 0, dp(4))
         })
         content.addView(TextView(this).apply {
@@ -5540,9 +5540,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
         fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFFFFFFFF.toInt())
+            setColor(AppDesignSystem.Colors.surface.toInt())
             cornerRadius = dp(18).toFloat()
-            setStroke(dp(1), 0xFFE1EAE4.toInt())
+            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -5554,18 +5554,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(19), dp(19), dp(19), dp(19))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(23).toFloat() }
             elevation = dp(3).toFloat()
         }
-        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text("今日学习计划", 23f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text("今日学习计划", 23f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(6), 0, dp(5))
         })
-        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         hero.addView(text(
             currentLesson?.let { "当前课程：${it.level} 第${it.unit}单元 · ${it.title}" } ?: "全部课程已掌握，继续复习和拓展表达。",
-            12f, 0xFFE4F1EA.toInt()
+            12f, AppDesignSystem.Colors.accentSoft.toInt()
         ).apply { setPadding(0, dp(9), 0, 0) })
         content.addView(hero)
 
@@ -5577,22 +5577,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val completedPercent = if (plan.totalMinutes > 0)
             (plan.completedMinutes * 100 / plan.totalMinutes).coerceIn(0, 100) else 0
         progressCard.addView(text("${plan.completedMinutes} / ${plan.totalMinutes} 分钟",
-            23f, 0xFF246A51.toInt(), true))
+            23f, AppDesignSystem.Colors.accent.toInt(), true))
         progressCard.addView(text("今日目标 ${plan.dailyMinutes} 分钟 · 已完成 ${plan.completedTasks}/${plan.tasks.size} 项",
-            12f, 0xFF607568.toInt()).apply { setPadding(0, dp(4), 0, dp(10)) })
+            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(4), 0, dp(10)) })
         progressCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = completedPercent
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)))
         progressCard.addView(text("连续完成 ${plan.streakDays} 天    ·    累计 ${plan.totalCompletedDays} 天",
-            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(10), 0, 0) })
+            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(progressCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
-        content.addView(text("今日任务", 17f, 0xFF244B39.toInt(), true).apply {
+        content.addView(text("今日任务", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(dp(2), dp(19), 0, dp(9))
         })
         plan.tasks.forEach { task ->
@@ -5610,14 +5610,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gravity = Gravity.CENTER_VERTICAL
             }
             row.addView(text(if (done) "✓" else "○", 20f,
-                if (done) 0xFF3B8A68.toInt() else 0xFF8A9B91.toInt(), true))
-            row.addView(text(task.title, 15f, 0xFF244B39.toInt(), true).apply {
+                if (done) AppDesignSystem.Colors.accent.toInt() else AppDesignSystem.Colors.textSecondary.toInt(), true))
+            row.addView(text(task.title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                 setPadding(dp(10), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(text("${task.minutes} 分钟  ›", 12f, 0xFF718078.toInt()))
+            row.addView(text("${task.minutes} 分钟  ›", 12f, AppDesignSystem.Colors.textSecondary.toInt()))
             item.addView(row)
             item.addView(text(if (done) "已完成 · 点按查看任务" else task.description,
-                12f, 0xFF718078.toInt()).apply { setPadding(dp(30), dp(6), 0, 0) })
+                12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(dp(30), dp(6), 0, 0) })
             content.addView(item, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
@@ -5630,9 +5630,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFocusable = true
             setOnClickListener { chooseItalianStudyTarget(plan.dailyMinutes) }
         }
-        adjust.addView(text("调整每日目标", 15f, 0xFF246A51.toInt(), true))
+        adjust.addView(text("调整每日目标", 15f, AppDesignSystem.Colors.accent.toInt(), true))
         adjust.addView(text("当前 ${plan.dailyMinutes} 分钟 · 可选择 10、20 或 30 分钟",
-            12f, 0xFF718078.toInt()).apply { setPadding(0, dp(4), 0, 0) })
+            12f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(4), 0, 0) })
         content.addView(adjust)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         val dialog = AlertDialog.Builder(this).setView(scroll)
@@ -5657,15 +5657,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(17), dp(17), dp(17))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), 0xFFE1EAE4.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
             }
         }
         card.addView(TextView(this).apply {
             text = task.title
             textSize = 21f
-            setTextColor(0xFF246A51.toInt())
+            setTextColor(AppDesignSystem.Colors.accent.toInt())
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         card.addView(TextView(this).apply {
@@ -5677,7 +5677,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(TextView(this).apply {
             text = task.description
             textSize = 14f
-            setTextColor(0xFF476454.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
         })
         content.addView(card)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
@@ -5917,7 +5917,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     (value * resources.displayMetrics.density).toInt()
                 fun cardBackground(): android.graphics.drawable.GradientDrawable =
                     android.graphics.drawable.GradientDrawable().apply {
-                        setColor(0xFFFFFFFF.toInt())
+                        setColor(AppDesignSystem.Colors.surface.toInt())
                         cornerRadius = dp(19).toFloat()
                         setStroke(dp(1), 0xFFE2EAE5.toInt())
                     }
@@ -5939,22 +5939,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setPadding(dp(19), dp(19), dp(19), dp(19))
                     background = android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                        intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
                     ).apply { cornerRadius = dp(23).toFloat() }
                     elevation = dp(3).toFloat()
                 }
-                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", 10f, 0xFFD8EDE2.toInt(), true))
-                hero.addView(makeText("意大利语词汇库", 24f, 0xFFFFFFFF.toInt(), true).apply {
+                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+                hero.addView(makeText("意大利语词汇库", 24f, AppDesignSystem.Colors.surface.toInt(), true).apply {
                     setPadding(0, dp(7), 0, dp(5))
                 })
                 hero.addView(makeText(
                     "从 A1 到 B2，循序渐进积累真正常用的意大利语。",
-                    13f, 0xFFE4F1EA.toInt()
+                    13f, AppDesignSystem.Colors.accentSoft.toInt()
                 ))
                 content.addView(hero)
                 content.addView(makeText(
                     "新词按等级练习；完成学习后，才会进入间隔复习。",
-                    12f, 0xFF607568.toInt()
+                    12f, AppDesignSystem.Colors.textSecondary.toInt()
                 ).apply { setPadding(dp(2), dp(12), dp(2), dp(13)) })
 
                 val catalogCount = cards.count { it.isCatalogEntry }
@@ -5964,7 +5964,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     weightSum = 3f
                 }
                 listOf(
-                    Triple(catalogCount.toString(), "高频词", 0xFF246A51.toInt()),
+                    Triple(catalogCount.toString(), "高频词", AppDesignSystem.Colors.accent.toInt()),
                     Triple(dueCount.toString(), "待复习", 0xFFB7791F.toInt()),
                     Triple(mistakes.toString(), "错词", 0xFFB54747.toInt())
                 ).forEach { (value, label, tint) ->
@@ -5975,7 +5975,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setPadding(dp(6), dp(12), dp(6), dp(12))
                     }
                     tile.addView(makeText(value, 21f, tint, true))
-                    tile.addView(makeText(label, 12f, 0xFF718078.toInt()).apply {
+                    tile.addView(makeText(label, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                         setPadding(0, dp(3), 0, 0)
                     })
                     stats.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -5992,8 +5992,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     isFocusable = true
                     setOnClickListener { showVocabularySearch(cards) }
                 }
-                searchAction.addView(makeText("⌕", 22f, 0xFF246A51.toInt(), true))
-                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, 0xFF476454.toInt(), true).apply {
+                searchAction.addView(makeText("⌕", 22f, AppDesignSystem.Colors.accent.toInt(), true))
+                searchAction.addView(makeText("搜索意大利语或中文释义", 14f, AppDesignSystem.Colors.textSecondary.toInt(), true).apply {
                     setPadding(dp(10), 0, 0, 0)
                 })
                 content.addView(searchAction, LinearLayout.LayoutParams(
@@ -6016,16 +6016,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         showVocabularySenseQuiz(practiceCards, 0, 0, catalogCards)
                     }
                 }
-                senseAction.addView(makeText("义项理解练习  ·  看例句选词义", 15f, 0xFF244B39.toInt(), true))
+                senseAction.addView(makeText("义项理解练习  ·  看例句选词义", 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
                 senseAction.addView(makeText(
                     "只练习真正存在多个义项的词，优先用同一词形的其他意思作干扰项。",
-                    12f, 0xFF718078.toInt()
+                    12f, AppDesignSystem.Colors.textSecondary.toInt()
                 ).apply { setPadding(0, dp(4), 0, 0) })
                 content.addView(senseAction, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(10) })
 
-                content.addView(makeText("学习等级", 17f, 0xFF244B39.toInt(), true).apply {
+                content.addView(makeText("学习等级", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                     setPadding(0, dp(20), 0, dp(9))
                 })
                 levels.forEach { level ->
@@ -6046,29 +6046,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
-                    heading.addView(makeText(level.name, 19f, 0xFF246A51.toInt(), true))
-                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, 0xFF476454.toInt(), true),
+                    heading.addView(makeText(level.name, 19f, AppDesignSystem.Colors.accent.toInt(), true))
+                    heading.addView(makeText("  ${level.label.substringAfter(" ")}", 13f, AppDesignSystem.Colors.textSecondary.toInt(), true),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    heading.addView(makeText("$count 词  ›", 13f, 0xFF718078.toInt()))
+                    heading.addView(makeText("$count 词  ›", 13f, AppDesignSystem.Colors.textSecondary.toInt()))
                     levelCard.addView(heading)
                     levelCard.addView(makeText(
                         "已练习 $practiced / $count    待复习 $levelDue    错词 $levelMistakes",
-                        12f, 0xFF718078.toInt()
+                        12f, AppDesignSystem.Colors.textSecondary.toInt()
                     ).apply { setPadding(0, dp(7), 0, dp(7)) })
                     levelCard.addView(android.widget.ProgressBar(
                         this, null, android.R.attr.progressBarStyleHorizontal
                     ).apply {
                         max = count.coerceAtLeast(1)
                         progress = practiced.coerceIn(0, max)
-                        progressTintList = android.content.res.ColorStateList.valueOf(0xFF3B8A68.toInt())
-                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EFEA.toInt())
+                        progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
                     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
                     content.addView(levelCard, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(9) })
                 }
 
-                content.addView(makeText("复习与个人词汇", 17f, 0xFF244B39.toInt(), true).apply {
+                content.addView(makeText("复习与个人词汇", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                     setPadding(0, dp(12), 0, dp(9))
                 })
                 fun addAction(title: String, detail: String, onClick: () -> Unit) {
@@ -6080,8 +6080,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         isFocusable = true
                         setOnClickListener { onClick() }
                     }
-                    action.addView(makeText(title, 15f, 0xFF244B39.toInt(), true))
-                    action.addView(makeText(detail, 12f, 0xFF718078.toInt()).apply {
+                    action.addView(makeText(title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+                    action.addView(makeText(detail, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                         setPadding(0, dp(3), 0, 0)
                     })
                     content.addView(action, LinearLayout.LayoutParams(
@@ -6214,9 +6214,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
         fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFFFFFFFF.toInt())
+            setColor(AppDesignSystem.Colors.surface.toInt())
             cornerRadius = dp(17).toFloat()
-            setStroke(dp(1), 0xFFE1EAE4.toInt())
+            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6228,16 +6228,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(21).toFloat() }
         }
-        hero.addView(text("VOCABULARY  ·  $level", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text("VOCABULARY  ·  $level", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         content.addView(hero)
-        content.addView(text("按主题练习", 17f, 0xFF244B39.toInt(), true).apply {
+        content.addView(text("按主题练习", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(dp(2), dp(17), 0, dp(9))
         })
         fun addAction(title: String, detail: String, onClick: () -> Unit) {
@@ -6249,8 +6249,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 isFocusable = true
                 setOnClickListener { onClick() }
             }
-            item.addView(text(title, 15f, 0xFF244B39.toInt(), true))
-            item.addView(text(detail, 12f, 0xFF718078.toInt()).apply {
+            item.addView(text(title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true))
+            item.addView(text(detail, 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                 setPadding(0, dp(4), 0, 0)
             })
             content.addView(item, LinearLayout.LayoutParams(
@@ -6310,23 +6310,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(16), dp(18), dp(16))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(20).toFloat() }
         }
-        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(3))
         })
-        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         content.addView(hero)
         cards.forEachIndexed { index, card ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
+                    setColor(AppDesignSystem.Colors.surface.toInt())
                     cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
                 }
                 isClickable = true
                 isFocusable = true
@@ -6336,13 +6336,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            top.addView(text("${index + 1}.", 12f, 0xFF8A9B91.toInt(), true))
-            top.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true).apply {
+            top.addView(text("${index + 1}.", 12f, AppDesignSystem.Colors.textSecondary.toInt(), true))
+            top.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true).apply {
                 setPadding(dp(9), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            top.addView(text("›", 20f, 0xFF8A9B91.toInt()))
+            top.addView(text("›", 20f, AppDesignSystem.Colors.textSecondary.toInt()))
             item.addView(top)
-            item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+            item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                 setPadding(dp(27), dp(4), 0, 0)
             })
             content.addView(item, LinearLayout.LayoutParams(
@@ -6380,21 +6380,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(19).toFloat()
-                setStroke(dp(1), 0xFFE1EAE4.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
             }
         }
-        wordCard.addView(text(card.italian, 25f, 0xFF246A51.toInt(), true))
-        wordCard.addView(text(card.chinese, 17f, 0xFF244B39.toInt(), true).apply {
+        wordCard.addView(text(card.italian, 25f, AppDesignSystem.Colors.accent.toInt(), true))
+        wordCard.addView(text(card.chinese, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(13))
         })
         wordCard.addView(text("词性", 11f, 0xFF84948B.toInt(), true))
-        wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, 0xFF476454.toInt()).apply {
+        wordCard.addView(text(card.partOfSpeech.ifBlank { "未标注" }, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
             setPadding(0, dp(3), 0, dp(12))
         })
         wordCard.addView(text("例句 · ESEMPIO", 11f, 0xFF84948B.toInt(), true))
-        wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, 0xFF244B39.toInt()).apply {
+        wordCard.addView(text(card.example.ifBlank { "暂时没有例句。" }, 14f, AppDesignSystem.Colors.textPrimary.toInt()).apply {
             setPadding(0, dp(5), 0, 0)
         })
         content.addView(wordCard)
@@ -6433,34 +6433,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(21).toFloat() }
         }
-        hero.addView(text("ITALIANO  ·  LEARNING", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text(title, 22f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text(title, 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text(subtitle, 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text(subtitle, 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         content.addView(hero)
         if (cards.isEmpty()) {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(17), dp(18), dp(17), dp(18))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
+                    setColor(AppDesignSystem.Colors.surface.toInt())
                     cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), 0xFFE1EAE4.toInt())
+                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
                 }
             }
-            empty.addView(text("✓", 25f, 0xFF3B8A68.toInt(), true))
-            empty.addView(text(emptyMessage, 14f, 0xFF476454.toInt()).apply {
+            empty.addView(text("✓", 25f, AppDesignSystem.Colors.accent.toInt(), true))
+            empty.addView(text(emptyMessage, 14f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                 setPadding(0, dp(7), 0, 0)
             })
             content.addView(empty, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) })
         } else {
-            content.addView(text("待处理词汇", 16f, 0xFF244B39.toInt(), true).apply {
+            content.addView(text("待处理词汇", 16f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                 setPadding(dp(2), dp(16), 0, dp(8))
             })
             cards.forEachIndexed { index, card ->
@@ -6468,9 +6468,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(0xFFFFFFFF.toInt())
+                        setColor(AppDesignSystem.Colors.surface.toInt())
                         cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
                     }
                     isClickable = true
                     isFocusable = true
@@ -6480,15 +6480,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                row.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true),
+                row.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(text("练习 ›", 11f, 0xFF718078.toInt(), true))
+                row.addView(text("练习 ›", 11f, AppDesignSystem.Colors.textSecondary.toInt(), true))
                 item.addView(row)
-                item.addView(text(card.chinese, 13f, 0xFF607568.toInt()).apply {
+                item.addView(text(card.chinese, 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                     setPadding(0, dp(4), 0, 0)
                 })
                 if (card.mistakeActive || card.lapses > 0) {
-                    item.addView(text("累计答错 ${card.lapses} 次", 11f, 0xFFB05A45.toInt()).apply {
+                    item.addView(text("累计答错 ${card.lapses} 次", 11f, AppDesignSystem.Colors.danger.toInt()).apply {
                         setPadding(0, dp(5), 0, 0)
                     })
                 }
@@ -6561,18 +6561,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF174B3B.toInt(), 0xFF287356.toInt())
+                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
             ).apply { cornerRadius = dp(21).toFloat() }
         }
-        hero.addView(text("MY VOCABULARY", 10f, 0xFFD8EDE2.toInt(), true))
-        hero.addView(text("我的词汇本", 22f, 0xFFFFFFFF.toInt(), true).apply {
+        hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+        hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, 0xFFE4F1EA.toInt()))
+        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
         content.addView(hero)
         if (personal.isEmpty()) {
             content.addView(text("还没有自定义词条。点击下方按钮，添加课堂或日常遇到的新词。",
-                14f, 0xFF607568.toInt()).apply { setPadding(dp(3), dp(17), dp(3), dp(12)) })
+                14f, AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(dp(3), dp(17), dp(3), dp(12)) })
         } else {
             personal.forEachIndexed { index, card ->
                 val due = if (card.dueAt <= System.currentTimeMillis()) "待复习" else "之后复习"
@@ -6580,16 +6580,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(0xFFFFFFFF.toInt())
+                        setColor(AppDesignSystem.Colors.surface.toInt())
                         cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), 0xFFE1EAE4.toInt())
+                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
                     }
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { showVocabularyRecall(personal[index]) }
                 }
-                item.addView(text(card.italian, 16f, 0xFF246A51.toInt(), true))
-                item.addView(text("${card.chinese}  ·  $due", 12f, 0xFF607568.toInt()).apply {
+                item.addView(text(card.italian, 16f, AppDesignSystem.Colors.accent.toInt(), true))
+                item.addView(text("${card.chinese}  ·  $due", 12f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                     setPadding(0, dp(4), 0, 0)
                 })
                 content.addView(item, LinearLayout.LayoutParams(
@@ -6642,31 +6642,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val progress = TextView(this).apply {
             text = "${card.level} 语境理解 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
             textSize = 12f
-            setTextColor(0xFF47705A.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(10))
         }
         val prompt = TextView(this).apply {
             text = "这句话中的「${card.italian}」是什么意思？"
             textSize = 20f
-            setTextColor(0xFF214C39.toInt())
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(dp(13), dp(18), dp(13), dp(15))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(AppDesignSystem.Colors.surface.toInt())
                 cornerRadius = dp(17).toFloat()
-                setStroke(dp(1), 0xFFE0EAE3.toInt())
+                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
             }
         }
         val example = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${question.example}"
             textSize = 17f
-            setTextColor(0xFF315C48.toInt())
+            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(15), dp(14), dp(15))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFE5F0E9.toInt())
+                setColor(AppDesignSystem.Colors.accentSoft.toInt())
                 cornerRadius = dp(15).toFloat()
             }
         }
@@ -6679,7 +6679,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 id = View.generateViewId()
                 text = meaning
                 textSize = 15f
-                setTextColor(0xFF244B39.toInt())
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 tag = meaning
             }
@@ -6690,7 +6690,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val feedback = TextView(this).apply {
             text = "选择最符合这句话语境的中文意思。"
             textSize = 12f
-            setTextColor(0xFF557064.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
