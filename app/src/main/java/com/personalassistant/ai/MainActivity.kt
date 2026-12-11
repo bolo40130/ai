@@ -7169,10 +7169,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         catalog: List<VocabularyCard>
     ) {
         if (cards.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("义项理解练习")
-                .setMessage("目前没有带有例句的词条可以练习。")
+            val emptyDialog = AlertDialog.Builder(this).setTitle("义项理解练习")
+                .setMessage("目前没有带有例句的词条可以练习。添加更多例句或学习新词后，就能在这里训练语境辨义。")
                 .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
-                .show()
+                .create()
+            emptyDialog.show()
+            emptyDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let {
+                AppDesignSystem.styleToolButton(this, it, primary = true)
+            }
             return
         }
         val index = startIndex.coerceIn(0, cards.lastIndex)
@@ -7194,60 +7198,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val progress = TextView(this).apply {
             text = "${card.level} 语境理解 · 第 ${index + 1} 题 / 共 ${cards.size} 题"
-            textSize = 12f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(10))
         }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = cards.size
+            progress = index + 1
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
+        }
         val prompt = TextView(this).apply {
             text = "这句话中的「${card.italian}」是什么意思？"
-            textSize = 20f
+            textSize = AppDesignSystem.Typography.pageTitleSp - 2f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             gravity = Gravity.CENTER
             setPadding(dp(13), dp(18), dp(13), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(17).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
         }
         val example = TextView(this).apply {
             text = "语境例句 · ESEMPIO\n${question.example}"
-            textSize = 17f
+            textSize = AppDesignSystem.Typography.bodySp + 2f
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(15), dp(14), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft
+            )
         }
         val options = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
-            setPadding(dp(5), dp(8), dp(5), dp(5))
+            setPadding(dp(2), dp(10), dp(2), dp(5))
         }
-        question.options.forEachIndexed { optionIndex, meaning ->
+        question.options.forEach { meaning ->
             val choice = android.widget.RadioButton(this).apply {
                 id = View.generateViewId()
                 text = meaning
-                textSize = 15f
+                textSize = AppDesignSystem.Typography.bodySp
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                buttonTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
+                minHeight = dp(48)
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.controlDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                )
                 tag = meaning
             }
             options.addView(choice, android.widget.RadioGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            ).apply { bottomMargin = dp(7) })
         }
         val feedback = TextView(this).apply {
             text = "选择最符合这句话语境的中文意思。"
-            textSize = 12f
+            textSize = AppDesignSystem.Typography.captionSp
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceSoft
+            )
         }
         panel.addView(progress)
+        panel.addView(progressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
+        ).apply { bottomMargin = dp(12) })
         panel.addView(prompt)
         panel.addView(example, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -7267,6 +7289,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let {
                 AppDesignSystem.styleToolButton(this@MainActivity, it, primary = false)
             }
+            dialog.window?.setLayout(
+                (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+                (resources.displayMetrics.heightPixels * 0.82f).toInt()
+            )
             val check = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             var submitted = false
             var reviewSaved = false
