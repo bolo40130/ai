@@ -63,26 +63,34 @@ class ItalianStudyPlannerTest {
         val next=Calendar.getInstance().apply { timeInMillis=now; add(Calendar.DAY_OF_YEAR,1) }.timeInMillis
         assertTrue(ItalianStudyPlanner.dateKey(now)!=ItalianStudyPlanner.dateKey(next))
     }
-    @Test fun curriculumLinkedTasksPreserveTheSelectedLearnerLevel() {
+    @Test fun curriculumLinkedTasksPreserveEverySelectedLearnerLevel() {
         val base = ItalianStudyPlanner.tasks(20, 2, 1, 1_798_000_000_000L)
         val lesson = ItalianCurriculum.lessons.first()
         val plan = ItalianStudyPlanState(20, "2026-12-09", emptySet(), 0, 0, base)
-        val linked = ItalianStudyPlanner.withCurriculumLesson(plan, lesson, "B2")
+        val labels = mapOf(
+            "A1" to "A1 入门",
+            "A2" to "A2 初级",
+            "B1" to "B1 中级",
+            "B2" to "B2 中高级"
+        )
 
-        linked.tasks.forEach { task ->
-            assertTrue("${task.id} must retain the selected B2 difficulty",
-                task.starterPrompt.contains("B2 中高级"))
-            assertTrue("${task.id} must remain linked to the active lesson",
-                task.starterPrompt.contains(lesson.title))
+        labels.forEach { (level, label) ->
+            val linked = ItalianStudyPlanner.withCurriculumLesson(plan, lesson, level)
+            linked.tasks.forEach { task ->
+                assertTrue("${task.id} must retain the selected $level difficulty",
+                    task.starterPrompt.contains(label))
+                assertTrue("${task.id} must remain linked to the active lesson",
+                    task.starterPrompt.contains(lesson.title))
+            }
+            assertTrue(linked.tasks.first { it.id == "vocabulary" }.starterPrompt.contains("重点词汇"))
+            assertTrue(linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains(lesson.patterns.first()))
+            assertTrue(linked.tasks.first { it.id == "grammar" }.starterPrompt.contains(lesson.grammarFocus))
+            assertTrue(linked.tasks.first { it.id == "roleplay" }.starterPrompt.contains(lesson.theme))
+            assertTrue("Pattern lines should be separated by real line breaks",
+                linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains("\n"))
+            assertEquals(plan.completedTaskIds, linked.completedTaskIds)
+            assertEquals(plan.tasks.map { it.minutes }, linked.tasks.map { it.minutes })
         }
-        assertTrue(linked.tasks.first { it.id == "vocabulary" }.starterPrompt.contains("重点词汇"))
-        assertTrue(linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains(lesson.patterns.first()))
-        assertTrue(linked.tasks.first { it.id == "grammar" }.starterPrompt.contains(lesson.grammarFocus))
-        assertTrue(linked.tasks.first { it.id == "roleplay" }.starterPrompt.contains(lesson.theme))
-        assertTrue("Pattern lines should be separated by real line breaks",
-            linked.tasks.first { it.id == "shadowing" }.starterPrompt.contains("\n"))
-        assertEquals(plan.completedTaskIds, linked.completedTaskIds)
-        assertEquals(plan.tasks.map { it.minutes }, linked.tasks.map { it.minutes })
     }
 
     @Test fun dailyTasksFollowTheNextUnlockedCourseLesson() {
