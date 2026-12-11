@@ -813,11 +813,23 @@ class OfflineAsrModelManager(private val modelDirectory: File) {
             require(fileName.isNotBlank() && !fileName.contains("/") && !fileName.contains("\\")) {
                 "Expected a plain archive filename"
             }
-            val digestPattern = Regex("""^\s*([a-fA-F0-9]{64})\s+\*?(.+?)\s*$""")
-            val matches = manifest.lineSequence().mapNotNull { line ->
-                val match = digestPattern.matchEntire(line) ?: return@mapNotNull null
-                val listedName = match.groupValues[2].substringAfterLast('/').trim()
-                match.groupValues[1].lowercase().takeIf { listedName == fileName }
+            val digestFirst = Regex("""^([a-fA-F0-9]{64})\\s+\\*?(.+?)$""")
+            val digestLast = Regex("""^(.+?)\\s+([a-fA-F0-9]{64})$""")
+            val bsd = Regex("""^SHA256\\s*\\((.+)\\)\\s*=\\s*([a-fA-F0-9]{64})$""", RegexOption.IGNORE_CASE)
+            val matches = manifest.lineSequence().mapNotNull { rawLine ->
+                val line = rawLine.removePrefix("\\uFEFF").trim()
+                if (line.isEmpty()) return@mapNotNull null
+                val pair = digestFirst.matchEntire(line)?.let {
+                    it.groupValues[1] to it.groupValues[2]
+                } ?: bsd.matchEntire(line)?.let {
+                    it.groupValues[2] to it.groupValues[1]
+                } ?: digestLast.matchEntire(line)?.let {
+                    it.groupValues[2] to it.groupValues[1]
+                } ?: return@mapNotNull null
+                val listedName = pair.second.trim()
+                    .removeSurrounding("\\\"").removeSurrounding("'")
+                    .removePrefix("*").substringAfterLast('/').trim()
+                pair.first.lowercase().takeIf { listedName == fileName }
             }.toList()
             check(matches.size == 1) {
                 if (matches.isEmpty()) "No exact checksum found for $fileName"
