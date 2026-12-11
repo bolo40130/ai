@@ -3365,6 +3365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         invalidateTutorOcrState()
         tutorImageEditing = true
         tutorImageButton.isEnabled = false
+        attachmentButton.isEnabled = false
         tutorImageRotateButton.isEnabled = false
         tutorImageCropButton.isEnabled = false
         engineStatus.text = progressText
@@ -3385,6 +3386,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val replacement = readyImage
                         if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
                             replacement?.clear()
+                            if (!activityDestroyed) {
+                                tutorImageEditing = false
+                                attachmentButton.isEnabled = true
+                                tutorImageButton.isEnabled = true
+                                tutorImageRotateButton.isEnabled = pendingTutorImage != null
+                                tutorImageCropButton.isEnabled = pendingTutorImage != null
+                            }
                             return@runOnUiThread
                         }
                         pendingTutorImage = replacement
@@ -3392,6 +3400,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         showTutorImagePreview(replacement)
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageButton.isEnabled = true
+                        attachmentButton.isEnabled = true
                         tutorImageRotateButton.isEnabled = true
                         tutorImageCropButton.isEnabled = true
                         tutorImageEditing = false
@@ -3402,6 +3411,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!activityDestroyed) {
                             tutorImageEditing = false
                             tutorImageButton.isEnabled = true
+                            attachmentButton.isEnabled = true
                             tutorImageRotateButton.isEnabled = true
                             tutorImageCropButton.isEnabled = true
                             engineStatus.text = error.message ?: "图片编辑失败，原图仍保留。"
@@ -3416,6 +3426,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             tutorImageEditing = false
             tutorImageButton.isEnabled = true
+            attachmentButton.isEnabled = true
             tutorImageRotateButton.isEnabled = true
             tutorImageCropButton.isEnabled = true
             engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
