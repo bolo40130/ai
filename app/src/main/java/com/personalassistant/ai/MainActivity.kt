@@ -5645,7 +5645,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         scroll.addView(content)
         sessionDialog = AlertDialog.Builder(this)
-            .setTitle("${lesson.level} · ${lesson.title}")
+            .setTitle("教学环节与学习进度")
             .setView(scroll)
             .setNegativeButton("返回课程", null)
             .create()
