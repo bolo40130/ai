@@ -7113,44 +7113,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVocabularyAnswer(card: VocabularyCard) {
-        val grades = arrayOf("忘记了（10 分钟后再复习）", "有点困难", "记得", "很熟悉")
-        val values = arrayOf(
-            VocabularyGrade.AGAIN,
-            VocabularyGrade.HARD,
-            VocabularyGrade.GOOD,
-            VocabularyGrade.EASY
-        )
-        AlertDialog.Builder(this)
-            .setTitle("${card.italian} — ${card.chinese}")
-            .setMessage(
-                (if (card.example.isBlank()) "" else "例句：${card.example}\n\n") +
-                    "当前复习间隔：${card.intervalDays} 天 · 已复习：${card.repetitions} 次 · 遗忘：${card.lapses} 次"
-            )
-            .setItems(grades) { _, which ->
-                runMemoryTask(
-                    operation = { memoryStore.reviewVocabulary(card.id, values[which]) },
-                    onSuccess = { updated ->
-                        if (updated != null) {
-                            engineStatus.text = "已更新“${card.italian}”的复习计划。"
-                            showVocabularyNotebook()
-                        }
-                    }
-                )
-            }
-            .setNeutralButton("删除词条") { _, _ ->
+        runMemoryTask(
+            operation = {
+                memoryStore.reviewVocabulary(card.id, VocabularyGrade.AGAIN)
+                    ?: throw IllegalStateException("词条不存在，未能安排复习。")
+            },
+            onSuccess = { updated ->
                 AlertDialog.Builder(this)
-                    .setMessage("确定删除“${card.italian}”吗？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ ->
-                        runMemoryTask(
-                            operation = { memoryStore.removeVocabulary(card.id) },
-                            onSuccess = { showVocabularyNotebook() }
-                        )
-                    }
+                    .setTitle("已记为未掌握")
+                    .setMessage(
+                        "${card.italian} — ${card.chinese}\n" +
+                            (if (card.example.isBlank()) "" else "例句：${card.example}\n") +
+                            "\n因为本次需要查看答案，已加入错词复习，并安排约 10 分钟后重新练习。"
+                    )
+                    .setPositiveButton("返回词汇本") { _, _ -> showVocabularyNotebook() }
+                    .setNegativeButton("留在当前页", null)
                     .show()
             }
-            .setNegativeButton("稍后", null)
-            .show()
+        )
     }
 
     /** Keep encrypted-memory failures visible without crashing the chat UI or overwriting data. */
