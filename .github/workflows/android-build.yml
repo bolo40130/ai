@@ -31,16 +31,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Every approved final validation runs the JVM suite; push-only scope
+          # filtering was removed together with automatic push builds.
           run_jvm_tests=true
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            base="${{ github.event.before }}"
-            if [[ -n "$base" && "$base" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-              changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-              if ! grep -Eq '^(app/src/|app/build.gradle.kts$|build.gradle.kts$|settings.gradle.kts$|gradle/|gradle.properties$|buildSrc/|build-logic/)' <<< "$changed_files"; then
-                run_jvm_tests=false
-              fi
-            fi
-          fi
           echo "run_jvm_tests=$run_jvm_tests" >> "$GITHUB_OUTPUT"
           echo "JVM unit tests required for this change: $run_jvm_tests"
 
@@ -102,7 +95,7 @@ jobs:
 
   android-instrumented:
     # Run the emulator suite only for the same approved final integration merge.
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     needs: build
     timeout-minutes: 60
     runs-on: ubuntu-latest
