@@ -10267,6 +10267,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val deleted = try {
                         // Never remove model files while a native runtime may still
                         // hold them. A failed release must leave the files untouched.
+                        if (index == 1) asrModelManager.invalidateInstalledCache()
                         val filesToDelete = if (index == 1) {
                             val parent = file.absoluteFile.parentFile
                             listOfNotNull(
