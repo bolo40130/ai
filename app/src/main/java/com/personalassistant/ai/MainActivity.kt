@@ -1600,8 +1600,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = ""
             contentDescription = "语音输入：识别中文或意大利语并填入文字，不自动发送"
             gravity = Gravity.CENTER
-            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_btn_speak_now, 0, 0, 0)
-            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            stateListAnimator = null
+            elevation = 0f
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
@@ -7782,11 +7784,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!::dictationButton.isInitialized) return
         if (label == "🎙") {
             dictationButton.text = ""
-            dictationButton.setCompoundDrawablesWithIntrinsicBounds(
-                android.R.drawable.ic_btn_speak_now, 0, 0, 0
-            )
-            dictationButton.compoundDrawableTintList =
-                android.content.res.ColorStateList.valueOf(0xFF587568.toInt())
+            dictationButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
         } else {
             dictationButton.text = label
             dictationButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
