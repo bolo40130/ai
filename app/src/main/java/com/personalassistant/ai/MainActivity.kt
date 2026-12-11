@@ -4696,6 +4696,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 // AudioTrack's blocking writes pace the next synthesis segment.
                 try {
+                    NativeTtsPcmDiagnostics.validate(audio)
                     if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
                 } catch (error: Throwable) {
                     if (error is OutOfMemoryError) throw error
@@ -8707,7 +8708,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         embedding.fill(0f)
                                     }
                                     try {
-                                        if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                                        NativeTtsPcmDiagnostics.validate(audio)
                                         if (playbackEpoch == streamEpoch) {
                                             playClonedAudio(audio, expectedEpoch = playbackEpoch)
                                         }
@@ -8806,7 +8807,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             embedding.fill(0f)
                         }
                         try {
-                            if (audio.isEmpty()) throw IllegalStateException("生成的音频为空。")
+                            NativeTtsPcmDiagnostics.validate(audio)
                             if (playbackEpoch == streamEpoch) {
                                 playClonedAudio(audio, expectedEpoch = playbackEpoch)
                             }
