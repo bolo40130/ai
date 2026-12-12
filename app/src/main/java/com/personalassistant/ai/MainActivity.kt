@@ -1685,9 +1685,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt()
+            )
             stateListAnimator = null
             elevation = 0f
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.textSecondary.toInt()
+            )
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_plus_minimal, 0, 0, 0)
             setOnClickListener { showTutorAttachmentMenu() }
         }
@@ -1699,9 +1706,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = ""
             contentDescription = "语音听写：点按开始或结束录音，识别文字填入输入框"
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt()
+            )
             stateListAnimator = null
             elevation = 0f
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.textSecondary.toInt()
+            )
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
             minWidth = dp(44)
             minHeight = dp(44)
