@@ -5873,11 +5873,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setTextColor(color)
                         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     }
-                fun surface() = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                fun surface() = AppDesignSystem.roundedSurface(
+                    this, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
 
                 val content = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
