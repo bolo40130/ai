@@ -6522,26 +6522,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showGrammarCorrectionDialog() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val original = EditText(this).apply {
             hint = "我原来怎么说（意大利语）"
             minLines = 1
             maxLines = 2
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val corrected = EditText(this).apply {
             hint = "确认后的自然表达（意大利语）"
             minLines = 1
             maxLines = 2
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val explanation = EditText(this).apply {
             hint = "中文解释（可选）"
             minLines = 1
             maxLines = 3
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 8, 28, 0)
-            addView(original)
-            addView(corrected)
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(original, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) })
+            addView(corrected, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) })
             addView(explanation)
         }
         val dialog = AlertDialog.Builder(this)
