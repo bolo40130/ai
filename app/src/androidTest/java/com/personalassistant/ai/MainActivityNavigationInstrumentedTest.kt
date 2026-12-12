@@ -106,6 +106,20 @@ class MainActivityNavigationInstrumentedTest {
         assertTrue(waitUntil { isVisibleText("意大利语词汇库") })
     }
 
+    @Test
+    fun curriculumEntryOpensTheRealCourseMap() {
+        clickText("学习")
+        assertTrue(waitUntil { isVisibleText("循序渐进课程") })
+
+        val curriculumTile = findView {
+            it.isShown && it.isClickable && it.contentDescription?.toString()
+                ?.startsWith("循序渐进课程。") == true
+        }
+        assertNotNull("Curriculum tile must expose a working click target", curriculumTile)
+        click(curriculumTile!!)
+        assertTrue(waitUntil { isVisibleText("A1 — B2 课程地图") })
+    }
+
     private fun clickText(value: String) {
         val view = findText(value)
         assertNotNull("Expected visible text control: $value", view)
