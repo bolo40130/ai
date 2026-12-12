@@ -99,6 +99,10 @@ class DeepSeekTutorClient internal constructor(
                 var receivedContent = false
                 val terminal = AtomicBoolean(false)
                 try {
+                    // A superseded or closed request may have been queued behind an
+                    // active stream. Settle it without resolving credentials or opening
+                    // a connection.
+                    if (cancelled.get()) return@execute
                     val proxyBaseUrl = proxyBaseUrlProvider()
                     val endpoint = buildEndpoint(proxyBaseUrl)
                     val token = sessionTokenProvider(proxyBaseUrl)?.trim().orEmpty()
@@ -250,8 +254,12 @@ class DeepSeekTutorClient internal constructor(
 
     fun close() {
         active?.cancel()
-        executor.shutdownNow()
         active = null
+        isGenerating = false
+        // Drain queued requests instead of dropping their Runnables. Each queued
+        // handle has already been cancelled when it was superseded; allowing the
+        // executor to drain guarantees its cancellation and settled callbacks run.
+        executor.shutdown()
     }
 
     private fun buildEndpoint(base: String): String {
