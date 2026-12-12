@@ -1,0 +1,135 @@
+package com.personalassistant.ai
+
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MainActivityNavigationInstrumentedTest {
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private lateinit var context: Context
+    private lateinit var learningPrefs: android.content.SharedPreferences
+    private lateinit var voicePrefs: android.content.SharedPreferences
+    private lateinit var activity: MainActivity
+    private var originalLearningEnabled = false
+    private var originalItalianMode = true
+
+    @Before
+    fun launchMainActivity() {
+        context = instrumentation.targetContext
+        learningPrefs = context.getSharedPreferences("italian_learning", Context.MODE_PRIVATE)
+        voicePrefs = context.getSharedPreferences("voice_settings", Context.MODE_PRIVATE)
+        originalLearningEnabled = learningPrefs.getBoolean("enabled", false)
+        originalItalianMode = voicePrefs.getBoolean("italian_mode", true)
+
+        // Start from known values so this test verifies both directions of each control.
+        learningPrefs.edit().putBoolean("enabled", false).commit()
+        voicePrefs.edit().putBoolean("italian_mode", true).commit()
+        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity = instrumentation.startActivitySync(intent) as MainActivity
+        instrumentation.waitForIdleSync()
+    }
+
+    @After
+    fun restorePreferencesAndCloseActivity() {
+        if (::activity.isInitialized) {
+            instrumentation.runOnMainSync { activity.finish() }
+            instrumentation.waitForIdleSync()
+        }
+        if (::learningPrefs.isInitialized) {
+            learningPrefs.edit().putBoolean("enabled", originalLearningEnabled).commit()
+        }
+        if (::voicePrefs.isInitialized) {
+            voicePrefs.edit().putBoolean("italian_mode", originalItalianMode).commit()
+        }
+    }
+
+    @Test
+    fun navigationAndSettingsControlsRespondAndPersistChanges() {
+        clickText("工具")
+        assertTrue(waitUntil { isVisibleText("模型与工具中心") })
+
+        val speechLanguageButton = findButton { it.startsWith("系统语音默认语言：") }
+        assertNotNull("System speech-language setting must be present", speechLanguageButton)
+        click(speechLanguageButton!!)
+        assertTrue(waitUntil { !voicePrefs.getBoolean("italian_mode", true) })
+        assertTrue(isVisibleText("系统语音默认语言：中文"))
+
+        val learningModeButton = findButton { it.startsWith("学习模式：") }
+        assertNotNull("Learning-mode setting must be present", learningModeButton)
+        click(learningModeButton!!)
+        assertTrue(waitUntil { learningPrefs.getBoolean("enabled", false) })
+        assertTrue(isVisibleText("学习模式：开启"))
+
+        click(learningModeButton)
+        assertTrue(waitUntil { !learningPrefs.getBoolean("enabled", true) })
+        assertTrue(isVisibleText("学习模式：关闭"))
+
+        clickText("学习")
+        assertTrue(waitUntil { isVisibleText("A1 — B2 分级词汇") })
+        assertTrue(isVisibleText("循序渐进课程"))
+        assertTrue(isVisibleText("今日到期复习"))
+        assertTrue(isVisibleText("错词本"))
+    }
+
+    private fun clickText(value: String) {
+        val view = findText(value)
+        assertNotNull("Expected visible text control: $value", view)
+        click(view!!)
+    }
+
+    private fun click(view: View) {
+        instrumentation.runOnMainSync { view.performClick() }
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun findButton(predicate: (String) -> Boolean): Button? {
+        return findView { it is Button && predicate(it.text?.toString().orEmpty()) } as? Button
+    }
+
+    private fun findText(value: String): TextView? {
+        return findView { it is TextView && it.text?.toString() == value } as? TextView
+    }
+
+    private fun isVisibleText(value: String): Boolean {
+        return findView {
+            it is TextView && it.text?.toString() == value && it.isShown
+        } != null
+    }
+
+    private fun findView(predicate: (View) -> Boolean): View? {
+        val root = activity.window.decorView
+        fun visit(view: View): View? {
+            if (predicate(view)) return view
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) {
+                    visit(view.getChildAt(index))?.let { return it }
+                }
+            }
+            return null
+        }
+        return visit(root)
+    }
+
+    private fun waitUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean): Boolean {
+        val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            instrumentation.waitForIdleSync()
+            if (condition()) return true
+            android.os.SystemClock.sleep(50L)
+        }
+        return condition()
+    }
+}
