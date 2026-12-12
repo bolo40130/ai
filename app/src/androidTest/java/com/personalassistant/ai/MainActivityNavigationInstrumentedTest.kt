@@ -9,7 +9,6 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -61,15 +60,17 @@ class MainActivityNavigationInstrumentedTest {
         clickText("工具")
         assertTrue(waitUntil { isVisibleText("模型与工具中心") })
 
-        val speechLanguageButton = findButton { it.startsWith("系统语音默认语言：") }
-        assertNotNull("System speech-language setting must be present", speechLanguageButton)
-        click(speechLanguageButton!!)
+        val speechLanguageButton = requireNotNull(findButton { it.startsWith("系统语音默认语言：") }) {
+            "System speech-language setting must be present"
+        }
+        click(speechLanguageButton)
         assertTrue(waitUntil { !voicePrefs.getBoolean("italian_mode", true) })
         assertTrue(isVisibleText("系统语音默认语言：中文"))
 
-        val learningModeButton = findButton { it.startsWith("学习模式：") }
-        assertNotNull("Learning-mode setting must be present", learningModeButton)
-        click(learningModeButton!!)
+        val learningModeButton = requireNotNull(findButton { it.startsWith("学习模式：") }) {
+            "Learning-mode setting must be present"
+        }
+        click(learningModeButton)
         assertTrue(waitUntil { learningPrefs.getBoolean("enabled", false) })
         assertTrue(isVisibleText("学习模式：开启"))
 
