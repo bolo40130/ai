@@ -538,6 +538,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Keep system bars aligned with the light, low-contrast app canvas.
+        window.statusBarColor = AppDesignSystem.Colors.canvas
+        window.navigationBarColor = AppDesignSystem.Colors.surface
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -583,10 +588,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceSoft)
-                cornerRadius = dp(AppDesignSystem.Radius.controlDp).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceSoft,
+                AppDesignSystem.Colors.border
+            )
         }
         fun createNavigationTab(label: String): TextView = TextView(this).apply {
             text = label
