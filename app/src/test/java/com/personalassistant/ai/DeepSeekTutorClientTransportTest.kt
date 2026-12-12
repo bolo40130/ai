@@ -55,7 +55,7 @@ class DeepSeekTutorClientTransportTest {
         ))
 
         assertTrue(result.completed)
-        val request = JSONObject(connection.requestBody.toString(Charsets.UTF_8))
+        val request = JSONObject(String(connection.requestBody.toByteArray(), Charsets.UTF_8))
         val content = request.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
         assertEquals("text", content.getJSONObject(0).getString("type"))
         assertEquals("image_url", content.getJSONObject(1).getString("type"))
