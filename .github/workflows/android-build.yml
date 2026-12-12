@@ -1,6 +1,14 @@
 name: Android debug APK
 
 on:
+  # A workflow-only commit is the controlled integration checkpoint when workflow_dispatch is unavailable.
+  push:
+    branches: [integration/v1.1-final]
+    paths:
+      - .github/workflows/android-build.yml
+      - .github/workflows/android-native-jni.yml
+      - .github/scripts/run-android-instrumentation.sh
+      - .github/scripts/verify-apk-metadata.sh
   # Reserve APK builds for explicit validation or the approved final release.
   pull_request:
     types: [closed]
@@ -17,7 +25,7 @@ jobs:
     concurrency:
       group: android-v1.1-final-build-${{ github.ref }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -95,14 +103,14 @@ jobs:
 
   android-instrumented:
     # Run the emulator suite only for the same approved final integration merge.
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     needs: build
     timeout-minutes: 60
     runs-on: ubuntu-latest
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
       # Final release merges run focused regressions; manual dispatch runs all tests.
-      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'focused' }}
+      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && 'full' || 'focused' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
