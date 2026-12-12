@@ -173,6 +173,44 @@ data: [DONE]
     }
 
     @Test
+    fun cancellationDuringConnectionCreationDoesNotWriteRequestBody() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions")
+        )
+        val factoryEntered = CountDownLatch(1)
+        val releaseFactory = CountDownLatch(1)
+        val client = newClient(connection) {
+            factoryEntered.countDown()
+            releaseFactory.await(3, TimeUnit.SECONDS)
+            connection
+        }
+        val cancelled = AtomicBoolean(false)
+        val settledCount = AtomicInteger(0)
+        val settled = CountDownLatch(1)
+        val handle = client.stream(
+            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            callbacks = DeepSeekTutorClient.Callbacks(
+                onChunk = {},
+                onComplete = {},
+                onError = { throw AssertionError("Unexpected error: $it") },
+                onCancelled = { cancelled.set(true) },
+                onSettled = { settledCount.incrementAndGet(); settled.countDown() }
+            )
+        )
+
+        assertTrue(factoryEntered.await(3, TimeUnit.SECONDS))
+        handle.cancel()
+        releaseFactory.countDown()
+
+        assertTrue(settled.await(3, TimeUnit.SECONDS))
+        assertTrue(connection.disconnected.get())
+        assertEquals(0, connection.requestBody.size())
+        assertTrue(cancelled.get())
+        assertEquals(1, settledCount.get())
+        client.close()
+    }
+
+    @Test
     fun cancellingAnOpenStreamDisconnectsAndSettlesAsCancelled() {
         val connection = FakeConnection(
             URL("https://proxy.example/v1/tutor/chat/completions"),
@@ -234,11 +272,14 @@ data: [DONE]
         return Result(chunks, errors, completed.get(), settledCount.get())
     }
 
-    private fun newClient(connection: FakeConnection) = DeepSeekTutorClient(
+    private fun newClient(
+        connection: FakeConnection,
+        factory: (URL) -> HttpURLConnection = { connection }
+    ) = DeepSeekTutorClient(
         proxyBaseUrlProvider = { "https://proxy.example" },
         sessionTokenProvider = { "short-lived-session" },
         installIdProvider = { "install-identity-123456" },
-        connectionFactory = { connection }
+        connectionFactory = factory
     )
 
     private class FakeConnection(
