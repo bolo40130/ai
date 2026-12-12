@@ -22,7 +22,13 @@ class DeepSeekTutorClientTransportTest {
     fun plainTextRequestUsesBoundSessionAndParsesSseChunks() {
         val connection = FakeConnection(
             URL("https://proxy.example/v1/tutor/chat/completions"),
-            response = """data: {"choices":[{"delta":{"content":"Ciao "}}]}\n\ndata: {"choices":[{"delta":{"content":"mondo!"}}]}\n\ndata: [DONE]\n\n"""
+            response = """data: {"choices":[{"delta":{"content":"Ciao "}}]}
+
+data: {"choices":[{"delta":{"content":"mondo!"}}]}
+
+data: [DONE]
+
+"""
         )
         val result = runClient(connection)
 
@@ -48,7 +54,11 @@ class DeepSeekTutorClientTransportTest {
     fun imageRequestSerializesJpegAsBase64MultimodalContent() {
         val connection = FakeConnection(
             URL("https://proxy.example/v1/tutor/chat/completions"),
-            response = """data: {"choices":[{"delta":{"content":"È un cartello."}}]}\n\ndata: [DONE]\n\n"""
+            response = """data: {"choices":[{"delta":{"content":"È un cartello."}}]}
+
+data: [DONE]
+
+"""
         )
         val imageBytes = byteArrayOf(0, 1, 2, 3, 10, 20, -1)
         val result = runClient(connection, image = PreparedTutorImage(
