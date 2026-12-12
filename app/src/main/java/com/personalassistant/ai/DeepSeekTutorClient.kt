@@ -39,7 +39,7 @@ internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
  * JSON: { "mode":"fast|deep", "stream":true, "messages":[...] }
  * Response: server-sent events with content deltas and optional safe URL citations.
  */
-class DeepSeekTutorClient(
+class DeepSeekTutorClient internal constructor(
     private val proxyBaseUrlProvider: () -> String,
     private val sessionTokenProvider: (String) -> String?,
     private val installIdProvider: (String) -> String?,
