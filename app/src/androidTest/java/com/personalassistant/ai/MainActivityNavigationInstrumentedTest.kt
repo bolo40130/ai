@@ -120,6 +120,36 @@ class MainActivityNavigationInstrumentedTest {
         assertTrue(waitUntil { isVisibleText("A1 — B2 课程地图") })
     }
 
+    @Test
+    fun modelManagementEntryOpensTheInventoryDialog() {
+        clickText("工具")
+        assertTrue(waitUntil { isVisibleText("模型与工具中心") })
+
+        val managementButton = requireNotNull(
+            findButton { it == "模型管理 · 查看空间 / 删除 / 重新下载" }
+        ) { "Model-management entry must be visible" }
+        click(managementButton)
+
+        assertTrue(waitUntil {
+            hasActiveWindowText("模型管理") &&
+                hasActiveWindowText("本地聊天模型") &&
+                hasActiveWindowText("离线中意语音识别模型")
+        })
+    }
+
+    private fun hasActiveWindowText(value: String): Boolean {
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
+        fun visit(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+            if (node.text?.toString() == value) return true
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                if (visit(child)) return true
+            }
+            return false
+        }
+        return visit(root)
+    }
+
     private fun clickText(value: String) {
         val view = findText(value)
         assertNotNull("Expected visible text control: $value", view)
