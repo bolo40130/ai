@@ -1,6 +1,13 @@
 name: Android native voice and TTS build
 
 on:
+  # A workflow-only commit is the controlled integration checkpoint when workflow_dispatch is unavailable.
+  push:
+    branches: [integration/v1.1-final]
+    paths:
+      - .github/workflows/android-build.yml
+      - .github/workflows/android-native-jni.yml
+      - .github/scripts/verify-apk-metadata.sh
   # Reserve ARM64 native builds for explicit validation or the approved final release.
   pull_request:
     types: [closed]
@@ -20,7 +27,7 @@ jobs:
     concurrency:
       group: native-prepare-${{ github.ref }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
