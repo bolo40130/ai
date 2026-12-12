@@ -1,7 +1,7 @@
 name: Android debug APK
 
 on:
-  # A workflow-only commit is the controlled integration checkpoint when workflow_dispatch is unavailable.
+  # UI merge validation checkpoint: a workflow-only commit triggers both APK pipelines when dispatch is unavailable.
   push:
     branches: [integration/v1.1-final]
     paths:
