@@ -545,7 +545,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
 
@@ -574,13 +574,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         appHeader.addView(TextView(this).apply {
             text = "A1 — B2"
             textSize = AppDesignSystem.Typography.captionSp
-            setTextColor(AppDesignSystem.Colors.accent)
+            setTextColor(AppDesignSystem.Colors.accentStrong)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(AppDesignSystem.Spacing.sm), dp(7), dp(AppDesignSystem.Spacing.sm), dp(7))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft)
-                cornerRadius = dp(AppDesignSystem.Radius.pillDp).toFloat()
-            }
+            setPadding(dp(AppDesignSystem.Spacing.md), dp(8), dp(AppDesignSystem.Spacing.md), dp(8))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.pillDp,
+                AppDesignSystem.Colors.accentSoft,
+                AppDesignSystem.Colors.border
+            )
         })
         root.addView(appHeader)
 
@@ -632,6 +634,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(AppDesignSystem.Colors.surfaceSoft)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         // Keep runtime feedback with the conversation instead of consuming space on every tab.
         chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
@@ -650,7 +653,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val learningContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setPadding(dp(10), dp(14), dp(10), dp(30))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
         val learningOverview = TextView(this).apply {
@@ -705,20 +708,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(
+                    dp(AppDesignSystem.Spacing.lg),
                     dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.sm),
-                    dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.sm)
+                    dp(AppDesignSystem.Spacing.lg),
+                    dp(AppDesignSystem.Spacing.md)
                 )
                 isClickable = true
                 isFocusable = true
                 contentDescription = "$title。$description"
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface)
-                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border)
-                }
-                elevation = dp(1).toFloat()
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface,
+                    AppDesignSystem.Colors.border
+                )
+                elevation = dp(2).toFloat()
                 setOnClickListener { action() }
             }
             tile.addView(TextView(this).apply {
@@ -1488,12 +1492,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dp(AppDesignSystem.Spacing.md),
                     dp(AppDesignSystem.Spacing.md)
                 )
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                }
-                elevation = dp(1).toFloat()
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface,
+                    AppDesignSystem.Colors.border
+                )
+                elevation = dp(2).toFloat()
             }
             toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1836,11 +1841,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isDestructive = label.contains("删除") || label.contains("清除")
                 val isStop = label == "停止" || label.contains("取消")
                 view.isAllCaps = false
-                view.textSize = 13f
+                view.textSize = AppDesignSystem.Typography.bodySmallSp
+                view.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 view.maxLines = 2
                 view.ellipsize = android.text.TextUtils.TruncateAt.END
                 view.minHeight = dp(44)
-                view.setPadding(dp(14), dp(8), dp(14), dp(8))
+                view.setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
                 view.setTextColor(when {
                     isPrimary -> AppDesignSystem.Colors.surface.toInt()
                     isDestructive -> AppDesignSystem.Colors.danger.toInt()
@@ -1853,7 +1859,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         isStop -> AppDesignSystem.Colors.stopSoft
                         else -> AppDesignSystem.Colors.surfaceSoft.toInt()
                     })
-                    cornerRadius = dp(15).toFloat()
+                    cornerRadius = dp(AppDesignSystem.Radius.controlDp).toFloat()
                     if (!isPrimary) setStroke(dp(1), when {
                         isDestructive -> AppDesignSystem.Colors.dangerBorder
                         isStop -> AppDesignSystem.Colors.stopBorder
