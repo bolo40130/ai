@@ -95,6 +95,15 @@ class MainActivityNavigationInstrumentedTest {
         assertTrue(isVisibleText("循序渐进课程"))
         assertTrue(isVisibleText("今日到期复习"))
         assertTrue(isVisibleText("错词本"))
+
+        // The vocabulary tile must open its real data-backed workspace, not a dead card.
+        val vocabularyTile = findView {
+            it.isClickable && it.contentDescription?.toString()
+                ?.startsWith("A1 — B2 分级词汇。") == true
+        }
+        assertNotNull("Vocabulary tile must expose a working click target", vocabularyTile)
+        click(vocabularyTile!!)
+        assertTrue(waitUntil { isVisibleText("意大利语词汇库") })
     }
 
     private fun clickText(value: String) {
