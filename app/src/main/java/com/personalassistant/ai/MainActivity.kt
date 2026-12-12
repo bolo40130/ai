@@ -1601,11 +1601,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(9), dp(8), dp(9), dp(8))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.composerDp, AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
+                this@MainActivity, AppDesignSystem.Radius.composerDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(1).toFloat()
+            elevation = dp(2).toFloat()
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
@@ -1634,9 +1635,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 16f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setHintTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(dp(13), dp(11), dp(13), dp(11))
+            setPadding(dp(15), dp(12), dp(15), dp(12))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.canvas.toInt()
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
         }
         lateinit var sendButton: Button
@@ -1762,10 +1764,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             setPadding(dp(14), dp(9), dp(14), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
-                cornerRadius = dp(16).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
             elevation = 0f
             contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
@@ -1900,10 +1902,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechInputButton.apply {
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
-                cornerRadius = dp(18).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
