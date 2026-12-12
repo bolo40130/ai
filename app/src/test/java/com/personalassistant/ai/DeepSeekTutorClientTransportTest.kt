@@ -114,6 +114,52 @@ data: [DONE]
     }
 
     @Test
+    fun providerErrorEventIsSurfacedWithoutMarkingTheStreamComplete() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            response = """data: {"error":{"message":"provider failed"}}
+
+"""
+        )
+        val result = runClient(connection)
+
+        assertFalse(result.completed)
+        assertTrue(result.errors.single().contains("provider failed"))
+        assertEquals(1, result.settledCount)
+    }
+
+    @Test
+    fun emptyEventStreamReturnsAnExplicitNoContentError() {
+        val result = runClient(FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions")
+        ))
+
+        assertFalse(result.completed)
+        assertTrue(result.errors.single().contains("没有返回有效内容"))
+        assertEquals(1, result.settledCount)
+    }
+
+    @Test
+    fun oversizedImageIsRejectedBeforeOpeningTheHttpConnection() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions")
+        )
+        val result = runClient(
+            connection,
+            image = PreparedTutorImage(
+                mediaType = "image/jpeg",
+                bytes = ByteArray(TutorImagePreprocessor.MAX_UPLOAD_BYTES + 1),
+                width = 1,
+                height = 1
+            )
+        )
+
+        assertFalse(result.completed)
+        assertTrue(result.errors.single().contains("图片格式或大小"))
+        assertFalse(connection.requestBody.size() > 0)
+    }
+
+    @Test
     fun unexpectedContentTypeIsRejectedInsteadOfParsingHtmlAsSse() {
         val connection = FakeConnection(
             URL("https://proxy.example/v1/tutor/chat/completions"),
