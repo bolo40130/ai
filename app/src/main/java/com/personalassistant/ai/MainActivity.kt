@@ -5673,13 +5673,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface(selected: Boolean = false) = android.graphics.drawable.GradientDrawable().apply {
-            setColor(if (selected) AppDesignSystem.Colors.surfaceSelected.toInt()
-                else AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(17).toFloat()
-            setStroke(dp(if (selected) 2 else 1),
-                (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.surfaceMuted).toInt())
-        }
+        fun surface(selected: Boolean = false) = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            (if (selected) AppDesignSystem.Colors.surfaceSelected else AppDesignSystem.Colors.surface).toInt(),
+            (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.border).toInt(),
+            if (selected) 2 else 1
+        )
 
         var selected = -1
         val content = LinearLayout(this).apply {
@@ -5691,10 +5690,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(22).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 22)
         }
         hero.addView(label("UNIT QUIZ  ·  ${lesson.level}", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -7404,10 +7400,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7424,11 +7417,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                    }
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                    )
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { showVocabularyRecall(personal[index]) }
@@ -7828,10 +7820,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft.toInt()
+            )
         }
         val answer = EditText(this).apply {
             hint = "输入意大利语"
@@ -7843,11 +7835,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(15).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         val feedback = TextView(this).apply {
             text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
@@ -7855,10 +7846,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft.toInt()
+            )
         }
         panel.addView(progress)
         panel.addView(stepLabel)
