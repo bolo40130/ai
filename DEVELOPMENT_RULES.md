@@ -39,6 +39,16 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Always rerun failed checks after a fix. Run the smallest affected checks first, then the required downstream integration gates. Keep final release acceptance as a complete, fresh gate.
 - Parallelize independent read-only inspections and tests. Serialize Gradle packaging jobs through the shared non-cancelling concurrency group; do not run competing Gradle builds concurrently.
 
+## 2.3 Cloud tutor transport regression tests
+
+- Keep the production tutor HTTP transport injectable only through an internal app-module constructor seam. Its default must remain the normal HTTPS URL connection; do not expose a production setting that can replace TLS transport.
+- Test the client with an in-memory `HttpURLConnection` fake. Never send unit-test prompts, credentials, or image bytes to the real proxy or an external provider.
+- Cover text JSON and multimodal image JSON, JPEG Base64 payload integrity, installation-bound authorization headers, no-store behavior and disabled redirects.
+- Cover SSE chunk assembly, completion markers, malformed/non-SSE content types, provider error events, empty responses, and the localized 401/403/413/429/5xx paths.
+- Cover cancellation while the response stream is blocked: disconnect must unblock the reader, emit the cancellation callback once, and settle the request once. Also test invalid image metadata/size and request/stream limits.
+- Keep endpoint HTTPS validation and production URL construction unchanged when adding test seams. A fake transport test validates client serialization and response handling; it does not prove external proxy availability, TLS configuration, or live provider behavior.
+- Run the focused transport tests first after client changes, then the full JVM unit suite at the next authorized integration gate. Report source review, tests executed, CI packaging and physical-device acceptance as separate states.
+
 ## 3. TTS/PCM verification rules
 
 - The Italian probe must call the real JNI method `NativeVoiceEngine.nativeGenerateSpeech` with the decrypted Italian 192-float speaker embedding and language code `it`. A system-TTS fallback, mock PCM, model-load success or APK build is not proof of native TTS generation.
