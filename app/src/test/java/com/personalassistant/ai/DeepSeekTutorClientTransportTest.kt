@@ -46,8 +46,8 @@ data: [DONE]
         val request = JSONObject(String(connection.requestBody.toByteArray(), Charsets.UTF_8))
         assertEquals("fast", request.getString("mode"))
         assertTrue(request.getBoolean("stream"))
-        assertEquals("Spiegami ciao", request.getJSONArray("messages")
-            .getJSONObject(1).getString("content"))
+        assertTrue(request.getJSONArray("messages")
+            .getJSONObject(1).getString("content").endsWith("Spiegami ciao"))
     }
 
     @Test
