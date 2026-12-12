@@ -1,0 +1,208 @@
+package com.personalassistant.ai
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeepSeekTutorClientTransportTest {
+    @Test
+    fun plainTextRequestUsesBoundSessionAndParsesSseChunks() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            response = """data: {"choices":[{"delta":{"content":"Ciao "}}]}\n\ndata: {"choices":[{"delta":{"content":"mondo!"}}]}\n\ndata: [DONE]\n\n"""
+        )
+        val result = runClient(connection)
+
+        assertEquals(listOf("Ciao ", "mondo!"), result.chunks)
+        assertTrue(result.completed)
+        assertEquals(1, result.settledCount)
+        assertEquals("POST", connection.requestMethod)
+        assertEquals("Bearer short-lived-session", connection.requestHeaders["Authorization"])
+        assertEquals("install-identity-123456", connection.requestHeaders["X-Install-Id"])
+        assertEquals("text/event-stream", connection.requestHeaders["Accept"])
+
+        val request = JSONObject(connection.requestBody.toString(Charsets.UTF_8))
+        assertEquals("fast", request.getString("mode"))
+        assertTrue(request.getBoolean("stream"))
+        assertEquals("Spiegami ciao", request.getJSONArray("messages")
+            .getJSONObject(1).getString("content"))
+    }
+
+    @Test
+    fun imageRequestSerializesJpegAsBase64MultimodalContent() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            response = """data: {"choices":[{"delta":{"content":"È un cartello."}}]}\n\ndata: [DONE]\n\n"""
+        )
+        val imageBytes = byteArrayOf(0, 1, 2, 3, 10, 20, -1)
+        val result = runClient(connection, image = PreparedTutorImage(
+            mediaType = "image/jpeg",
+            bytes = imageBytes.copyOf(),
+            width = 2,
+            height = 2
+        ))
+
+        assertTrue(result.completed)
+        val request = JSONObject(connection.requestBody.toString(Charsets.UTF_8))
+        val content = request.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
+        assertEquals("text", content.getJSONObject(0).getString("type"))
+        assertEquals("image_url", content.getJSONObject(1).getString("type"))
+        val imageUrl = content.getJSONObject(1).getJSONObject("image_url")
+        assertEquals("high", imageUrl.getString("detail"))
+        assertEquals(
+            "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(imageBytes),
+            imageUrl.getString("url")
+        )
+    }
+
+    @Test
+    fun unauthorizedHttpResponseMapsToLocalizedError() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            status = 401,
+            error = """{"error":{"message":"unauthorized"}}"""
+        )
+        val result = runClient(connection)
+
+        assertFalse(result.completed)
+        assertTrue(result.errors.single().contains("授权已失效"))
+        assertEquals(1, result.settledCount)
+    }
+
+    @Test
+    fun unexpectedContentTypeIsRejectedInsteadOfParsingHtmlAsSse() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            contentType = "text/html",
+            response = "<html>proxy error</html>"
+        )
+        val result = runClient(connection)
+
+        assertFalse(result.completed)
+        assertTrue(result.errors.single().contains("无法识别的数据格式"))
+    }
+
+    @Test
+    fun cancellingAnOpenStreamDisconnectsAndSettlesAsCancelled() {
+        val connection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions"),
+            blockingResponse = true
+        )
+        val client = newClient(connection)
+        val enteredStream = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val settled = CountDownLatch(1)
+        val handle = client.stream(
+            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            callbacks = DeepSeekTutorClient.Callbacks(
+                onChunk = {},
+                onComplete = {},
+                onError = { throw AssertionError("Unexpected error: $it") },
+                onCancelled = { cancelled.set(true) },
+                onSettled = { settled.countDown() }
+            )
+        )
+        assertTrue(connection.inputRequested.await(3, TimeUnit.SECONDS))
+        enteredStream.countDown()
+        handle.cancel()
+
+        assertTrue(settled.await(3, TimeUnit.SECONDS))
+        assertTrue(connection.disconnected.get())
+        assertTrue(cancelled.get())
+        client.close()
+    }
+
+    private data class Result(
+        val chunks: List<String>,
+        val errors: List<String>,
+        val completed: Boolean,
+        val settledCount: Int
+    )
+
+    private fun runClient(
+        connection: FakeConnection,
+        image: PreparedTutorImage? = null
+    ): Result {
+        val chunks = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        val completed = AtomicBoolean(false)
+        val settled = CountDownLatch(1)
+        val client = newClient(connection)
+        client.stream(
+            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            image,
+            DeepSeekTutorClient.Callbacks(
+                onChunk = { chunks += it },
+                onComplete = { completed.set(true) },
+                onError = { errors += it },
+                onSettled = { settled.countDown() }
+            )
+        )
+        assertTrue("Request did not settle", settled.await(5, TimeUnit.SECONDS))
+        client.close()
+        return Result(chunks, errors, completed.get(), 1)
+    }
+
+    private fun newClient(connection: FakeConnection) = DeepSeekTutorClient(
+        proxyBaseUrlProvider = { "https://proxy.example" },
+        sessionTokenProvider = { "short-lived-session" },
+        installIdProvider = { "install-identity-123456" },
+        connectionFactory = { connection }
+    )
+
+    private class FakeConnection(
+        url: URL,
+        private val status: Int = 200,
+        private val contentType: String = "text/event-stream; charset=utf-8",
+        private val response: String = "",
+        private val error: String = "",
+        private val blockingResponse: Boolean = false
+    ) : HttpURLConnection(url) {
+        val requestBody = ByteArrayOutputStream()
+        val requestHeaders = mutableMapOf<String, String>()
+        val disconnected = AtomicBoolean(false)
+        val inputRequested = CountDownLatch(1)
+        private val unblockRead = CountDownLatch(1)
+
+        override fun connect() {}
+        override fun disconnect() {
+            disconnected.set(true)
+            unblockRead.countDown()
+        }
+        override fun usingProxy(): Boolean = false
+        override fun getOutputStream(): OutputStream = requestBody
+        override fun getResponseCode(): Int = status
+        override fun getContentType(): String = contentType
+        override fun setRequestProperty(key: String, value: String) {
+            requestHeaders[key] = value
+        }
+        override fun getInputStream(): InputStream {
+            inputRequested.countDown()
+            if (!blockingResponse) return ByteArrayInputStream(response.toByteArray(Charsets.UTF_8))
+            return object : InputStream() {
+                private var emitted = false
+                override fun read(): Int {
+                    if (emitted) return -1
+                    unblockRead.await(5, TimeUnit.SECONDS)
+                    emitted = true
+                    return -1
+                }
+            }
+        }
+        override fun getErrorStream(): InputStream? =
+            if (error.isBlank()) null else ByteArrayInputStream(error.toByteArray(Charsets.UTF_8))
+    }
+}
