@@ -538,9 +538,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Keep system bars aligned with the light, low-contrast app canvas.
+        window.statusBarColor = AppDesignSystem.Colors.canvas
+        window.navigationBarColor = AppDesignSystem.Colors.surface
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
 
@@ -569,13 +574,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         appHeader.addView(TextView(this).apply {
             text = "A1 — B2"
             textSize = AppDesignSystem.Typography.captionSp
-            setTextColor(AppDesignSystem.Colors.accent)
+            setTextColor(AppDesignSystem.Colors.accentStrong)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(AppDesignSystem.Spacing.sm), dp(7), dp(AppDesignSystem.Spacing.sm), dp(7))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft)
-                cornerRadius = dp(AppDesignSystem.Radius.pillDp).toFloat()
-            }
+            setPadding(dp(AppDesignSystem.Spacing.md), dp(8), dp(AppDesignSystem.Spacing.md), dp(8))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.pillDp,
+                AppDesignSystem.Colors.accentSoft,
+                AppDesignSystem.Colors.border
+            )
         })
         root.addView(appHeader)
 
@@ -583,10 +590,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xxs))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceSoft)
-                cornerRadius = dp(AppDesignSystem.Radius.controlDp).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceSoft,
+                AppDesignSystem.Colors.border
+            )
         }
         fun createNavigationTab(label: String): TextView = TextView(this).apply {
             text = label
@@ -625,6 +634,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val chatScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(AppDesignSystem.Colors.surfaceSoft)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         // Keep runtime feedback with the conversation instead of consuming space on every tab.
         chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
@@ -643,7 +653,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val learningContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(12), dp(8), dp(28))
+            setPadding(dp(10), dp(14), dp(10), dp(30))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
         }
         val learningOverview = TextView(this).apply {
@@ -651,11 +661,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 14f
             setTextColor(AppDesignSystem.Colors.textPrimary)
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted)
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border)
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceMuted,
+                AppDesignSystem.Colors.border
+            )
         }
         val learningHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -689,7 +700,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.accentSoft)
-                cornerRadius = dp(17).toFloat()
+                cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                 setStroke(dp(1), AppDesignSystem.Colors.border)
             }
         }
@@ -698,20 +709,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(
+                    dp(AppDesignSystem.Spacing.lg),
                     dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.sm),
-                    dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.sm)
+                    dp(AppDesignSystem.Spacing.lg),
+                    dp(AppDesignSystem.Spacing.md)
                 )
                 isClickable = true
                 isFocusable = true
                 contentDescription = "$title。$description"
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface)
-                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border)
-                }
-                elevation = dp(1).toFloat()
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface,
+                    AppDesignSystem.Colors.border
+                )
+                elevation = dp(2).toFloat()
                 setOnClickListener { action() }
             }
             tile.addView(TextView(this).apply {
@@ -849,10 +861,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             tabs.forEach { (tab, key) ->
                 val selected = selectedTab == key
-                tab.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) AppDesignSystem.Colors.surfaceSelected else android.graphics.Color.TRANSPARENT)
-                    cornerRadius = dp(13).toFloat()
-                }
+                tab.background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.controlDp,
+                    if (selected) AppDesignSystem.Colors.surfaceSelected else android.graphics.Color.TRANSPARENT,
+                    if (selected) AppDesignSystem.Colors.border else null
+                )
                 tab.setTextColor(if (selected) AppDesignSystem.Colors.accentStrong else AppDesignSystem.Colors.textSecondary.toInt())
                 tab.typeface = android.graphics.Typeface.create(
                     "sans-serif-medium", android.graphics.Typeface.NORMAL
@@ -1481,12 +1495,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dp(AppDesignSystem.Spacing.md),
                     dp(AppDesignSystem.Spacing.md)
                 )
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                }
-                elevation = dp(1).toFloat()
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface,
+                    AppDesignSystem.Colors.border
+                )
+                elevation = dp(2).toFloat()
             }
             toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1589,11 +1604,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(9), dp(8), dp(9), dp(8))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.composerDp, AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
+                this@MainActivity, AppDesignSystem.Radius.composerDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(1).toFloat()
+            elevation = dp(2).toFloat()
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
@@ -1622,9 +1638,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 16f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setHintTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            setPadding(dp(13), dp(11), dp(13), dp(11))
+            setPadding(dp(15), dp(12), dp(15), dp(12))
             background = AppDesignSystem.roundedSurface(
-                this@MainActivity, AppDesignSystem.Radius.cardDp, AppDesignSystem.Colors.canvas.toInt()
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
         }
         lateinit var sendButton: Button
@@ -1668,9 +1685,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt()
+            )
             stateListAnimator = null
             elevation = 0f
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.textSecondary.toInt()
+            )
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_plus_minimal, 0, 0, 0)
             setOnClickListener { showTutorAttachmentMenu() }
         }
@@ -1682,9 +1706,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = ""
             contentDescription = "语音听写：点按开始或结束录音，识别文字填入输入框"
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt()
+            )
             stateListAnimator = null
             elevation = 0f
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                AppDesignSystem.Colors.textSecondary.toInt()
+            )
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_mic_minimal, 0, 0, 0)
             minWidth = dp(44)
             minHeight = dp(44)
@@ -1750,10 +1781,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             setPadding(dp(14), dp(9), dp(14), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
-                cornerRadius = dp(16).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
             elevation = 0f
             contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
@@ -1829,11 +1860,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isDestructive = label.contains("删除") || label.contains("清除")
                 val isStop = label == "停止" || label.contains("取消")
                 view.isAllCaps = false
-                view.textSize = 13f
+                view.textSize = AppDesignSystem.Typography.bodySmallSp
+                view.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 view.maxLines = 2
                 view.ellipsize = android.text.TextUtils.TruncateAt.END
                 view.minHeight = dp(44)
-                view.setPadding(dp(14), dp(8), dp(14), dp(8))
+                view.setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
                 view.setTextColor(when {
                     isPrimary -> AppDesignSystem.Colors.surface.toInt()
                     isDestructive -> AppDesignSystem.Colors.danger.toInt()
@@ -1846,7 +1878,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         isStop -> AppDesignSystem.Colors.stopSoft
                         else -> AppDesignSystem.Colors.surfaceSoft.toInt()
                     })
-                    cornerRadius = dp(15).toFloat()
+                    cornerRadius = dp(AppDesignSystem.Radius.controlDp).toFloat()
                     if (!isPrimary) setStroke(dp(1), when {
                         isDestructive -> AppDesignSystem.Colors.dangerBorder
                         isStop -> AppDesignSystem.Colors.stopBorder
@@ -1887,10 +1919,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechInputButton.apply {
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted.toInt())
-                cornerRadius = dp(18).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         setContentView(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
@@ -4547,22 +4579,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 15.5f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(
-                dp(if (fromUser) 15 else 3),
-                dp(if (fromUser) 11 else 7),
-                dp(if (fromUser) 15 else 3),
-                dp(if (fromUser) 11 else 7)
+                dp(14),
+                dp(11),
+                dp(14),
+                dp(11)
             )
             maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.80f else 0.91f).toInt()
             includeFontPadding = false
             setLineSpacing(dp(3).toFloat(), 1.06f)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) AppDesignSystem.Colors.accentSoft.toInt() else android.graphics.Color.TRANSPARENT)
-                cornerRadii = if (fromUser) floatArrayOf(
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(7).toFloat(), dp(7).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat()
-                ) else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            background = if (fromUser) {
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(AppDesignSystem.Colors.accentSoft.toInt())
+                    cornerRadii = floatArrayOf(
+                        dp(20).toFloat(), dp(20).toFloat(),
+                        dp(20).toFloat(), dp(20).toFloat(),
+                        dp(7).toFloat(), dp(7).toFloat(),
+                        dp(20).toFloat(), dp(20).toFloat()
+                    )
+                }
+            } else {
+                AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surfaceSoft.toInt(),
+                    AppDesignSystem.Colors.border.toInt()
+                )
             }
         }
         fun copyMessage() {
@@ -5655,13 +5696,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface(selected: Boolean = false) = android.graphics.drawable.GradientDrawable().apply {
-            setColor(if (selected) AppDesignSystem.Colors.surfaceSelected.toInt()
-                else AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(17).toFloat()
-            setStroke(dp(if (selected) 2 else 1),
-                (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.surfaceMuted).toInt())
-        }
+        fun surface(selected: Boolean = false) = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            (if (selected) AppDesignSystem.Colors.surfaceSelected else AppDesignSystem.Colors.surface).toInt(),
+            (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.border).toInt(),
+            if (selected) 2 else 1
+        )
 
         var selected = -1
         val content = LinearLayout(this).apply {
@@ -5673,10 +5713,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(22).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 22)
         }
         hero.addView(label("UNIT QUIZ  ·  ${lesson.level}", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -5855,11 +5892,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setTextColor(color)
                         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     }
-                fun surface() = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                fun surface() = AppDesignSystem.roundedSurface(
+                    this, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
 
                 val content = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -5869,11 +5905,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val hero = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(18), dp(18), dp(18), dp(18))
-                    background = android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(),
-                            AppDesignSystem.Colors.accentStrong.toInt())
-                    ).apply { cornerRadius = dp(22).toFloat() }
+                    background = AppDesignSystem.heroSurface(this, 22)
                 }
                 hero.addView(label("REVIEW NOTEBOOK  ·  ITALIANO", 10f,
                     AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6034,11 +6066,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(18).toFloat()
-            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-        }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(20))
@@ -6047,10 +6078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(23).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 23)
             elevation = dp(3).toFloat()
         }
         hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6099,14 +6127,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(14), dp(15), dp(14))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (done) AppDesignSystem.Colors.surfaceSelected.toInt()
-                        else AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(if (done) 1 else 1),
-                        (if (done) AppDesignSystem.Colors.accentSoft
-                            else AppDesignSystem.Colors.surfaceMuted).toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    (if (done) AppDesignSystem.Colors.surfaceSelected else AppDesignSystem.Colors.surface).toInt(),
+                    (if (done) AppDesignSystem.Colors.accentSoft else AppDesignSystem.Colors.border).toInt()
+                )
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { showItalianStudyTaskDetail(plan, task.id) }
@@ -6168,11 +6193,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(18).toFloat()
-            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-        }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6182,11 +6206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(),
-                    AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(22).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 22)
         }
         hero.addView(label("DAILY PRACTICE  ·  ITALIANO", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6518,26 +6538,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showGrammarCorrectionDialog() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val original = EditText(this).apply {
             hint = "我原来怎么说（意大利语）"
             minLines = 1
             maxLines = 2
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val corrected = EditText(this).apply {
             hint = "确认后的自然表达（意大利语）"
             minLines = 1
             maxLines = 2
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val explanation = EditText(this).apply {
             hint = "中文解释（可选）"
             minLines = 1
             maxLines = 3
+            textSize = AppDesignSystem.Typography.bodySp
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = AppDesignSystem.roundedSurface(this@MainActivity,
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Colors.border.toInt())
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 8, 28, 0)
-            addView(original)
-            addView(corrected)
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(original, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) })
+            addView(corrected, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) })
             addView(explanation)
         }
         val dialog = AlertDialog.Builder(this)
@@ -6632,12 +6675,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val levels = VocabularyLevel.values()
                 fun dp(value: Int): Int =
                     (value * resources.displayMetrics.density).toInt()
-                fun cardBackground(): android.graphics.drawable.GradientDrawable =
-                    android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                    }
+                fun cardBackground(): android.graphics.drawable.GradientDrawable = AppDesignSystem.roundedSurface(
+                    this, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
                         text = value
@@ -6654,10 +6695,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val hero = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
-                    background = android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-                    ).apply { cornerRadius = dp(23).toFloat() }
+                    background = AppDesignSystem.heroSurface(this, 23)
                     elevation = dp(3).toFloat()
                 }
                 hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6853,10 +6891,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(15), dp(17), dp(15))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(19).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 19)
         }
         hero.addView(text("VOCABULARY  ·  SEARCH", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("查找你的意大利语词汇", 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -6991,11 +7026,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(17).toFloat()
-            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-        }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(18))
@@ -7004,10 +7038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         hero.addView(text("VOCABULARY  ·  $level", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7086,10 +7117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(20).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 20)
         }
         hero.addView(text("VOCABULARY  ·  BROWSE", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7174,10 +7202,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(18), dp(19), dp(18))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         hero.addView(text("ITALIANO  ·  ${card.level}  ·  ${index + 1}/${cards.size}", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -7247,10 +7272,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text(title, 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7279,11 +7301,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(17), dp(18), dp(17), dp(18))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
             }
             empty.gravity = Gravity.CENTER
             empty.addView(text("✓", 30f, AppDesignSystem.Colors.accent.toInt(), true).apply {
@@ -7418,10 +7439,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7438,11 +7456,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                    }
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                    )
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { showVocabularyRecall(personal[index]) }
@@ -7842,10 +7859,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft.toInt()
+            )
         }
         val answer = EditText(this).apply {
             hint = "输入意大利语"
@@ -7857,11 +7874,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(15).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
         }
         val feedback = TextView(this).apply {
             text = "输入答案后点击「检查」。答错的词会自动进入错词本。"
@@ -7869,10 +7885,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(13), dp(12), dp(13), dp(12))
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.accentSoft.toInt())
-                cornerRadius = dp(15).toFloat()
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.accentSoft.toInt()
+            )
         }
         panel.addView(progress)
         panel.addView(stepLabel)
@@ -7997,6 +8013,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
 
     private fun showAddVocabularyDialog() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun styleField(field: EditText) {
+            field.textSize = AppDesignSystem.Typography.bodySp
+            field.setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            field.setPadding(dp(14), dp(12), dp(14), dp(12))
+            field.background = AppDesignSystem.roundedSurface(
+                this, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 8, 28, 0)
@@ -8004,18 +8030,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val italian = EditText(this).apply {
             hint = "意大利语单词或短语"
             setSingleLine(true)
+            styleField(this)
         }
         val chinese = EditText(this).apply {
             hint = "中文释义"
             setSingleLine(true)
+            styleField(this)
         }
         val example = EditText(this).apply {
             hint = "意大利语例句（可选）"
             minLines = 2
             maxLines = 3
+            styleField(this)
         }
-        layout.addView(italian)
-        layout.addView(chinese)
+        layout.addView(italian, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
+        layout.addView(chinese, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
         layout.addView(example)
         AlertDialog.Builder(this)
             .setTitle("添加到意大利语词汇本")
@@ -10042,10 +10075,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(17), dp(17), dp(17))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(21).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 21)
         }
         header.addView(TextView(this).apply {
             text = "MODEL LIBRARY  ·  离线模型"
@@ -10071,11 +10101,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(13), dp(15), dp(13))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
@@ -10570,11 +10599,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun card(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceSoft.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
             elevation = dp(2).toFloat()
         }
         fun label(value: String, size: Float = 13f, color: Int = AppDesignSystem.Colors.textSecondary.toInt()) =
@@ -10599,10 +10627,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(18))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accent.toInt())
-            ).apply { cornerRadius = dp(23).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 23)
             elevation = dp(3).toFloat()
         }
         hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {

@@ -11,17 +11,17 @@ import android.widget.Button
  */
 internal object AppDesignSystem {
     object Colors {
-        val canvas = 0xFFF1F6F3.toInt()
+        val canvas = 0xFFF4F7F4.toInt()
         val surface = 0xFFFFFFFF.toInt()
-        val surfaceSoft = 0xFFF7F9F7.toInt()
-        val surfaceMuted = 0xFFEAF2EC.toInt()
-        val surfaceSelected = 0xFFDDECE2.toInt()
-        val border = 0xFFE0EAE3.toInt()
-        val textPrimary = 0xFF183B32.toInt()
-        val textSecondary = 0xFF718078.toInt()
-        val accent = 0xFF28644F.toInt()
-        val accentStrong = 0xFF245F49.toInt()
-        val accentSoft = 0xFFE4F0E8.toInt()
+        val surfaceSoft = 0xFFFAFBF9.toInt()
+        val surfaceMuted = 0xFFEDF3EE.toInt()
+        val surfaceSelected = 0xFFE2EEE5.toInt()
+        val border = 0xFFE2EAE4.toInt()
+        val textPrimary = 0xFF203A32.toInt()
+        val textSecondary = 0xFF74837B.toInt()
+        val accent = 0xFF39745D.toInt()
+        val accentStrong = 0xFF2F684F.toInt()
+        val accentSoft = 0xFFE7F1EA.toInt()
         val danger = 0xFF9B3D36.toInt()
         val success = 0xFF18794E.toInt()
         val warning = 0xFFB45309.toInt()
@@ -33,8 +33,8 @@ internal object AppDesignSystem {
         val stopSoft = 0xFFF7F1E9.toInt()
         val stopBorder = 0xFFECE1D2.toInt()
         val textMuted = 0xFF84948B.toInt()
-        val heroStart = 0xFF174B3B.toInt()
-        val heroEnd = 0xFF287356.toInt()
+        val heroStart = 0xFF245746.toInt()
+        val heroEnd = 0xFF39785E.toInt()
     }
 
     object Spacing {
@@ -50,15 +50,15 @@ internal object AppDesignSystem {
         const val captionSp = 11f
         const val bodySmallSp = 13f
         const val bodySp = 14f
-        const val sectionTitleSp = 16f
-        const val pageTitleSp = 22f
+        const val sectionTitleSp = 17f
+        const val pageTitleSp = 23f
     }
 
     object Radius {
-        const val controlDp = 15
-        const val cardDp = 19
-        const val heroDp = 22
-        const val composerDp = 27
+        const val controlDp = 16
+        const val cardDp = 21
+        const val heroDp = 25
+        const val composerDp = 28
         const val pillDp = 999
     }
 
