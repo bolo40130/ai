@@ -543,10 +543,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         window.navigationBarColor = AppDesignSystem.Colors.surface
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        // Handle Android 15 edge-to-edge and the IME explicitly. adjustResize alone
+        // is not sufficient on every OEM keyboard: the composer must remain above it.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(12))
             setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val systemBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                dp(18) + systemBars.left,
+                dp(12) + systemBars.top,
+                dp(18) + systemBars.right,
+                dp(12) + maxOf(systemBars.bottom, ime.bottom)
+            )
+            insets
         }
 
         val appHeader = LinearLayout(this).apply {
@@ -672,7 +686,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
             background = AppDesignSystem.heroSurface(this@MainActivity)
-            elevation = dp(3).toFloat()
+            elevation = dp(1).toFloat()
         }
         learningHero.addView(TextView(this).apply {
             text = "IL TUO PERCORSO  ·  意大利语学习路径"
@@ -723,7 +737,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppDesignSystem.Colors.surface,
                     AppDesignSystem.Colors.border
                 )
-                elevation = dp(2).toFloat()
+                elevation = dp(1).toFloat()
                 setOnClickListener { action() }
             }
             tile.addView(TextView(this).apply {
@@ -818,7 +832,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dp(AppDesignSystem.Spacing.lg)
             )
             background = AppDesignSystem.heroSurface(this@MainActivity)
-            elevation = dp(2).toFloat()
+            elevation = dp(1).toFloat()
         }
         toolsHero.addView(TextView(this).apply {
             text = "STRUMENTI  ·  工具"
@@ -1044,100 +1058,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(downloadButton)
 
-        toolsContent.addView(TextView(this).apply {
-            text = "联网 AI（免费额度优先）"
-            textSize = 16f
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surface.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(4)
-            }
-        })
+        // Cloudflare Workers AI remains an internal/advanced provider integration.
+        // Ordinary users should not need to create an account or paste API credentials.
+        // Keep status holders initialized for existing usage callbacks and older saved
+        // preferences, but remove the manual API setup controls from the consumer UI.
         cloudAiStatus = TextView(this).apply {
-            textSize = 13f
-            text = if (runCatching { cloudAiSettingsStore.load() }.getOrNull() != null) {
-                "已保存 Cloudflare 凭据。免费额度有限；联网聊天会把当前消息发送到 Cloudflare。"
-            } else {
-                "尚未配置。联网 AI 使用 Cloudflare Workers AI 免费额度；需要你自己的 Account ID 和 API Token。"
-            }
+            visibility = View.GONE
+            text = cloudAiSettingsStore.usageSnapshot().displayText()
         }
         toolsContent.addView(cloudAiStatus)
         cloudModeButton = Button(this).apply {
+            visibility = View.GONE
             text = if (cloudAiSettingsStore.isCloudPreferred()) "聊天模式：联网 AI 优先" else "聊天模式：仅本地 AI"
-            setOnClickListener {
-                if (cloudAiSettingsStore.isCloudPreferred()) {
-                    cloudAiSettingsStore.setCloudPreferred(false)
-                    text = "聊天模式：仅本地 AI"
-                    cloudAiStatus.text = "已切换为本地模式；聊天内容不会发送到云端。"
-                } else {
-                    val credentials = runCatching { cloudAiSettingsStore.load() }.getOrNull()
-                    if (credentials == null) {
-                        showCloudAiSetupDialog()
-                    } else {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("启用联网 AI？")
-                            .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare 生成回复。长期记忆和阶段总结默认不发送；只有打开下面的选项才会发送筛选后的相关长期记忆。近期对话上下文也会发送；长期记忆默认不发送。请勿发送密码、证件号或其他敏感内容。")
-                            .setPositiveButton("启用联网 AI") { _, _ ->
-                                deepSeekSettingsStore.setPreferred(false)
-                                deepSeekModeButton.text = "启用 DeepSeek 意大利语教师"
-                                cloudAiSettingsStore.setCloudPreferred(true)
-                                text = "聊天模式：联网 AI 优先"
-                                cloudAiStatus.text = "联网 AI 已启用。免费额度用尽时不会转为付费服务。"
-                            }
-                            .setNegativeButton("取消", null)
-                            .show()
-                    }
-                }
-            }
         }
         toolsContent.addView(cloudModeButton)
-        toolsContent.addView(Button(this).apply {
-            text = "配置 / 更换 Cloudflare API"
-            setOnClickListener { showCloudAiSetupDialog() }
-        })
-        val shareMemoryCheckbox = CheckBox(this).apply {
-            text = "允许发送筛选后的长期记忆 / 阶段总结（默认关闭）"
-            isChecked = cloudAiSettingsStore.shouldShareMemory()
-            setOnCheckedChangeListener { _, checked ->
-                cloudAiSettingsStore.setShareMemory(checked)
-                cloudAiStatus.text = if (checked) {
-                    "已允许发送当前问题相关的筛选长期记忆；不会上传完整记忆库或备份。"
-                } else {
-                    "相关本机记忆不会发送到云端。"
-                }
-            }
-        }
-        toolsContent.addView(shareMemoryCheckbox)
-        val localFallbackCheckbox = CheckBox(this).apply {
-            text = "Cloudflare / DeepSeek 联网教学失败时，若本地模型已加载则自动回退（默认开启）"
-            isChecked = cloudAiSettingsStore.shouldFallbackToLocal()
-            setOnCheckedChangeListener { _, checked ->
-                cloudAiSettingsStore.setFallbackToLocal(checked)
-                cloudAiStatus.text = cloudAiSettingsStore.usageSnapshot().displayText()
-            }
-        }
-        toolsContent.addView(localFallbackCheckbox)
-        toolsContent.addView(TextView(this).apply {
-            text = "此开关同时适用于 Cloudflare 和 DeepSeek 的文字教学请求。图片教学不会转交本地纯文本模型；若本地聊天模型未加载，联网失败后会明确提示，不会自动下载大型模型。"
-            textSize = 12f
-            setPadding(0, 2, 0, 6)
-        })
-        cloudAiStatus.text = cloudAiStatus.text.toString() + "\n" +
-            cloudAiSettingsStore.usageSnapshot().displayText()
-        toolsContent.addView(TextView(this).apply {
-            text = "免费额度不是无限的。请保持 Cloudflare Workers Free 方案且不要添加付费账单方式；额度耗尽后云请求会停止，并在本地模型已加载时自动回退。本应用不会购买积分、升级方案或切换付费服务。"
-            textSize = 12f
-            setPadding(0, 2, 0, 6)
-        })
 
         toolsContent.addView(TextView(this).apply {
             text = "AI 意大利语教师 · DeepSeek"
@@ -1501,7 +1435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppDesignSystem.Colors.surface,
                     AppDesignSystem.Colors.border
                 )
-                elevation = dp(2).toFloat()
+                elevation = dp(1).toFloat()
             }
             toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1609,7 +1543,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 this@MainActivity, AppDesignSystem.Radius.composerDp,
                 AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(2).toFloat()
+            elevation = dp(1).toFloat()
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
@@ -1644,15 +1578,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
         }
-        lateinit var sendButton: Button
+        lateinit var sendButton: android.widget.ImageButton
         val updateComposerAction = {
             val hasText = input.text?.toString()?.isNotBlank() == true
-            sendButton.text = if (hasText) "↑" else ""
-            sendButton.setCompoundDrawablesWithIntrinsicBounds(
-                if (hasText) 0 else R.drawable.ic_voice_chat_minimal, 0, 0, 0
+            sendButton.setImageResource(
+                if (hasText) R.drawable.ic_send_arrow_minimal else R.drawable.ic_voice_chat_minimal
             )
             sendButton.contentDescription = if (hasText) "发送当前文字给 AI" else "启动语音聊天"
-            sendButton.textSize = if (hasText) 25f else 0f
+            sendButton.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
         }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -1725,20 +1658,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         inputRow.addView(dictationButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
             marginStart = dp(4)
         })
-        sendButton = Button(this).apply {
-            text = ""
-            gravity = Gravity.CENTER
+        sendButton = android.widget.ImageButton(this).apply {
+            contentDescription = "启动语音聊天"
+            scaleType = ImageView.ScaleType.CENTER
             minWidth = dp(44)
             minHeight = dp(44)
             setPadding(0, 0, 0, 0)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(AppDesignSystem.Colors.accentStrong.toInt())
+                setColor(AppDesignSystem.Colors.chatSendBlue)
             }
             stateListAnimator = null
             elevation = 0f
-            setTextColor(android.graphics.Color.WHITE)
-            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+            imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
             setOnClickListener {
                 if (input.text?.toString()?.isNotBlank() == true) sendMessage()
                 else startVoiceConversationTurn()
@@ -1907,11 +1839,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             elevation = 0f
         }
         sendButton.apply {
-            isAllCaps = false
-            setTextColor(android.graphics.Color.WHITE)
+            imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(AppDesignSystem.Colors.accentStrong.toInt())
+                setColor(AppDesignSystem.Colors.chatSendBlue)
             }
             stateListAnimator = null
             elevation = 0f
@@ -1925,6 +1856,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
         }
         setContentView(root)
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
         if (AppStorageCoordinator.beginRestoreRecovery()) {
             try {
                 memoryExecutor.execute({
@@ -6079,7 +6011,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-            elevation = dp(3).toFloat()
+            elevation = dp(1).toFloat()
         }
         hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("今日学习计划", 23f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -6696,7 +6628,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
                     background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-                    elevation = dp(3).toFloat()
+                    elevation = dp(1).toFloat()
                 }
                 hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
                 hero.addView(makeText("意大利语词汇库", AppDesignSystem.Typography.pageTitleSp + 2f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -10603,7 +10535,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 this@MainActivity, AppDesignSystem.Radius.cardDp,
                 AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(2).toFloat()
+            elevation = dp(1).toFloat()
         }
         fun label(value: String, size: Float = 13f, color: Int = AppDesignSystem.Colors.textSecondary.toInt()) =
             TextView(this).apply {
@@ -10628,7 +10560,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(18))
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-            elevation = dp(3).toFloat()
+            elevation = dp(1).toFloat()
         }
         hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)

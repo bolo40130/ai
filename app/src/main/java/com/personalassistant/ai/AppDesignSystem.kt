@@ -21,6 +21,7 @@ internal object AppDesignSystem {
         val textSecondary = 0xFF74837B.toInt()
         val accent = 0xFF39745D.toInt()
         val accentStrong = 0xFF2F684F.toInt()
+        val chatSendBlue = 0xFF2563EB.toInt()
         val accentSoft = 0xFFE7F1EA.toInt()
         val danger = 0xFF9B3D36.toInt()
         val success = 0xFF18794E.toInt()
