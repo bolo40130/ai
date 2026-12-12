@@ -42,7 +42,10 @@ internal fun localizeDeepSeekTutorError(status: Int, detail: String): String {
 class DeepSeekTutorClient(
     private val proxyBaseUrlProvider: () -> String,
     private val sessionTokenProvider: (String) -> String?,
-    private val installIdProvider: (String) -> String?
+    private val installIdProvider: (String) -> String?,
+    private val connectionFactory: (URL) -> HttpURLConnection = { url ->
+        url.openConnection() as HttpURLConnection
+    }
 ) {
     data class TutorCitation(
         val title: String,
@@ -132,7 +135,7 @@ class DeepSeekTutorClient(
                         .put("messages", JSONArray()
                             .put(JSONObject().put("role", "system").put("content", prompt.system))
                             .put(JSONObject().put("role", "user").put("content", userContent)))
-                    val activeConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    val activeConnection = connectionFactory(URL(endpoint)).apply {
                         requestMethod = "POST"
                         connectTimeout = CONNECT_TIMEOUT_MS
                         readTimeout = READ_TIMEOUT_MS
