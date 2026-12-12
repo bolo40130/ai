@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared native widget and dialog accents for the v1.1 visual system. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#39745D</item>
+        <item name="android:colorControlActivated">#39745D</item>
+        <item name="android:colorControlHighlight">#2639745D</item>
+        <item name="android:windowBackground">#F4F7F4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F4F7F4</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>
