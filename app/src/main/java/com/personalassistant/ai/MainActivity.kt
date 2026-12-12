@@ -4565,22 +4565,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 15.5f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(
-                dp(if (fromUser) 15 else 3),
-                dp(if (fromUser) 11 else 7),
-                dp(if (fromUser) 15 else 3),
-                dp(if (fromUser) 11 else 7)
+                dp(14),
+                dp(11),
+                dp(14),
+                dp(11)
             )
             maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.80f else 0.91f).toInt()
             includeFontPadding = false
             setLineSpacing(dp(3).toFloat(), 1.06f)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) AppDesignSystem.Colors.accentSoft.toInt() else android.graphics.Color.TRANSPARENT)
-                cornerRadii = if (fromUser) floatArrayOf(
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(7).toFloat(), dp(7).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat()
-                ) else floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            background = if (fromUser) {
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(AppDesignSystem.Colors.accentSoft.toInt())
+                    cornerRadii = floatArrayOf(
+                        dp(20).toFloat(), dp(20).toFloat(),
+                        dp(20).toFloat(), dp(20).toFloat(),
+                        dp(7).toFloat(), dp(7).toFloat(),
+                        dp(20).toFloat(), dp(20).toFloat()
+                    )
+                }
+            } else {
+                AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surfaceSoft.toInt(),
+                    AppDesignSystem.Colors.border.toInt()
+                )
             }
         }
         fun copyMessage() {
