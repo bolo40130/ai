@@ -6043,11 +6043,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(18).toFloat()
-            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-        }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(20))
@@ -6056,10 +6055,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(AppDesignSystem.Colors.textPrimary.toInt(), AppDesignSystem.Colors.accentStrong.toInt())
-            ).apply { cornerRadius = dp(23).toFloat() }
+            background = AppDesignSystem.heroSurface(this, 23)
             elevation = dp(3).toFloat()
         }
         hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6108,14 +6104,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(14), dp(15), dp(14))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (done) AppDesignSystem.Colors.surfaceSelected.toInt()
-                        else AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(if (done) 1 else 1),
-                        (if (done) AppDesignSystem.Colors.accentSoft
-                            else AppDesignSystem.Colors.surfaceMuted).toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    (if (done) AppDesignSystem.Colors.surfaceSelected else AppDesignSystem.Colors.surface).toInt(),
+                    (if (done) AppDesignSystem.Colors.accentSoft else AppDesignSystem.Colors.border).toInt()
+                )
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { showItalianStudyTaskDetail(plan, task.id) }
