@@ -150,6 +150,10 @@ class DeepSeekTutorClient internal constructor(
                     }
                     connection = activeConnection
                     handle.attach(activeConnection)
+                    // Cancellation can race with connection creation while the handle
+                    // has no connection to disconnect. Re-check after attach so a
+                    // cancelled request never writes its body to the new connection.
+                    if (cancelled.get()) return@execute
                     val body = request.toString().toByteArray(Charsets.UTF_8)
                     try {
                         require(body.size <= MAX_REQUEST_BYTES) { "教学请求超过安全大小限制，请缩短内容。" }
