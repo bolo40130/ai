@@ -211,6 +211,73 @@ data: [DONE]
     }
 
     @Test
+    fun closingClientDrainsQueuedRequestsAndSettlesTheirCallbacks() {
+        val firstConnection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions")
+        )
+        val secondConnection = FakeConnection(
+            URL("https://proxy.example/v1/tutor/chat/completions")
+        )
+        val factoryEntered = CountDownLatch(1)
+        val releaseFactory = CountDownLatch(1)
+        val factoryCalls = AtomicInteger(0)
+        val client = DeepSeekTutorClient(
+            proxyBaseUrlProvider = { "https://proxy.example" },
+            sessionTokenProvider = { "short-lived-session" },
+            installIdProvider = { "install-identity-123456" },
+            connectionFactory = {
+                if (factoryCalls.incrementAndGet() == 1) {
+                    factoryEntered.countDown()
+                    releaseFactory.await(3, TimeUnit.SECONDS)
+                    firstConnection
+                } else {
+                    secondConnection
+                }
+            }
+        )
+        val firstCancelled = AtomicBoolean(false)
+        val secondCancelled = AtomicBoolean(false)
+        val firstSettledCount = AtomicInteger(0)
+        val secondSettledCount = AtomicInteger(0)
+        val firstSettled = CountDownLatch(1)
+        val secondSettled = CountDownLatch(1)
+
+        fun callbacks(
+            cancelled: AtomicBoolean,
+            settledCount: AtomicInteger,
+            settled: CountDownLatch
+        ) = DeepSeekTutorClient.Callbacks(
+            onChunk = {},
+            onComplete = { throw AssertionError("Closed request must not complete") },
+            onError = { throw AssertionError("Closed request must not fail: $it") },
+            onCancelled = { cancelled.set(true) },
+            onSettled = { settledCount.incrementAndGet(); settled.countDown() }
+        )
+
+        client.stream(
+            DeepSeekTutorPolicy.build("Prima richiesta", TutorDepth.FAST),
+            callbacks = callbacks(firstCancelled, firstSettledCount, firstSettled)
+        )
+        assertTrue(factoryEntered.await(3, TimeUnit.SECONDS))
+        client.stream(
+            DeepSeekTutorPolicy.build("Seconda richiesta", TutorDepth.FAST),
+            callbacks = callbacks(secondCancelled, secondSettledCount, secondSettled)
+        )
+
+        client.close()
+        releaseFactory.countDown()
+
+        assertTrue("First request did not settle", firstSettled.await(3, TimeUnit.SECONDS))
+        assertTrue("Queued request did not settle", secondSettled.await(3, TimeUnit.SECONDS))
+        assertTrue(firstCancelled.get())
+        assertTrue(secondCancelled.get())
+        assertEquals(1, firstSettledCount.get())
+        assertEquals(1, secondSettledCount.get())
+        assertEquals(0, firstConnection.requestBody.size())
+        assertEquals(0, secondConnection.requestBody.size())
+    }
+
+    @Test
     fun cancellingAnOpenStreamDisconnectsAndSettlesAsCancelled() {
         val connection = FakeConnection(
             URL("https://proxy.example/v1/tutor/chat/completions"),
