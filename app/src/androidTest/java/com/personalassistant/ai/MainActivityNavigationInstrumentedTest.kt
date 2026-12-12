@@ -78,8 +78,12 @@ class MainActivityNavigationInstrumentedTest {
         assertTrue(waitUntil { !learningPrefs.getBoolean("enabled", true) })
         assertTrue(isVisibleText("学习模式：关闭"))
 
-        // Recreate the Activity to prove the visible controls reload persisted values.
-        instrumentation.runOnMainSync { activity.recreate() }
+        // Relaunch the Activity to prove the visible controls reload persisted values.
+        instrumentation.runOnMainSync { activity.finish() }
+        instrumentation.waitForIdleSync()
+        activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
         instrumentation.waitForIdleSync()
         assertTrue(waitUntil { isVisibleText("对话") })
         clickText("工具")
