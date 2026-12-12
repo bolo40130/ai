@@ -8,6 +8,9 @@ on:
       - .github/workflows/android-build.yml
       - .github/workflows/android-native-jni.yml
       - .github/scripts/verify-apk-metadata.sh
+      - app/src/main/AndroidManifest.xml
+      - app/src/main/java/**
+      - app/src/main/res/**
   # Reserve ARM64 native builds for explicit validation or the approved final release.
   pull_request:
     types: [closed]
