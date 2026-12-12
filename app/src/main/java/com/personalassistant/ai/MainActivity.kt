@@ -661,11 +661,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 14f
             setTextColor(AppDesignSystem.Colors.textPrimary)
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceMuted)
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border)
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity,
+                AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceMuted,
+                AppDesignSystem.Colors.border
+            )
         }
         val learningHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -699,7 +700,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm), dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(AppDesignSystem.Colors.accentSoft)
-                cornerRadius = dp(17).toFloat()
+                cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
                 setStroke(dp(1), AppDesignSystem.Colors.border)
             }
         }
@@ -860,10 +861,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             tabs.forEach { (tab, key) ->
                 val selected = selectedTab == key
-                tab.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) AppDesignSystem.Colors.surfaceSelected else android.graphics.Color.TRANSPARENT)
-                    cornerRadius = dp(13).toFloat()
-                }
+                tab.background = AppDesignSystem.roundedSurface(
+                    this@MainActivity,
+                    AppDesignSystem.Radius.controlDp,
+                    if (selected) AppDesignSystem.Colors.surfaceSelected else android.graphics.Color.TRANSPARENT,
+                    if (selected) AppDesignSystem.Colors.border else null
+                )
                 tab.setTextColor(if (selected) AppDesignSystem.Colors.accentStrong else AppDesignSystem.Colors.textSecondary.toInt())
                 tab.typeface = android.graphics.Typeface.create(
                     "sans-serif-medium", android.graphics.Typeface.NORMAL
