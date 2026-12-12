@@ -327,6 +327,13 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
         TTS_LOGE("ZAC keep2 waveform decoding failed");
         return nullptr;
     }
+    // Waveform decoding is not interruptible inside the upstream decoder. Check
+    // immediately afterward so a Stop received during decode does not trigger
+    // further PCM processing or allocate/copy a Java float array.
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Speech generation cancelled during waveform decoding; dropping decoded audio");
+        return nullptr;
+    }
 
     const size_t drop = std::min(
         audio.size(),
@@ -347,6 +354,12 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
             return nullptr;
         }
         sample = std::max(-1.0f, std::min(1.0f, sample));
+    }
+
+    // Catch a Stop arriving during PCM post-processing before crossing JNI.
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Speech generation cancelled before PCM transfer; dropping output");
+        return nullptr;
     }
 
     jfloatArray result = env->NewFloatArray(static_cast<jsize>(audio.size()));
