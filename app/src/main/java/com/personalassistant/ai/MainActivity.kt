@@ -9881,6 +9881,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             )
                             if (written < 0) {
                                 if (playbackEpoch != streamEpoch) return
+                                // A failed blocking write can leave AudioTrack unusable
+                                // (notably ERROR_DEAD_OBJECT). Do not keep the stale
+                                // instance for the next utterance; recreate it on demand.
+                                if (clonedAudioTrack === track) clonedAudioTrack = null
+                                runCatching { track.pause() }
+                                runCatching { track.flush() }
+                                runCatching { track.release() }
                                 throw IllegalStateException("AudioTrack 写入失败：$written")
                             }
                             if (written == 0) {
