@@ -6650,12 +6650,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val levels = VocabularyLevel.values()
                 fun dp(value: Int): Int =
                     (value * resources.displayMetrics.density).toInt()
-                fun cardBackground(): android.graphics.drawable.GradientDrawable =
-                    android.graphics.drawable.GradientDrawable().apply {
-                        setColor(AppDesignSystem.Colors.surface.toInt())
-                        cornerRadius = dp(AppDesignSystem.Radius.cardDp).toFloat()
-                        setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                    }
+                fun cardBackground(): android.graphics.drawable.GradientDrawable = AppDesignSystem.roundedSurface(
+                    this, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
                         text = value
@@ -7003,11 +7001,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
-        fun surface() = android.graphics.drawable.GradientDrawable().apply {
-            setColor(AppDesignSystem.Colors.surface.toInt())
-            cornerRadius = dp(17).toFloat()
-            setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-        }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(18))
@@ -7279,11 +7276,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(17), dp(18), dp(17), dp(18))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.surfaceMuted.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
             }
             empty.gravity = Gravity.CENTER
             empty.addView(text("✓", 30f, AppDesignSystem.Colors.accent.toInt(), true).apply {
@@ -10068,11 +10064,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), dp(13), dp(15), dp(13))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(AppDesignSystem.Colors.surface.toInt())
-                    cornerRadius = dp(17).toFloat()
-                    setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-                }
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
                 elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
@@ -10567,11 +10562,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun card(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppDesignSystem.Colors.surfaceSoft.toInt())
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
-            }
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
             elevation = dp(2).toFloat()
         }
         fun label(value: String, size: Float = 13f, color: Int = AppDesignSystem.Colors.textSecondary.toInt()) =
