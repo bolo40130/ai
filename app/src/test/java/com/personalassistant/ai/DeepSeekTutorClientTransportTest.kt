@@ -10,6 +10,7 @@ import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,6 +124,7 @@ class DeepSeekTutorClientTransportTest {
         )
         val client = newClient(connection)
         val cancelled = AtomicBoolean(false)
+        val settledCount = AtomicInteger(0)
         val settled = CountDownLatch(1)
         val handle = client.stream(
             DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
@@ -131,7 +133,7 @@ class DeepSeekTutorClientTransportTest {
                 onComplete = {},
                 onError = { throw AssertionError("Unexpected error: $it") },
                 onCancelled = { cancelled.set(true) },
-                onSettled = { settled.countDown() }
+                onSettled = { settledCount.incrementAndGet(); settled.countDown() }
             )
         )
         assertTrue(connection.inputRequested.await(3, TimeUnit.SECONDS))
@@ -140,6 +142,7 @@ class DeepSeekTutorClientTransportTest {
         assertTrue(settled.await(3, TimeUnit.SECONDS))
         assertTrue(connection.disconnected.get())
         assertTrue(cancelled.get())
+        assertEquals(1, settledCount.get())
         client.close()
     }
 
@@ -158,6 +161,7 @@ class DeepSeekTutorClientTransportTest {
         val errors = mutableListOf<String>()
         val completed = AtomicBoolean(false)
         val settled = CountDownLatch(1)
+        val settledCount = AtomicInteger(0)
         val client = newClient(connection)
         client.stream(
             DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
@@ -166,12 +170,12 @@ class DeepSeekTutorClientTransportTest {
                 onChunk = { chunks += it },
                 onComplete = { completed.set(true) },
                 onError = { errors += it },
-                onSettled = { settled.countDown() }
+                onSettled = { settledCount.incrementAndGet(); settled.countDown() }
             )
         )
         assertTrue("Request did not settle", settled.await(5, TimeUnit.SECONDS))
         client.close()
-        return Result(chunks, errors, completed.get(), 1)
+        return Result(chunks, errors, completed.get(), settledCount.get())
     }
 
     private fun newClient(connection: FakeConnection) = DeepSeekTutorClient(
