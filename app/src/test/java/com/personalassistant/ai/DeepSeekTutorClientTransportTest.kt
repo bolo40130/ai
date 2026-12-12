@@ -32,6 +32,9 @@ class DeepSeekTutorClientTransportTest {
         assertEquals("Bearer short-lived-session", connection.requestHeaders["Authorization"])
         assertEquals("install-identity-123456", connection.requestHeaders["X-Install-Id"])
         assertEquals("text/event-stream", connection.requestHeaders["Accept"])
+        assertEquals("application/json; charset=utf-8", connection.requestHeaders["Content-Type"])
+        assertEquals("no-store", connection.requestHeaders["Cache-Control"])
+        assertFalse(connection.instanceFollowRedirects)
 
         val request = JSONObject(String(connection.requestBody.toByteArray(), Charsets.UTF_8))
         assertEquals("fast", request.getString("mode"))
@@ -79,6 +82,24 @@ class DeepSeekTutorClientTransportTest {
         assertFalse(result.completed)
         assertTrue(result.errors.single().contains("授权已失效"))
         assertEquals(1, result.settledCount)
+    }
+
+    @Test
+    fun commonProxyFailuresKeepDistinctLocalizedMessages() {
+        val cases = listOf(
+            403 to "授权已失效",
+            413 to "请求过大",
+            429 to "请求过于频繁",
+            500 to "服务暂时不可用"
+        )
+        cases.forEach { (status, expected) ->
+            val result = runClient(FakeConnection(
+                URL("https://proxy.example/v1/tutor/chat/completions"),
+                status = status
+            ))
+            assertFalse("HTTP $status must not complete", result.completed)
+            assertTrue("HTTP $status message: ${result.errors}", result.errors.single().contains(expected))
+        }
     }
 
     @Test
