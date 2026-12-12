@@ -78,6 +78,14 @@ class MainActivityNavigationInstrumentedTest {
         assertTrue(waitUntil { !learningPrefs.getBoolean("enabled", true) })
         assertTrue(isVisibleText("学习模式：关闭"))
 
+        // Recreate the Activity to prove the visible controls reload persisted values.
+        instrumentation.runOnMainSync { activity.recreate() }
+        instrumentation.waitForIdleSync()
+        assertTrue(waitUntil { isVisibleText("对话") })
+        clickText("工具")
+        assertTrue(waitUntil { isVisibleText("系统语音默认语言：中文") })
+        assertTrue(isVisibleText("学习模式：关闭"))
+
         clickText("学习")
         assertTrue(waitUntil { isVisibleText("A1 — B2 分级词汇") })
         assertTrue(isVisibleText("循序渐进课程"))
