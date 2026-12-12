@@ -7997,6 +7997,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)
 
     private fun showAddVocabularyDialog() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun styleField(field: EditText) {
+            field.textSize = AppDesignSystem.Typography.bodySp
+            field.setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            field.setPadding(dp(14), dp(12), dp(14), dp(12))
+            field.background = AppDesignSystem.roundedSurface(
+                this, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 8, 28, 0)
@@ -8004,18 +8014,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val italian = EditText(this).apply {
             hint = "意大利语单词或短语"
             setSingleLine(true)
+            styleField(this)
         }
         val chinese = EditText(this).apply {
             hint = "中文释义"
             setSingleLine(true)
+            styleField(this)
         }
         val example = EditText(this).apply {
             hint = "意大利语例句（可选）"
             minLines = 2
             maxLines = 3
+            styleField(this)
         }
-        layout.addView(italian)
-        layout.addView(chinese)
+        layout.addView(italian, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
+        layout.addView(chinese, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
         layout.addView(example)
         AlertDialog.Builder(this)
             .setTitle("添加到意大利语词汇本")
