@@ -320,6 +320,12 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     ScopedVectorWipe<int32_t> wipe_codes(codes);
     codes.insert(codes.end(), generated.begin(), generated.end());
     const int total_frames = prompt.prefill_frames + generated_frames;
+    // Prefill-code preparation can take time on mobile CPUs. Avoid entering the
+    // non-interruptible waveform decoder if Stop arrived during that preparation.
+    if (g_cancelled_generations.contains(generation_id)) {
+        TTS_LOGI("Speech generation cancelled before waveform decoding; dropping generated codes");
+        return nullptr;
+    }
 
     std::vector<float> audio;
     ScopedVectorWipe<float> wipe_audio(audio);
