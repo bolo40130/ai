@@ -1661,8 +1661,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         sendButton = android.widget.ImageButton(this).apply {
             contentDescription = "启动语音聊天"
             scaleType = ImageView.ScaleType.CENTER
-            minWidth = dp(44)
-            minHeight = dp(44)
             setPadding(0, 0, 0, 0)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
