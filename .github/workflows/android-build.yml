@@ -9,6 +9,7 @@ on:
       - .github/workflows/android-native-jni.yml
       - .github/scripts/run-android-instrumentation.sh
       - .github/scripts/verify-apk-metadata.sh
+      - app/src/test/java/com/personalassistant/ai/DeepSeekTutorClientTransportTest.kt
   # Reserve APK builds for explicit validation or the approved final release.
   pull_request:
     types: [closed]
