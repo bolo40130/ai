@@ -10,7 +10,6 @@ import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,7 +33,7 @@ class DeepSeekTutorClientTransportTest {
         assertEquals("install-identity-123456", connection.requestHeaders["X-Install-Id"])
         assertEquals("text/event-stream", connection.requestHeaders["Accept"])
 
-        val request = JSONObject(connection.requestBody.toString(Charsets.UTF_8))
+        val request = JSONObject(String(connection.requestBody.toByteArray(), Charsets.UTF_8))
         assertEquals("fast", request.getString("mode"))
         assertTrue(request.getBoolean("stream"))
         assertEquals("Spiegami ciao", request.getJSONArray("messages")
@@ -102,7 +101,6 @@ class DeepSeekTutorClientTransportTest {
             blockingResponse = true
         )
         val client = newClient(connection)
-        val enteredStream = CountDownLatch(1)
         val cancelled = AtomicBoolean(false)
         val settled = CountDownLatch(1)
         val handle = client.stream(
@@ -116,7 +114,6 @@ class DeepSeekTutorClientTransportTest {
             )
         )
         assertTrue(connection.inputRequested.await(3, TimeUnit.SECONDS))
-        enteredStream.countDown()
         handle.cancel()
 
         assertTrue(settled.await(3, TimeUnit.SECONDS))
