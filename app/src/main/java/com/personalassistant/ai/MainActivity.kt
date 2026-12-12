@@ -5210,7 +5210,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progress = dashboard.progressPercent.coerceIn(0, 100)
+            this.progress = dashboard.progressPercent.coerceIn(0, 100)
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
@@ -5273,7 +5273,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             content.addView(levelHeader)
             content.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = levelLessons.size.coerceAtLeast(1)
-                progress = levelMastered
+                this.progress = levelMastered
                 progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surfaceMuted.toInt())
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
@@ -5807,7 +5807,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         summary.addView(ProgressBar(this@MainActivity, null,
                                             android.R.attr.progressBarStyleHorizontal).apply {
                                             max = 100
-                                            progress = percent.coerceIn(0, 100)
+                                            this.progress = percent.coerceIn(0, 100)
                                             progressTintList = android.content.res.ColorStateList.valueOf(
                                                 AppDesignSystem.Colors.accent.toInt())
                                         })
@@ -7518,7 +7518,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this, null, android.R.attr.progressBarStyleHorizontal
         ).apply {
             max = cards.size
-            progress = index + 1
+            this.progress = index + 1
             progressTintList = android.content.res.ColorStateList.valueOf(
                 AppDesignSystem.Colors.accent.toInt()
             )
