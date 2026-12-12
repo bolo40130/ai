@@ -5713,7 +5713,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(17))
-            background = AppDesignSystem.heroSurface(this, 22)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 22)
         }
         hero.addView(label("UNIT QUIZ  ·  ${lesson.level}", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -5905,7 +5905,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val hero = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(18), dp(18), dp(18), dp(18))
-                    background = AppDesignSystem.heroSurface(this, 22)
+                    background = AppDesignSystem.heroSurface(this@MainActivity, 22)
                 }
                 hero.addView(label("REVIEW NOTEBOOK  ·  ITALIANO", 10f,
                     AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6078,7 +6078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
-            background = AppDesignSystem.heroSurface(this, 23)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 23)
             elevation = dp(3).toFloat()
         }
         hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6206,7 +6206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
-            background = AppDesignSystem.heroSurface(this, 22)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 22)
         }
         hero.addView(label("DAILY PRACTICE  ·  ITALIANO", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6695,7 +6695,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val hero = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
-                    background = AppDesignSystem.heroSurface(this, 23)
+                    background = AppDesignSystem.heroSurface(this@MainActivity, 23)
                     elevation = dp(3).toFloat()
                 }
                 hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -6891,7 +6891,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(15), dp(17), dp(15))
-            background = AppDesignSystem.heroSurface(this, 19)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 19)
         }
         hero.addView(text("VOCABULARY  ·  SEARCH", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("查找你的意大利语词汇", 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7038,7 +7038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = AppDesignSystem.heroSurface(this, 21)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         hero.addView(text("VOCABULARY  ·  $level", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7117,7 +7117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = AppDesignSystem.heroSurface(this, 20)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 20)
         }
         hero.addView(text("VOCABULARY  ·  BROWSE", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7202,7 +7202,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(18), dp(19), dp(18))
-            background = AppDesignSystem.heroSurface(this, 21)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         hero.addView(text("ITALIANO  ·  ${card.level}  ·  ${index + 1}/${cards.size}", 10f,
             AppDesignSystem.Colors.surfaceSelected.toInt(), true))
@@ -7272,7 +7272,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = AppDesignSystem.heroSurface(this, 21)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text(title, 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7439,7 +7439,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
-            background = AppDesignSystem.heroSurface(this, 21)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -10075,7 +10075,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(17), dp(17), dp(17))
-            background = AppDesignSystem.heroSurface(this, 21)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         header.addView(TextView(this).apply {
             text = "MODEL LIBRARY  ·  离线模型"
@@ -10627,7 +10627,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(18))
-            background = AppDesignSystem.heroSurface(this, 23)
+            background = AppDesignSystem.heroSurface(this@MainActivity, 23)
             elevation = dp(3).toFloat()
         }
         hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
