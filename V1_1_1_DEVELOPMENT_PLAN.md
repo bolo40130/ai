@@ -468,7 +468,7 @@ This rule applies across the user's active software projects, not only AI Italia
 **CI evidence for this exact HEAD**
 - Cloud AI PR validation run `49176826796`: success. `testDebugUnitTest`, standard Debug APK build, Android test APK build and artifact publication all succeeded.
 - Native voice/TTS run `49176826794`: success. Native input preparation, ARM64 native-enabled Debug APK build, APK metadata/native-library architecture/SHA256 verification and artifact publication all succeeded.
-- Standard APK artifact: `italian-ai-v1.1-debug-apks`, artifact ID `16702532886`, size 102,469,358 bytes, expires 2026-12-27T23:14Z (see workflow artifact record for exact expiry).
+- Standard APK artifact: `italian-ai-v1.1-debug-apks`, artifact ID `16702532886`, size 102,469,358 bytes, expires 2026-12-27T23:11:48Z.
 - Native-enabled ARM64 APK artifact: `personal-ai-native-tts-debug-apk`, artifact ID `16701939780`, size 44,097,805 bytes, expires 2027-01-12T23:14Z.
 - Workflow evidence: https://github.com/bolo40130/ai/actions/runs/49176826796 and https://github.com/bolo40130/ai/actions/runs/49176826794.
 
