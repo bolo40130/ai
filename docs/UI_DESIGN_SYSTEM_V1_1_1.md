@@ -79,6 +79,8 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 - Each provider card shows its role (primary/backup), enabled state, API key state (not the key), last test result and an edit/test action.
 - Key entry is masked by default and encrypted at rest. Provide replace/delete controls.
 - Explain before first cloud enablement what content leaves the phone and that provider free quotas/pricing can change.
+- Show a separate Gemini Free-tier data-use consent and a Groq retention/ZDR disclosure. Keep each provider's enablement/consent independent so fallback cannot invoke an unconsented provider.
+- Clearly distinguish Free tier limits from paid usage; never make a free/paid status assumption based only on a saved API key.
 - Show actual current model and failover reason; never use a generic “cloud connected” label for a configuration-only check.
 - Managed/hosted cloud mode must remain absent or explicitly unavailable until a real backend is deployed and verified.
 
