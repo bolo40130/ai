@@ -57,7 +57,25 @@ class CloudProviderCredentialStore(context: Context) {
 
     fun setEnabled(provider: CloudTutorProvider, enabled: Boolean) {
         require(provider != CloudTutorProvider.LOCAL_QWEN)
+        if (enabled) {
+            require(hasDataConsent(provider)) { "请先单独同意该服务商的数据处理说明。" }
+            require(isFreeTierOnlyConfirmed(provider)) { "请先确认该服务商账户处于免费方案；应用不会自动启用付费方案。" }
+            require(!loadApiKey(provider).isNullOrBlank()) { "请先保存该服务商的 API Key。" }
+            require(!isQuotaExhausted(provider)) { "该服务商已达到限额，等待其实际恢复后再试。" }
+        }
         preferences.edit().putBoolean(key(provider, "enabled"), enabled).apply()
+    }
+
+    /** User confirmation only; the app cannot inspect the provider's billing tier. */
+    fun setFreeTierOnlyConfirmed(provider: CloudTutorProvider, confirmed: Boolean) {
+        require(provider != CloudTutorProvider.LOCAL_QWEN)
+        preferences.edit().putBoolean(key(provider, "free_tier_only"), confirmed).apply()
+        if (!confirmed) setEnabled(provider, false)
+    }
+
+    fun isFreeTierOnlyConfirmed(provider: CloudTutorProvider): Boolean {
+        require(provider != CloudTutorProvider.LOCAL_QWEN)
+        return preferences.getBoolean(key(provider, "free_tier_only"), false)
     }
 
     fun isEnabled(provider: CloudTutorProvider): Boolean {
@@ -86,6 +104,7 @@ class CloudProviderCredentialStore(context: Context) {
             enabled = isEnabled(provider),
             consentGranted = hasDataConsent(provider),
             configured = configured,
+            freeTierOnlyConfirmed = isFreeTierOnlyConfirmed(provider),
             quotaExhausted = isQuotaExhausted(provider)
         )
     }
