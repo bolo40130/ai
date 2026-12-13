@@ -76,8 +76,15 @@ class CloudProvidersActivity : Activity() {
                 setOnCheckedChangeListener { _, checked -> store.setLocalFallbackEnabled(checked) }
             }
             addView(fallback)
+            val shareMemory = CheckBox(this@CloudProvidersActivity).apply {
+                text = "允许云端服务读取本机长期学习记忆（默认关闭）"
+                isChecked = store.shouldShareMemory()
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                setOnCheckedChangeListener { _, checked -> store.setShareMemory(checked) }
+            }
+            addView(shareMemory)
             addView(TextView(this@CloudProvidersActivity).apply {
-                text = "优先服务由各服务卡片中的“设为优先”决定；没有可用云端服务时使用本地模型。"
+                text = "关闭时只发送当前对话所需的近期上下文；开启后才会附带长期记忆。优先服务由各服务卡片中的“设为优先”决定；没有可用云端服务时使用本地模型。"
                 textSize = 12f
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(4), 0, 0)
