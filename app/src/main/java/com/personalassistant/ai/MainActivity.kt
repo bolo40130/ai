@@ -11424,6 +11424,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // The one-tap runtime probe can load Whisper and ZONOS3 while holding an
+        // exclusive device lease. Cancel it on backgrounding so hidden UI work does
+        // not continue heavy inference or model residency after the user leaves.
+        if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
         systemSpeechSessionId += 1
