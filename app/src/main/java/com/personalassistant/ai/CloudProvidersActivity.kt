@@ -268,6 +268,15 @@ class CloudProvidersActivity : Activity() {
     }
 
     private fun testProvider(provider: CloudModelProvider) {
+        AlertDialog.Builder(this)
+            .setTitle("测试 ${provider.displayName} 连接？")
+            .setMessage("测试会向服务商发送一条简短请求并调用一次模型。服务商可能按账户规则计费或扣除额度。是否继续？")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始测试") { _, _ -> performProviderTest(provider) }
+            .show()
+    }
+
+    private fun performProviderTest(provider: CloudModelProvider) {
         val entered = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
         if (entered.isNotBlank() && !saveProvider(provider)) return
         val credential = runCatching { store.load(provider) }.getOrNull()
@@ -282,7 +291,7 @@ class CloudProvidersActivity : Activity() {
             user = "Reply with OK.",
             depth = TutorDepth.FAST
         )
-        client.stream(credential, prompt, CloudProviderClient.Callbacks(
+        client.stream(credential, prompt, callbacks = CloudProviderClient.Callbacks(
             onChunk = {},
             onComplete = {
                 runOnUiThread {
