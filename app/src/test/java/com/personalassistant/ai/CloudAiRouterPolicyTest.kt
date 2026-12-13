@@ -9,7 +9,8 @@ class CloudAiRouterPolicyTest {
     private fun ready() = RemoteProviderState(
         enabled = true,
         consentGranted = true,
-        configured = true
+        configured = true,
+        freeTierOnlyConfirmed = true
     )
 
     @Test
@@ -35,6 +36,16 @@ class CloudAiRouterPolicyTest {
             localQwenReady = true
         )
         assertEquals(CloudTutorProvider.LOCAL_QWEN, blockedRoute.provider)
+    }
+
+    @Test
+    fun providerWithoutFreeTierConfirmationIsNeverSelected() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(freeTierOnlyConfirmed = false),
+            groq = ready().copy(freeTierOnlyConfirmed = false),
+            localQwenReady = true
+        )
+        assertEquals(CloudTutorProvider.LOCAL_QWEN, route.provider)
     }
 
     @Test
