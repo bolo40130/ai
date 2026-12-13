@@ -18,6 +18,7 @@ All tutor-facing features call a provider-neutral interface exposed by the app's
 
 - User-provided Gemini and Groq keys are optional and independently configurable.
 - Store secrets with AES-GCM using an Android Keystore-protected key. Never log, export, back up or include secrets in crash metadata.
+- Security boundary: Keystore encryption protects credentials at rest but cannot guarantee that a key cannot be extracted at runtime on a rooted, debugged or instrumented device. Disclose this limitation. Stronger isolation requires a real server-side proxy, which is not deployed or claimed for this release.
 - Key entry is masked by default; allow replace, test and delete.
 - Cloud use is opt-in. Before first enablement, disclose that the current prompt and bounded recent conversation context are sent to the selected provider. Image bytes are sent only for an explicit image-learning request.
 - Gemini Free tier: Google currently states that content may be used to improve Google products; Gemini Paid tier states content is not used for product improvement. Require separate explicit consent before using Gemini Free tier. Paid-tier use requires separate cost acknowledgement.
