@@ -29,6 +29,14 @@ class RuntimeResidencyPolicyTest {
     )
 
     @Test
+    fun asrPreparationRequiresForegroundLiveUncancelledRequest() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, true, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, true, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(true, true, false))
+    }
+
+    @Test
     fun loadingChatKeepsTtsAndWhisperWhenThreeRuntimeHeadroomIsSafe() {
         assertEquals(
             emptyList<RuntimeResidencyPolicy.Runtime>(),
