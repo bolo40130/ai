@@ -188,3 +188,39 @@ This entry supersedes the earlier workflow-trigger notes above for the current i
 - Continue functional implementation, source review, test coverage and visual integration first. Run the standard Debug APK, emulator suite and native ARM64 APK together at the next agreed integration checkpoint.
 - Fixed lesson-stage launch: entering a lesson stage now persists the started state, rejects an invalid prerequisite state, and dismisses the lesson workspace before switching to the tutor conversation. This allows the learner to return and explicitly confirm completion.
 - Applied shared AppDesignSystem spacing, rounded-card and action-button styling to the curriculum lesson workspace. No new APK build is claimed for these source changes.
+
+
+## 2026-12-13 — 1.1.1 Gemini/Groq local-router and visual acceptance gates
+
+This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 1.1.1 candidate. The original 1.1 history remains useful for earlier evidence, but must not be interpreted as validation of the new provider architecture.
+
+### Source and architecture
+- [ ] Local router is the only AI tutor entry point used by app screens.
+- [ ] Gemini adapter is primary; Groq adapter is backup; local Qwen3-0.6B is offline fallback.
+- [ ] No active DeepSeek, Cloudflare Workers AI, OpenRouter or OpenAI API/Realtime consumer route remains.
+- [ ] Legacy settings migration cannot silently enable an excluded provider or transmit old credentials.
+- [ ] Gemini→Groq and Gemini→Groq→Qwen fallback behavior is covered, including cancellation, quota, timeout and partial-stream cases.
+
+### Credential, privacy and cost
+- [ ] Gemini/Groq keys are masked and Android Keystore encrypted; replace/delete/restart behavior verified.
+- [ ] No key appears in logs, crash reports, APK constants, exported backups or diagnostics.
+- [ ] Cloud use requires explicit opt-in and a clear disclosure of transmitted data.
+- [ ] No long-term memory, voice sample, speaker embedding or backup is sent by default.
+- [ ] No exact remaining quota is claimed without authoritative provider usage data.
+- [ ] Managed cloud mode remains unavailable unless a real service has been deployed and separately audited.
+
+### Learning and UI
+- [ ] A1–B2 lesson quality and course-to-vocabulary coverage reviewed dynamically; current catalog counts are not treated as completion proof.
+- [ ] Learning progress, course mastery, daily plan, due review and mistakes remain independent and persist after restart.
+- [ ] OCR original text and AI interpretation are distinguishable; uncertain recognition is not presented as verified.
+- [ ] Chat, learning home, curriculum, vocabulary/review, OCR, voice/model management, AI settings and general settings follow the shared visual specification.
+- [ ] Chat keyboard avoidance, blue centered send action, copy/read icons, touch targets, TalkBack labels, font scaling and screen states are checked on device.
+- [ ] Visual acceptance includes real rendered screenshots and interaction checks, not only design-token changes.
+
+### Final routing/device acceptance
+- [ ] Gemini real inference succeeds using an explicitly configured key.
+- [ ] Gemini failure triggers Groq once and clearly reports the switch.
+- [ ] Both cloud providers failing returns a truthful local Qwen response or a clear local-unavailable error.
+- [ ] Cloud-disabled and offline flows remain usable.
+- [ ] ROG Phone 7 validates settings persistence, chat UI, OCR, ASR, native JNI TTS/PCM playback, model resource scheduling, backup/restore and sustained-session behavior.
+- [ ] Final ARM64 Native Voice/TTS APK SHA-256, source commit, workflow run and artifact identity are recorded.
