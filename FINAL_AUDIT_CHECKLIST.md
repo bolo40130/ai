@@ -233,3 +233,6 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Provider consent flags are independent; router fallback skips any provider without explicit consent.
 - [ ] Gemini x-goog-api-key and Groq Bearer authentication are implemented against their respective official endpoints.
 - [ ] Candidate model IDs are centrally configured and verified against live provider availability; deprecated model IDs are rejected.
+
+
+- [ ] AI settings disclose that Keystore encryption protects API keys at rest but cannot guarantee protection from runtime extraction on a rooted/debugged/instrumented device.
