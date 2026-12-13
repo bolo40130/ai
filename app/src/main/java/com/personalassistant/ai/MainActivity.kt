@@ -3851,7 +3851,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     messageWithOcr, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, cloudProviderCredential, deepSeekEnabled, selectedTutorImage,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, cloudProviderCredential, groqFallbackCredential, deepSeekEnabled, selectedTutorImage,
                     pendingLessonStage
                 )
             }
