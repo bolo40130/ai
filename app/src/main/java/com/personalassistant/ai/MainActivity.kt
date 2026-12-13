@@ -1092,7 +1092,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "配置 Gemini、Groq 或 DeepSeek 官方 API；密钥保存在本机加密空间。"
+                text = "Gemini 主力、Groq 备用；API Key 使用本机 Android Keystore 加密保存。"
                 textSize = 12f
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(4), 0, dp(8))
@@ -1109,73 +1109,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        toolsContent.addView(TextView(this).apply {
-            text = "旧版托管 DeepSeek · 兼容入口"
-            textSize = 16f
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(8))
-        })
-        deepSeekStatus = TextView(this).apply {
-            textSize = 13f
-            text = "这是旧版托管兼容入口，不是个人官方 API。个人 DeepSeek API 请在上方“云端 AI 服务”中配置；旧托管服务可能不可用。"
-        }
-        toolsContent.addView(deepSeekStatus)
-        toolsContent.addView(Button(this).apply {
-            text = "检查旧版托管连接"
-            contentDescription = "检查旧版 DeepSeek 托管服务是否已启用，并验证本机授权"
-            setOnClickListener {
-                isEnabled = false
-                deepSeekStatus.text = "正在验证签名服务配置和本机授权…"
-                Thread({
-                    val result = runCatching {
-                        val managedService = ManagedTutorServiceConnector(applicationContext)
-                        val baseUrl = managedService.resolveBaseUrl()
-                        managedService.ensureSession()
-                        baseUrl
-                    }
-                    runOnUiThread {
-                        isEnabled = true
-                        if (activityDestroyed) return@runOnUiThread
-                        deepSeekStatus.text = result.fold(
-                            onSuccess = {
-                                "托管服务配置有效，本机授权已建立。首次聊天请求仍会验证模型推理服务。"
-                            },
-                            onFailure = {
-                                "云端连接不可用：" + (it.message ?: "未知错误")
-                            }
-                        )
-                    }
-                }, "deepseek-connection-check").start()
-            }
-        })
-        deepSeekModeButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.isPreferred()) "旧版托管教师：已选择" else "启用旧版托管教师"
-            setOnClickListener {
-                if (deepSeekSettingsStore.isPreferred()) {
-                    deepSeekSettingsStore.setPreferred(false)
-                    text = "启用旧版托管教师"
-                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前本地模式。"
-                } else {
-                    deepSeekSettingsStore.setPreferred(true)
-                    cloudAiSettingsStore.setCloudPreferred(false)
-                    cloudModeButton.text = "聊天模式：本地备用"
-                    text = "旧版托管教师：已选择（待连接验证）"
-                    deepSeekStatus.text = "已选择 DeepSeek 云端回答，但尚未验证连接。请先点击“检查云端连接”。"
-                }
-            }
-        }
-        toolsContent.addView(deepSeekModeButton)
-        deepSeekDepthButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.depth() == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-            setOnClickListener {
-                val next = if (deepSeekSettingsStore.depth() == TutorDepth.FAST) TutorDepth.DEEP else TutorDepth.FAST
-                deepSeekSettingsStore.setDepth(next)
-                text = if (next == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-                deepSeekStatus.text = "当前模式：${if (next == TutorDepth.DEEP) "深入讲解（启用思考）" else "快速回答（关闭思考）"}"
-            }
-        }
-        toolsContent.addView(deepSeekDepthButton)
+        // Legacy managed DeepSeek controls are intentionally hidden in v1.1.1.
+        // The compatibility client remains in source for migration only; it is not routed.
+        deepSeekSettingsStore.setPreferred(false)
+        deepSeekStatus = TextView(this).apply { visibility = View.GONE }
+        deepSeekModeButton = Button(this).apply { visibility = View.GONE }
+        deepSeekDepthButton = Button(this).apply { visibility = View.GONE }
 
         val asrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3235,8 +3174,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     clearTutorImagePreview()
                     tutorImageButton.text = "📷 识别图片"
                     engineStatus.text = "已移除待识别图片。"
-                } else if (!deepSeekSettingsStore.isPreferred()) {
-                    engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
+                } else if (!cloudProviderSettingsStore.isEnabled(CloudModelProvider.GEMINI)) {
+                    engineStatus.text = "请先配置并启用 Gemini 官方 API，再使用图片识别。"
                 } else {
                     if (which == 0) captureTutorImage() else chooseTutorGalleryImage()
                 }
@@ -3246,7 +3185,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun chooseTutorImage() {
-        if (!deepSeekSettingsStore.isPreferred()) {
+        if (!cloudProviderSettingsStore.isEnabled(CloudModelProvider.GEMINI)) {
             engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
             return
         }
@@ -3683,7 +3622,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val preferred = cloudProviderSettingsStore.preferredProvider()
-        val candidates = listOfNotNull(preferred) + CloudModelProvider.values().filter { it != preferred }
+        val candidates = listOfNotNull(preferred?.takeIf { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }) + CloudModelProvider.values().filter { (it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ) && it != preferred }
         val enabledProvider = candidates.firstOrNull { provider ->
             cloudProviderSettingsStore.isEnabled(provider) &&
                 (selectedTutorImage == null || provider == CloudModelProvider.GEMINI) &&
