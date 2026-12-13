@@ -1005,7 +1005,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         learningLevelButton = Button(this).apply {
             text = "等级：$learningLevel"
-            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            contentDescription = "选择意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
                 if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
                     (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
@@ -1026,7 +1026,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 learningModeEnabled, learningFocus, level = learningLevel
                             ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                         } else {
-                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地模型与云端教师都会按该等级调整教学难度。"
                         }
                     }
                     .setNegativeButton("取消", null)
@@ -3190,7 +3190,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun chooseTutorImage() {
         if (!cloudProviderSettingsStore.isEnabled(CloudModelProvider.GEMINI)) {
-            engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
+            engineStatus.text = "请先配置并启用 Gemini 官方 API，再使用图片识别。"
             return
         }
         AlertDialog.Builder(this)
@@ -3637,7 +3637,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val cloudProviderCredential = cloudRoute?.primary
         val groqFallbackCredential = cloudRoute?.groqFallback
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        // Gemini BYOK supports image input; the legacy managed DeepSeek route remains as a compatibility option.
+        // Gemini BYOK is the only active cloud route that accepts image input.
         val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
         if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
@@ -4260,7 +4260,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val failureMessage = when {
                     !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
                     localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
-                    imageAttached -> "图片教学需要可用的 Gemini 或旧版 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
+                    imageAttached -> "图片教学需要可用的 Gemini 官方 API；本地模型不支持图片识别。图片未转交给其他服务。"
                     fallbackEnabled && !localEngine.isReady && modelFile.isFile -> "联网教学失败；本地模型文件存在但尚未就绪。请到工具页检查完整性并加载后重试。"
                     fallbackEnabled && !localEngine.isReady -> "联网教学失败；本地模型尚未下载。请到工具页下载并加载本地聊天模型后重试。"
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在云端 AI 设置页开启后重试。"
