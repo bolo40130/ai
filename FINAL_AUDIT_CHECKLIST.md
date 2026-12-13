@@ -282,3 +282,5 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Confirm background OCR completion does not transmit a cloud request until the app returns to foreground and the existing user-initiated send resumes.
 
 **Coverage note:** `TutorOcrRequestPolicyTest` now covers background request ownership independently from foreground dispatch. The asynchronous Activity/executor behavior still requires integration and ROG Phone 7 validation; do not mark these device gates complete based on the unit policy test alone.
+
+- [ ] Start the one-tap model performance probe, background the app during Whisper inference and during TTS load/generation; verify cancellation is observed, test-only TTS unload is attempted, the exclusive AppWorkGate lease is released, and no new heavy inference begins while backgrounded.
