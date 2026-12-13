@@ -227,7 +227,12 @@ class CloudProviderClient {
         val candidates = json.optJSONArray("candidates") ?: return ""
         val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return ""
         return buildString {
-            for (i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty())
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                // Gemini thinking models may mark internal thought parts explicitly.
+                // Render only user-facing text parts in the chat UI.
+                if (!part.optBoolean("thought", false)) append(part.optString("text"))
+            }
         }
     }
 
