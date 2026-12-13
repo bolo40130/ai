@@ -68,6 +68,21 @@ class CloudProvidersActivity : Activity() {
         })
         CloudModelProvider.values().forEach { provider -> content.addView(providerCard(provider)) }
         content.addView(card().apply {
+            val fallback = CheckBox(this@CloudProvidersActivity).apply {
+                text = "云端失败时回退到本地 Qwen（默认开启）"
+                isChecked = store.isLocalFallbackEnabled()
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                setOnCheckedChangeListener { _, checked -> store.setLocalFallbackEnabled(checked) }
+            }
+            addView(fallback)
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "优先服务由各服务卡片中的“设为优先”决定；没有可用云端服务时使用本地模型。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, dp(4), 0, 0)
+            })
+        })
+        content.addView(card().apply {
             addView(TextView(this@CloudProvidersActivity).apply {
                 text = "隐私与费用"
                 textSize = 16f
@@ -173,6 +188,19 @@ class CloudProvidersActivity : Activity() {
             setOnClickListener { confirmDelete(provider) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(actions)
+        card.addView(Button(this).apply {
+            text = if (store.preferredProvider() == provider) "当前优先服务" else "设为优先服务"
+            isAllCaps = false
+            setOnClickListener {
+                if (!store.isEnabled(provider)) {
+                    status.text = "请先配置并启用该服务，再设为优先。"
+                } else {
+                    store.setPreferredProvider(provider)
+                    refreshAll()
+                    status.text = "${provider.displayName} 已设为优先服务。"
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         return card
     }
 
