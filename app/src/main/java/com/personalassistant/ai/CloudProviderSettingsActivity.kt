@@ -24,6 +24,7 @@ class CloudProviderSettingsActivity : Activity() {
     private val consentChecks = mutableMapOf<CloudTutorProvider, CheckBox>()
     private val freeTierChecks = mutableMapOf<CloudTutorProvider, CheckBox>()
     private val enableButtons = mutableMapOf<CloudTutorProvider, Button>()
+    private val quotaRetryButtons = mutableMapOf<CloudTutorProvider, Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,6 +180,26 @@ class CloudProviderSettingsActivity : Activity() {
         }
         enableButtons[provider] = enable
         card.addView(enable)
+
+        val retryQuota = Button(this).apply {
+            text = "额度可能已刷新，允许重新尝试"
+            AppDesignSystem.styleToolButton(this@CloudProviderSettingsActivity, this)
+            visibility = if (store.isQuotaExhausted(provider)) View.VISIBLE else View.GONE
+            setOnClickListener {
+                AlertDialog.Builder(this@CloudProviderSettingsActivity)
+                    .setTitle("重新允许 ${providerLabel(provider)} 请求？")
+                    .setMessage("应用无法查询服务商额度是否已经恢复。继续后只会解除本机暂停；下一次正常请求会重新验证，若仍然超限就再次暂停。该请求可能消耗免费额度。")
+                    .setNegativeButton("暂不恢复", null)
+                    .setPositiveButton("确认重新尝试") { _, _ ->
+                        store.clearQuotaBlockAfterUserConfirmation(provider)
+                        status.text = "${providerLabel(provider)} 的本机限额暂停已解除；下一次请求将验证服务是否恢复。"
+                        refreshStatuses()
+                    }
+                    .show()
+            }
+        }
+        quotaRetryButtons[provider] = retryQuota
+        card.addView(retryQuota)
 
         card.addView(Button(this).apply {
             text = "真实模型连接测试"
@@ -342,6 +363,7 @@ class CloudProviderSettingsActivity : Activity() {
                 else -> "未配置"
             }
             enableButtons[provider]?.text = if (enabled) "关闭服务" else "启用服务"
+            quotaRetryButtons[provider]?.visibility = if (quota) View.VISIBLE else View.GONE
         }
     }
 
