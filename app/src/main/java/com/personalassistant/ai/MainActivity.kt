@@ -4004,10 +4004,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val localFallbackStarted = AtomicBoolean(false)
         val groqFallbackAttempted = AtomicBoolean(false)
+        // The shared onDone callback is also used by the local Qwen fallback.
+        // Record cloud success only when a cloud stream actually completed.
+        val cloudProviderCompleted = java.util.concurrent.atomic.AtomicReference<CloudModelProvider?>(null)
 
         val onDone: () -> Unit = {
-            if (cloudProviderCredential != null) {
-                val completedProvider = if (groqFallbackAttempted.get()) CloudModelProvider.GROQ else cloudProviderCredential.provider
+            cloudProviderCompleted.getAndSet(null)?.let { completedProvider ->
                 cloudAiRouter.recordResult(completedProvider, success = true)
             }
             if (imageAttached) releaseTutorImage()
@@ -4172,7 +4174,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prompt = backupPrompt,
                     callbacks = CloudProviderClient.Callbacks(
                         onChunk = onChunk,
-                        onComplete = onDone,
+                        onComplete = {
+                            cloudProviderCompleted.set(groqBackup.provider)
+                            onDone()
+                        },
                         onError = { onError(IllegalStateException(it)) },
                         onCancelled = onCancelled,
                         onSettled = { mainHandler.post { refreshCancelButtonState() } }
@@ -4377,7 +4382,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 image = deepSeekImage,
                 callbacks = CloudProviderClient.Callbacks(
                     onChunk = onChunk,
-                    onComplete = onDone,
+                    onComplete = {
+                        cloudProviderCompleted.set(cloudProviderCredential.provider)
+                        onDone()
+                    },
                     onError = { onError(IllegalStateException(it)) },
                     onCancelled = onCancelled,
                     onSettled = { mainHandler.post { refreshCancelButtonState() } }
