@@ -87,12 +87,12 @@ class CloudAiRouterInstrumentedTest {
     @Test
     fun retryPolicyExcludesQuotaAndUsesBoundedBackoff() {
         assertTrue(CloudAiRouter.isRetryableHttpStatus(408))
-        assertTrue(router.isRetryableHttpStatus(503))
-        assertFalse(router.isRetryableHttpStatus(429))
-        assertFalse(router.isRetryableHttpStatus(404))
+        assertTrue(CloudAiRouter.isRetryableHttpStatus(503))
+        assertFalse(CloudAiRouter.isRetryableHttpStatus(429))
+        assertFalse(CloudAiRouter.isRetryableHttpStatus(404))
         assertEquals(750L, CloudAiRouter.retryDelayMillis(0))
-        assertEquals(1_500L, router.retryDelayMillis(1))
-        assertEquals(3_000L, router.retryDelayMillis(2))
-        assertEquals(3_000L, router.retryDelayMillis(8))
+        assertEquals(1_500L, CloudAiRouter.retryDelayMillis(1))
+        assertEquals(3_000L, CloudAiRouter.retryDelayMillis(2))
+        assertEquals(3_000L, CloudAiRouter.retryDelayMillis(8))
     }
 }
