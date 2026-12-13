@@ -38,7 +38,7 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Learning progress, course mastery and review data must persist safely and be included in learning-data backup/restore. Chat history is not part of the learning-data backup unless explicitly specified by a separate privacy decision.
 
 ### E. AI teaching
-- DeepSeek-compatible online text tutoring for detailed explanations, translation, grammar correction, practical communication and contextual teaching.
+- Provider-neutral AI tutoring through the on-device router: Gemini primary, Groq backup and local Qwen3-0.6B offline fallback. Provider-specific behavior is defined in the 1.1.1 architecture document.
 - Local/offline model and speech features where supported by the device; clearly communicate capability and runtime availability rather than presenting unavailable models as active.
 - Teaching should adapt explanations and examples to the selected CEFR level and use Chinese explanations with Italian source examples.
 
@@ -53,7 +53,7 @@ Deliver a stable, genuinely usable Android Italian-learning assistant that combi
 - Speech quality, permissions, model loading and failure states must be testable on a real device.
 
 ### H. Usability, UI and device diagnostics
-- A coherent, polished Android UI suitable for daily use, with Chinese-first navigation and consistent visual language. Visual acceptance applies to the actual screens and controls, not merely to shared design tokens or source-level color cleanup.
+- A coherent, polished Android UI suitable for daily use, with Chinese-first navigation and consistent visual language. Follow docs/UI_DESIGN_SYSTEM_V1_1_1.md; visual acceptance applies to actual screens and controls, not merely to shared design tokens or source-level color cleanup.
 - Settings must be editable and persist changes. All feature entry points must lead to working functionality.
 - Provide an understandable local model/runtime status view, including available memory pressure, thermal state where accessible, model residency/load state and a one-tap performance check with practical recommendations.
 - Device-specific constraints and unavailable Android APIs must be reported honestly.
@@ -119,3 +119,14 @@ This scope is frozen for the 1.1 delivery cycle. New ideas are recorded for a la
 ## 7. Current implementation snapshot (not acceptance claims)
 
 The current integration source snapshot contains 32 curriculum lessons (eight each at A1, A2, B1 and B2) and 596 vocabulary catalog entries. These are descriptive source counts, not acceptance targets or proof of educational completeness. Lesson depth, naturalness, high-frequency coverage and course-to-catalog quality must still be reviewed. Vocabulary growth must follow the actual A1–B2 teaching requirements, not a preset count. These are implementation snapshots only; the acceptance criteria above remain authoritative until verified in the integrated release.
+
+
+## 8. 1.1.1 integration delta
+
+The 1.1 scope above remains the functional baseline. The 1.1.1 iteration does not remove its curriculum, vocabulary, camera/OCR, speech, storage, backup or device-diagnostics requirements. It adds a controlled AI provider migration and app-wide visual consistency pass.
+
+- Active AI route: local router → Gemini primary → Groq backup → local Qwen3-0.6B offline fallback.
+- Legacy Cloudflare Workers AI and DeepSeek provider paths are retired from the active consumer experience; no OpenRouter or OpenAI API/Realtime provider is added.
+- User API keys are opt-in and Android Keystore protected. A hosted/managed cloud path cannot be shown as available until deployed and verified.
+- Apply the approved soft rounded-card visual concept across chat, learning, curriculum, vocabulary, OCR, voice/model management and settings.
+- 1.1.1 acceptance evidence and staged delivery are defined in V1_1_1_DEVELOPMENT_PLAN.md.
