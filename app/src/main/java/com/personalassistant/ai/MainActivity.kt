@@ -1917,6 +1917,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
         var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
+            if (target == RuntimeResidencyPolicy.Target.CHAT &&
+                !RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)
+            ) {
+                onFailure("应用已切到后台，已暂停聊天模型加载。返回前台后可重新加载。")
+                return
+            }
             if (activityDestroyed) {
                 onFailure("应用正在关闭")
                 return
@@ -2038,8 +2044,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingModelLoadRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else {
+                        if (!RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)) {
+                            grantedLease.close()
+                        } else {
                             queuedModelLoadLease = grantedLease
                             loadLocalModelWithLease(memoryContext, onStatus)
                         }
@@ -2059,10 +2066,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.CHAT,
             onReady = {
-                if (activityDestroyed) {
+                if (!RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)) {
                     modelLoadInProgress = false
                     if (activeModelLoadLease === lease) activeModelLoadLease = null
                     lease.close()
+                    if (!activityDestroyed) onStatus("应用已切到后台，聊天模型加载已暂停；返回前台后可重新加载。")
                 } else {
                     try {
                         localEngine.load(modelFile.absolutePath, memoryContext) { status ->
@@ -2071,7 +2079,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             } finally {
                                 if (!status.contains("正在加载本地模型")) {
                                     modelLoadInProgress = false
-                                    if (!activityDestroyed) {
+                                    if (!activityDestroyed && !asrActivityForeground && localEngine.isReady) {
+                                        // A native load that already started cannot be interrupted safely.
+                                        // Keep the MODEL_LOAD lease until the serialized worker unloads it.
+                                        localEngine.unload { unloaded ->
+                                            mainHandler.post {
+                                                if (!activityDestroyed) {
+                                                    engineStatus.text = if (unloaded) {
+                                                        "应用在后台完成了模型加载，已释放模型内存；返回后可重新加载。"
+                                                    } else {
+                                                        "应用在后台完成模型加载，但未能确认释放；模型状态请重新检查。"
+                                                    }
+                                                    if (::downloadButton.isInitialized && unloaded) {
+                                                        downloadButton.text = "本地模型已下载（未加载）"
+                                                    }
+                                                }
+                                                lease.close()
+                                                if (activeModelLoadLease === lease) activeModelLoadLease = null
+                                            }
+                                        }
+                                    } else if (!activityDestroyed) {
                                         lease.close()
                                         if (activeModelLoadLease === lease) activeModelLoadLease = null
                                         resumePendingUserSendAfterModelLoad()
@@ -11449,6 +11476,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // deferred until onResume(). onDestroy() and image replacement/removal still
         // invalidate ownership, so stale callbacks cannot publish into a dead screen.
         asrCancelled = true
+        // A queued chat-model load must not acquire the process-wide gate while
+        // the Activity is stopped. The grant callback also checks foreground state
+        // for the narrow grant-to-main-thread handoff race.
+        pendingModelLoadRequest?.cancel()
+        pendingModelLoadRequest = null
         // A queued ZONOS3 load must not occupy the process-wide gate while the
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
         pendingTtsModelLoadRequest?.cancel()
