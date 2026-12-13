@@ -267,3 +267,15 @@
 
 **Next smallest work batch**
 - Continue screen-family UI review and interaction-impact mapping; then decide whether to add an Android instrumentation test harness for credential persistence or rely on the explicit ROG Phone 7 acceptance sequence. Do not start a full regression build until the planned integration checkpoint.
+
+### 2026-12-13 — credential recovery path hardening
+
+**Finding and fix**
+- Targeted source review found that a corrupted credential ciphertext or missing/invalidated Android Keystore alias could be swallowed by `refreshStatuses()` and displayed as “未配置”; per-provider deletion also needs to decrypt the shared credential file first, so it could fail in the same recovery scenario.
+- Updated `CloudProviderSettingsActivity.kt` to surface the credential-read failure and provide a clearly destructive, confirmation-gated “重置全部云端配置” action. It invokes the existing `CloudProviderCredentialStore.clearAll()` to delete the encrypted credential file, reset provider preferences/consents/quota pauses and remove the Keystore alias, then returns the UI to disabled/unconsented defaults.
+- Code commit: `adfe5a6e0c92f3449bce39de269f9b165cebaece`. The file was fetched again from the branch and the reset action, handler and credential-error branch were verified present.
+
+**Validation status**
+- This change is Kotlin UI/recovery logic only; no JNI/CMake/native inputs changed. No new ARM64 build was started.
+- No new Debug build or unit test was run in this development batch. The changed code still requires the single planned integration JVM/Debug gate and on-device recovery verification. Do not treat source inspection as runtime acceptance.
+
