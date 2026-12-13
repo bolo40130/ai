@@ -155,6 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorOcrImage: PreparedTutorImage? = null
     @Volatile private var tutorOcrText: String = ""
     @Volatile private var tutorOcrInProgress = false
+    @Volatile private var tutorOcrSendPending = false
     @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
@@ -3231,6 +3232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorOcrText = ""
         tutorOcrRequestImage = null
         tutorOcrInProgress = false
+        tutorOcrSendPending = false
     }
 
     private fun clearTutorImagePreview() {
@@ -3500,6 +3502,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             tutorOcrInProgress = true
+            tutorOcrSendPending = true
             tutorOcrRequestImage = selectedTutorImage
             engineStatus.text = "正在本机识别图片文字（离线 OCR）…"
             try {
@@ -3514,24 +3517,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // Only the currently-owned request may publish OCR text or
                         // restart chat. Removal, replacement, editing, or teardown
                         // invalidates ownership before this callback can run.
-                        if (!TutorOcrRequestPolicy.mayPublish(
+                        // A backgrounded Activity still owns this image request. Store its
+                        // result so it cannot remain stuck in "recognizing" forever; defer
+                        // automatic chat dispatch until the Activity returns to foreground.
+                        if (!TutorOcrRequestPolicy.ownsRequest(
                                 requestedImage = selectedTutorImage,
                                 activeRequestImage = tutorOcrRequestImage,
                                 pendingImage = pendingTutorImage,
-                                activityDestroyed = activityDestroyed,
-                                activityForeground = asrActivityForeground
+                                activityDestroyed = activityDestroyed
                             )) return@post
                         tutorOcrRequestImage = null
                         tutorOcrInProgress = false
                         if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
                             tutorOcrImage = selectedTutorImage
                             tutorOcrText = recognized
-                            engineStatus.text = if (recognized.isBlank()) {
-                                "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                            if (asrActivityForeground) {
+                                tutorOcrSendPending = false
+                                engineStatus.text = if (recognized.isBlank()) {
+                                    "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                                } else {
+                                    "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                                }
+                                sendMessage()
                             } else {
-                                "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                                tutorOcrSendPending = true
                             }
-                            sendMessage()
                         }
                     }
                 }
@@ -11625,6 +11635,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         refreshAsrRuntimeStatus()
         scheduleAutomaticSummary()
+        if (tutorOcrSendPending && !tutorOcrInProgress && pendingTutorImage != null) {
+            tutorOcrSendPending = false
+            sendMessage()
+        }
     }
 
     private fun refreshRestoredConversationIfNeeded() {
