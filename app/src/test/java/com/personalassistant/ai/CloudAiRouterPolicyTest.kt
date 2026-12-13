@@ -37,6 +37,14 @@ class CloudAiRouterPolicyTest {
             localQwenReady = true
         )
         assertEquals(CloudTutorProvider.LOCAL_QWEN, blockedRoute.provider)
+
+        // Groq must not become the primary recipient just because Gemini was never configured.
+        val noGeminiConfigured = CloudAiRouterPolicy.select(
+            gemini = ready().copy(configured = false),
+            groq = ready(),
+            localQwenReady = true
+        )
+        assertEquals(CloudTutorProvider.LOCAL_QWEN, noGeminiConfigured.provider)
     }
 
     @Test
