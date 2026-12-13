@@ -3625,7 +3625,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val cloudRoute = cloudAiRouter.resolve(selectedTutorImage != null)
+        val cloudRoute = try {
+            cloudAiRouter.resolve(selectedTutorImage != null)
+        } catch (error: Exception) {
+            closeChatLease(chatLease)
+            engineStatus.text = error.message ?: "云端 API 配置读取失败，请重新保存密钥。"
+            refreshCancelButtonState()
+            finishVoiceConversationTurn()
+            return
+        }
         val cloudProviderCredential = cloudRoute?.primary
         val groqFallbackCredential = cloudRoute?.groqFallback
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
