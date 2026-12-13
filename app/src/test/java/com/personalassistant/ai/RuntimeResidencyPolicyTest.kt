@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RuntimeResidencyPolicyTest {
+    @Test
+    fun chatModelLoadRequiresLiveForegroundActivity() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueChatLoad(false, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueChatLoad(false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueChatLoad(true, true))
+    }
+
     private fun snapshot(
         available: Int = 8_000,
         lowMemory: Boolean = false,
