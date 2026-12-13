@@ -10,6 +10,15 @@
 
 DeepSeek and OpenRouter are not active provider choices in this version. Legacy adapter code may remain for compatibility, but must not be exposed as an active provider or selected by the router.
 
+## Default model IDs
+
+| Provider | Default model ID |
+|---|---|
+| Gemini | `gemini-3.8-flash` |
+| Groq | `openai/gpt-oss-120b` |
+
+Model IDs and availability can change; users can edit the model name and use the explicit connection test to verify current access. The Gemini model ID is listed as generally available in Google's current model lifecycle documentation.
+
 ## Key handling
 
 - The user supplies their own official API key.
