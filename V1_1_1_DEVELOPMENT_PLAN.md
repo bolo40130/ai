@@ -236,3 +236,19 @@
 - Re-scanned `MainActivity.kt`: no remaining hexadecimal color literals. The screen code continues to use shared `AppDesignSystem` tokens for its colors; semantic success/warning/error colors remain intentionally distinct.
 - Re-checked Android theme and the six shared drawable resources: the old green brand tints are gone from the audited files. The remaining green-like success color is a semantic status color, not the app brand.
 - This is source-level cleanup only. It does not certify the full app visually; required emulator/ROG Phone 7 screenshot and interaction acceptance remains pending.
+
+### 2026-12-13 — development handbook and regression policy
+
+**Completed**
+- Added Sections 11–12 to DEVELOPMENT_RULES.md as the canonical rules for integration regression, test evidence reuse, change-impact gates, periodic goal review and handbook maintenance.
+- Confirmed the rule update is committed as 6546d0b7a38276e66cb2513e863f403e450e7719 on feat/v1.1.1-gemini-groq-router and verified both sections are present in the repository file.
+- PR #138 remains open as Draft against integration/v1.1-final; no merge was performed.
+
+**Current review notes**
+- CloudProviderSettingsActivity currently enforces separate provider consent and free-tier confirmation before enablement or live inference testing; quota recovery is explicitly user-confirmed and does not send a probe request.
+- MainActivity routes through the provider-neutral policy, retains image requests for Gemini only, restricts Gemini→Groq failover to zero-output text failures with independent Groq eligibility, and restores the user's message on terminal failure/cancellation.
+- These are source-review observations only. They do not prove live provider availability, full cross-module integration, visual acceptance or ROG Phone 7 behavior.
+
+**Next work**
+- Continue targeted source review of router policy, credential-store persistence/crypto, provider client cancellation and quota classification, plus the relevant unit tests.
+- Then complete the remaining UI screen-family review and integration impact matrix before the single planned final validation checkpoint.
