@@ -259,3 +259,15 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] On device, simulate/verify a missing or invalidated Keystore key and confirm the error is visible and the confirmed reset restores the settings page to the safe disabled/unconsented default state.
 - [ ] Confirm ordinary per-provider key deletion still works when the credential file is healthy and does not affect the other provider.
 
+
+
+### Background native-model residency — source fix added, device validation pending
+
+- [x] On backgrounding, stop speech output and cancel queued TTS requests.
+- [x] Queue an exclusive, process-wide resource lease to unload resident ZONOS3 weights only after active synthesis has released its lease; cancel the queued eviction when the Activity resumes.
+- [ ] Verify on device that backgrounding during synthesis stops playback, waits for synthesis teardown, then unloads ZONOS3 without racing JNI calls.
+- [ ] Verify a quick foreground return cancels a queued eviction; if eviction has already started, the UI must accurately show the unloaded state and allow a fresh load.
+- [ ] Verify unload failure leaves the runtime marked resident and does not report a false release.
+- [ ] Recheck TTS/Whisper/chat admission and model-residency status after background/foreground transitions.
+
+**Coverage note:** this is source-level lifecycle/resource coordination only. It has not been compiled or run on a device; include it in the single planned integration JVM/Debug gate and ROG Phone 7 acceptance. No native source or CMake input changed.
