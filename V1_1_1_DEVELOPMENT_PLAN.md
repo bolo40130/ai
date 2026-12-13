@@ -252,3 +252,18 @@
 **Next work**
 - Continue targeted source review of router policy, credential-store persistence/crypto, provider client cancellation and quota classification, plus the relevant unit tests.
 - Then complete the remaining UI screen-family review and integration impact matrix before the single planned final validation checkpoint.
+
+### 2026-12-13 — cloud router and credential security audit follow-up
+
+**Source review completed**
+- Reviewed `CloudAiRouterPolicy.kt`, `CloudProviderCredentialStore.kt`, `CloudTutorProviderClient.kt`, `CloudProviderSettingsActivity.kt`, the cloud router/client JVM tests, and the MainActivity dispatch/failover/fallback path.
+- Confirmed the router tests cover Gemini priority, independent Groq opt-in, no Groq promotion when Gemini is unconfigured, image exclusion, free-tier confirmation, quota pause, both-cloud-blocked local fallback and explicit no-provider state.
+- Confirmed fake-transport tests cover Gemini/Groq authentication headers without putting keys in URLs, SSE parsing, Gemini hidden-thought filtering, HTTP 429 quota classification, no silent retry and the failover `cancelPrevious=false` edge.
+- Confirmed credential storage uses an app-private AtomicFile encrypted with AES-GCM and an Android Keystore key; missing Keystore key does not silently generate a replacement while decrypting existing ciphertext. Provider consent, free-tier confirmation, enablement and quota blocks are independent.
+
+**Coverage gap / acceptance gate**
+- There is no dedicated `CloudProviderCredentialStore` JVM test in the current test source directory. Android Keystore behavior cannot be established by the existing pure policy/transport tests. Added explicit device acceptance cases to `FINAL_AUDIT_CHECKLIST.md` for save/restart, independent replace/delete, first-run consent defaults, revocation, corrupted ciphertext, missing/invalidated Keystore key and quota-pause persistence.
+- Source review is not a substitute for Android Keystore device tests or a real Gemini/Groq inference test. These remain open; no new build was started because this batch changed documentation only.
+
+**Next smallest work batch**
+- Continue screen-family UI review and interaction-impact mapping; then decide whether to add an Android instrumentation test harness for credential persistence or rely on the explicit ROG Phone 7 acceptance sequence. Do not start a full regression build until the planned integration checkpoint.
