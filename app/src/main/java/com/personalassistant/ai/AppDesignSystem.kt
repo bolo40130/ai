@@ -32,9 +32,9 @@ internal object AppDesignSystem {
         val warningSoft = 0xFFFFF1D6.toInt()
         val dangerSoft = 0xFFFCEBE8.toInt()
         val dangerBorder = 0xFFF0D7D1.toInt()
-        val stopSoft = 0xFFF7F1E9.toInt()
-        val stopBorder = 0xFFECE1D2.toInt()
-        val textMuted = 0xFF84948B.toInt()
+        val stopSoft = 0xFFF0F5FA.toInt()
+        val stopBorder = 0xFFE0EAF3.toInt()
+        val textMuted = 0xFF8799AD.toInt()
         val heroStart = 0xFF5E91C5.toInt()
         val heroEnd = 0xFF7BAEDB.toInt()
     }
