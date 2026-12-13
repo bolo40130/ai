@@ -290,3 +290,19 @@
 - Updated the UI design document with the reviewed screen families and explicit remaining acceptance work. Documentation commit: `053ea5f33534fedc99efd91866c60550dc3bdb10`.
 - Runtime screenshots, dynamic-state inspection, TalkBack and ROG Phone 7 interaction/keyboard acceptance remain pending. OCR result, voice/model runtime states and AI provider settings still need focused cross-state review.
 - No APK build or test was started; this batch changed documentation only and remains within the agreed develop-first / single integration-validation workflow.
+
+
+### 2026-12-13 — OCR transcription visibility fix
+
+**Finding**
+- The image path ran device-side offline OCR and included the complete recognized text in the Gemini tutor prompt, but the visible chat history only displayed the image prompt. Learners could not directly compare the OCR transcription with the source image, contrary to the OCR screen-family requirement.
+
+**Source fix**
+- Updated `MainActivity.kt` so the outgoing image message also displays a clearly separated “本地 OCR 原文（供核对，非 AI 结论）” section when OCR text is available.
+- The visible preview is capped at 1,200 characters with an explicit truncation note; the complete OCR text remains unchanged in the model prompt. The fix does not change image upload authorization, Gemini-only image routing, OCR execution or retry behavior.
+- Code commit: `6d41c0b518a10a9ffd782b117ec493abdd487b30`. The updated source lines were fetched back and verified.
+- UI specification clarification commit: `e951ff140a4b9bb309784e40b2486687a199cfb6`.
+
+**Validation**
+- Source-level verification only. No APK build, unit test or device test was run for this Kotlin UI change; validate at the single integration JVM/Debug checkpoint.
+- Device acceptance should verify: OCR success displays the separate text section; OCR-empty/failure does not show a misleading section; long OCR text shows the truncation note while full text still reaches the tutor; replacing/removing the image does not show stale OCR from a previous image.
