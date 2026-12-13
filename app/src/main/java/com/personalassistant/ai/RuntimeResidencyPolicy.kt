@@ -15,6 +15,10 @@ internal object RuntimeResidencyPolicy {
     fun mayContinueChatLoad(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
         !activityDestroyed && activityForeground
 
+    /** Stop TTS preparation when its load request loses foreground ownership. */
+    fun mayContinueTtsPreparation(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
+        !activityDestroyed && activityForeground
+
     /** Stop ASR preparation when its capture request is cancelled or the Activity backgrounds. */
     fun mayContinueAsrPreparation(
         activityDestroyed: Boolean,
