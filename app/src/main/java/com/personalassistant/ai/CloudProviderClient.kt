@@ -207,14 +207,19 @@ class CloudProviderClient {
             }
             CloudModelProvider.GROQ, CloudModelProvider.DEEPSEEK -> {
                 require(image == null) { "当前 Groq 和 DeepSeek 文本模型不支持本次图片直传；请切换 Gemini 或移除图片。" }
-                JSONObject()
-                    .put("model", credential.model)
-                    .put("stream", true)
-                    .put("temperature", 0.4)
-                    .put("max_tokens", 4096)
-                    .put("messages", JSONArray()
+                JSONObject().apply {
+                    put("model", credential.model)
+                    put("stream", true)
+                    put("temperature", 0.4)
+                    if (credential.provider == CloudModelProvider.GROQ) {
+                        put("max_completion_tokens", 4096)
+                    } else {
+                        put("max_tokens", 4096)
+                    }
+                    put("messages", JSONArray()
                         .put(JSONObject().put("role", "system").put("content", prompt.system))
                         .put(JSONObject().put("role", "user").put("content", prompt.user)))
+                }
             }
         }
 
