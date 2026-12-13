@@ -4126,7 +4126,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
                 } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
-                    cloudProviderCredential != null -> "${cloudProviderCredential.provider.displayName} 回复完成"
+                    cloudProviderCredential != null -> "${if (groqFallbackAttempted.get()) CloudModelProvider.GROQ.displayName else cloudProviderCredential.provider.displayName} 回复完成"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
