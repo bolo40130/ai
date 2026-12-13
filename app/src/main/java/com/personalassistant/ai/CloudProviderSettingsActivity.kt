@@ -67,6 +67,11 @@ class CloudProviderSettingsActivity : Activity() {
                 setPadding(0, dp(5), 0, 0)
             })
         })
+        content.addView(Button(this).apply {
+            text = "重置全部云端配置"
+            AppDesignSystem.styleToolButton(this@CloudProviderSettingsActivity, this, destructive = true)
+            setOnClickListener { confirmResetAll() }
+        })
         status = TextView(this).apply {
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -330,6 +335,26 @@ class CloudProviderSettingsActivity : Activity() {
         ))
     }
 
+    private fun confirmResetAll() {
+        AlertDialog.Builder(this)
+            .setTitle("重置全部云端配置？")
+            .setMessage("这会删除本机保存的 Gemini 和 Groq API Key、关闭两个服务，并清除各自的授权与额度暂停状态。适用于密钥文件损坏或 Android Keystore 密钥失效后恢复。此操作不可撤销。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除并重置") { _, _ ->
+                runCatching { store.clearAll() }.fold(
+                    onSuccess = {
+                        keyInputs.values.forEach { it.setText("") }
+                        consentChecks.values.forEach { it.isChecked = false }
+                        freeTierChecks.values.forEach { it.isChecked = false }
+                        status.text = "全部云端配置已重置。需要重新保存密钥并逐项授权后才能启用。"
+                        refreshStatuses()
+                    },
+                    onFailure = { status.text = "重置失败：${it.message ?: "未知错误"}" }
+                )
+            }
+            .show()
+    }
+
     private fun confirmDelete(provider: CloudTutorProvider) {
         AlertDialog.Builder(this)
             .setTitle("删除 ${providerLabel(provider)} 密钥？")
@@ -351,11 +376,14 @@ class CloudProviderSettingsActivity : Activity() {
     private fun refreshStatuses() {
         listOf(CloudTutorProvider.GEMINI, CloudTutorProvider.GROQ).forEach { provider ->
             val enabled = store.isEnabled(provider)
-            val configured = runCatching { !store.loadApiKey(provider).isNullOrBlank() }.getOrDefault(false)
+            val keyRead = runCatching { !store.loadApiKey(provider).isNullOrBlank() }
+            val configured = keyRead.getOrDefault(false)
+            val credentialError = keyRead.exceptionOrNull()
             val consent = store.hasDataConsent(provider)
             val freeTier = store.isFreeTierOnlyConfirmed(provider)
             val quota = store.isQuotaExhausted(provider)
             statusViews[provider]?.text = when {
+                credentialError != null -> "密钥无法读取：${credentialError.message ?: "加密文件或系统密钥异常"}。请检查配置，必要时使用“重置全部云端配置”。"
                 quota -> "已暂停：服务商返回了限额/速率限制。不会自动重试。"
                 enabled -> "已启用 · Key 已加密保存 · 免费方案由用户确认"
                 configured && consent && freeTier -> "已配置 · 授权完整 · 当前关闭"
