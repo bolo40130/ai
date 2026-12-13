@@ -1917,6 +1917,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
         var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
+            if (target == RuntimeResidencyPolicy.Target.ASR &&
+                !RuntimeResidencyPolicy.mayContinueAsrPreparation(
+                    activityDestroyed,
+                    asrActivityForeground,
+                    asrCancelled
+                )
+            ) {
+                onFailure("应用已切到后台或本轮离线识别已取消，已停止后续模型准备。")
+                return
+            }
             if (target == RuntimeResidencyPolicy.Target.CHAT &&
                 !RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)
             ) {
