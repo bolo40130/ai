@@ -520,12 +520,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         italianMode = voiceSettingsPrefs.getBoolean("italian_mode", true)
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
+        cloudAiSettingsStore.setCloudPreferred(false) // Retire the legacy Cloudflare route in 1.1.1.
         cloudProviderSettingsStore = CloudProviderSettingsStore(this)
         cloudAiRouter = CloudAiRouter(this, cloudProviderSettingsStore)
         cloudProviderClient = CloudProviderClient()
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
         runCatching { deepSeekSettingsStore.load() }
+        deepSeekSettingsStore.setPreferred(false) // Legacy DeepSeek is compatibility-only, never routed.
         deepSeekSettingsStore.clearProxyConfiguration()
         deepSeekTutorClient = createDeepSeekTutorClient()
         memoryStore = LocalMemoryStore(this)
@@ -3631,7 +3633,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
         if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
-            engineStatus.text = "请先启用 Gemini 官方 API 或旧版 DeepSeek 托管教师，再发送图片；也可以移除图片后继续文字聊天。"
+            engineStatus.text = "请先配置并启用 Gemini 官方 API，再发送图片；也可以移除图片后继续文字聊天。"
             refreshCancelButtonState()
             finishVoiceConversationTurn()
             return
@@ -4133,7 +4135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             val fallbackEnabled = if (cloudProviderCredential != null) cloudProviderSettingsStore.isLocalFallbackEnabled() else cloudAiSettingsStore.shouldFallbackToLocal()
-            if (cloudProviderCredential != null) {
+            if (cloudProviderCredential != null && !localFallbackStarted.get()) {
                 val failedProvider = if (groqFallbackAttempted.get()) CloudModelProvider.GROQ else cloudProviderCredential.provider
                 cloudAiRouter.recordResult(failedProvider, success = false)
             }
