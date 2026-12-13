@@ -228,3 +228,11 @@
 **Not yet completed / validation**
 - Other screen families still require visual review and interaction checks against the approved chat reference.
 - No build, unit test, instrumentation test, screenshot review or physical-device test was run for these resource-only changes.
+
+
+### 2026-12-13 — screen palette cleanup follow-up
+
+- Added the shared `progressTrack` pale-blue token (`#668EBBE6`) and replaced all three remaining hard-coded green progress-track colors in curriculum, lesson and learning-dashboard UI. Commits: 04dcc1015c9dcf1467036f3c38dfd6986e4576a7, fd65d0a638d349b57fa6cd1155301aaddfcf28ea.
+- Re-scanned `MainActivity.kt`: no remaining hexadecimal color literals. The screen code continues to use shared `AppDesignSystem` tokens for its colors; semantic success/warning/error colors remain intentionally distinct.
+- Re-checked Android theme and the six shared drawable resources: the old green brand tints are gone from the audited files. The remaining green-like success color is a semantic status color, not the app brand.
+- This is source-level cleanup only. It does not certify the full app visually; required emulator/ROG Phone 7 screenshot and interaction acceptance remains pending.
