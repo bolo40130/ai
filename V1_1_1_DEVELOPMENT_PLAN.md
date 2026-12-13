@@ -323,3 +323,17 @@
 
 
 - Follow-up guard in commit `b21905e8d8474d2c75567a8b1872431c25faa204`: periodic device refresh now calls `renderSnapshot(updateReport = false)`. This prevents a live status refresh from overwriting the one-tap test's in-progress messages in the report card. The normal initial/manual refresh still restores the last saved report. Source fetched back and verified; build/test remains deferred to integration.
+
+
+### 2026-12-13 — release resident ZONOS3 weights on background
+
+**Finding**
+- Lifecycle review confirmed that `onStop()` stopped playback and cancelled queued speech, while Whisper was explicitly released after any active decode. However, an already-loaded ZONOS3 runtime could remain resident in process memory for the entire background interval. This retained the largest local voice runtime even though no background speech could run.
+
+**Source fix**
+- Added a background TTS-eviction request using the process-wide `AppWorkGate.Task.EXCLUSIVE` lease. It waits for active synthesis to release its `MANUAL_TTS` lease, rechecks foreground/busy/readiness state on the worker, and unloads the ZONOS3 runtime off the UI thread.
+- A quick return to the foreground cancels an eviction that is still queued. If the unload has already begun, the worker completes the serialized native unload and updates the runtime-ready state; the model can then be loaded again on demand. Teardown also cancels a still-pending eviction request.
+- `nativeTtsReady` is cleared only after the native unload call reports success; a failed unload is not presented as released.
+
+**Validation status**
+- Source patch only. No Gradle build, JVM test, APK build or device test was run. No JNI/CMake/native source changed, so no standalone ARM64 build is warranted. Validate this lifecycle boundary at the single integration checkpoint and on ROG Phone 7, including background during synthesis, quick resume, unload failure and reload-on-demand.
