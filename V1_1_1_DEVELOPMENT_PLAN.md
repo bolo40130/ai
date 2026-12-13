@@ -320,3 +320,6 @@
 **Validation**
 - Source-level verification only; no APK build or tests were started. The change is Kotlin UI lifecycle logic and will be validated at the agreed integration JVM/Debug checkpoint.
 - Device acceptance: leave the panel open while loading/unloading Whisper or TTS, verify model residency updates within one refresh interval; background/dismiss the panel and verify refresh stops without leaking callbacks or changing model state.
+
+
+- Follow-up guard in commit `b21905e8d8474d2c75567a8b1872431c25faa204`: periodic device refresh now calls `renderSnapshot(updateReport = false)`. This prevents a live status refresh from overwriting the one-tap test's in-progress messages in the report card. The normal initial/manual refresh still restores the last saved report. Source fetched back and verified; build/test remains deferred to integration.
