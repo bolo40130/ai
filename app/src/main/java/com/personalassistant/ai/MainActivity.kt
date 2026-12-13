@@ -4197,7 +4197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onError = onError@{ error ->
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            val fallbackEnabled = if (cloudProviderCredential != null) cloudProviderSettingsStore.isLocalFallbackEnabled() else cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
@@ -11781,6 +11781,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         cloudflareWorkersAiClient.close()
+        if (::cloudProviderClient.isInitialized) cloudProviderClient.close()
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
