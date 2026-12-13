@@ -55,7 +55,7 @@ object CloudAiRouterPolicy {
             }
             return CloudTutorRoute(CloudTutorProvider.GROQ, reason)
         }
-        if (localQwenReady) {
+        if (localQwenReady && !imageAttached) {
             val reason = when {
                 gemini.quotaExhausted || groq.quotaExhausted ->
                     "云端模型已达到限额或不可用，改用本地 Qwen；不会继续请求已限额的服务"
@@ -65,7 +65,11 @@ object CloudAiRouterPolicy {
         }
         return CloudTutorRoute(
             provider = null,
-            reason = "当前没有已授权且可用的 AI 模型。请检查模型设置，或等待服务额度恢复。"
+            reason = if (imageAttached) {
+                "图片教学需要已授权且可用的 Gemini；图片不会发送给 Groq 或本地文本模型。"
+            } else {
+                "当前没有已授权且可用的 AI 模型。请检查模型设置，或等待服务额度恢复。"
+            }
         )
     }
 }
