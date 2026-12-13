@@ -243,7 +243,7 @@ class CloudProvidersActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("启用 ${provider.displayName}？")
-            .setMessage("启用后，你发送的消息和教学上下文会传给 ${provider.displayName}。服务商可能按账户规则收费或限制请求；应用无法保证免费。是否继续？")
+            .setMessage("启用后，你发送的消息和教学上下文会传给 ${provider.displayName}；使用 Gemini 图片教学时，所选图片也会上传给 Google。服务商可能按账户规则收费或限制请求；应用无法保证免费。是否继续？")
             .setNegativeButton("取消") { _, _ ->
                 enabledChecks[provider]?.isChecked = false
             }
@@ -332,11 +332,17 @@ class CloudProvidersActivity : Activity() {
             .setMessage("将删除本机保存的 API Key，并关闭该服务。此操作不可撤销。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
-                runCatching { store.remove(provider) }
-                enabledChecks[provider]?.isChecked = false
-                keyInputs[provider]?.setText("")
-                status.text = "${provider.displayName} 的密钥已从本机配置中删除。"
-                refreshAll()
+                runCatching { store.remove(provider) }.fold(
+                    onSuccess = {
+                        enabledChecks[provider]?.isChecked = false
+                        keyInputs[provider]?.setText("")
+                        status.text = "${provider.displayName} 的密钥已从本机配置中删除。"
+                        refreshAll()
+                    },
+                    onFailure = {
+                        status.text = it.message ?: "删除失败，原配置仍保留。"
+                    }
+                )
             }
             .show()
     }
