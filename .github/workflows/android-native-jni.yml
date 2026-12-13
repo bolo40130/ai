@@ -218,7 +218,22 @@ jobs:
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
           native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
           unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
-          "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$NDK_BIN/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          # Validate the full packaged native dependency set, not just the top-level
+          # JNI .so. A transitive libomp.so dependency previously made loadLibrary fail.
+          native_dir="$RUNNER_TEMP/apk-native-libs"
+          mkdir -p "$native_dir"
+          unzip -q "$apk" 'lib/arm64-v8a/*.so' -d "$native_dir"
+          while IFS= read -r library; do
+            if "$NDK_BIN/llvm-readelf" -d "$library" | grep -q 'Shared library: \\[libomp.so\\]'; then
+              echo "Unexpected OpenMP runtime dependency in $(basename "$library")"
+              exit 1
+            fi
+          done < <(find "$native_dir/lib/arm64-v8a" -type f -name '*.so')
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder'
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding'
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech'
           sha256sum "$apk" | tee "$apk.sha256"
 
       - name: Upload native-enabled debug APK and checksum
