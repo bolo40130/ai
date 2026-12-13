@@ -11784,6 +11784,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingTtsRequest = null
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         queuedTtsLease?.close()
         queuedTtsLease = null
         cancelTtsOnGrant = false
