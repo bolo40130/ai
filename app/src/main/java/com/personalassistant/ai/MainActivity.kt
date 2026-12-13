@@ -10718,23 +10718,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val testButton = Button(this).apply {
             text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
             isEnabled = !modelPerformanceTestInProgress
-            isAllCaps = false
-            setTextColor(AppDesignSystem.Colors.surface.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
-            minHeight = dp(48)
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
         }
         val cancelButton = Button(this).apply {
             text = "取消"
-            isAllCaps = false
             visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.dangerSoft)
-            setTextColor(AppDesignSystem.Colors.statusDanger)
+            AppDesignSystem.styleToolButton(this@MainActivity, this, destructive = true)
         }
         val refreshButton = Button(this).apply {
             text = "刷新"
-            isAllCaps = false
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt())
-            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
         }
         buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
         buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
