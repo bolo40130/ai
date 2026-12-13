@@ -1,0 +1,312 @@
+package com.personalassistant.ai
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Real BYOK configuration screen. Keys are never echoed back into the UI. */
+class CloudProvidersActivity : Activity() {
+    private lateinit var store: CloudProviderSettingsStore
+    private lateinit var status: TextView
+    private val keyInputs = mutableMapOf<CloudModelProvider, EditText>()
+    private val modelInputs = mutableMapOf<CloudModelProvider, EditText>()
+    private val enabledChecks = mutableMapOf<CloudModelProvider, CheckBox>()
+    private val providerStatus = mutableMapOf<CloudModelProvider, TextView>()
+    private val consentPrefs by lazy { getSharedPreferences("cloud_provider_consent_v1", MODE_PRIVATE) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = CloudProviderSettingsStore(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        root.addView(TextView(this).apply {
+            text = "云端 AI"
+            textSize = 25f
+            setTextColor(AppDesignSystem.Colors.textPrimary)
+            typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
+        })
+        root.addView(TextView(this).apply {
+            text = "连接官方模型服务。API Key 只保存在本机加密空间；启用后，你发送的教学内容会传给所选服务商。"
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(content)
+        content.addView(card().apply {
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "自动托管服务"
+                textSize = 17f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "尚未部署可用的公共服务，暂不可启用。当前版本不会假装连接，也不会在后台替你消耗云端额度。"
+                textSize = 13f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(5), 0, 0)
+            })
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "暂未开放"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(8), 0, 0)
+            })
+        })
+        CloudModelProvider.values().forEach { provider -> content.addView(providerCard(provider)) }
+        content.addView(card().apply {
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "隐私与费用"
+                textSize = 16f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "云端请求可能产生费用，并受服务商免费额度、速率限制和条款影响；应用无法保证永久免费或阻止服务商按账户规则计费。不要发送密码、证件号或其他不希望交给服务商的内容。关闭云端后，新消息不会发送给这些服务商。"
+                textSize = 12.5f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(5), 0, 0)
+            })
+        })
+        status = TextView(this).apply {
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        content.addView(status)
+        val done = Button(this).apply {
+            text = "完成"
+            isAllCaps = false
+            setOnClickListener { finish() }
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(done, LinearLayout.LayoutParams(-1, -2))
+        setContentView(root)
+        refreshAll()
+    }
+
+    private fun providerCard(provider: CloudModelProvider): LinearLayout {
+        val saved = runCatching { store.load(provider) }.getOrNull()
+        val card = card()
+        card.addView(TextView(this).apply {
+            text = when (provider) {
+                CloudModelProvider.GEMINI -> "Google Gemini"
+                CloudModelProvider.GROQ -> "Groq"
+                CloudModelProvider.DEEPSEEK -> "DeepSeek 官方 API"
+            }
+            textSize = 17f
+            setTextColor(AppDesignSystem.Colors.textPrimary)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        card.addView(TextView(this).apply {
+            text = when (provider) {
+                CloudModelProvider.GEMINI -> "适合复杂讲解与综合教学"
+                CloudModelProvider.GROQ -> "适合快速问答与翻译"
+                CloudModelProvider.DEEPSEEK -> "保留 DeepSeek，改为你的官方 API Key 直连"
+            }
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+            setPadding(0, dp(3), 0, dp(8))
+        })
+        val state = TextView(this).apply {
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+        }
+        providerStatus[provider] = state
+        card.addView(state)
+        val key = EditText(this).apply {
+            hint = if (saved == null) "粘贴 API Key" else "已保存密钥（留空则保留原密钥）"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText("")
+        }
+        keyInputs[provider] = key
+        card.addView(key, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        val model = EditText(this).apply {
+            hint = "模型名称"
+            singleLine = true
+            setText(saved?.model ?: provider.defaultModel)
+        }
+        modelInputs[provider] = model
+        card.addView(model, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        val enabled = CheckBox(this).apply {
+            text = "启用此服务（云端请求可能产生费用）"
+            isChecked = store.isEnabled(provider) && saved != null
+            setTextColor(AppDesignSystem.Colors.textPrimary)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked) requestEnable(provider) else {
+                    store.setEnabled(provider, false)
+                    status.text = "${provider.displayName} 已关闭。"
+                    refreshAll()
+                }
+            }
+        }
+        enabledChecks[provider] = enabled
+        card.addView(enabled)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply {
+            text = "保存"
+            isAllCaps = false
+            setOnClickListener { saveProvider(provider) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(Button(this).apply {
+            text = "测试连接"
+            isAllCaps = false
+            setOnClickListener { testProvider(provider) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(Button(this).apply {
+            text = "删除"
+            isAllCaps = false
+            setOnClickListener { confirmDelete(provider) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(actions)
+        return card
+    }
+
+    private fun requestEnable(provider: CloudModelProvider) {
+        val credential = runCatching { store.load(provider) }.getOrNull()
+        if (credential == null) {
+            enabledChecks[provider]?.isChecked = false
+            status.text = "请先保存 ${provider.displayName} 的 API Key。"
+            return
+        }
+        if (consentPrefs.getBoolean("accepted_${provider.name}", false)) {
+            store.setEnabled(provider, true)
+            refreshAll()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("启用 ${provider.displayName}？")
+            .setMessage("启用后，你发送的消息和教学上下文会传给 ${provider.displayName}。服务商可能按账户规则收费或限制请求；应用无法保证免费。是否继续？")
+            .setNegativeButton("取消") { _, _ ->
+                enabledChecks[provider]?.isChecked = false
+            }
+            .setPositiveButton("我已了解，启用") { _, _ ->
+                consentPrefs.edit().putBoolean("accepted_${provider.name}", true).apply()
+                store.setEnabled(provider, true)
+                refreshAll()
+            }
+            .setOnCancelListener { enabledChecks[provider]?.isChecked = false }
+            .show()
+    }
+
+    private fun saveProvider(provider: CloudModelProvider) {
+        val enteredKey = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
+        val old = runCatching { store.load(provider) }.getOrNull()
+        val key = enteredKey.ifBlank { old?.apiKey.orEmpty() }
+        if (key.isBlank()) {
+            status.text = "请先粘贴 ${provider.displayName} 的 API Key。"
+            return
+        }
+        val model = modelInputs[provider]?.text?.toString()?.trim().orEmpty().ifBlank { provider.defaultModel }
+        runCatching {
+            store.save(CloudProviderCredential(provider, key, model))
+        }.onSuccess {
+            keyInputs[provider]?.setText("")
+            keyInputs[provider]?.hint = "已保存密钥（留空则保留原密钥）"
+            status.text = "${provider.displayName} 配置已加密保存；尚未测试连接。"
+            refreshAll()
+        }.onFailure {
+            status.text = it.message ?: "保存失败，请检查 API Key 和模型名称。"
+        }
+    }
+
+    private fun testProvider(provider: CloudModelProvider) {
+        val entered = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
+        if (entered.isNotBlank()) saveProvider(provider)
+        val credential = runCatching { store.load(provider) }.getOrNull()
+        if (credential == null) {
+            status.text = "请先保存 API Key，再测试连接。"
+            return
+        }
+        status.text = "正在向 ${provider.displayName} 发送一次简短连接测试请求…"
+        val client = CloudProviderClient()
+        val prompt = TutorPrompt(
+            system = "You are a connection test. Reply with exactly: OK",
+            user = "Reply with OK.",
+            depth = TutorDepth.FAST
+        )
+        client.stream(credential, prompt, CloudProviderClient.Callbacks(
+            onChunk = {},
+            onComplete = {
+                runOnUiThread {
+                    if (!isFinishing) {
+                        status.text = "${provider.displayName} 已成功返回模型响应，API 连接和模型调用可用。"
+                        refreshAll()
+                    }
+                    client.close()
+                }
+            },
+            onError = { message ->
+                runOnUiThread {
+                    if (!isFinishing) status.text = "${provider.displayName} 测试失败：$message"
+                    client.close()
+                }
+            },
+            onCancelled = { client.close() }
+        ))
+    }
+
+    private fun confirmDelete(provider: CloudModelProvider) {
+        AlertDialog.Builder(this)
+            .setTitle("删除 ${provider.displayName} 配置？")
+            .setMessage("将删除本机保存的 API Key，并关闭该服务。此操作不可撤销。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                runCatching { store.remove(provider) }
+                enabledChecks[provider]?.isChecked = false
+                keyInputs[provider]?.setText("")
+                status.text = "${provider.displayName} 的密钥已从本机配置中删除。"
+                refreshAll()
+            }
+            .show()
+    }
+
+    private fun refreshAll() {
+        CloudModelProvider.values().forEach { provider ->
+            val configured = runCatching { store.load(provider) != null }.getOrDefault(false)
+            val enabled = configured && store.isEnabled(provider)
+            enabledChecks[provider]?.let {
+                it.setOnCheckedChangeListener(null)
+                it.isChecked = enabled
+                it.setOnCheckedChangeListener { _, checked ->
+                    if (checked) requestEnable(provider) else {
+                        store.setEnabled(provider, false)
+                        refreshAll()
+                    }
+                }
+            }
+            providerStatus[provider]?.text = when {
+                enabled -> "已启用 · API Key 已加密保存"
+                configured -> "已配置 · 当前关闭"
+                else -> "未配置"
+            }
+        }
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(15), dp(13), dp(15), dp(13))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(AppDesignSystem.Colors.surface.toInt())
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), AppDesignSystem.Colors.border.toInt())
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
