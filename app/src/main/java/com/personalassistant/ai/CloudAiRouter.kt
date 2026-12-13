@@ -14,10 +14,9 @@ class CloudAiRouter(context: Context, private val settings: CloudProviderSetting
     )
 
     fun resolve(imageAttached: Boolean): Route? {
-        val preferred = settings.preferredProvider()
-            ?.takeIf { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }
-        val order = (listOfNotNull(preferred) + listOf(CloudModelProvider.GEMINI, CloudModelProvider.GROQ))
-            .distinct()
+        // Gemini is always primary when available. Groq is considered only as the
+        // separately consented backup; if Gemini is not configured, Groq can work alone.
+        val order = listOf(CloudModelProvider.GEMINI, CloudModelProvider.GROQ)
             .filter { !imageAttached || it == CloudModelProvider.GEMINI }
         val primaryProvider = order.firstOrNull { provider ->
             settings.isEnabled(provider) &&
