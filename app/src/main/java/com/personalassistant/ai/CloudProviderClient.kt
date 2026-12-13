@@ -93,7 +93,7 @@ class CloudProviderClient {
                     val status = conn.responseCode
                     if (status !in 200..299) {
                         val detail = readError(conn)
-                        throw IOException(localizeProviderError(status, detail))
+                        throw IllegalStateException(localizeProviderError(status, detail))
                     }
                     val type = conn.contentType.orEmpty()
                     require(type.contains("text/event-stream", true) || credential.provider == CloudModelProvider.GEMINI) {
@@ -239,7 +239,16 @@ class CloudProviderClient {
 
     private fun readError(connection: HttpURLConnection): String {
         val stream = connection.errorStream ?: return ""
-        return stream.bufferedReader(Charsets.UTF_8).use { it.readText().take(MAX_ERROR_CHARS) }
+        return stream.bufferedReader(Charsets.UTF_8).use { reader ->
+            val output = StringBuilder()
+            val buffer = CharArray(512)
+            while (output.length < MAX_ERROR_CHARS) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, MAX_ERROR_CHARS - output.length))
+                if (count < 0) break
+                output.append(buffer, 0, count)
+            }
+            output.toString()
+        }
     }
 
     private fun localizeProviderError(status: Int, detail: String): String {
