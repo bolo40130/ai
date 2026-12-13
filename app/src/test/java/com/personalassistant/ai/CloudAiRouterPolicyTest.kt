@@ -10,7 +10,8 @@ class CloudAiRouterPolicyTest {
         enabled = true,
         consentGranted = true,
         configured = true,
-        freeTierOnlyConfirmed = true
+        freeTierOnlyConfirmed = true,
+        imageCapable = true
     )
 
     @Test
@@ -36,6 +37,17 @@ class CloudAiRouterPolicyTest {
             localQwenReady = true
         )
         assertEquals(CloudTutorProvider.LOCAL_QWEN, blockedRoute.provider)
+    }
+
+    @Test
+    fun imageRequestsNeverRouteToGroq() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(enabled = false),
+            groq = ready().copy(imageCapable = false),
+            localQwenReady = true,
+            imageAttached = true
+        )
+        assertEquals(CloudTutorProvider.LOCAL_QWEN, route.provider)
     }
 
     @Test
