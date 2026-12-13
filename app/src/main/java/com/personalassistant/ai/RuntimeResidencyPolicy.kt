@@ -15,6 +15,13 @@ internal object RuntimeResidencyPolicy {
     fun mayContinueChatLoad(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
         !activityDestroyed && activityForeground
 
+    /** Stop ASR preparation when its capture request is cancelled or the Activity backgrounds. */
+    fun mayContinueAsrPreparation(
+        activityDestroyed: Boolean,
+        activityForeground: Boolean,
+        asrCancelled: Boolean
+    ): Boolean = !activityDestroyed && activityForeground && !asrCancelled
+
     fun evictionsFor(target: Target, snapshot: ModelDeviceSnapshot): List<Runtime> = when (target) {
         Target.CHAT, Target.ASR -> {
             if (snapshot.ttsResident && !ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot)) {
