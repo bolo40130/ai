@@ -11440,10 +11440,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runCatching { recognizer.destroy() }
         }
         activeRecognizer = null
-        // Do not let an OCR completion callback auto-send an AI request after the
-        // user has left the screen. The worker may finish, but its ownership is
-        // invalidated and the next foreground send can safely retry OCR.
-        if (tutorOcrInProgress) invalidateTutorOcrState()
+        // Keep the current OCR request owned while the Activity is merely stopped.
+        // Its worker may safely store the result in the background, but dispatch is
+        // deferred until onResume(). onDestroy() and image replacement/removal still
+        // invalidate ownership, so stale callbacks cannot publish into a dead screen.
         asrCancelled = true
         // A queued ZONOS3 load must not occupy the process-wide gate while the
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
