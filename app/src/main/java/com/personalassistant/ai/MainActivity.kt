@@ -1917,6 +1917,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
         var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
+            if (target == RuntimeResidencyPolicy.Target.TTS &&
+                !RuntimeResidencyPolicy.mayContinueTtsPreparation(activityDestroyed, asrActivityForeground)
+            ) {
+                onFailure("应用已切到后台，已停止后续 ZONOS3 模型准备；返回前台后可重新加载。")
+                return
+            }
             if (target == RuntimeResidencyPolicy.Target.ASR &&
                 !RuntimeResidencyPolicy.mayContinueAsrPreparation(
                     activityDestroyed,
