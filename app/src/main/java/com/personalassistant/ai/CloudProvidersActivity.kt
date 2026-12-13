@@ -98,7 +98,7 @@ class CloudProvidersActivity : Activity() {
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
             addView(TextView(this@CloudProvidersActivity).apply {
-                text = "云端请求可能产生费用，并受服务商免费额度、速率限制和条款影响；应用无法保证永久免费或阻止服务商按账户规则计费。不要发送密码、证件号或其他不希望交给服务商的内容。关闭云端后，新消息不会发送给这些服务商。"
+                text = "云端请求可能产生费用，并受服务商免费额度、速率限制和条款影响；应用无法保证永久免费或阻止服务商按账户规则计费。不同服务商和套餐的数据处理规则也不同，部分免费层可能将提交内容用于改进服务。不要发送密码、证件号或其他不希望交给服务商的内容。关闭云端后，新消息不会发送给这些服务商。"
                 textSize = 12.5f
                 setTextColor(AppDesignSystem.Colors.textSecondary)
                 setPadding(0, dp(5), 0, 0)
@@ -152,7 +152,7 @@ class CloudProvidersActivity : Activity() {
         card.addView(state)
         val key = EditText(this).apply {
             hint = if (saved == null) "粘贴 API Key" else "已保存密钥（留空则保留原密钥）"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText("")
             setPadding(dp(13), dp(10), dp(13), dp(10))
@@ -243,7 +243,7 @@ class CloudProvidersActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("启用 ${provider.displayName}？")
-            .setMessage("启用后，你发送的消息和教学上下文会传给 ${provider.displayName}；使用 Gemini 图片教学时，所选图片也会上传给 Google。服务商可能按账户规则收费或限制请求；应用无法保证免费。是否继续？")
+            .setMessage("启用后，你发送的消息和教学上下文会传给 ${provider.displayName}；使用 Gemini 图片教学时，所选图片也会上传给 Google。服务商可能按账户规则收费或限制请求；部分免费层也可能按其政策使用提交内容改进服务。应用无法保证免费。是否继续？")
             .setNegativeButton("取消") { _, _ ->
                 enabledChecks[provider]?.isChecked = false
             }
