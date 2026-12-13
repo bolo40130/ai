@@ -15,9 +15,9 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Supported direct-to-provider BYOK integrations. No provider key is bundled in the APK. */
 enum class CloudModelProvider(val displayName: String, val defaultModel: String) {
-    GEMINI("Google Gemini", "gemini-2.5-flash"),
+    GEMINI("Google Gemini", "gemini-3.8-flash"),
     GROQ("Groq", "openai/gpt-oss-120b"),
-    DEEPSEEK("DeepSeek", "deepseek-chat")
+    DEEPSEEK("DeepSeek", "deepseek-flash")
 }
 
 data class CloudProviderCredential(
