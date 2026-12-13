@@ -194,7 +194,7 @@ class CloudProviderClient {
         if (error is SocketTimeoutException || error is ConnectException) return true
         val message = error.message.orEmpty()
         val status = Regex("HTTP ([0-9]{3})").find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        return status?.let(CloudAiRouter::isRetryableHttpStatus) == true
+        return status != null && CloudAiRouter.isRetryableHttpStatus(status)
     }
 
     private fun endpointFor(credential: CloudProviderCredential): String {
