@@ -292,8 +292,7 @@ class CloudProvidersActivity : Activity() {
     }
 
     private fun performProviderTest(provider: CloudModelProvider) {
-        val entered = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
-        if (entered.isNotBlank() && !saveProvider(provider)) return
+        if (!saveProvider(provider)) return
         val credential = runCatching { store.load(provider) }.getOrNull()
         if (credential == null) {
             status.text = "请先保存 API Key，再测试连接。"
