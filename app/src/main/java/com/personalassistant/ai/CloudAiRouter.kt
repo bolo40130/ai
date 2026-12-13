@@ -52,11 +52,13 @@ class CloudAiRouter(context: Context, private val settings: CloudProviderSetting
         }
     }
 
-    /** Retry only transient server failures/timeouts; quota responses must not be retried. */
-    fun isRetryableHttpStatus(status: Int): Boolean = status == 408 || status in 500..599
+    companion object {
+        /** Retry only transient server failures/timeouts; quota responses must not be retried. */
+        fun isRetryableHttpStatus(status: Int): Boolean = status == 408 || status in 500..599
 
-    fun retryDelayMillis(attempt: Int): Long =
-        (750L * (1L shl attempt.coerceIn(0, 2))).coerceAtMost(3_000L)
+        fun retryDelayMillis(attempt: Int): Long =
+            (750L * (1L shl attempt.coerceIn(0, 2))).coerceAtMost(3_000L)
+    }
 
     fun diagnostics(): String {
         fun count(provider: CloudModelProvider, kind: String) =
