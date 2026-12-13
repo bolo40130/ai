@@ -3661,7 +3661,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val requestStartedAt = SystemClock.elapsedRealtime()
         mainHandler.removeCallbacks(chatDraftPersistRunnable)
         chatDraftWritePending = false
-        addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
+        val visibleUserMessage = if (selectedTutorImage != null) {
+            buildString {
+                append("📷 图片识别：")
+                append(message)
+                // Keep device-side OCR distinct from the tutor's interpretation so
+                // the learner can verify transcription errors against the source image.
+                val ocrPreview = tutorOcrText.trim()
+                if (tutorOcrImage === selectedTutorImage && ocrPreview.isNotBlank()) {
+                    append("\n\n本地 OCR 原文（供核对，非 AI 结论）\n")
+                    append(ocrPreview.take(1200))
+                    if (ocrPreview.length > 1200) {
+                        append("\n…（预览已截断；完整识别文本已用于本次分析）")
+                    }
+                }
+            }
+        } else message
+        addViewMessage(visibleUserMessage, true)
         if (input.text.toString().trim() == message) {
             suppressChatDraftPersistence = true
             input.text.clear()
