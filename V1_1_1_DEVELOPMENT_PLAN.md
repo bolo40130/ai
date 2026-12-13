@@ -412,3 +412,27 @@ This rule applies across the user's active software projects, not only AI Italia
 - At the next agreed integration checkpoint, run the targeted/full JVM suite and one Debug build. Native source/CMake was not changed by this patch, so do not repeat ARM64 solely for this Kotlin lifecycle change.
 - ROG Phone 7 acceptance: background while chat model request is queued; background in the grant-to-main-thread window; background during peer-runtime eviction; background during LiteRT initialization; verify the gate is held until serialized unload completes and that foreground return can reload and send successfully.
 - Overall 1.1.1 phase remains open.
+
+
+### 2026-12-14 — ASR runtime preparation stops on background cancellation
+
+**Finding**
+- A lifecycle boundary review across `AppWorkGate`, Whisper, chat and ZONOS3 found that an ASR request already holding its gate could be cancelled by `onStop()`, yet `prepareRuntimeFor(Target.ASR)` could continue evicting peer runtimes before its final callback noticed the cancellation. No Whisper inference was started after cancellation, but unnecessary chat/TTS teardown could still continue in the background.
+
+**Source fix**
+- Added `RuntimeResidencyPolicy.mayContinueAsrPreparation()`, requiring the Activity to remain alive and foregrounded and the ASR request to remain uncancelled.
+- `prepareRuntimeFor()` now rechecks that gate before each ASR preparation/eviction step. An already-running native unload is allowed to finish safely; no subsequent peer-runtime work is started after the background/cancellation signal.
+- Added a focused JVM policy test for foreground, background, cancellation and destroyed-Activity states.
+- Commits: policy `c60408934df5a9be419815a314d5a646602bba60`; test `a47d23822b76504b4b1ea370f7dcb04ac2955c0d`; MainActivity `c47f9a498c1afa7709d604d438dcb44311e57b2e`.
+
+**Handbook and goal-direction checkpoint**
+- Re-read `DEVELOPMENT_RULES.md` sections 2.1, 4, 11 and 12 before making this change. The fix follows the lifecycle/change-impact and evidence-reuse rules; it does not add a new runtime, provider, permission, dependency, data-sharing path or billing behavior.
+- Reconfirmed the frozen 1.1.1 direction in `V1_1_1_DEVELOPMENT_PLAN.md` and `FINAL_AUDIT_CHECKLIST.md`: retain Whisper/ASR, serialize heavyweight runtimes, stop hidden-screen work, preserve the pale-blue UI and Gemini/Groq/local-Qwen topology. Scope remains unchanged.
+
+**Validation status**
+- Source edits and focused test source are committed; the test has not yet been run on this new source revision. The prior CI runs `49172498896` (Cloud AI unit tests/standard Debug and test APK) and `49172498891` (ARM64 native-enabled Debug APK/package verification) both passed on parent commit `8d71f6aa2a139bf6b04cbd7a0abbcbda0ed6b6d5`; they predate this ASR-only Kotlin/policy/test change and are not claimed as validation of it.
+- No native/JNI/CMake input changed, so a separate ARM64 rebuild is not required solely for this patch. Apply the workflow's approved integration checkpoint for the changed Kotlin/test suite; retain ROG Phone 7 verification for background during peer eviction, cancellation, foreground return, and successful subsequent recognition.
+- Overall 1.1.1 phase remains open.
+
+**Next bounded task**
+- Continue a targeted lifecycle cross-check of TTS auto-load/resume and ASR lease handoff; avoid broad refactoring unless a concrete defect is found. Before the next batch, revisit the handbook checkpoint rule and the frozen release gates.
