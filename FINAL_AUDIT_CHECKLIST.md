@@ -301,3 +301,11 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] If the Activity backgrounds after ASR has acquired `AppWorkGate` but before Whisper recording/inference begins, stop subsequent peer-runtime eviction/preparation.
 - [ ] Allow an already-started native unload to finish safely, then release the ASR lease exactly once and do not start Whisper capture/inference.
 - [ ] Return to foreground and start a fresh ASR request; verify no stale cancellation flag, stranded lease, duplicate recording or unnecessary runtime unload.
+
+
+## TTS preparation lifecycle — background cancellation gate
+- [ ] Background the Activity after ZONOS3 acquires MODEL_LOAD but during peer-runtime eviction; verify no subsequent CHAT/ASR eviction begins.
+- [ ] Verify any already-started native unload completes safely, the TTS MODEL_LOAD lease is released exactly once, and the persisted auto-load intent remains set.
+- [ ] Return to foreground; verify one retry occurs, no duplicate TTS load is queued, and the resulting runtime status reflects actual residency.
+
+**Coverage note:** RuntimeResidencyPolicyTest.ttsPreparationRequiresLiveForegroundActivity covers the pure foreground gate. Asynchronous gate handoff, peer unload ordering, persisted resume and actual native TTS loading remain integration/ROG Phone 7 gates.
