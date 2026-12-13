@@ -20,9 +20,13 @@ All tutor-facing features call a provider-neutral interface exposed by the app's
 - Store secrets with AES-GCM using an Android Keystore-protected key. Never log, export, back up or include secrets in crash metadata.
 - Key entry is masked by default; allow replace, test and delete.
 - Cloud use is opt-in. Before first enablement, disclose that the current prompt and bounded recent conversation context are sent to the selected provider. Image bytes are sent only for an explicit image-learning request.
+- Gemini Free tier: Google currently states that content may be used to improve Google products; Gemini Paid tier states content is not used for product improvement. Require separate explicit consent before using Gemini Free tier. Paid-tier use requires separate cost acknowledgement.
+- Groq: inference customer data is not retained by default, but inputs/outputs may be temporarily retained for reliability troubleshooting or abuse investigations for up to 30 days unless the organization enables Zero Data Retention. Explain this before first use.
 - Do not send long-term memory, stage summaries, vocabulary database, backups, voice samples or speaker embeddings by default.
 - Provider free quotas, model availability and pricing can change. Do not promise perpetual free access.
-- Do not initiate a request that may incur provider charges until the user has explicitly enabled that provider.
+- Initial model candidates (re-verify before release): Gemini gemini-3.8-flash; Groq openai/gpt-oss-20b. Keep model IDs centralized and verify access with a real inference call. Do not use deprecated llama-3.3-70b-versatile.
+- Gemini native REST uses streamGenerateContent with SSE and the x-goog-api-key header. Groq uses POST /openai/v1/chat/completions with Authorization: Bearer. Do not interchange the authentication schemes.
+- Do not initiate a request that may incur provider charges until the user has explicitly enabled that provider and acknowledged the billing risk. Gemini and Groq provider consent flags are independent; fallback must not call a provider whose consent is absent.
 - The router may support a future managed endpoint interface, but managed mode must not be selectable or described as available until a real service is deployed and its authorization, privacy, cost and availability are verified. No server deployment is required from the user for the current BYOK path.
 
 ## Routing policy
