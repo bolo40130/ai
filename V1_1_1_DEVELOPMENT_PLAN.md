@@ -436,3 +436,23 @@ This rule applies across the user's active software projects, not only AI Italia
 
 **Next bounded task**
 - Continue a targeted lifecycle cross-check of TTS auto-load/resume and ASR lease handoff; avoid broad refactoring unless a concrete defect is found. Before the next batch, revisit the handbook checkpoint rule and the frozen release gates.
+
+
+### 2026-12-14 — TTS preparation stops after background transition
+
+**Finding**
+- The lifecycle cross-check found that prepareRuntimeFor(Target.TTS) checked foreground state only after peer-runtime eviction had completed. If the Activity backgrounded while ZONOS3 was waiting for or performing chat/Whisper eviction, the remaining eviction steps could continue unnecessarily.
+- The generic failure callback also cleared the persisted auto-load intent, so treating a background pause as a preparation failure could prevent the promised foreground resume.
+
+**Source fix**
+- Added RuntimeResidencyPolicy.mayContinueTtsPreparation() and check it before every TTS preparation/eviction step.
+- On background cancellation, stop subsequent peer-runtime work, release the MODEL_LOAD lease, preserve the pending auto-load intent, and let the existing foreground resume path retry. A native unload already in progress is still allowed to finish safely.
+
+**Handbook and goal-direction review**
+- Re-read the recurring handbook checkpoint, lifecycle/resource-gate rules and test-reuse policy before this bounded change.
+- This remains a reliability fix to the frozen ZONOS3/Whisper/Qwen runtime rotation. No feature, model, provider, permission, dependency, data-sharing path or billing behavior was added.
+
+**Validation**
+- Source and focused JVM policy test are committed. The new test has not yet been run; the current PR-triggered Cloud AI and Native workflows must be checked against the resulting HEAD.
+- No ROG Phone 7 verification is claimed. Device acceptance remains: background during TTS peer eviction, confirm no next eviction starts, lease is released, pending intent survives, and foreground return retries without duplicate load.
+- Overall 1.1.1 phase remains open.
