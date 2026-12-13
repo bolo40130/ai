@@ -47,11 +47,17 @@ object CloudAiRouterPolicy {
         if (gemini.isEligible(imageAttached)) {
             return CloudTutorRoute(CloudTutorProvider.GEMINI, "Gemini 主模型可用")
         }
-        if (!imageAttached && groq.isEligible()) {
-            val reason = when {
-                gemini.quotaExhausted -> "Gemini 已达到限额，按你的设置切换到 Groq 备用模型"
-                gemini.temporarilyUnavailable -> "Gemini 暂时不可用，按你的设置切换到 Groq 备用模型"
-                else -> "Gemini 未启用或尚未配置，按你的设置使用 Groq 备用模型"
+        // Groq is a failover, not an alternate primary. It may be selected at
+        // request start only when Gemini is already blocked by a provider-reported
+        // quota limit or a recorded temporary outage. A disabled/unconfigured
+        // Gemini must not silently make Groq the first recipient.
+        if (!imageAttached && (gemini.quotaExhausted || gemini.temporarilyUnavailable) &&
+            groq.isEligible()
+        ) {
+            val reason = if (gemini.quotaExhausted) {
+                "Gemini 已达到限额，按你的设置切换到 Groq 备用模型"
+            } else {
+                "Gemini 暂时不可用，按你的设置切换到 Groq 备用模型"
             }
             return CloudTutorRoute(CloudTutorProvider.GROQ, reason)
         }
