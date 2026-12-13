@@ -5216,7 +5216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             max = 100
             this.progress = dashboard.progressPercent.coerceIn(0, 100)
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
             topMargin = dp(11)
         })
@@ -5422,7 +5422,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             max = stages.size
             progress = doneCount
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
         hero.addView(text("$doneCount / ${stages.size} 个教学环节已完成", 11f,
             AppDesignSystem.Colors.accentSoft.toInt(), true).apply { setPadding(0, dp(8), 0, 0) })
@@ -6347,7 +6347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     max = 100
                     progress = course.progressPercent.coerceIn(0, 100)
                     progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
                     setPadding(0, dp(8), 0, dp(4))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9)).apply {
                     topMargin = dp(10)
