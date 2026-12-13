@@ -1,0 +1,67 @@
+package com.personalassistant.ai
+
+/**
+ * Deterministic, local-only provider selection policy for the personal AI tutor.
+ *
+ * This policy does not perform network requests, estimate provider quotas, or enable
+ * providers on the user's behalf. Callers must supply the latest persisted consent,
+ * enablement, configuration, and quota-block state.
+ */
+enum class CloudTutorProvider {
+    GEMINI,
+    GROQ,
+    LOCAL_QWEN
+}
+
+data class RemoteProviderState(
+    val enabled: Boolean,
+    val consentGranted: Boolean,
+    val configured: Boolean,
+    val quotaExhausted: Boolean = false,
+    val temporarilyUnavailable: Boolean = false
+) {
+    fun isEligible(): Boolean =
+        enabled && consentGranted && configured && !quotaExhausted && !temporarilyUnavailable
+}
+
+data class CloudTutorRoute(
+    val provider: CloudTutorProvider?,
+    val reason: String
+)
+
+object CloudAiRouterPolicy {
+    /**
+     * Gemini is the primary provider. Groq is considered only when the user has
+     * independently enabled it and granted its data-processing consent. Local Qwen
+     * is the final fallback and never transmits conversation data.
+     */
+    fun select(
+        gemini: RemoteProviderState,
+        groq: RemoteProviderState,
+        localQwenReady: Boolean
+    ): CloudTutorRoute {
+        if (gemini.isEligible()) {
+            return CloudTutorRoute(CloudTutorProvider.GEMINI, "Gemini 主模型可用")
+        }
+        if (groq.isEligible()) {
+            val reason = when {
+                gemini.quotaExhausted -> "Gemini 已达到限额，按你的设置切换到 Groq 备用模型"
+                gemini.temporarilyUnavailable -> "Gemini 暂时不可用，按你的设置切换到 Groq 备用模型"
+                else -> "Gemini 未启用或尚未配置，按你的设置使用 Groq 备用模型"
+            }
+            return CloudTutorRoute(CloudTutorProvider.GROQ, reason)
+        }
+        if (localQwenReady) {
+            val reason = when {
+                gemini.quotaExhausted || groq.quotaExhausted ->
+                    "云端模型已达到限额或不可用，改用本地 Qwen；不会继续请求已限额的服务"
+                else -> "没有已授权且可用的云端模型，改用本地 Qwen"
+            }
+            return CloudTutorRoute(CloudTutorProvider.LOCAL_QWEN, reason)
+        }
+        return CloudTutorRoute(
+            provider = null,
+            reason = "当前没有已授权且可用的 AI 模型。请检查模型设置，或等待服务额度恢复。"
+        )
+    }
+}
