@@ -3705,7 +3705,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
         if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
-            engineStatus.text = "图片识别目前通过已启用的 DeepSeek 托管教师处理；Gemini 图片直连尚未接入。请启用该教师或移除图片。"
+            engineStatus.text = "请先启用 Gemini 官方 API 或旧版 DeepSeek 托管教师，再发送图片；也可以移除图片后继续文字聊天。"
             refreshCancelButtonState()
             finishVoiceConversationTurn()
             return
