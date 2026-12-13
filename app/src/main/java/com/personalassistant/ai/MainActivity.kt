@@ -4003,6 +4003,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val localFallbackStarted = AtomicBoolean(false)
+        val groqFallbackAttempted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
             if (imageAttached) releaseTutorImage()
@@ -4140,6 +4141,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             val fallbackEnabled = if (cloudProviderCredential != null) cloudProviderSettingsStore.isLocalFallbackEnabled() else cloudAiSettingsStore.shouldFallbackToLocal()
+            val groqBackup = if (
+                cloudProviderCredential?.provider == CloudModelProvider.GEMINI &&
+                !imageAttached && cloudPartial.isBlank() &&
+                cloudProviderSettingsStore.isGroqFallbackEnabled() &&
+                groqFallbackAttempted.compareAndSet(false, true) &&
+                cloudProviderSettingsStore.isEnabled(CloudModelProvider.GROQ)
+            ) runCatching { cloudProviderSettingsStore.load(CloudModelProvider.GROQ) }.getOrNull() else null
+            if (groqBackup != null) {
+                runOnUiThread {
+                    if (!activityDestroyed) engineStatus.text = "Gemini 尚未生成内容，正在按你的授权尝试 Groq 备用服务…"
+                }
+                val backupPrompt = DeepSeekTutorPolicy.build(
+                    userMessage = message,
+                    depth = if (learningModeEnabled) TutorDepth.DEEP else TutorDepth.FAST,
+                    learnerLevel = learningLevel,
+                    focus = learningFocus,
+                    memoryContext = memoryContext,
+                    imageTask = false
+                )
+                cloudProviderClient.stream(
+                    credential = groqBackup,
+                    prompt = backupPrompt,
+                    callbacks = CloudProviderClient.Callbacks(
+                        onChunk = onChunk,
+                        onComplete = onDone,
+                        onError = { onError(IllegalStateException(it)) },
+                        onCancelled = onCancelled,
+                        onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                    )
+                )
+                return@onError
+            }
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
