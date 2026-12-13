@@ -307,6 +307,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
     private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
     private lateinit var deepSeekTutorClient: DeepSeekTutorClient
+    private lateinit var cloudProviderCredentialStore: CloudProviderCredentialStore
+    private lateinit var cloudTutorProviderClient: CloudTutorProviderClient
     private lateinit var deepSeekSettingsStore: DeepSeekTutorSettingsStore
     private lateinit var deepSeekStatus: TextView
     private lateinit var deepSeekModeButton: Button
@@ -518,6 +520,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
+        cloudProviderCredentialStore = CloudProviderCredentialStore(this)
+        cloudTutorProviderClient = CloudTutorProviderClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
         runCatching { deepSeekSettingsStore.load() }
         deepSeekSettingsStore.clearProxyConfiguration()
@@ -3668,37 +3672,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        // Managed tutor discovery owns the endpoint and device session now.
-        // Do not gate requests on the retired, user-entered proxy credential store.
-        val deepSeekEnabled = deepSeekPreferred
-        if (selectedTutorImage != null && !deepSeekEnabled) {
-            closeChatLease(chatLease)
-            engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
-            refreshCancelButtonState()
-            finishVoiceConversationTurn()
-            return
-        }
-        val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
-        val cloudCredentials = if (cloudPreferred) {
-            try {
-                cloudAiSettingsStore.load()
-            } catch (error: Exception) {
+        // New tutor requests use the local Gemini/Groq router; legacy transports are retained but no longer selected.
+        val deepSeekEnabled = false
+        val cloudCredentials: CloudAiCredentials? = null
+        val cloudProviderState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GEMINI) }
+            .getOrElse { error ->
                 closeChatLease(chatLease)
-                engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
+                engineStatus.text = error.message ?: "Gemini 配置读取失败；消息未发送。"
                 refreshCancelButtonState()
                 finishVoiceConversationTurn()
                 return
             }
-        } else null
-        if (cloudPreferred && cloudCredentials == null) {
+        val groqProviderState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }
+            .getOrElse { error ->
+                closeChatLease(chatLease)
+                engineStatus.text = error.message ?: "Groq 配置读取失败；消息未发送。"
+                refreshCancelButtonState()
+                finishVoiceConversationTurn()
+                return
+            }
+        val cloudProviderRoute = CloudAiRouterPolicy.select(
+            gemini = cloudProviderState, groq = groqProviderState,
+            localQwenReady = localEngine.isReady, imageAttached = selectedTutorImage != null
+        ).provider
+        if (selectedTutorImage != null && cloudProviderRoute != CloudTutorProvider.GEMINI) {
             closeChatLease(chatLease)
-            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中完成服务连接。"
+            engineStatus.text = "图片教学需要已启用并授权的 Gemini。图片不会发送给 Groq 或本地文本模型；图片已保留，可在启用 Gemini 后重试。"
             refreshCancelButtonState()
             finishVoiceConversationTurn()
             return
         }
-        if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
+        if (cloudProviderRoute == null && selectedTutorImage == null && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
                 queuedChatMessage = message
@@ -3822,7 +3826,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled || cloudProviderRoute != null) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -3859,7 +3863,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
-                    pendingLessonStage
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
                 )
             },
             onFailure = {
@@ -3880,7 +3884,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, "", replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
-                    pendingLessonStage
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
                 )
             }
         )
@@ -3902,9 +3906,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudCredentials: CloudAiCredentials? = null,
         deepSeekEnabled: Boolean = false,
         deepSeekImage: PreparedTutorImage? = null,
-        pendingLessonStage: Pair<String, ItalianLessonStage>? = null
+        pendingLessonStage: Pair<String, ItalianLessonStage>? = null,
+        cloudProviderRoute: CloudTutorProvider? = null
     ) {
         engineStatus.text = when {
+            cloudProviderRoute == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师正在生成…"
+            cloudProviderRoute == CloudTutorProvider.GROQ -> "Groq 备用教师正在生成…"
             deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
             cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
@@ -3994,7 +4001,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || deepSeekEnabled
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute != null
+        val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
+        val cloudTutorPrompt = if (cloudProviderRoute != null) DeepSeekTutorPolicy.build(
+            userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
+            focus = learningFocus, memoryContext = memoryContext, imageTask = imageAttached
+        ) else null
         val imageAttached = deepSeekImage != null
         if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
@@ -4146,6 +4158,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
                 } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
+                    activeCloudProvider.get() == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师回复完成"
+                    activeCloudProvider.get() == CloudTutorProvider.GROQ -> "Groq 备用模型回复完成"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
@@ -4161,7 +4175,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onError = onError@{ error ->
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            // Only a zero-token text failure may fail over to independently consented Groq.
+            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && cloudPartial.isBlank() &&
+                !imageAttached && !activityDestroyed
+            ) {
+                val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
+                val groqKey = runCatching { cloudProviderCredentialStore.loadApiKey(CloudTutorProvider.GROQ) }.getOrNull()
+                if (groqState?.isEligible() == true && !groqKey.isNullOrBlank() &&
+                    activeCloudProvider.compareAndSet(CloudTutorProvider.GEMINI, CloudTutorProvider.GROQ)
+                ) {
+                    runOnUiThread { if (!activityDestroyed) engineStatus.text = "Gemini 暂不可用，正在按独立授权切换 Groq 备用模型…" }
+                    cloudTutorProviderClient.stream(
+                        provider = CloudTutorProvider.GROQ, apiKey = groqKey,
+                        prompt = cloudTutorPrompt ?: DeepSeekTutorPolicy.build(
+                            userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
+                            focus = learningFocus, memoryContext = memoryContext
+                        ),
+                        callbacks = CloudTutorProviderClient.Callbacks(
+                            onChunk = onChunk, onComplete = onDone,
+                            onError = { failure ->
+                                if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(CloudTutorProvider.GROQ)
+                                onError(IllegalStateException(failure.message))
+                            },
+                            onCancelled = onCancelled,
+                            onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                        )
+                    )
+                    return@onError
+                }
+            }
+            val fallbackEnabled = cloudProviderRoute != null || cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
@@ -4329,19 +4372,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        if (cloudCredentials != null) {
+        if (cloudProviderRoute != null && cloudProviderRoute != CloudTutorProvider.LOCAL_QWEN) {
+            val provider = cloudProviderRoute
+            val apiKey = runCatching { cloudProviderCredentialStore.loadApiKey(provider) }.getOrNull()
+            if (apiKey.isNullOrBlank()) {
+                onError(IllegalStateException("云端 API Key 无法读取，请重新配置。"))
+                return
+            }
+            cloudTutorProviderClient.stream(
+                provider = provider, apiKey = apiKey,
+                prompt = cloudTutorPrompt ?: error("Cloud tutor prompt missing"),
+                image = if (provider == CloudTutorProvider.GEMINI) deepSeekImage else null,
+                callbacks = CloudTutorProviderClient.Callbacks(
+                    onChunk = onChunk,
+                    onComplete = {
+                        cloudProviderCredentialStore.clearQuotaBlockAfterSuccessfulRequest(activeCloudProvider.get() ?: provider)
+                        onDone()
+                    },
+                    onError = { failure ->
+                        if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(provider)
+                        onError(IllegalStateException(failure.message))
+                    },
+                    onCancelled = onCancelled,
+                    onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                )
+            )
+        } else if (cloudCredentials != null) {
             cloudAiSettingsStore.recordCloudRequestStarted(message.length + memoryContext.length)
             refreshCloudAiUsageStatus()
             cloudflareWorkersAiClient.sendStreaming(
-                credentials = cloudCredentials,
-                text = message,
-                memoryContext = memoryContext,
-                learningModeEnabled = learningModeEnabled,
-                learningFocus = learningFocus,
-                onChunk = onChunk,
-                onDone = onDone,
-                onError = onError,
-                onCancelled = onCancelled
+                credentials = cloudCredentials, text = message, memoryContext = memoryContext,
+                learningModeEnabled = learningModeEnabled, learningFocus = learningFocus,
+                onChunk = onChunk, onDone = onDone, onError = onError, onCancelled = onCancelled
             )
         } else if (deepSeekEnabled) {
             val tutorPrompt = DeepSeekTutorPolicy.build(
@@ -4388,7 +4450,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activityDestroyed) return
         val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
             (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating) ||
-            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            (::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating)
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
         val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
@@ -4412,9 +4475,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudflareWorkersAiClient.cancelActive()
         val deepSeekCancelled = ::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.cancelActive()
+        val providerCancelled = ::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating
+        if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled || cloudCancelled || deepSeekCancelled) {
+        if (modelCancelled || cloudCancelled || deepSeekCancelled || providerCancelled) {
             engineStatus.text = when {
+                providerCancelled -> "正在停止 Gemini/Groq 云端请求…"
                 deepSeekCancelled -> "正在停止 DeepSeek 教师请求…"
                 cloudCancelled -> "正在停止联网 AI 请求…"
                 else -> "正在取消本地模型推理并恢复对话会话…"
@@ -11721,6 +11787,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         cloudflareWorkersAiClient.close()
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
+        if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()
