@@ -4120,6 +4120,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread { if (!activityDestroyed) engineStatus.text = "Gemini 暂不可用，正在按独立授权切换 Groq 备用模型…" }
                     cloudTutorProviderClient.stream(
                         provider = CloudTutorProvider.GROQ, apiKey = groqKey,
+                        cancelPrevious = false,
                         prompt = cloudTutorPrompt ?: DeepSeekTutorPolicy.build(
                             userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
                             focus = learningFocus, memoryContext = memoryContext
