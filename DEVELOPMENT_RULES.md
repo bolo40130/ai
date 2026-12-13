@@ -98,3 +98,12 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Keep the chat composer above the IME; use the approved blue centered send action and compact line-icon copy/read actions.
 - Keep touch targets at least 44dp (prefer 48dp for primary actions), provide content descriptions for icon-only controls, and check font scaling/scrolling on the target device.
 - Record actual screenshots and tested paths. A static mockup, a successful compile or a shared token migration is not visual acceptance.
+
+
+## 8. Provider-specific privacy and billing consent
+
+- Treat Gemini and Groq as independent consent boundaries. A router failover is still a new provider disclosure and must not run without that provider's explicit enablement.
+- Gemini Free-tier prompts may be used to improve Google products; disclose this and obtain separate consent before sending. Paid-tier prompts are not used for product improvement according to current provider pricing terms, but require a separate billing acknowledgement.
+- Groq inference is not retained by default, but reliability/abuse monitoring may temporarily retain customer inputs/outputs for up to 30 days unless Zero Data Retention is enabled. Disclose this before first use.
+- Never describe Groq as unconditionally free. Keep Free and Developer tier distinctions visible and never automatically upgrade an account or initiate paid use.
+- Keep provider model IDs centralized and verify the selected model with a live inference test. Recheck official endpoints, authentication and deprecation status before a release.
