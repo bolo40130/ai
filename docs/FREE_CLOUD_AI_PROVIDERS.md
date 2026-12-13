@@ -12,9 +12,9 @@
 
 | Provider | API family | Default model in settings |
 |---|---|---|
-| Google Gemini | Gemini generateContent / streamGenerateContent | gemini-2.5-flash |
+| Google Gemini | Gemini generateContent / streamGenerateContent | gemini-3.8-flash |
 | Groq | OpenAI-compatible chat completions | openai/gpt-oss-120b |
-| DeepSeek | OpenAI-compatible chat completions | deepseek-chat |
+| DeepSeek | OpenAI-compatible chat completions | deepseek-flash |
 
 Provider model availability and free quotas can change. The app must not describe a provider as free, connected, or available until a live test succeeds and current provider terms are checked.
 
