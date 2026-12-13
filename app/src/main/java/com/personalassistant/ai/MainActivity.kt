@@ -3702,9 +3702,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
         // Keep the existing managed DeepSeek image tutor; direct BYOK providers handle text in this build.
-        val deepSeekEnabled = selectedTutorImage != null && deepSeekPreferred ||
-            (cloudProviderCredential == null && deepSeekPreferred)
-        if (selectedTutorImage != null && !deepSeekEnabled) {
+        val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
+        if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
             engineStatus.text = "图片识别目前通过已启用的 DeepSeek 托管教师处理；Gemini 图片直连尚未接入。请启用该教师或移除图片。"
             refreshCancelButtonState()
