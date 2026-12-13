@@ -1141,6 +1141,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(deepSeekDepthButton)
 
+        // New BYOK settings are isolated from the retired managed/legacy provider UI.
+        toolsContent.addView(TextView(this).apply {
+            text = "个人云端模型"
+            textSize = 16f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(14), dp(14), dp(14), dp(6))
+        })
+        toolsContent.addView(TextView(this).apply {
+            text = "Gemini 主力 · Groq 备用 · 本地 Qwen 兜底。分别配置 API Key、数据授权和免费方案确认。当前设置页已支持加密保存与真实连接测试；聊天自动路由正在接入，尚未启用。"
+            textSize = 12.5f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            setPadding(dp(14), 0, dp(14), dp(6))
+        })
+        toolsContent.addView(Button(this).apply {
+            text = "管理 Gemini / Groq 设置"
+            contentDescription = "打开 Gemini 和 Groq API 密钥、隐私授权、免费方案确认和连接测试"
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, CloudProviderSettingsActivity::class.java))
+            }
+        })
+
         val asrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
