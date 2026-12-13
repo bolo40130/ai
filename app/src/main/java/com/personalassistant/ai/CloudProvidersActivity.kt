@@ -76,31 +76,30 @@ class CloudProvidersActivity : Activity() {
                 setOnCheckedChangeListener { _, checked -> store.setLocalFallbackEnabled(checked) }
             }
             addView(fallback)
-            lateinit var groqFallback: CheckBox
-            groqFallback = CheckBox(this@CloudProvidersActivity).apply {
+            val groqFallback = CheckBox(this@CloudProvidersActivity).apply {
                 text = "Gemini 无响应时，允许自动将本次请求转发给 Groq（默认关闭）"
                 isChecked = store.isGroqFallbackEnabled()
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                setOnCheckedChangeListener { _, checked ->
-                    if (!checked) {
-                        store.setGroqFallbackEnabled(false)
-                    } else {
-                        AlertDialog.Builder(this@CloudProvidersActivity)
-                            .setTitle("允许备用服务接收请求？")
-                            .setMessage("只有 Gemini 在尚未返回任何回答内容时失败，应用才会把同一条消息和必要的近期上下文发送给 Groq。图片不会转发给 Groq。Groq 可能收费或受额度限制；不同服务商的数据处理政策不同。是否允许？")
-                            .setNegativeButton("不允许") { _, _ ->
-                                groqFallback.isChecked = false
-                                store.setGroqFallbackEnabled(false)
-                            }
-                            .setPositiveButton("我已了解，允许") { _, _ ->
-                                store.setGroqFallbackEnabled(true)
-                            }
-                            .setOnCancelListener {
-                                groqFallback.isChecked = false
-                                store.setGroqFallbackEnabled(false)
-                            }
-                            .show()
-                    }
+            }
+            groqFallback.setOnCheckedChangeListener { _, checked ->
+                if (!checked) {
+                    store.setGroqFallbackEnabled(false)
+                } else {
+                    AlertDialog.Builder(this@CloudProvidersActivity)
+                        .setTitle("允许备用服务接收请求？")
+                        .setMessage("只有 Gemini 在尚未返回任何回答内容时失败，应用才会把同一条消息和必要的近期上下文发送给 Groq。图片不会转发给 Groq。Groq 可能收费或受额度限制；不同服务商的数据处理政策不同。是否允许？")
+                        .setNegativeButton("不允许") { _, _ ->
+                            groqFallback.isChecked = false
+                            store.setGroqFallbackEnabled(false)
+                        }
+                        .setPositiveButton("我已了解，允许") { _, _ ->
+                            store.setGroqFallbackEnabled(true)
+                        }
+                        .setOnCancelListener {
+                            groqFallback.isChecked = false
+                            store.setGroqFallbackEnabled(false)
+                        }
+                        .show()
                 }
             }
             addView(groqFallback)
