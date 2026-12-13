@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -46,6 +47,7 @@ class CloudProviderClient {
     fun stream(
         credential: CloudProviderCredential,
         prompt: TutorPrompt,
+        image: PreparedTutorImage? = null,
         callbacks: Callbacks
     ): RequestHandle {
         active?.cancel()
@@ -61,7 +63,7 @@ class CloudProviderClient {
                 try {
                     if (cancelled.get()) return@execute
                     val endpoint = endpointFor(credential)
-                    val request = requestFor(credential, prompt)
+                    val request = requestFor(credential, prompt, image)
                     val conn = URL(endpoint).openConnection() as HttpURLConnection
                     connection = conn
                     handle.attach(conn)
@@ -180,22 +182,40 @@ class CloudProviderClient {
         }
     }
 
-    private fun requestFor(credential: CloudProviderCredential, prompt: TutorPrompt): JSONObject =
+    private fun requestFor(
+        credential: CloudProviderCredential,
+        prompt: TutorPrompt,
+        image: PreparedTutorImage?
+    ): JSONObject =
         when (credential.provider) {
-            CloudModelProvider.GEMINI -> JSONObject()
-                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt.system))))
-                .put("contents", JSONArray().put(JSONObject()
-                    .put("role", "user")
-                    .put("parts", JSONArray().put(JSONObject().put("text", prompt.user)))))
-                .put("generationConfig", JSONObject().put("temperature", 0.4).put("maxOutputTokens", 4096))
-            CloudModelProvider.GROQ, CloudModelProvider.DEEPSEEK -> JSONObject()
-                .put("model", credential.model)
-                .put("stream", true)
-                .put("temperature", 0.4)
-                .put("max_tokens", 4096)
-                .put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", prompt.system))
-                    .put(JSONObject().put("role", "user").put("content", prompt.user)))
+            CloudModelProvider.GEMINI -> {
+                if (image != null) {
+                    require(image.mediaType == "image/jpeg" && image.bytes.isNotEmpty() &&
+                        image.bytes.size <= TutorImagePreprocessor.MAX_UPLOAD_BYTES
+                    ) { "图片格式或大小不符合上传要求，请重新选择。" }
+                }
+                val parts = JSONArray().put(JSONObject().put("text", prompt.user))
+                if (image != null) {
+                    parts.put(JSONObject().put("inlineData", JSONObject()
+                        .put("mimeType", image.mediaType)
+                        .put("data", Base64.getEncoder().encodeToString(image.bytes))))
+                }
+                JSONObject()
+                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt.system))))
+                    .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                    .put("generationConfig", JSONObject().put("temperature", 0.4).put("maxOutputTokens", 4096))
+            }
+            CloudModelProvider.GROQ, CloudModelProvider.DEEPSEEK -> {
+                require(image == null) { "当前 Groq 和 DeepSeek 文本模型不支持本次图片直传；请切换 Gemini 或移除图片。" }
+                JSONObject()
+                    .put("model", credential.model)
+                    .put("stream", true)
+                    .put("temperature", 0.4)
+                    .put("max_tokens", 4096)
+                    .put("messages", JSONArray()
+                        .put(JSONObject().put("role", "system").put("content", prompt.system))
+                        .put(JSONObject().put("role", "user").put("content", prompt.user)))
+            }
         }
 
     private fun geminiText(json: JSONObject): String {
