@@ -27,7 +27,7 @@ All tutor-facing features call a provider-neutral interface exposed by the app's
 - Provider free quotas, model availability and pricing can change. Do not promise perpetual free access.
 - Initial model candidates (re-verify before release): Gemini gemini-3.8-flash; Groq openai/gpt-oss-20b. Keep model IDs centralized and verify access with a real inference call. Do not use deprecated llama-3.3-70b-versatile.
 - Gemini native REST uses streamGenerateContent with SSE and the x-goog-api-key header. Groq uses POST /openai/v1/chat/completions with Authorization: Bearer. Do not interchange the authentication schemes.
-- Do not initiate a request that may incur provider charges until the user has explicitly enabled that provider and acknowledged the billing risk. Gemini and Groq provider consent flags are independent; fallback must not call a provider whose consent is absent.
+- Do not initiate a request until the user has independently enabled that provider, accepted its data-processing notice and explicitly confirmed that the account is on the provider's free tier. The app cannot inspect the user's billing tier, so it must say this is a user confirmation, not a verified billing guarantee. If the user cannot confirm the free tier, keep that provider disabled. Never enable a paid tier or paid billing in this release. Gemini and Groq consent/free-tier confirmations are independent; fallback must not call a provider whose consent is absent.
 - The router may support a future managed endpoint interface, but managed mode must not be selectable or described as available until a real service is deployed and its authorization, privacy, cost and availability are verified. No server deployment is required from the user for the current BYOK path.
 
 ## Routing policy
@@ -65,7 +65,7 @@ The current 1.1 code contains Cloudflare Workers AI settings/client code and a m
 
 ## Security and test requirements
 
-- Unit-test encryption/decryption, wrong-key/decryption failure, replace/delete, preference migration and no-secret serialization.
+- Unit-test encryption/decryption, wrong-key/decryption failure, replace/delete, independent provider enablement, independent privacy consent, explicit free-tier confirmation and no-secret serialization.
 - Fake-transport tests cover JSON/SSE parsing, chunk boundaries, malformed payloads, status mapping, timeouts, cancellation, redirects disabled, bounded response sizes and no secret leakage.
 - Router tests cover Gemini success, Gemini→Groq, Gemini→Groq→Qwen, cloud disabled, offline, cancellation, quota, invalid key, provider timeout and partial-stream behavior.
 - Real-provider smoke tests use user-supplied keys only after explicit consent; never send test prompts to providers in CI.
