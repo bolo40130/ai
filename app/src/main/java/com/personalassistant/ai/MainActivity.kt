@@ -3855,7 +3855,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || cloudProviderCredential != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val remoteRequest = cloudCredentials != null || cloudProviderCredential != null || deepSeekEnabled
+                val shareLongTermMemory = if (cloudProviderCredential != null) {
+                    cloudProviderSettingsStore.shouldShareMemory()
+                } else cloudAiSettingsStore.shouldShareMemory()
+                val memoryContext = if (remoteRequest && !shareLongTermMemory) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
