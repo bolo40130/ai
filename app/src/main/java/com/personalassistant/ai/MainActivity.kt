@@ -4567,22 +4567,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tag = messageGroupTag
                 setPadding(dp(7), 0, 0, dp(5))
             }
-            fun action(label: String, description: String, callback: () -> Unit) =
-                TextView(this).apply {
-                    text = label
+            fun action(iconRes: Int, description: String, callback: () -> Unit) =
+                android.widget.ImageButton(this).apply {
                     contentDescription = description
-                    textSize = 11f
-                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                    setPadding(dp(7), dp(4), dp(10), dp(4))
-                    minHeight = dp(30)
-                    gravity = Gravity.CENTER_VERTICAL
+                    setImageResource(iconRes)
+                    imageTintList = android.content.res.ColorStateList.valueOf(
+                        AppDesignSystem.Colors.textSecondary.toInt()
+                    )
+                    scaleType = ImageView.ScaleType.CENTER
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+                    stateListAnimator = null
+                    elevation = 0f
+                    isFocusable = true
                     setOnClickListener { callback() }
                 }
-            actions.addView(action("复制", "复制 AI 回复") { copyMessage() })
-            actions.addView(action("朗读", "朗读 AI 回复") {
+            actions.addView(action(R.drawable.ic_copy_outline, "复制 AI 回复") { copyMessage() },
+                LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(4) })
+            actions.addView(action(R.drawable.ic_volume_up_outline, "朗读 AI 回复") {
                 val reply = bubble.text?.toString().orEmpty()
                 if (reply.isNotBlank()) speakText(reply)
-            })
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
             conversation.addView(actions, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
