@@ -61,6 +61,7 @@ class CloudTutorProviderClient(
         apiKey: String,
         prompt: TutorPrompt,
         image: PreparedTutorImage? = null,
+        cancelPrevious: Boolean = true,
         callbacks: Callbacks
     ): RequestHandle {
         require(provider != CloudTutorProvider.LOCAL_QWEN)
@@ -68,7 +69,10 @@ class CloudTutorProviderClient(
         require(image == null || provider == CloudTutorProvider.GEMINI) {
             "图片请求仅发送给已启用的 Gemini；Groq 备用服务不会收到图片。"
         }
-        active?.cancel()
+        // Failover may enqueue a replacement from the current request's onError
+        // callback. In that case the old request is already terminal and must not
+        // receive a synthetic user-cancel callback.
+        if (cancelPrevious) active?.cancel()
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
         active = handle
