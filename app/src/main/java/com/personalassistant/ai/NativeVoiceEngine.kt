@@ -23,7 +23,7 @@ object NativeVoiceEngine {
             System.loadLibrary("personal_ai_voice")
             loadError = null
             true
-        } catch (error: UnsatisfiedLinkError) {
+        } catch (error: LinkageError) {
             loadError = error.message ?: "Native voice library is unavailable"
             false
         } catch (error: SecurityException) {
@@ -32,7 +32,16 @@ object NativeVoiceEngine {
         }
     }
 
-    fun errorMessage(): String = loadError ?: "Native voice library is unavailable"
+    fun errorMessage(): String {
+        val detail = loadError ?: return "原生语音库不可用"
+        // Android's dlopen error can include a long private /data/app path.
+        // Prefer the actionable missing dependency or ABI reason in the UI.
+        val missingDependency = Regex("""library "([^"]+)" not found""")
+            .find(detail)?.groupValues?.getOrNull(1)
+        if (missingDependency != null) return "缺少原生动态依赖：$missingDependency"
+        val compact = detail.substringBefore(" in namespace")
+        return if (compact.length > 240) compact.take(240) + "…" else compact
+    }
 
     @JvmStatic external fun nativeLoadSpeakerEncoder(modelPath: String): Boolean
     /** Release the MECT-B2 encoder after extracting a profile embedding. */
