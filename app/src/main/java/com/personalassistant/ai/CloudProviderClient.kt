@@ -96,7 +96,7 @@ class CloudProviderClient {
                         throw IllegalStateException(localizeProviderError(status, detail))
                     }
                     val type = conn.contentType.orEmpty()
-                    require(type.contains("text/event-stream", true) || credential.provider == CloudModelProvider.GEMINI) {
+                    require(type.contains("text/event-stream", true)) {
                         "云端服务返回了无法识别的数据格式，请检查模型名称或稍后重试。"
                     }
                     BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
