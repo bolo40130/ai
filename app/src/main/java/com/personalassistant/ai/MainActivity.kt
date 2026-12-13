@@ -11491,6 +11491,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * a quick return to the foreground cancels a still-queued eviction.
      */
     private fun scheduleBackgroundTtsEviction() {
+        if (!nativeTtsReady) return
         pendingBackgroundTtsEvictionRequest?.cancel()
         pendingBackgroundTtsEvictionRequest = AppWorkGate.request(
             task = AppWorkGate.Task.EXCLUSIVE,
@@ -11517,11 +11518,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }.getOrDefault(false)
                             if (unloaded) nativeTtsReady = false
                             mainHandler.post {
-                                if (!activityDestroyed && !asrActivityForeground &&
-                                    ::ttsModelButton.isInitialized && unloaded
-                                ) {
+                                if (!activityDestroyed && ::ttsModelButton.isInitialized && unloaded) {
+                                    // The user may have resumed while native unload was already in flight.
+                                    // Keep the visible button in sync even if the Activity is foreground again.
                                     ttsModelButton.isEnabled = true
                                     ttsModelButton.text = "检查并加载本地语音模型"
+                                    if (asrActivityForeground) {
+                                        engineStatus.text = "ZONOS3 已释放；需要朗读时可重新加载本地语音模型。"
+                                    }
                                 }
                                 lease.close()
                             }
