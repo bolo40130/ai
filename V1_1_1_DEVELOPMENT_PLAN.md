@@ -456,3 +456,24 @@ This rule applies across the user's active software projects, not only AI Italia
 - Source and focused JVM policy test are committed. The new test has not yet been run; the current PR-triggered Cloud AI and Native workflows must be checked against the resulting HEAD.
 - No ROG Phone 7 verification is claimed. Device acceptance remains: background during TTS peer eviction, confirm no next eviction starts, lease is released, pending intent survives, and foreground return retries without duplicate load.
 - Overall 1.1.1 phase remains open.
+
+
+### 2026-12-14 — Latest lifecycle checkpoint CI and APK artifacts
+
+**Source revision**
+- Branch: `feat/v1.1.1-gemini-groq-router`
+- Exact HEAD: `abaf0d2f6d7759ae92366d76ef095fbe807e4431`
+- PR #138 remains open and Draft; target remains `integration/v1.1-final`.
+
+**CI evidence for this exact HEAD**
+- Cloud AI PR validation run `49176826796`: success. `testDebugUnitTest`, standard Debug APK build, Android test APK build and artifact publication all succeeded.
+- Native voice/TTS run `49176826794`: success. Native input preparation, ARM64 native-enabled Debug APK build, APK metadata/native-library architecture/SHA256 verification and artifact publication all succeeded.
+- Standard APK artifact: `italian-ai-v1.1-debug-apks`, artifact ID `16702532886`, size 102,469,358 bytes, expires 2026-12-27T23:14Z (see workflow artifact record for exact expiry).
+- Native-enabled ARM64 APK artifact: `personal-ai-native-tts-debug-apk`, artifact ID `16701939780`, size 44,097,805 bytes, expires 2027-01-12T23:14Z.
+- Workflow evidence: https://github.com/bolo40130/ai/actions/runs/49176826796 and https://github.com/bolo40130/ai/actions/runs/49176826794.
+
+**Goal-direction and evidence boundary**
+- This closes the CI/build checkpoint for the current source HEAD; it does not close the 1.1.1 delivery phase or integration review.
+- No provider real-inference smoke test using user credentials, ROG Phone 7 runtime/JNI/ASR/TTS playback acceptance, or end-to-end UI acceptance is claimed.
+- Reuse these exact successful CI results while source/build inputs remain unchanged. Do not trigger duplicate builds merely to re-confirm the same revision. If integration changes relevant inputs, run the single planned integration validation checkpoint.
+- Continue with targeted source review and device acceptance planning; preserve frozen 1.1.1 scope and the handbook's phase-closeout/goal-direction review rules.
