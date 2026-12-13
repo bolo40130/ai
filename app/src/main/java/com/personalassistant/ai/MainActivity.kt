@@ -1099,8 +1099,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             addView(Button(this@MainActivity).apply {
                 text = "管理云端 AI / API Key"
-                isAllCaps = false
                 setOnClickListener { startActivity(Intent(this@MainActivity, CloudProvidersActivity::class.java)) }
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             })
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1110,7 +1110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
 
         toolsContent.addView(TextView(this).apply {
-            text = "AI 意大利语教师 · DeepSeek"
+            text = "旧版托管 DeepSeek · 兼容入口"
             textSize = 16f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -1118,12 +1118,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         deepSeekStatus = TextView(this).apply {
             textSize = 13f
-            text = "DeepSeek 使用项目托管的云端服务，无需填写 API Key。首次使用前可检查服务清单和设备授权状态。"
+            text = "这是旧版托管兼容入口，不是个人官方 API。个人 DeepSeek API 请在上方“云端 AI 服务”中配置；旧托管服务可能不可用。"
         }
         toolsContent.addView(deepSeekStatus)
         toolsContent.addView(Button(this).apply {
-            text = "检查云端连接"
-            contentDescription = "检查 DeepSeek 托管服务是否已启用，并验证本机授权"
+            text = "检查旧版托管连接"
+            contentDescription = "检查旧版 DeepSeek 托管服务是否已启用，并验证本机授权"
             setOnClickListener {
                 isEnabled = false
                 deepSeekStatus.text = "正在验证签名服务配置和本机授权…"
@@ -1150,17 +1150,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
         deepSeekModeButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已选择" else "启用 DeepSeek 意大利语教师"
+            text = if (deepSeekSettingsStore.isPreferred()) "旧版托管教师：已选择" else "启用旧版托管教师"
             setOnClickListener {
                 if (deepSeekSettingsStore.isPreferred()) {
                     deepSeekSettingsStore.setPreferred(false)
-                    text = "启用 DeepSeek 意大利语教师"
+                    text = "启用旧版托管教师"
                     deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前本地模式。"
                 } else {
                     deepSeekSettingsStore.setPreferred(true)
                     cloudAiSettingsStore.setCloudPreferred(false)
                     cloudModeButton.text = "聊天模式：本地备用"
-                    text = "DeepSeek 教师：已选择（待连接验证）"
+                    text = "旧版托管教师：已选择（待连接验证）"
                     deepSeekStatus.text = "已选择 DeepSeek 云端回答，但尚未验证连接。请先点击“检查云端连接”。"
                 }
             }
@@ -3701,7 +3701,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        // Keep the existing managed DeepSeek image tutor; direct BYOK providers handle text in this build.
+        // Gemini BYOK supports image input; the legacy managed DeepSeek route remains as a compatibility option.
         val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
         if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
