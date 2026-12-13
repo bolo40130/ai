@@ -10822,10 +10822,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
             }
         }
+        // Keep the "real-time" device snapshot current while this panel is visible,
+        // without leaving a periodic callback alive after the dialog is dismissed.
+        val snapshotRefresh = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing || activityDestroyed) return
+                renderSnapshot()
+                mainHandler.postDelayed(this, 3_000L)
+            }
+        }
         dialog.setOnDismissListener {
+            mainHandler.removeCallbacks(snapshotRefresh)
             if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         }
         dialog.show()
+        mainHandler.postDelayed(snapshotRefresh, 3_000L)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(284)),
             (resources.displayMetrics.heightPixels * 0.86f).toInt()
