@@ -9,12 +9,19 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Build the exact upstream runtime as a subdirectory. The app links to its real
-# speaker-encoder implementation; no mock encoder or placeholder inference is used.
+# Android devices must not depend on a separately packaged OpenMP runtime.
+# The previous APK linked libggml-base.so/libggml-cpu.so against libomp.so,
+# but did not ship libomp.so; System.loadLibrary("personal_ai_voice") therefore
+# failed even though the JNI library itself was present. Keep the CPU backend
+# deterministic and self-contained by disabling OpenMP for this ARM64 build.
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+
+# Build the exact upstream runtime as a subdirectory. The app links to its real
+# speaker-encoder implementation; no mock encoder or placeholder inference is used.
 add_subdirectory("${ZONOS3_GGML_DIR}" zonos3-upstream)
 
 add_library(personal_ai_voice SHARED native_voice_jni.cpp native_tts_jni.cpp)

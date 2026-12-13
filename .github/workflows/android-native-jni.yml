@@ -10,10 +10,11 @@ on:
       - .github/scripts/verify-apk-metadata.sh
       - app/src/main/AndroidManifest.xml
       - app/src/main/java/**
+      - app/src/main/cpp/**
       - app/src/main/res/**
   # Reserve ARM64 native builds for explicit validation or the approved final release.
   pull_request:
-    types: [closed]
+    types: [opened, synchronize, reopened, closed]
   # Run the final ARM64 voice APK gate manually against the frozen integration branch.
   workflow_dispatch:
 
@@ -30,7 +31,7 @@ jobs:
     concurrency:
       group: native-prepare-${{ github.ref }}
       cancel-in-progress: false
-    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready')) ) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip-native]'))
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && ((github.event.pull_request.base.ref == 'integration/v1.1-final' && github.event.action != 'closed') || (github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))))) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip-native]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -218,7 +219,22 @@ jobs:
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
           native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
           unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
-          "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$NDK_BIN/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          # Validate the full packaged native dependency set, not just the top-level
+          # JNI .so. A transitive libomp.so dependency previously made loadLibrary fail.
+          native_dir="$RUNNER_TEMP/apk-native-libs"
+          mkdir -p "$native_dir"
+          unzip -q "$apk" 'lib/arm64-v8a/*.so' -d "$native_dir"
+          while IFS= read -r library; do
+            if "$NDK_BIN/llvm-readelf" -d "$library" | grep -q 'Shared library: \\[libomp.so\\]'; then
+              echo "Unexpected OpenMP runtime dependency in $(basename "$library")"
+              exit 1
+            fi
+          done < <(find "$native_dir/lib/arm64-v8a" -type f -name '*.so')
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder'
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding'
+          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech'
           sha256sum "$apk" | tee "$apk.sha256"
 
       - name: Upload native-enabled debug APK and checksum
