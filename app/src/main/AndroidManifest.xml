@@ -17,6 +17,7 @@
         android:label="Personal AI"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <activity android:name=".CloudProvidersActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
