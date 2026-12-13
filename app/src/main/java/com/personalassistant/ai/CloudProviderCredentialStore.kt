@@ -105,6 +105,7 @@ class CloudProviderCredentialStore(context: Context) {
             consentGranted = hasDataConsent(provider),
             configured = configured,
             freeTierOnlyConfirmed = isFreeTierOnlyConfirmed(provider),
+            imageCapable = provider == CloudTutorProvider.GEMINI,
             quotaExhausted = isQuotaExhausted(provider)
         )
     }
