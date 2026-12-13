@@ -42,7 +42,7 @@ class CloudProvidersActivity : Activity() {
             typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
         })
         root.addView(TextView(this).apply {
-            text = "Gemini 主力 · Groq 备用。API Key 只保存在本机加密空间；云端请求会把必要教学内容发送给所选服务商。"
+            text = "Gemini 主力 · Groq 备用。Gemini 可用时优先使用；若未启用 Gemini，已单独启用的 Groq 也可独立使用。API Key 只保存在本机加密空间。"
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.textSecondary)
             setPadding(0, dp(5), 0, dp(12))
@@ -144,7 +144,7 @@ class CloudProvidersActivity : Activity() {
             }
             addView(shareMemory)
             addView(TextView(this@CloudProvidersActivity).apply {
-                text = "关闭时只发送当前对话所需的近期上下文；开启后才会附带长期记忆。Gemini 是主力，Groq 可作为备用；只有你明确允许时才会把未开始生成的请求转发给 Groq。没有可用云端服务时使用本地模型。"
+                text = "关闭时只发送当前对话所需的近期上下文；开启后才会附带长期记忆。Gemini 是主力。若 Gemini 已启用，只有你明确允许且它尚未输出内容时，才会将文本请求转发给 Groq；若 Gemini 未启用，单独启用的 Groq 可直接提供云端回答。没有可用云端服务时使用本地模型。"
                 textSize = 12f
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(4), 0, 0)
@@ -204,7 +204,7 @@ class CloudProvidersActivity : Activity() {
         card.addView(TextView(this).apply {
             text = when (provider) {
                 CloudModelProvider.GEMINI -> "适合复杂讲解与综合教学"
-                CloudModelProvider.GROQ -> "适合快速问答与翻译"
+                CloudModelProvider.GROQ -> "Gemini 故障时备用；也可在未启用 Gemini 时单独使用"
                 else -> "兼容接口暂不在此页面开放"
             }
             textSize = 12f
