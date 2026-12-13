@@ -3080,11 +3080,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onFailure = { reason ->
                 nativeTtsLoadInProgress = false
-                if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
-                loadLease.close()
-                ttsModelButton.isEnabled = true
-                ttsModelButton.text = "重新加载本地语音模型"
                 if (!activityDestroyed) {
+                    // A background lifecycle stop is a pause, not a user cancellation.
+                    voicePrefs.edit().putBoolean("tts_auto_load_pending", !asrActivityForeground).apply()
+                }
+                loadLease.close()
+                if (!activityDestroyed && asrActivityForeground) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新加载本地语音模型"
                     engineStatus.text = "加载语音模型前无法释放聊天模型：" + reason
                 }
             }
