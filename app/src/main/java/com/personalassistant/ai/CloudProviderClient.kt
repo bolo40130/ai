@@ -53,7 +53,9 @@ class CloudProviderClient {
         callbacks: Callbacks,
         retryAttempt: Int = 0
     ): RequestHandle {
-        active?.cancel()
+        // A scheduled retry replaces the active handle without cancelling the
+        // previous attempt (which has already failed and is leaving this worker).
+        if (retryAttempt == 0) active?.cancel()
         val cancelled = AtomicBoolean(false)
         val handle = RequestHandle(cancelled, null)
         active = handle
