@@ -4003,11 +4003,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val cloudUsageRecorded = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute != null
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
+        val imageAttached = deepSeekImage != null
         val cloudTutorPrompt = if (cloudProviderRoute != null) DeepSeekTutorPolicy.build(
             userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
             focus = learningFocus, memoryContext = memoryContext, imageTask = imageAttached
         ) else null
-        val imageAttached = deepSeekImage != null
         if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
             deepSeekImage?.clear()
