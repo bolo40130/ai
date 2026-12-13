@@ -3549,6 +3549,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (tutorOcrRequestImage === selectedTutorImage) {
                     tutorOcrRequestImage = null
                     tutorOcrInProgress = false
+                    tutorOcrSendPending = false
                     tutorOcrImage = selectedTutorImage
                     tutorOcrText = ""
                     engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
