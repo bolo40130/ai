@@ -160,3 +160,33 @@
 - Gemini 与 Groq 的模型 ID、限额和定价可能变化。模型 ID 应集中管理，不散落硬编码；真实连接测试必须执行一次最小推理。
 - Gemini 免费层内容可能用于改进 Google 产品；Groq 默认不保留推理数据，但可靠性/滥用调查可能临时留存。设置页必须逐供应商解释并取得同意。
 - Groq Developer tier 需要付费方式并按用量计费；免费层限额与开发者层限额不同。应用不得自动升级账户、开启付费层或假定免费层永久免费。
+
+
+## 9. Execution log
+
+### 2026-12-13 — baseline audit and specification synchronization
+
+**Completed**
+- Confirmed integration baseline c374530dc2fe503b21210369b152a070d8294643 and created the isolated 1.1.1 branch from that exact commit.
+- Reviewed the real MainActivity implementation, AppDesignSystem, Cloudflare credential/client code, managed DeepSeek client/policy, and current product/acceptance documents.
+- Confirmed the source is still on the legacy route: the Tools screen exposes DeepSeek controls; Cloudflare controls are hidden; the chat dispatcher selects managed DeepSeek or Cloudflare before local inference; image requests are currently gated to the DeepSeek route. These are implementation facts to migrate, not already-fixed behavior.
+- Added this 1.1.1 plan and the shared UI design specification.
+- Replaced the legacy Cloudflare architecture document with the local-router/Gemini/Groq/Qwen target.
+- Synchronized DEVELOPMENT_RULES.md, docs/PROJECT_V1_1_SCOPE.md and FINAL_AUDIT_CHECKLIST.md.
+- Added provider-specific privacy and billing consent gates after reviewing the current official Gemini and Groq documentation.
+
+**Latest documentation commit:** dcccc863672ed47b1bf6e340ecc3aa28ade88330
+
+**Not yet completed**
+- No Gemini or Groq provider code has been added or connected to chat.
+- No local router has been implemented in application source.
+- No AI settings UI migration or app-wide visual screen changes have been implemented yet.
+- No application source code was changed in this documentation batch.
+- No build, unit test, instrumentation test or device test was run for this documentation-only batch. Previous passing APK workflows remain evidence only for their own recorded source commit.
+
+**Next implementation batch**
+1. Add encrypted Gemini/Groq provider settings and independent consent state.
+2. Implement provider-neutral streaming clients and local router with bounded failover.
+3. Replace the active DeepSeek/Cloudflare chat dispatch and remove the legacy consumer controls.
+4. Add router/provider unit and fake-transport regression tests before the next integration build.
+5. Apply the approved UI design to the real AI settings screen, then continue by screen family.
