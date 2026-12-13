@@ -19,8 +19,7 @@ class CloudAiRouter(context: Context, private val settings: CloudProviderSetting
         val order = listOf(CloudModelProvider.GEMINI, CloudModelProvider.GROQ)
             .filter { !imageAttached || it == CloudModelProvider.GEMINI }
         val primaryProvider = order.firstOrNull { provider ->
-            settings.isEnabled(provider) &&
-                runCatching { settings.load(provider) != null }.getOrDefault(false)
+            settings.isEnabled(provider) && settings.load(provider) != null
         } ?: return null
         val primary = settings.load(primaryProvider) ?: return null
         val backup = if (
