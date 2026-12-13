@@ -1,30 +1,48 @@
 # UI Design System — AI Italian Learning App 1.1.1
 
-## 1. Design intent
+## 1. Design decision
 
-Use the previously approved AI settings-page concept as the visual reference for the whole application: calm, soft, modern, compact and easy to understand. The interface should feel like a polished daily learning app, not a technical control panel.
+**The app-wide visual direction is now light blue / pale blue.** This supersedes the former green and warm-green palette. Do not retain green as the brand accent, selected navigation color, hero gradient or primary action color. The approved soft chat mockup is the leading visual reference: calm, airy, rounded, modern and friendly.
 
-The existing AppDesignSystem.kt is the starting point, not proof that all screens already conform. Apply the system to actual screens and preserve their working behavior.
+The existing AppDesignSystem.kt is the shared source of color, spacing, typography and shape tokens. Actual screens must use the tokens; a token change alone is not visual completion.
 
-## 2. Visual language
+## 2. Color language
 
-- Canvas: soft warm green-white background (existing token near #F4F7F4).
-- Main surfaces: white cards with subtle borders; muted pale-green surfaces for secondary grouping.
-- Primary accent: deep natural green for learning actions and selected navigation.
-- Chat send action: clear blue accent, centered icon, visually distinct from secondary actions.
-- Status colors: restrained success green, warning amber and error red; never use status color as decoration.
-- Typography: clear Chinese-first hierarchy; page title, section title, body, helper text and metadata should have consistent sizes and weights.
-- Shape: rounded cards around 20–24dp, controls around 14–18dp, composer around 26–30dp; avoid sharp rectangular blocks.
-- Spacing: use a consistent 4/8/12/16/20/24dp rhythm.
-- Icons: consistent simple line icons; avoid mixing emoji, filled icons and unrelated icon styles.
+Use a cool, pale-blue canvas and restrained blue accents, with white surfaces and dark blue-grey text. Keep semantic status colors (success, warning, error) distinct from the brand palette.
 
-## 3. Shared components
+Suggested token values (ARGB):
+- Canvas: #F4F8FC
+- Main surface: #FFFFFF
+- Soft surface: #F9FBFE
+- Muted pale-blue surface: #EEF5FC
+- Selected pale-blue surface: #E2EFFB
+- Border: #DFE9F3
+- Primary text: #26394D
+- Secondary text: #718397
+- Main blue accent: #5B91C9
+- Strong blue accent: #3F7DBB
+- Soft blue accent: #EAF3FC
+- Chat send action: #4D8FE8
+- Hero gradient: #5E91C5 → #7BAEDB
+
+Use these as the single source of truth in AppDesignSystem. Minor contrast adjustments are allowed after actual-device inspection, but do not drift back to green.
+
+## 3. Shape, spacing and typography
+
+- Cards: rounded 20–24dp, subtle cool-blue borders and very light elevation only where useful.
+- Controls: 14–18dp; composer: 26–30dp.
+- Spacing rhythm: 4/8/12/16/20/24dp.
+- Typography: clear Chinese-first hierarchy; title, section title, body, helper text and metadata must be consistent.
+- Icons: consistent simple line icons; avoid mixing emoji, filled icons and unrelated styles.
+- Keep generous whitespace and concise labels. Avoid heavy outlines, dense panels and oversized decorative illustrations.
+
+## 4. Shared components
 
 Create/reuse reusable native components for:
 - Page header with title, concise subtitle and optional trailing action.
 - Section heading with optional small status.
-- Standard content card and soft secondary card.
-- Primary, secondary and destructive action buttons.
+- Standard white content card and pale-blue secondary card.
+- Blue primary, neutral secondary and semantic destructive action buttons.
 - Compact status row with icon, state text and optional action.
 - Provider/model row showing provider, role, connection state and selected state.
 - Empty/loading/error/success states.
@@ -33,9 +51,10 @@ Create/reuse reusable native components for:
 
 Components must retain real click listeners, accessibility labels, enabled/disabled states, focus behavior, saved state and scrolling behavior.
 
-## 4. Screen family specifications
+## 5. Screen family specifications
 
-### Chat
+### Chat — visual reference screen
+- Match the approved chat mockup: airy pale-blue/white surfaces, soft rounded message treatment, restrained blue accents and a calm uncluttered composition.
 - Keep the conversation as the primary visual focus; avoid unnecessary chrome.
 - Composer stays above the on-screen keyboard and responds to IME insets/resizing.
 - Attachment action is compact and unobtrusive; microphone uses a simple line icon.
@@ -45,6 +64,7 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 - When a response changes provider mid-request, show a concise “已切换到 …” explanation; never imply that the original provider completed the answer.
 
 ### Learning home
+- Use pale-blue canvas, white cards and blue progress/action accents.
 - Show today's progress and the next useful action first.
 - Keep CEFR level and study target visible but not dominant.
 - Use small progress indicators and compact cards rather than many equal-weight panels.
@@ -52,9 +72,9 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 
 ### Curriculum and lesson
 - Clearly distinguish level, lesson, learning objective, current stage and completion state.
+- Use blue as the selected/current learning state; semantic success color may indicate completion.
 - Locked stages show the prerequisite; completed stages show saved progress.
 - Lesson explanation, vocabulary, example and exercise should have consistent card hierarchy.
-- Answer feedback should be immediate and readable; avoid decorative cards that compete with the content.
 
 ### Vocabulary and mistakes
 - Prioritize search, level/category filtering, due review and mistake review.
@@ -63,8 +83,8 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 - Review actions must be easy to tap and their result must persist.
 
 ### Camera/OCR
-- Make capture/import the primary action.
-- Show the original recognized text separately from AI interpretation and confidence/uncertainty.
+- Make capture/import the primary blue action.
+- Show original recognized text separately from AI interpretation and confidence/uncertainty.
 - Keep rotate/crop/retry actions secondary.
 - Make “加入词库” explicit and confirm duplicate handling.
 
@@ -75,17 +95,16 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 - Never display “ready” based only on a downloaded file.
 
 ### AI and app settings
-- Follow the approved concept: a top-level AI service card, separate Gemini and Groq provider cards, a visible local Qwen fallback row, concise status labels, clear toggles and a one-tap test action.
-- Each provider card shows its role (primary/backup), enabled state, API key state (not the key), last test result and an edit/test action.
+- Follow the approved soft-card concept: pale-blue page background, white Gemini/Groq provider cards, blue primary actions, and a distinct local Qwen fallback row.
+- Each provider card shows role (primary/backup), enabled state, API key state (not the key), last test result and edit/test action.
 - Key entry is masked by default and encrypted at rest. Provide replace/delete controls.
-- Add a concise security note: Keystore protects stored keys, but a rooted/debugged device can potentially expose keys at runtime; do not claim perfect client-side secret protection.
 - Explain before first cloud enablement what content leaves the phone and that provider free quotas/pricing can change.
 - Show a separate Gemini Free-tier data-use consent and a Groq retention/ZDR disclosure. Keep each provider's enablement/consent independent so fallback cannot invoke an unconsented provider.
 - Clearly distinguish Free tier limits from paid usage; never make a free/paid status assumption based only on a saved API key.
 - Show actual current model and failover reason; never use a generic “cloud connected” label for a configuration-only check.
 - Managed/hosted cloud mode must remain absent or explicitly unavailable until a real backend is deployed and verified.
 
-## 5. Interaction and accessibility
+## 6. Interaction and accessibility
 
 - Minimum practical touch target: 44dp, prefer 48dp for primary controls.
 - All icon-only controls have meaningful TalkBack labels and state descriptions.
@@ -95,7 +114,7 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 - Loading and long-running operations need cancellation or a clear reason why cancellation is unavailable.
 - Use concise Chinese labels; keep explanatory details behind contextual help or secondary text.
 
-## 6. Visual acceptance
+## 7. Visual acceptance
 
 A screen is visually accepted only after:
 1. It is rendered in the actual app on a real emulator/device.
