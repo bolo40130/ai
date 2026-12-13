@@ -224,3 +224,12 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Cloud-disabled and offline flows remain usable.
 - [ ] ROG Phone 7 validates settings persistence, chat UI, OCR, ASR, native JNI TTS/PCM playback, model resource scheduling, backup/restore and sustained-session behavior.
 - [ ] Final ARM64 Native Voice/TTS APK SHA-256, source commit, workflow run and artifact identity are recorded.
+
+
+### Provider-specific consent and cost controls
+- [ ] Gemini Free-tier data-use disclosure is shown and consent is separately recorded before any Free-tier prompt is transmitted.
+- [ ] Gemini Paid-tier use requires a distinct cost acknowledgement; no account billing upgrade or paid usage is initiated automatically.
+- [ ] Groq retention and Zero Data Retention behavior is disclosed; paid Developer tier usage is not assumed to be free.
+- [ ] Provider consent flags are independent; router fallback skips any provider without explicit consent.
+- [ ] Gemini x-goog-api-key and Groq Bearer authentication are implemented against their respective official endpoints.
+- [ ] Candidate model IDs are centrally configured and verified against live provider availability; deprecated model IDs are rejected.
