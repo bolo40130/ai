@@ -131,11 +131,22 @@ class CloudProviderSettingsActivity : Activity() {
         }
         card.addView(save)
 
+        card.addView(TextView(this).apply {
+            text = if (gemini) {
+                "数据说明：使用 Gemini 免费层时，你发送的提示词、对话内容和图片会传给 Google；免费层数据可能被 Google 用于改进产品，并可能由人工审核。请勿发送密码、证件号或其他敏感信息。"
+            } else {
+                "数据说明：启用 Groq 备用时，只有 Gemini 尚未输出内容且 Groq 已单独启用并获授权，文字请求才会转发给 Groq。Groq 可能为安全与滥用调查临时保留部分输入/输出，最长可达 30 天（具体以账户的数据保留设置和政策为准）。"
+            }
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+            setPadding(0, dp(5), 0, dp(5))
+        })
+
         val consent = CheckBox(this).apply {
             text = if (gemini) {
-                "我已阅读并同意 Google Gemini 免费层的数据处理政策"
+                "我已阅读上方说明，并单独同意将本次教学内容发送给 Google Gemini"
             } else {
-                "我已阅读并同意 Groq 的数据处理与保留政策"
+                "我已阅读上方说明，并单独同意在备用切换时将文字发送给 Groq"
             }
             setTextColor(AppDesignSystem.Colors.textPrimary)
             isChecked = store.hasDataConsent(provider)
