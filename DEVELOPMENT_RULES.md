@@ -75,3 +75,26 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Keep upstream model revisions, checksums, ABI filters and toolchain versions pinned. Never weaken validation to make a build green.
 - Do not bundle large model weights in the APK. Keep voice reference and embedding data encrypted at rest and wipe temporary plaintext/buffers.
 - Debug APKs are test artifacts, not production-signed releases. Do not call a build a phone acceptance pass or a production release.
+
+
+## 6. 1.1.1 local AI routing and provider security
+
+- The active cloud/local topology is one on-device router, Gemini primary, Groq backup and local Qwen3-0.6B offline fallback. DeepSeek, Cloudflare Workers AI, OpenRouter and OpenAI API/Realtime are not active 1.1.1 providers.
+- Tutor screens call only the provider-neutral local router; provider-specific clients must remain behind adapters.
+- Cloud use is opt-in. Never initiate potentially billable requests before explicit user enablement.
+- Store BYOK secrets using Android Keystore-backed authenticated encryption. Never log, export, back up, hardcode or expose secrets in UI status text.
+- Distinguish saved credentials, credential validation, successful live inference and provider availability. A base URL/session check is not a successful model inference test.
+- Bound fallback to Gemini → Groq → local Qwen. Cancellation is terminal; do not retry quota errors immediately; do not silently concatenate partial streams from different providers.
+- Never claim exact provider quota remaining without an authoritative usage endpoint. Provider-reported token usage and app-local diagnostics must be labelled separately.
+- A managed endpoint is not available until it is actually deployed and its security, privacy, cost and runtime behavior are verified. Do not expose a fake toggle or placeholder connection status.
+- Do not send long-term memory, voice samples, speaker embeddings, local backups or the full vocabulary database to cloud providers by default.
+
+## 7. 1.1.1 visual design and screen acceptance
+
+- Use docs/UI_DESIGN_SYSTEM_V1_1_1.md as the shared visual contract. The previously approved soft rounded-card AI settings concept is the reference for the full app, not just the provider settings screen.
+- Apply shared tokens and reusable components to actual screens; token-only changes do not count as visual completion.
+- Review screen families in batches: chat, learning home, curriculum/lesson, vocabulary/review, camera/OCR, voice/model management, AI settings and general settings.
+- For each changed screen, inspect normal/loading/empty/error/disabled states and exercise its main interactions. Preserve working click handlers, persistence, keyboard/focus behavior and accessibility.
+- Keep the chat composer above the IME; use the approved blue centered send action and compact line-icon copy/read actions.
+- Keep touch targets at least 44dp (prefer 48dp for primary actions), provide content descriptions for icon-only controls, and check font scaling/scrolling on the target device.
+- Record actual screenshots and tested paths. A static mockup, a successful compile or a shared token migration is not visual acceptance.
