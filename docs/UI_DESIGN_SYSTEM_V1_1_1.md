@@ -84,7 +84,7 @@ Components must retain real click listeners, accessibility labels, enabled/disab
 
 ### Camera/OCR
 - Make capture/import the primary blue action.
-- Show original recognized text separately from AI interpretation and confidence/uncertainty.
+- Show original recognized text separately from AI interpretation and confidence/uncertainty. The chat user-message bubble now includes a distinct local OCR verification section, capped at 1,200 preview characters while the complete OCR text remains in the tutor prompt.
 - Keep rotate/crop/retry actions secondary.
 - Make “加入词库” explicit and confirm duplicate handling.
 
