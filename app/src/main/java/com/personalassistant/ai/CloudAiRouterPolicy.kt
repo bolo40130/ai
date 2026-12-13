@@ -18,11 +18,13 @@ data class RemoteProviderState(
     val consentGranted: Boolean,
     val configured: Boolean,
     val freeTierOnlyConfirmed: Boolean = false,
+    val imageCapable: Boolean = false,
     val quotaExhausted: Boolean = false,
     val temporarilyUnavailable: Boolean = false
 ) {
-    fun isEligible(): Boolean =
-        enabled && consentGranted && configured && freeTierOnlyConfirmed && !quotaExhausted && !temporarilyUnavailable
+    fun isEligible(imageAttached: Boolean = false): Boolean =
+        enabled && consentGranted && configured && freeTierOnlyConfirmed &&
+            (!imageAttached || imageCapable) && !quotaExhausted && !temporarilyUnavailable
 }
 
 data class CloudTutorRoute(
@@ -39,12 +41,13 @@ object CloudAiRouterPolicy {
     fun select(
         gemini: RemoteProviderState,
         groq: RemoteProviderState,
-        localQwenReady: Boolean
+        localQwenReady: Boolean,
+        imageAttached: Boolean = false
     ): CloudTutorRoute {
-        if (gemini.isEligible()) {
+        if (gemini.isEligible(imageAttached)) {
             return CloudTutorRoute(CloudTutorProvider.GEMINI, "Gemini 主模型可用")
         }
-        if (groq.isEligible()) {
+        if (!imageAttached && groq.isEligible()) {
             val reason = when {
                 gemini.quotaExhausted -> "Gemini 已达到限额，按你的设置切换到 Groq 备用模型"
                 gemini.temporarilyUnavailable -> "Gemini 暂时不可用，按你的设置切换到 Groq 备用模型"
