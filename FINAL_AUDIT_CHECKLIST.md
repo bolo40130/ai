@@ -295,3 +295,9 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Return to foreground after each cancellation path; verify a user can reload the chat model and send a message normally.
 
 **Coverage note:** `RuntimeResidencyPolicyTest.chatModelLoadRequiresLiveForegroundActivity` covers the pure foreground gate. Queue handoff, asynchronous native initialization/unload ordering, and real-device memory behavior remain integration/ROG Phone 7 gates.
+
+
+## ASR preparation lifecycle — background cancellation gate
+- [ ] If the Activity backgrounds after ASR has acquired `AppWorkGate` but before Whisper recording/inference begins, stop subsequent peer-runtime eviction/preparation.
+- [ ] Allow an already-started native unload to finish safely, then release the ASR lease exactly once and do not start Whisper capture/inference.
+- [ ] Return to foreground and start a fresh ASR request; verify no stale cancellation flag, stranded lease, duplicate recording or unnecessary runtime unload.
