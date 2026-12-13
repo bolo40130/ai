@@ -112,8 +112,8 @@ class CloudProvidersActivity : Activity() {
         content.addView(status)
         val done = Button(this).apply {
             text = "完成"
-            isAllCaps = false
             setOnClickListener { finish() }
+            AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this, primary = true)
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(done, LinearLayout.LayoutParams(-1, -2))
@@ -155,6 +155,12 @@ class CloudProvidersActivity : Activity() {
             singleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText("")
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = AppDesignSystem.roundedSurface(
+                this@CloudProvidersActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceSoft, AppDesignSystem.Colors.border
+            )
+            backgroundTintList = null
         }
         keyInputs[provider] = key
         card.addView(key, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
@@ -162,6 +168,12 @@ class CloudProvidersActivity : Activity() {
             hint = "模型名称"
             singleLine = true
             setText(saved?.model ?: provider.defaultModel)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = AppDesignSystem.roundedSurface(
+                this@CloudProvidersActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceSoft, AppDesignSystem.Colors.border
+            )
+            backgroundTintList = null
         }
         modelInputs[provider] = model
         card.addView(model, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
@@ -184,21 +196,23 @@ class CloudProvidersActivity : Activity() {
             text = "保存"
             isAllCaps = false
             setOnClickListener { saveProvider(provider) }
+            AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this, primary = true)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(Button(this).apply {
             text = "测试连接"
             isAllCaps = false
             setOnClickListener { testProvider(provider) }
+            AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(Button(this).apply {
             text = "删除"
             isAllCaps = false
             setOnClickListener { confirmDelete(provider) }
+            AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this, destructive = true)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(actions)
         val preferredButton = Button(this).apply {
             text = if (store.preferredProvider() == provider) "当前优先服务" else "设为优先服务"
-            isAllCaps = false
             setOnClickListener {
                 if (!store.isEnabled(provider)) {
                     status.text = "请先配置并启用该服务，再设为优先。"
@@ -208,6 +222,7 @@ class CloudProvidersActivity : Activity() {
                     status.text = "${provider.displayName} 已设为优先服务。"
                 }
             }
+            AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this)
         }
         preferredButtons[provider] = preferredButton
         card.addView(preferredButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
