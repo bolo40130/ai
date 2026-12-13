@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Shared native widget and dialog accents for the v1.1 visual system. -->
+    <!-- Shared native widget and dialog accents aligned with the approved pale-blue chat reference. -->
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#39745D</item>
-        <item name="android:colorControlActivated">#39745D</item>
-        <item name="android:colorControlHighlight">#2639745D</item>
-        <item name="android:windowBackground">#F4F7F4</item>
+        <item name="android:colorAccent">#5B91C9</item>
+        <item name="android:colorControlActivated">#5B91C9</item>
+        <item name="android:colorControlHighlight">#265B91C9</item>
+        <item name="android:windowBackground">#F4F8FC</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F4F7F4</item>
+        <item name="android:statusBarColor">#F4F8FC</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:alertDialogTheme">@style/AppAlertDialogTheme</item>
     </style>
 
-    <!-- Keep platform dialogs aligned with the same calm green palette. -->
+    <!-- Keep platform dialogs aligned with the shared pale-blue palette. -->
     <style name="AppAlertDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#39745D</item>
-        <item name="android:colorControlActivated">#39745D</item>
-        <item name="android:colorControlHighlight">#2639745D</item>
-        <item name="android:textColorPrimary">#203A32</item>
-        <item name="android:textColorSecondary">#74837B</item>
+        <item name="android:colorAccent">#5B91C9</item>
+        <item name="android:colorControlActivated">#5B91C9</item>
+        <item name="android:colorControlHighlight">#265B91C9</item>
+        <item name="android:textColorPrimary">#26394D</item>
+        <item name="android:textColorSecondary">#718397</item>
         <item name="android:windowBackground">#FFFFFF</item>
     </style>
 </resources>
