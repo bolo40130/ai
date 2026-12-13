@@ -271,3 +271,14 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Recheck TTS/Whisper/chat admission and model-residency status after background/foreground transitions.
 
 **Coverage note:** this is source-level lifecycle/resource coordination only. It has not been compiled or run on a device; include it in the single planned integration JVM/Debug gate and ROG Phone 7 acceptance. No native source or CMake input changed.
+
+
+### OCR lifecycle / background acceptance
+
+- [ ] Start image OCR, background the app before recognition completes, then return after completion; verify the current image's OCR result is stored, the request does not remain stuck as “recognizing”, and the pending chat send resumes exactly once.
+- [ ] Return to foreground before OCR completes; verify the callback sends once after completion without duplicate dispatch.
+- [ ] Replace or remove the selected image while OCR is in flight; verify the stale result cannot attach to the replacement or trigger a chat send.
+- [ ] Destroy/recreate the Activity during OCR; verify the old Activity callback cannot publish into stale UI or trigger a duplicate request.
+- [ ] Confirm background OCR completion does not transmit a cloud request until the app returns to foreground and the existing user-initiated send resumes.
+
+**Coverage note:** `TutorOcrRequestPolicyTest` now covers background request ownership independently from foreground dispatch. The asynchronous Activity/executor behavior still requires integration and ROG Phone 7 validation; do not mark these device gates complete based on the unit policy test alone.
