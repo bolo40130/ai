@@ -28,7 +28,8 @@ class CloudProviderCredentialStore(context: Context) {
     fun saveApiKey(provider: CloudTutorProvider, apiKey: String) {
         require(provider != CloudTutorProvider.LOCAL_QWEN) { "本地 Qwen 不需要云端 API Key。" }
         val normalized = apiKey.trim()
-        require(normalized.isNotEmpty() && normalized.length <= MAX_API_KEY_CHARS) {
+        require(normalized.isNotEmpty() && normalized.length <= MAX_API_KEY_CHARS &&
+            normalized.none { it.isWhitespace() }) {
             "API Key 不能为空，且不能超过安全长度限制。"
         }
         val values = readAllKeys()
@@ -99,7 +100,7 @@ class CloudProviderCredentialStore(context: Context) {
     @Synchronized
     fun remoteState(provider: CloudTutorProvider): RemoteProviderState {
         require(provider != CloudTutorProvider.LOCAL_QWEN)
-        val configured = runCatching { !loadApiKey(provider).isNullOrBlank() }.getOrDefault(false)
+        val configured = !loadApiKey(provider).isNullOrBlank()
         return RemoteProviderState(
             enabled = isEnabled(provider),
             consentGranted = hasDataConsent(provider),
