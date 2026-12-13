@@ -1082,22 +1082,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         deepSeekStatus = TextView(this).apply {
             textSize = 13f
-            text = "应用会自动检查签名托管服务配置。若云端暂不可用，你仍可继续使用本地词库和离线语音。"
+            text = "DeepSeek 使用项目托管的云端服务，无需填写 API Key。首次使用前可检查服务清单和设备授权状态。"
         }
         toolsContent.addView(deepSeekStatus)
+        toolsContent.addView(Button(this).apply {
+            text = "检查云端连接"
+            contentDescription = "检查 DeepSeek 托管服务是否已启用，并验证本机授权"
+            setOnClickListener {
+                isEnabled = false
+                deepSeekStatus.text = "正在验证签名服务配置和本机授权…"
+                Thread({
+                    val result = runCatching {
+                        val managedService = ManagedTutorServiceConnector(applicationContext)
+                        val baseUrl = managedService.resolveBaseUrl()
+                        managedService.ensureSession()
+                        baseUrl
+                    }
+                    runOnUiThread {
+                        isEnabled = true
+                        if (activityDestroyed) return@runOnUiThread
+                        deepSeekStatus.text = result.fold(
+                            onSuccess = {
+                                "托管服务配置有效，本机授权已建立。首次聊天请求仍会验证模型推理服务。"
+                            },
+                            onFailure = {
+                                "云端连接不可用：" + (it.message ?: "未知错误")
+                            }
+                        )
+                    }
+                }, "deepseek-connection-check").start()
+            }
+        })
         deepSeekModeButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已启用" else "启用 DeepSeek 意大利语教师"
+            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已选择" else "启用 DeepSeek 意大利语教师"
             setOnClickListener {
                 if (deepSeekSettingsStore.isPreferred()) {
                     deepSeekSettingsStore.setPreferred(false)
                     text = "启用 DeepSeek 意大利语教师"
-                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前 Cloudflare 或本地模式。"
+                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前本地模式。"
                 } else {
                     deepSeekSettingsStore.setPreferred(true)
                     cloudAiSettingsStore.setCloudPreferred(false)
-                    cloudModeButton.text = "聊天模式：仅本地 AI"
-                    text = "DeepSeek 教师：已启用"
-                    deepSeekStatus.text = "已启用自动连接。首次请求时会验证签名服务配置并注册本机身份；服务不可用时不会发送云端请求。"
+                    cloudModeButton.text = "聊天模式：本地备用"
+                    text = "DeepSeek 教师：已选择（待连接验证）"
+                    deepSeekStatus.text = "已选择 DeepSeek 云端回答，但尚未验证连接。请先点击“检查云端连接”。"
                 }
             }
         }
