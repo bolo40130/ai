@@ -3759,7 +3759,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled || cloudProviderRoute != null) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -3934,7 +3934,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute != null
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
         val imageAttached = deepSeekImage != null
         val cloudTutorPrompt = if (cloudProviderRoute != null) DeepSeekTutorPolicy.build(
@@ -4137,7 +4137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@onError
                 }
             }
-            val fallbackEnabled = cloudProviderRoute != null || cloudAiSettingsStore.shouldFallbackToLocal()
+            val fallbackEnabled = cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ || cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
