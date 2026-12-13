@@ -216,25 +216,33 @@ jobs:
           bash .github/scripts/verify-apk-metadata.sh "$apk" native
           unzip -tq "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libpersonal_ai_voice.so'
+          apk_contents="$RUNNER_TEMP/apk-contents.txt"
+          unzip -l "$apk" > "$apk_contents"
+          grep -Fq 'lib/arm64-v8a/libpersonal_ai_voice.so' "$apk_contents"
           native_lib="$RUNNER_TEMP/libpersonal_ai_voice.so"
           unzip -p "$apk" lib/arm64-v8a/libpersonal_ai_voice.so > "$native_lib"
           NDK_BIN="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          "$NDK_BIN/llvm-readelf" -h "$native_lib" | grep -Eq 'Machine:.*AArch64'
+          elf_header="$("$NDK_BIN/llvm-readelf" -h "$native_lib")"
+          grep -Eq 'Machine:.*AArch64' <<< "$elf_header"
           # Validate the full packaged native dependency set, not just the top-level
           # JNI .so. A transitive libomp.so dependency previously made loadLibrary fail.
           native_dir="$RUNNER_TEMP/apk-native-libs"
           mkdir -p "$native_dir"
           unzip -q "$apk" 'lib/arm64-v8a/*.so' -d "$native_dir"
           while IFS= read -r library; do
-            if "$NDK_BIN/llvm-readelf" -d "$library" | grep -Fq 'libomp.so'; then
+            # Capture tool output before matching. With pipefail, grep -q can close
+            # the pipe early and make llvm-readelf exit with SIGPIPE (status 74),
+            # falsely failing a clean APK after the Gradle build has succeeded.
+            dynamic_entries="$("$NDK_BIN/llvm-readelf" -d "$library")"
+            if grep -Fq 'libomp.so' <<< "$dynamic_entries"; then
               echo "Unexpected OpenMP runtime dependency in $(basename "$library")"
               exit 1
             fi
           done < <(find "$native_dir/lib/arm64-v8a" -type f -name '*.so')
-          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder'
-          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding'
-          "$NDK_BIN/llvm-nm" -D --defined-only "$native_lib" | grep -q 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech'
+          exported_symbols="$("$NDK_BIN/llvm-nm" -D --defined-only "$native_lib")"
+          grep -Fq 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder' <<< "$exported_symbols"
+          grep -Fq 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding' <<< "$exported_symbols"
+          grep -Fq 'Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech' <<< "$exported_symbols"
           sha256sum "$apk" | tee "$apk.sha256"
 
       - name: Upload native-enabled debug APK and checksum
