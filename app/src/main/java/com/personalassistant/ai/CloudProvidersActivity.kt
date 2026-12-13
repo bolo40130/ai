@@ -21,6 +21,7 @@ class CloudProvidersActivity : Activity() {
     private val modelInputs = mutableMapOf<CloudModelProvider, EditText>()
     private val enabledChecks = mutableMapOf<CloudModelProvider, CheckBox>()
     private val providerStatus = mutableMapOf<CloudModelProvider, TextView>()
+    private val preferredButtons = mutableMapOf<CloudModelProvider, Button>()
     private val consentPrefs by lazy { getSharedPreferences("cloud_provider_consent_v1", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -188,7 +189,7 @@ class CloudProvidersActivity : Activity() {
             setOnClickListener { confirmDelete(provider) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(actions)
-        card.addView(Button(this).apply {
+        val preferredButton = Button(this).apply {
             text = if (store.preferredProvider() == provider) "当前优先服务" else "设为优先服务"
             isAllCaps = false
             setOnClickListener {
@@ -200,7 +201,9 @@ class CloudProvidersActivity : Activity() {
                     status.text = "${provider.displayName} 已设为优先服务。"
                 }
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+        preferredButtons[provider] = preferredButton
+        card.addView(preferredButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         return card
     }
 
@@ -231,30 +234,35 @@ class CloudProvidersActivity : Activity() {
             .show()
     }
 
-    private fun saveProvider(provider: CloudModelProvider) {
+    private fun saveProvider(provider: CloudModelProvider): Boolean {
         val enteredKey = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
         val old = runCatching { store.load(provider) }.getOrNull()
         val key = enteredKey.ifBlank { old?.apiKey.orEmpty() }
         if (key.isBlank()) {
             status.text = "请先粘贴 ${provider.displayName} 的 API Key。"
-            return
+            return false
         }
         val model = modelInputs[provider]?.text?.toString()?.trim().orEmpty().ifBlank { provider.defaultModel }
-        runCatching {
+        return runCatching {
             store.save(CloudProviderCredential(provider, key, model))
-        }.onSuccess {
-            keyInputs[provider]?.setText("")
-            keyInputs[provider]?.hint = "已保存密钥（留空则保留原密钥）"
-            status.text = "${provider.displayName} 配置已加密保存；尚未测试连接。"
-            refreshAll()
-        }.onFailure {
-            status.text = it.message ?: "保存失败，请检查 API Key 和模型名称。"
-        }
+        }.fold(
+            onSuccess = {
+                keyInputs[provider]?.setText("")
+                keyInputs[provider]?.hint = "已保存密钥（留空则保留原密钥）"
+                status.text = "${provider.displayName} 配置已加密保存；尚未测试连接。"
+                refreshAll()
+                true
+            },
+            onFailure = {
+                status.text = it.message ?: "保存失败，请检查 API Key 和模型名称。"
+                false
+            }
+        )
     }
 
     private fun testProvider(provider: CloudModelProvider) {
         val entered = keyInputs[provider]?.text?.toString()?.trim().orEmpty()
-        if (entered.isNotBlank()) saveProvider(provider)
+        if (entered.isNotBlank() && !saveProvider(provider)) return
         val credential = runCatching { store.load(provider) }.getOrNull()
         if (credential == null) {
             status.text = "请先保存 API Key，再测试连接。"
@@ -322,6 +330,8 @@ class CloudProvidersActivity : Activity() {
                 configured -> "已配置 · 当前关闭"
                 else -> "未配置"
             }
+            preferredButtons[provider]?.text =
+                if (store.preferredProvider() == provider) "当前优先服务" else "设为优先服务"
         }
     }
 
