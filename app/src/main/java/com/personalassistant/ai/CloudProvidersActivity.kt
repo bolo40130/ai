@@ -17,6 +17,7 @@ import android.widget.TextView
 class CloudProvidersActivity : Activity() {
     private lateinit var store: CloudProviderSettingsStore
     private lateinit var status: TextView
+    private lateinit var diagnostics: TextView
     private val keyInputs = mutableMapOf<CloudModelProvider, EditText>()
     private val modelInputs = mutableMapOf<CloudModelProvider, EditText>()
     private val enabledChecks = mutableMapOf<CloudModelProvider, CheckBox>()
@@ -131,6 +132,13 @@ class CloudProvidersActivity : Activity() {
                 setPadding(0, dp(5), 0, 0)
             })
         })
+        diagnostics = TextView(this).apply {
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+            text = CloudAiRouter(this@CloudProvidersActivity, store).diagnostics()
+        }
+        content.addView(diagnostics)
         status = TextView(this).apply {
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -376,6 +384,9 @@ class CloudProvidersActivity : Activity() {
     }
 
     private fun refreshAll() {
+        if (::diagnostics.isInitialized) {
+            diagnostics.text = CloudAiRouter(this, store).diagnostics()
+        }
         CloudModelProvider.values().filter { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }.forEach { provider ->
             val configured = runCatching { store.load(provider) != null }.getOrDefault(false)
             val enabled = configured && store.isEnabled(provider)
