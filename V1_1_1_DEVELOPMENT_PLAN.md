@@ -306,3 +306,17 @@
 **Validation**
 - Source-level verification only. No APK build, unit test or device test was run for this Kotlin UI change; validate at the single integration JVM/Debug checkpoint.
 - Device acceptance should verify: OCR success displays the separate text section; OCR-empty/failure does not show a misleading section; long OCR text shows the truncation note while full text still reaches the tutor; replacing/removing the image does not show stale OCR from a previous image.
+
+
+### 2026-12-13 — live device-health snapshot refresh
+
+**Finding**
+- The device-performance panel described memory, thermal state and model residency as real-time, but its snapshot was refreshed only on initial display and when the user manually tapped Refresh. Values could become stale while the panel remained open.
+
+**Source fix**
+- Added a 3-second refresh loop while the performance dialog is visible. It reuses the existing `captureModelDeviceSnapshot()` / `renderSnapshot()` path and removes its callback when the dialog is dismissed. Dismissing the panel still requests cancellation of an active performance probe as before.
+- Code commit: `1f57b2e4a90dbeeee364a191a7746041717aabbc`; fetched-back source confirms the periodic callback and dismissal cleanup are present.
+
+**Validation**
+- Source-level verification only; no APK build or tests were started. The change is Kotlin UI lifecycle logic and will be validated at the agreed integration JVM/Debug checkpoint.
+- Device acceptance: leave the panel open while loading/unloading Whisper or TTS, verify model residency updates within one refresh interval; background/dismiss the panel and verify refresh stops without leaking callbacks or changing model state.
