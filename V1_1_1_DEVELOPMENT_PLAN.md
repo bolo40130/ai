@@ -26,7 +26,7 @@
 - 默认优先 Gemini；Gemini 失败、限额或不可用时，在 Groq 已配置且允许使用的前提下切换 Groq。
 - 云端均不可用、用户关闭云端或设备离线时，回退本地 Qwen3-0.6B。
 - UI 必须显示实际执行模型、请求状态、切换原因和最终结果来源；禁止把本地结果伪装成云端结果。
-- Gemini/Groq 的个人 API Key 由用户明确录入并使用 Android Keystore 加密保存；不得写入源码、BuildConfig、APK 常量、日志、崩溃报告或备份。
+- Gemini/Groq 的个人 API Key 由用户明确录入并使用 Android Keystore 加密保存；不得写入源码、BuildConfig、APK 常量、日志、崩溃报告或备份。必须向用户说明：Keystore 保护静态存储，但无法保证在已 root、被调试或被恶意注入的设备上阻止运行时密钥提取。
 - 不得在用户未明确启用云端前上传消息；不得未经确认触发可能计费的调用。
 - Gemini 免费层存在内容用于改进 Google 产品的条款；首次启用免费层必须单独、明确告知并征得同意。付费层虽声明内容不用于产品改进，但可能产生费用。
 - Groq 推理默认不保留客户内容，但可靠性/滥用监控可能临时保留部分输入输出；必须向用户说明，可在 Groq 账户侧启用 ZDR。
@@ -45,6 +45,7 @@
 - [ ] 只在供应商返回权威 usage 数据时展示 token 用量；不把本地字符数伪装成 token 或剩余额度。
 - [ ] 默认不发送长期记忆、阶段总结、词库、语音样本、speaker embedding、备份文件；图片只在用户明确发起图片教学时发送。
 - [ ] API Key 支持遮蔽显示、粘贴、验证、替换、删除；密钥变更后清除旧连接状态。
+- [ ] 设置页说明本地 Keystore 加密的保护边界：不能抵御已 root/被调试设备上的运行时提取；需要更强密钥隔离时必须另行部署受保护的服务端代理。
 - [ ] 云端模式明确告知发送内容、供应商和可能产生的费用；Gemini 免费层数据改进条款单独取得同意；Groq 默认保留策略/ZDR 状态说明；云端关闭后立即停止新请求。
 - [ ] Gemini 与 Groq 的启用、付费使用许可和数据处理同意分别记录；未同意某个供应商时，不允许 Router 自动切换到该供应商。
 - [ ] 迁移旧 Cloudflare/DeepSeek 设置时，明确忽略旧供应商偏好；不得悄悄把旧凭据转发到新供应商。
@@ -190,3 +191,6 @@
 3. Replace the active DeepSeek/Cloudflare chat dispatch and remove the legacy consumer controls.
 4. Add router/provider unit and fake-transport regression tests before the next integration build.
 5. Apply the approved UI design to the real AI settings screen, then continue by screen family.
+
+
+- **密钥保护边界：** Android Keystore 加密可保护本地静态存储，但 BYOK 客户端必须在运行时使用 API Key，因此无法对已 root、被调试或被注入的设备承诺密钥绝对不可提取。1.1.1 个人使用路径接受该边界并清楚告知；服务端代理是后续可选安全升级，不在当前版本伪装成已部署能力。
