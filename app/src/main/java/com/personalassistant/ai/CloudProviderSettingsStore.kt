@@ -52,6 +52,7 @@ class CloudProviderSettingsStore(context: Context) {
 
     @Synchronized
     fun remove(provider: CloudModelProvider) {
+        setEnabled(provider, false)
         val all = readAll()
         all.remove(provider)
         if (all.isEmpty()) {
@@ -60,7 +61,9 @@ class CloudProviderSettingsStore(context: Context) {
         } else {
             writeAll(all)
         }
-        setEnabled(provider, false)
+        if (preferredProvider() == provider) {
+            prefs.edit().remove(KEY_PREFERRED_PROVIDER).apply()
+        }
     }
 
     fun setEnabled(provider: CloudModelProvider, enabled: Boolean) {
