@@ -387,3 +387,28 @@ This rule applies across the user's active software projects, not only AI Italia
 - OCR `onStop()` correction is now included in the same checkpoint: the Activity stop does not invalidate a still-owned OCR task; only foreground dispatch is deferred. Activity destruction and image invalidation still clear ownership.
 
 - Additional lifecycle finding/fix, MainActivity commit `85581721c807d4da16e218cbd417daa72c0f97ac`: `onStop()` now calls `cancelModelPerformanceProbe()` when the one-tap device runtime test is active. The probe holds an exclusive device lease and can load Whisper/ZONOS3; backgrounding now sets its cancellation flag and cancels an active native TTS generation, allowing its existing `finally` path to release the lease and unload test-only TTS state. This prevents a hidden Activity from continuing the heavy diagnostic workload. Source-level fix only; no test/build/device verification yet.
+
+
+### 2026-12-13 — Chat model load now respects foreground lifecycle
+
+**Finding**
+- Runtime lifecycle review found that a queued `MODEL_LOAD` request for the local chat model was not cancelled in `onStop()`, and its grant callback checked Activity destruction but not foreground state. A delayed grant could therefore start chat model preparation after the user had left the screen.
+- A second race existed after the chat model had already acquired the gate: if native model initialization began just before backgrounding, it could finish and leave the large chat runtime resident while the Activity was stopped.
+
+**Source fix**
+- Added `RuntimeResidencyPolicy.mayContinueChatLoad()` as a small, testable foreground gate.
+- `onStop()` cancels a still-pending chat model gate request. The grant callback also checks foreground state to close a lease if grant won immediately before the Activity stop.
+- `prepareRuntimeFor(Target.CHAT)` stops before additional peer-model eviction when the Activity is no longer foregrounded; the post-preparation callback repeats the foreground check before invoking native chat initialization.
+- If native chat loading was already running when the app backgrounds, its serialized `LocalModelEngine` worker now queues an unload after initialization completes. The MODEL_LOAD lease remains held until that unload callback completes, so another heavy runtime cannot enter during teardown. The UI is told whether release was confirmed.
+- Commits: MainActivity `821cd1e6eb1271f748a4a6dc51168660ac89767f`; policy `3326d012e2da1e263d42cf72bf4ebb2bf4e02b39`; JVM policy test `9612269c62e5209d4bad07ae35f2451ba6abca8e`.
+
+**Goal-direction review**
+- This is a bounded reliability correction to the existing local model scheduler. It preserves the chat model, Whisper, ZONOS3, existing memory-based residency policy and user-triggered chat flow. No new feature, provider, permission, dependency, data sharing or billing path was introduced.
+- It aligns with the agreed load/unload-in-rotation approach: hidden screens should not start queued heavyweight work, and already-started initialization must finish safely before its runtime is released.
+
+**Validation status and remaining work**
+- Added a JVM policy test for foreground and destroyed Activity states. Source edits are fetched from the branch but this new test and changed MainActivity have not yet been compiled or run.
+- The immediately preceding source checkpoint had successful Cloud AI CI run `49144766130` (unit tests + Debug/test APK compilation and artifact publication) and Native CI run `49144766076` (ARM64 native-enabled Debug APK and native library/checksum verification). These runs predate the chat-load lifecycle commits and are not evidence for the new patch.
+- At the next agreed integration checkpoint, run the targeted/full JVM suite and one Debug build. Native source/CMake was not changed by this patch, so do not repeat ARM64 solely for this Kotlin lifecycle change.
+- ROG Phone 7 acceptance: background while chat model request is queued; background in the grant-to-main-thread window; background during peer-runtime eviction; background during LiteRT initialization; verify the gate is held until serialized unload completes and that foreground return can reload and send successfully.
+- Overall 1.1.1 phase remains open.
