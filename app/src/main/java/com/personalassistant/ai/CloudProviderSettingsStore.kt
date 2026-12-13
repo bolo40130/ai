@@ -85,6 +85,13 @@ class CloudProviderSettingsStore(context: Context) {
 
     fun isLocalFallbackEnabled(): Boolean = prefs.getBoolean(KEY_LOCAL_FALLBACK, true)
 
+    /** Long-term personal memory is never shared with a provider unless explicitly enabled. */
+    fun setShareMemory(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHARE_MEMORY, enabled).apply()
+    }
+
+    fun shouldShareMemory(): Boolean = prefs.getBoolean(KEY_SHARE_MEMORY, false)
+
     @Synchronized
     fun clearAll() {
         file.delete()
@@ -208,6 +215,7 @@ class CloudProviderSettingsStore(context: Context) {
     companion object {
         private const val KEY_PREFERRED_PROVIDER = "preferred_provider"
         private const val KEY_LOCAL_FALLBACK = "local_fallback_enabled"
+        private const val KEY_SHARE_MEMORY = "share_long_term_memory"
         private const val IV_BYTES = 12
         private const val TAG_BYTES = 16
         private const val MAX_KEY_CHARS = 8192
