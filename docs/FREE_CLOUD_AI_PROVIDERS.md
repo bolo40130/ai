@@ -1,35 +1,45 @@
-# Cloud AI providers: implementation and operating rules
+# Cloud AI providers — app version 1.1.1
 
-## Implemented in this branch
+## Active providers
 
-- CloudProviderSettingsStore stores Gemini, Groq and DeepSeek API keys in an app-private file encrypted with Android Keystore AES-256-GCM.
-- CloudProviderClient performs HTTPS streaming chat requests directly to the selected provider. Gemini accepts text and JPEG image input; Groq and DeepSeek are text-only in this version.
-- CloudProvidersActivity provides API-key entry, model-name editing, enable/disable, preferred-provider selection, connection testing and deletion.
-- A provider is not used until its key is saved and its enable switch is explicitly confirmed. The first enable and every manual connection test warn that the provider may charge or consume quota.
-- Long-term learning memory sharing is off by default and has a separate opt-in. Recent conversation context may still be included to answer the current turn.
-- Local Qwen fallback is on by default and can be disabled. Cloud failure never triggers a second cloud provider automatically.
-- The auto-hosted service card is informational and unavailable until a real public service has been deployed and verified.
-- No API key is bundled in the APK. Saving a key does not enable a provider or send a request.
-
-## Provider endpoints and default models
-
-| Provider | API family | Default model |
+| Role | Provider | Intended use |
 |---|---|---|
-| Google Gemini | Gemini streamGenerateContent | gemini-3.8-flash |
-| Groq | OpenAI-compatible chat completions | openai/gpt-oss-120b |
-| DeepSeek | OpenAI-compatible chat completions | deepseek-flash |
+| Primary | Google Gemini | Detailed teaching, grammar, correction and image learning |
+| Backup | Groq | Fast text translation, short dialogue and quick feedback |
+| Offline fallback | Local Qwen3-0.6B | No-network use and cloud-failure fallback |
 
-Model IDs, availability, pricing and free quotas can change. A successful connection test proves only that the selected key and model can return a response at that moment; it does not prove that the account has free or unlimited usage.
+DeepSeek and OpenRouter are not active provider choices in this version. Legacy adapter code may remain for compatibility, but must not be exposed as an active provider or selected by the router.
 
-## User privacy and billing
+## Key handling
 
-- Direct BYOK requests go to the selected provider over HTTPS. Do not log request headers, keys, full sensitive prompts or Gemini's key-bearing request URL.
-- The app warns users that provider-side billing and quota rules apply. It cannot guarantee that an account is on a free tier or prevent provider-side charges.
-- Long-term memory is not attached unless the user enables the dedicated setting. Users should not send passwords, identity documents or other sensitive material.
-- Gemini images are uploaded only when the user explicitly sends a selected image while Gemini is enabled. Groq and DeepSeek do not receive that image in this version.
-- If a cloud request fails, only the local model may be attempted automatically, and only when local fallback is enabled and the local model is ready.
-- This personal-app design is not a substitute for a server-side credential broker in a public multi-user release.
+- The user supplies their own official API key.
+- Keys are encrypted at rest using Android Keystore AES-256-GCM.
+- Keys are not bundled in the APK and are never logged.
+- Saving a key does not enable a provider or send a request.
+- Provider connection tests make a real model request and may consume quota or incur charges; the UI must ask before testing.
 
-## Remaining verification
+## Routing rules
 
-This branch still requires one consolidated Android build, automated tests, APK metadata/signature checks and device testing. Code presence alone is not proof of runtime success.
+- Cloud access is opt-in.
+- Gemini is the default primary provider.
+- Groq fallback is separately opt-in and off by default.
+- Groq receives a request only when Gemini fails before emitting the first visible answer chunk, the request contains no image, and the user has accepted Groq data/fee terms.
+- Never fail over after partial output. Never send image data to Groq.
+- If cloud generation fails, use local Qwen only when local fallback is enabled and the model is ready.
+- 429/quota failures must not trigger unbounded retries or automatic paid-provider switching.
+
+## Data handling
+
+- Requests are sent directly from the phone to the configured provider over HTTPS.
+- The app sends the current user request and bounded recent conversation context needed for continuity.
+- Long-term learning memory is excluded by default; sharing it requires a separate opt-in.
+- Provider terms, data retention and free-tier eligibility can differ. The app cannot guarantee permanent free use.
+- Do not send passwords, identity documents, voice samples, local backups or the full memory database.
+
+## Hosted service
+
+No managed public cloud endpoint is currently deployed and verified. The UI must keep this option unavailable until a real service exists and its privacy, security, cost and availability behavior have been tested.
+
+## Verification status
+
+Code presence does not prove provider connectivity. Final acceptance requires the consolidated Android build, automated tests, APK metadata/signature checks and on-device testing with the user's own keys and provider accounts.
