@@ -3,10 +3,10 @@ package com.personalassistant.ai
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,6 +30,17 @@ class CloudAiRouterInstrumentedTest {
     @After
     fun tearDown() {
         store.clearAll()
+    }
+
+    @Test
+    fun providerKeysAreEncryptedAndSavingDoesNotEnableCloudUse() {
+        val secret = "private-gemini-api-key-test-marker"
+        store.save(CloudProviderCredential(CloudModelProvider.GEMINI, secret))
+        val encryptedFile = File(context.filesDir, "cloud_provider_credentials.enc")
+        assertTrue(encryptedFile.isFile)
+        assertFalse(String(encryptedFile.readBytes(), Charsets.ISO_8859_1).contains(secret))
+        assertEquals(secret, store.load(CloudModelProvider.GEMINI)?.apiKey)
+        assertFalse(store.isEnabled(CloudModelProvider.GEMINI))
     }
 
     @Test
