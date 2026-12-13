@@ -236,3 +236,18 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 
 
 - [ ] AI settings disclose that Keystore encryption protects API keys at rest but cannot guarantee protection from runtime extraction on a rooted/debugged/instrumented device.
+
+## 1.1.1 cloud provider credential and routing acceptance
+
+- [ ] On a supported Android device, save Gemini and Groq keys independently; force-stop/restart the app and confirm each key remains decryptable without ever being displayed in full.
+- [ ] Replace and delete each key independently; confirm deleting one provider does not corrupt or remove the other provider's key and always disables the deleted provider.
+- [ ] Verify first-install defaults: both providers disabled, both consents absent, and no cloud request is sent before explicit provider-specific consent and free-tier confirmation.
+- [ ] Revoke consent or free-tier confirmation and confirm that provider is disabled for subsequent requests; document that an already transmitted in-flight request cannot be recalled.
+- [ ] Exercise corrupted ciphertext, missing Keystore alias and Keystore invalidation/recovery. The app must report that the key needs reconfiguration; it must not silently generate a replacement key and pretend the old credential survived.
+- [ ] Verify Gemini 429/quota pause persists across process restart; no automatic retry occurs. User-confirmed resume only clears the local pause and the next ordinary request is the availability check.
+- [ ] Verify Groq receives no request unless independently enabled, consented and free-tier-confirmed; image payloads must never be sent to Groq.
+- [ ] Verify Gemini zero-output failure can switch to Groq once only when Groq is eligible; partial Gemini output must not be duplicated or silently replaced.
+- [ ] Verify Groq failure or both cloud providers being unavailable produces a truthful local Qwen fallback when ready, otherwise preserves the user's draft and reports unavailability.
+- [ ] Verify API keys never appear in logs, URLs, analytics, crash text, exported backup or UI status labels.
+
+**Coverage note:** `CloudAiRouterPolicyTest` and `CloudTutorProviderClientTest` cover routing decisions, request headers/SSE parsing, quota response handling and the Gemini-to-Groq failover cancellation edge. There is currently no dedicated automated `CloudProviderCredentialStore` test in the app JVM test source set. Android Keystore encryption, persistence, invalidation and restart behavior therefore remain explicit device acceptance gates; do not mark them complete based on source review or a successful APK build.
