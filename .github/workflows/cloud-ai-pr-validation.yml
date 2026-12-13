@@ -4,7 +4,7 @@ on:
   push:
     branches: [feature/v1.1-deepseek-vision-teaching, 'feat/v1.1-*']
   pull_request:
-    branches: [main, feature/v1.1-deepseek-vision-teaching]
+    branches: [main, feature/v1.1-deepseek-vision-teaching, integration/v1.1-final]
     paths:
       - "app/src/main/**"
       - "app/src/test/**"
