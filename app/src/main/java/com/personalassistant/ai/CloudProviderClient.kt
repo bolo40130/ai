@@ -140,8 +140,15 @@ class CloudProviderClient {
                         }
                     }
                     if (!cancelled.get() && terminal.compareAndSet(false, true)) {
-                        if (receivedContent) callbacks.onComplete()
-                        else callbacks.onError("云端模型没有返回有效内容，请检查模型名称和 API 权限。")
+                        if (receivedContent) {
+                            callbacks.onComplete()
+                        } else {
+                            // Release the completed handle before notifying the router.
+                            // The callback may immediately start the authorized backup route.
+                            if (active === handle) active = null
+                            isGenerating = active != null
+                            callbacks.onError("云端模型没有返回有效内容，请检查模型名称和 API 权限。")
+                        }
                     }
                 } catch (error: Exception) {
                     if (!cancelled.get() && !receivedContent && retryAttempt < MAX_TRANSIENT_RETRIES &&
@@ -162,6 +169,10 @@ class CloudProviderClient {
                     } else if (!cancelled.get() && terminal.compareAndSet(false, true)) {
                         val safeMessage = if (error is IllegalStateException) error.message
                             else "连接服务商失败，请检查网络、API Key 和模型名称。"
+                        // Clear the failed handle before invoking onError so a permitted
+                        // Gemini-to-Groq failover is not mistaken for user cancellation.
+                        if (active === handle) active = null
+                        isGenerating = active != null
                         callbacks.onError(safeMessage?.replace(credential.apiKey, "[已隐藏]")?.take(400)
                             ?: "云端请求失败，请检查网络和 API 配置。")
                     }
