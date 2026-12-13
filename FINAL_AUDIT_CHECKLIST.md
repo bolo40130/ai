@@ -251,3 +251,11 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Verify API keys never appear in logs, URLs, analytics, crash text, exported backup or UI status labels.
 
 **Coverage note:** `CloudAiRouterPolicyTest` and `CloudTutorProviderClientTest` cover routing decisions, request headers/SSE parsing, quota response handling and the Gemini-to-Groq failover cancellation edge. There is currently no dedicated automated `CloudProviderCredentialStore` test in the app JVM test source set. Android Keystore encryption, persistence, invalidation and restart behavior therefore remain explicit device acceptance gates; do not mark them complete based on source review or a successful APK build.
+
+### Credential recovery UI — source fix added, runtime validation pending
+
+- [x] Add an explicit destructive reset action that clears both local cloud-provider keys, provider preferences/consents/quota pauses and the Android Keystore alias after user confirmation.
+- [x] Surface credential decryption/Keystore read failures as an actionable error instead of misreporting the provider as simply unconfigured.
+- [ ] On device, simulate/verify a missing or invalidated Keystore key and confirm the error is visible and the confirmed reset restores the settings page to the safe disabled/unconsented default state.
+- [ ] Confirm ordinary per-provider key deletion still works when the credential file is healthy and does not affect the other provider.
+
