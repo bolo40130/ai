@@ -253,7 +253,8 @@ class CloudProvidersActivity : Activity() {
             AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this)
         }
         preferredButtons[provider] = preferredButton
-        card.addView(preferredButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        // Gemini remains the fixed primary route; Groq is a consent-gated backup.
+        preferredButton.visibility = View.GONE
         return card
     }
 
