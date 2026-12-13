@@ -309,6 +309,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var deepSeekTutorClient: DeepSeekTutorClient
     private lateinit var deepSeekSettingsStore: DeepSeekTutorSettingsStore
     private lateinit var cloudProviderSettingsStore: CloudProviderSettingsStore
+    private lateinit var cloudAiRouter: CloudAiRouter
     private lateinit var cloudProviderClient: CloudProviderClient
     private lateinit var deepSeekStatus: TextView
     private lateinit var deepSeekModeButton: Button
@@ -520,6 +521,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudProviderSettingsStore = CloudProviderSettingsStore(this)
+        cloudAiRouter = CloudAiRouter(this, cloudProviderSettingsStore)
         cloudProviderClient = CloudProviderClient()
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
@@ -3621,24 +3623,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val preferred = cloudProviderSettingsStore.preferredProvider()
-        val candidates = listOfNotNull(preferred?.takeIf { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }) + CloudModelProvider.values().filter { (it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ) && it != preferred }
-        val enabledProvider = candidates.firstOrNull { provider ->
-            cloudProviderSettingsStore.isEnabled(provider) &&
-                (selectedTutorImage == null || provider == CloudModelProvider.GEMINI) &&
-                runCatching { cloudProviderSettingsStore.load(provider) != null }.getOrDefault(false)
-        }
-        val cloudProviderCredential = enabledProvider?.let { provider ->
-            try {
-                cloudProviderSettingsStore.load(provider)
-            } catch (error: Exception) {
-                closeChatLease(chatLease)
-                engineStatus.text = error.message ?: "云端 API 配置读取失败，请重新保存密钥。"
-                refreshCancelButtonState()
-                finishVoiceConversationTurn()
-                return
-            }
-        }
+        val cloudRoute = cloudAiRouter.resolve(selectedTutorImage != null)
+        val cloudProviderCredential = cloudRoute?.primary
+        val groqFallbackCredential = cloudRoute?.groqFallback
         val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
         // Gemini BYOK supports image input; the legacy managed DeepSeek route remains as a compatibility option.
         val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
@@ -3833,7 +3820,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 replyBubble.text = ""
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, cloudProviderCredential, deepSeekEnabled, selectedTutorImage,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, cloudProviderCredential, groqFallbackCredential, deepSeekEnabled, selectedTutorImage,
                     pendingLessonStage
                 )
             },
@@ -3876,6 +3863,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatLease: AppWorkGate.Lease,
         cloudCredentials: CloudAiCredentials? = null,
         cloudProviderCredential: CloudProviderCredential? = null,
+        groqFallbackCredential: CloudProviderCredential? = null,
         deepSeekEnabled: Boolean = false,
         deepSeekImage: PreparedTutorImage? = null,
         pendingLessonStage: Pair<String, ItalianLessonStage>? = null
@@ -4006,6 +3994,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val groqFallbackAttempted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
+            if (cloudProviderCredential != null) {
+                val completedProvider = if (groqFallbackAttempted.get()) CloudModelProvider.GROQ else cloudProviderCredential.provider
+                cloudAiRouter.recordResult(completedProvider, success = true)
+            }
             if (imageAttached) releaseTutorImage()
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
@@ -4141,14 +4133,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             val fallbackEnabled = if (cloudProviderCredential != null) cloudProviderSettingsStore.isLocalFallbackEnabled() else cloudAiSettingsStore.shouldFallbackToLocal()
+            if (cloudProviderCredential != null) {
+                val failedProvider = if (groqFallbackAttempted.get()) CloudModelProvider.GROQ else cloudProviderCredential.provider
+                cloudAiRouter.recordResult(failedProvider, success = false)
+            }
             val groqBackup = if (
-                cloudProviderCredential?.provider == CloudModelProvider.GEMINI &&
-                !imageAttached && cloudPartial.isBlank() &&
-                cloudProviderSettingsStore.isGroqFallbackEnabled() &&
-                groqFallbackAttempted.compareAndSet(false, true) &&
-                cloudProviderSettingsStore.isEnabled(CloudModelProvider.GROQ)
-            ) runCatching { cloudProviderSettingsStore.load(CloudModelProvider.GROQ) }.getOrNull() else null
+                groqFallbackCredential != null &&
+                cloudPartial.isBlank() &&
+                groqFallbackAttempted.compareAndSet(false, true)
+            ) groqFallbackCredential else null
             if (groqBackup != null) {
+                cloudAiRouter.recordAttempt(CloudModelProvider.GROQ)
                 runOnUiThread {
                     if (!activityDestroyed) engineStatus.text = "Gemini 尚未生成内容，正在按你的授权尝试 Groq 备用服务…"
                 }
@@ -4355,6 +4350,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onCancelled = onCancelled
             )
         } else if (cloudProviderCredential != null) {
+            cloudAiRouter.recordAttempt(cloudProviderCredential.provider)
             val tutorPrompt = DeepSeekTutorPolicy.build(
                 userMessage = message,
                 depth = if (learningModeEnabled) TutorDepth.DEEP else TutorDepth.FAST,
