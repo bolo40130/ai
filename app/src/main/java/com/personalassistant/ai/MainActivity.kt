@@ -2391,7 +2391,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
-                    voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文、意大利语或中意混合音频，并提取 192 维声音特征。"
+                    voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文和意大利语音频并提取声音特征；中意混合对话会按语言片段自动选择对应档案。"
                 } else {
                     speakerEncoderFile.delete()
                     speakerEncoderIntegrityCache.invalidate()
@@ -9279,7 +9279,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
                                 }
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
-                                    throw IllegalStateException("当前安装包没有包含原生引擎：${NativeVoiceEngine.errorMessage()}")
+                                    throw IllegalStateException("原生语音库加载失败：${NativeVoiceEngine.errorMessage()}")
                                 }
                                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
                                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
