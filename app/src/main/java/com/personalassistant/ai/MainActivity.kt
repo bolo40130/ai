@@ -192,6 +192,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
     private var pendingTtsModelLoadRequest: AppWorkGate.Request? = null
+    @Volatile private var pendingBackgroundTtsEvictionRequest: AppWorkGate.Request? = null
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
@@ -11437,6 +11438,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         val chatWorkActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
             chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress) ||
@@ -11446,6 +11449,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
+        // ZONOS3 is much larger than Whisper; release it after any active synthesis lease drains.
+        scheduleBackgroundTtsEviction()
         // Do not let a queued model installation acquire the exclusive device
         // lease after the Activity moves to the background. The grant callback
         // also checks foreground state for the grant-to-main-thread race.
@@ -11480,6 +11485,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onStop()
     }
 
+    /**
+     * Release the large native TTS weights after speech has been stopped in the
+     * background. The exclusive gate waits for any in-flight synthesis to finish;
+     * a quick return to the foreground cancels a still-queued eviction.
+     */
+    private fun scheduleBackgroundTtsEviction() {
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = AppWorkGate.request(
+            task = AppWorkGate.Task.EXCLUSIVE,
+            onRejected = {
+                mainHandler.post { pendingBackgroundTtsEvictionRequest = null }
+            },
+            onGranted = { lease ->
+                mainHandler.post {
+                    pendingBackgroundTtsEvictionRequest = null
+                    if (activityDestroyed || asrActivityForeground || nativeTtsBusy || !nativeTtsReady) {
+                        lease.close()
+                        return@post
+                    }
+                    try {
+                        verifyExecutor.execute {
+                            val shouldUnload = !activityDestroyed && !asrActivityForeground &&
+                                !nativeTtsBusy && nativeTtsReady
+                            val unloaded = shouldUnload && runCatching {
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                                }
+                                NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                true
+                            }.getOrDefault(false)
+                            if (unloaded) nativeTtsReady = false
+                            mainHandler.post {
+                                if (!activityDestroyed && !asrActivityForeground &&
+                                    ::ttsModelButton.isInitialized && unloaded
+                                ) {
+                                    ttsModelButton.isEnabled = true
+                                    ttsModelButton.text = "检查并加载本地语音模型"
+                                }
+                                lease.close()
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        lease.close()
+                    }
+                }
+            }
+        )
+    }
+
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
@@ -11496,6 +11550,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         asrActivityForeground = true
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "◉ 语音聊天"
         }
