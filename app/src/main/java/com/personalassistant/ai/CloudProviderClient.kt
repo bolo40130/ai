@@ -80,7 +80,8 @@ class CloudProviderClient {
                     conn.setRequestProperty("Accept", "text/event-stream")
                     conn.setRequestProperty("Cache-Control", "no-store")
                     when (credential.provider) {
-                        CloudModelProvider.GEMINI -> Unit // Gemini authenticates with the key in its HTTPS query.
+                        CloudModelProvider.GEMINI ->
+                            conn.setRequestProperty("x-goog-api-key", credential.apiKey)
                         CloudModelProvider.GROQ, CloudModelProvider.DEEPSEEK ->
                             conn.setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
                     }
@@ -201,8 +202,7 @@ class CloudProviderClient {
         val model = URLEncoder.encode(credential.model, "UTF-8")
         return when (credential.provider) {
             CloudModelProvider.GEMINI ->
-                "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse&key=" +
-                    URLEncoder.encode(credential.apiKey, "UTF-8")
+                "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
             CloudModelProvider.GROQ -> "https://api.groq.com/openai/v1/chat/completions"
             CloudModelProvider.DEEPSEEK -> "https://api.deepseek.com/chat/completions"
         }
