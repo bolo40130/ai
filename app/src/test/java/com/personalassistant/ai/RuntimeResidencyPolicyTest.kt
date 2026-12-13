@@ -29,6 +29,13 @@ class RuntimeResidencyPolicyTest {
     )
 
     @Test
+    fun ttsPreparationRequiresLiveForegroundActivity() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueTtsPreparation(false, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueTtsPreparation(false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueTtsPreparation(true, true))
+    }
+
+    @Test
     fun asrPreparationRequiresForegroundLiveUncancelledRequest() {
         assertEquals(true, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, true, false))
         assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, false, false))
