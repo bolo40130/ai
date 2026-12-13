@@ -116,3 +116,12 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - The chat screen is the visual reference for the entire app. Apply the same design language to learning home, lessons, vocabulary/review, OCR, voice/model management and settings.
 - AppDesignSystem.kt is the single source for shared palette tokens. Do not reintroduce the old green palette in individual screens or hardcoded color literals.
 - UI work must update actual screens and preserve functionality; a token-only update is an intermediate step, not completion.
+
+
+## 10. 用户确认的 UI 与成本执行补充（2026-12-13）
+
+- 全应用必须以此前展示并获用户认可的聊天页面示意图为整体美术标准：浅蓝/淡蓝底色、白色圆角卡片、柔和蓝灰文字、蓝色主操作、简洁线性图标、轻量边框/阴影和充足留白。不能仅替换颜色而保留生硬、拥挤的旧布局。
+- 聊天页作为视觉基准，其他屏幕按功能迁移同一设计语言；逐页验证真实控件、状态和交互，不以 mockup 或 token 更新宣称完成。
+- 本项目按个人本地应用定位，采用免费优先策略。Gemini 免费额度优先；额度耗尽后暂停该服务请求，不立即重试，等待刷新或在用户已单独启用并同意 Groq 的前提下切换备用。
+- Groq 达到限额后也暂停，等待额度刷新；不得自动升级付费层、不得静默产生费用。云端均不可用时可回退本地 Qwen。
+- 不得伪造剩余额度或刷新时间；仅展示供应商权威返回的数据，其他情况只显示“额度受限/等待恢复/备用服务未启用”等状态。
