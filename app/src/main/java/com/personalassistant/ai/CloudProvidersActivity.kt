@@ -76,7 +76,8 @@ class CloudProvidersActivity : Activity() {
                 setOnCheckedChangeListener { _, checked -> store.setLocalFallbackEnabled(checked) }
             }
             addView(fallback)
-            val groqFallback = CheckBox(this@CloudProvidersActivity).apply {
+            lateinit var groqFallback: CheckBox
+            groqFallback = CheckBox(this@CloudProvidersActivity).apply {
                 text = "Gemini 无响应时，允许自动将本次请求转发给 Groq（默认关闭）"
                 isChecked = store.isGroqFallbackEnabled()
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
@@ -155,6 +156,7 @@ class CloudProvidersActivity : Activity() {
             text = when (provider) {
                 CloudModelProvider.GEMINI -> "Google Gemini"
                 CloudModelProvider.GROQ -> "Groq"
+                else -> "兼容服务"
             }
             textSize = 17f
             setTextColor(AppDesignSystem.Colors.textPrimary)
@@ -164,6 +166,7 @@ class CloudProvidersActivity : Activity() {
             text = when (provider) {
                 CloudModelProvider.GEMINI -> "适合复杂讲解与综合教学"
                 CloudModelProvider.GROQ -> "适合快速问答与翻译"
+                else -> "兼容接口暂不在此页面开放"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
