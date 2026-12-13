@@ -107,3 +107,12 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Groq inference is not retained by default, but reliability/abuse monitoring may temporarily retain customer inputs/outputs for up to 30 days unless Zero Data Retention is enabled. Disclose this before first use.
 - Never describe Groq as unconditionally free. Keep Free and Developer tier distinctions visible and never automatically upgrade an account or initiate paid use.
 - Keep provider model IDs centralized and verify the selected model with a live inference test. Recheck official endpoints, authentication and deprecation status before a release.
+
+
+## 9. 1.1.1 confirmed pale-blue visual direction
+
+- The user selected the previously shown chat-screen visual concept and explicitly rejected the former green palette.
+- App-wide brand palette is pale/light blue with white rounded surfaces and blue-grey typography. Green must not remain as the brand accent, selected navigation, hero gradient or primary action; semantic success/warning/error colors remain semantic.
+- The chat screen is the visual reference for the entire app. Apply the same design language to learning home, lessons, vocabulary/review, OCR, voice/model management and settings.
+- AppDesignSystem.kt is the single source for shared palette tokens. Do not reintroduce the old green palette in individual screens or hardcoded color literals.
+- UI work must update actual screens and preserve functionality; a token-only update is an intermediate step, not completion.
