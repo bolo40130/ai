@@ -6,6 +6,8 @@ import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
@@ -48,7 +50,8 @@ class CloudProviderClient {
         credential: CloudProviderCredential,
         prompt: TutorPrompt,
         image: PreparedTutorImage? = null,
-        callbacks: Callbacks
+        callbacks: Callbacks,
+        retryAttempt: Int = 0
     ): RequestHandle {
         active?.cancel()
         val cancelled = AtomicBoolean(false)
@@ -138,7 +141,22 @@ class CloudProviderClient {
                         else callbacks.onError("云端模型没有返回有效内容，请检查模型名称和 API 权限。")
                     }
                 } catch (error: Exception) {
-                    if (!cancelled.get() && terminal.compareAndSet(false, true)) {
+                    if (!cancelled.get() && !receivedContent && retryAttempt < MAX_TRANSIENT_RETRIES &&
+                        isTransientFailure(error) && terminal.compareAndSet(false, true)
+                    ) {
+                        // The failed attempt has not emitted visible content, so retrying
+                        // cannot duplicate an answer already shown to the learner.
+                        try {
+                            Thread.sleep(RETRY_BASE_DELAY_MS * (1L shl retryAttempt))
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                        }
+                        if (!cancelled.get()) {
+                            stream(credential, prompt, image, callbacks, retryAttempt + 1)
+                        } else {
+                            runCatching { callbacks.onCancelled() }
+                        }
+                    } else if (!cancelled.get() && terminal.compareAndSet(false, true)) {
                         val safeMessage = if (error is IllegalStateException) error.message
                             else "连接服务商失败，请检查网络、API Key 和模型名称。"
                         callbacks.onError(safeMessage?.replace(credential.apiKey, "[已隐藏]")?.take(400)
@@ -169,6 +187,14 @@ class CloudProviderClient {
         active = null
         isGenerating = false
         executor.shutdown()
+    }
+
+    private fun isTransientFailure(error: Exception): Boolean {
+        if (error is SocketTimeoutException || error is ConnectException) return true
+        val message = error.message.orEmpty()
+        return message.contains("HTTP 408") ||
+            Regex("HTTP 5[0-9]{2}").containsMatchIn(message) ||
+            message.contains("暂时不可用")
     }
 
     private fun endpointFor(credential: CloudProviderCredential): String {
@@ -274,6 +300,8 @@ class CloudProviderClient {
     }
 
     companion object {
+        private const val MAX_TRANSIENT_RETRIES = 2
+        private const val RETRY_BASE_DELAY_MS = 750L
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
         private const val MAX_REQUEST_BYTES = 4_000_000
