@@ -153,4 +153,56 @@ class CloudTutorProviderClientTest {
         assertEquals(1, calls.get())
         client.close()
     }
+    @Test
+    fun providerFailoverDoesNotEmitSyntheticCancellationForFailedRequest() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val output = StringBuilder()
+        val completed = CountDownLatch(1)
+        val client = CloudTutorProviderClient { url ->
+            when (calls.incrementAndGet()) {
+                1 -> FakeConnection(url, 503, "", "{\"error\":{\"message\":\"temporarily unavailable\"}}")
+                else -> FakeConnection(
+                    url, 200,
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao\"}}]}\\n" +
+                        "data: [DONE]\\n"
+                )
+            }
+        }
+        client.stream(
+            CloudTutorProvider.GEMINI,
+            "test-gemini-key",
+            prompt(),
+            callbacks = CloudTutorProviderClient.Callbacks(
+                onChunk = {},
+                onComplete = {
+                    // This is the first provider's completion callback; it should not run.
+                    completed.countDown()
+                },
+                onError = {
+                    client.stream(
+                        provider = CloudTutorProvider.GROQ,
+                        apiKey = "test-groq-key",
+                        prompt = prompt(),
+                        cancelPrevious = false,
+                        callbacks = CloudTutorProviderClient.Callbacks(
+                            onChunk = { output.append(it) },
+                            onComplete = { completed.countDown() },
+                            onError = { completed.countDown() },
+                            onCancelled = { cancelled.set(true) }
+                        )
+                    )
+                },
+                onCancelled = { cancelled.set(true) }
+            )
+        )
+        assertTrue("Groq failover did not finish", completed.await(5, TimeUnit.SECONDS))
+        // Let the first request finish its finally block before asserting its terminal callbacks.
+        Thread.sleep(50)
+        assertEquals(2, calls.get())
+        assertEquals("Ciao", output.toString())
+        assertFalse("Failover must not look like a user cancellation", cancelled.get())
+        client.close()
+    }
+
 }
