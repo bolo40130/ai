@@ -3539,7 +3539,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) || memorySendInProgress) {
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            (::cloudProviderClient.isInitialized && cloudProviderClient.isGenerating) || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -3681,14 +3682,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val enabledProvider = if (selectedTutorImage == null) {
-            val preferred = cloudProviderSettingsStore.preferredProvider()
-            val candidates = listOfNotNull(preferred) + CloudModelProvider.values().filter { it != preferred }
-            candidates.firstOrNull { provider ->
-                cloudProviderSettingsStore.isEnabled(provider) &&
-                    runCatching { cloudProviderSettingsStore.load(provider) != null }.getOrDefault(false)
-            }
-        } else null
+        val preferred = cloudProviderSettingsStore.preferredProvider()
+        val candidates = listOfNotNull(preferred) + CloudModelProvider.values().filter { it != preferred }
+        val enabledProvider = candidates.firstOrNull { provider ->
+            cloudProviderSettingsStore.isEnabled(provider) &&
+                (selectedTutorImage == null || provider == CloudModelProvider.GEMINI) &&
+                runCatching { cloudProviderSettingsStore.load(provider) != null }.getOrDefault(false)
+        }
         val cloudProviderCredential = enabledProvider?.let { provider ->
             try {
                 cloudProviderSettingsStore.load(provider)
@@ -3855,7 +3855,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if ((cloudCredentials != null || cloudProviderCredential != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -4386,11 +4386,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 learnerLevel = learningLevel,
                 focus = learningFocus,
                 memoryContext = memoryContext,
-                imageTask = false
+                imageTask = imageAttached
             )
             cloudProviderClient.stream(
                 credential = cloudProviderCredential,
                 prompt = tutorPrompt,
+                image = deepSeekImage,
                 callbacks = CloudProviderClient.Callbacks(
                     onChunk = onChunk,
                     onComplete = onDone,
