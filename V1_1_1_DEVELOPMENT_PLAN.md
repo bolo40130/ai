@@ -339,3 +339,5 @@
 - Source patch only. No Gradle build, JVM test, APK build or device test was run. No JNI/CMake/native source changed, so no standalone ARM64 build is warranted. Validate this lifecycle boundary at the single integration checkpoint and on ROG Phone 7, including background during synthesis, quick resume, unload failure and reload-on-demand.
 
 - Follow-up race guard in commit `91f5938969fa58916051fae21144b8d2e56ebaab`: skip scheduling when ZONOS3 is not resident, and if the user returns to the foreground after native unload has already started, update the TTS button and status after unload completes rather than leaving a stale “loaded” label. Source was fetched back and verified; runtime/build validation remains pending.
+
+- Teardown cleanup in commit `50395b15393c87093ea2fbeccf58ba1293c567be`: explicitly cancel and clear any still-pending background TTS eviction request in `onDestroy()`. A fetched-back check confirms the cancellation is in the teardown block (separate from the normal `onStop()` scheduling/cancellation path).
