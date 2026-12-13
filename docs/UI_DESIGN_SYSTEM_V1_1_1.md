@@ -124,3 +124,17 @@ A screen is visually accepted only after:
 5. Accessibility labels and touch targets are checked.
 
 Required screenshot set: chat (keyboard open and closed), learning home, curriculum/lesson, vocabulary/review, OCR result, voice/model status, AI provider settings, general settings. Screenshots are evidence for review, not substitutes for interaction tests.
+
+
+## 8. Source audit snapshot — 2026-12-13
+
+The following MainActivity screen families were inspected at source level against the pale-blue design direction:
+
+- Main navigation and learning home: selected-tab treatment, hero, overview panel and actionable learning tiles.
+- Tools home: section grouping into white rounded cards, shared button treatment and preservation of the purpose-built offline-ASR controls.
+- Curriculum map, lesson workspace and unit quiz: shared hero/card hierarchy, progress states and selected-answer treatment.
+- Vocabulary notebook, vocabulary search, due-review queue, mistake queue, course-quiz mistakes, learning dashboard and daily study plan: use the shared pale-blue canvas, white cards and semantic status colors.
+- Chat composer: keyboard inset handling, compact attachment/dictation actions and centered blue send/voice action were rechecked.
+- MainActivity contains no remaining hard-coded hexadecimal color literals or legacy green brand color references in the inspected source.
+
+This is a source review only. It does not certify screenshots, dynamic-state rendering, TalkBack behavior, or real-device touch/keyboard behavior. The required visual acceptance set in Section 7 remains open for emulator/ROG Phone 7 verification. OCR result presentation, voice/model runtime states and AI provider settings still require focused cross-state screenshot and interaction review.
