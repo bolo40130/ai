@@ -10753,7 +10753,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addGap(root, 8)
         root.addView(buttonRow)
 
-        fun renderSnapshot() {
+        fun renderSnapshot(updateReport: Boolean = true) {
             val snapshot = captureModelDeviceSnapshot()
             val memoryLabel = ModelPerformanceAdvisor.memoryLabel(snapshot)
             memoryValue.text = memoryLabel
@@ -10777,13 +10777,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrRow.second.setTextColor(if (snapshot.asrResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
             ttsRow.second.setTextColor(if (snapshot.ttsResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
-            report.text = lastModelPerformanceReport
-                ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
-            reportMeta.text = if (lastModelPerformanceAt > 0L) {
-                "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
-                    " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
-            } else {
-                "测试结果会保存在本机，不会上传。"
+            if (updateReport) {
+                report.text = lastModelPerformanceReport
+                    ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
+                reportMeta.text = if (lastModelPerformanceAt > 0L) {
+                    "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
+                        " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
+                } else {
+                    "测试结果会保存在本机，不会上传。"
+                }
             }
         }
         renderSnapshot()
@@ -10827,7 +10829,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val snapshotRefresh = object : Runnable {
             override fun run() {
                 if (!dialog.isShowing || activityDestroyed) return
-                renderSnapshot()
+                // Do not overwrite in-flight test progress in the report card.
+                renderSnapshot(updateReport = false)
                 mainHandler.postDelayed(this, 3_000L)
             }
         }
