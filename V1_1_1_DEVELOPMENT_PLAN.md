@@ -216,3 +216,15 @@
 - 若云端均不可用，按既定策略使用本地 Qwen（已准备就绪时）；否则保留输入并明确提示等待额度刷新或配置备用服务。
 - 不得声称能精确知道免费额度刷新时间或剩余量，除非供应商提供权威数据；不得通过反复试请求探测额度。
 - 所有可能产生费用的路径必须由用户明确启用并单独确认。任何故障转移都不得绕过供应商级别的同意和费用确认。
+
+
+### 2026-12-13 — pale-blue native resource cleanup
+
+**Completed**
+- Inspected MainActivity.kt: no direct hexadecimal color literals were found in the main activity; the screen code references shared AppDesignSystem tokens extensively. This is a source scan only, not proof that every screen visually matches the reference.
+- Found and replaced the remaining legacy green Android platform theme/dialog accents and green window background in app/src/main/res/values/styles.xml. Commit: e4e2ebcf85493c901edc7a96e47644ec60232fe0.
+- Replaced legacy green/green-grey tints in the microphone, plus, copy and volume drawable resources with the approved blue/blue-grey palette. Commits: b4b120bf3a018e018dc93c2d72fd434d480f4051, e833a44e234e1e6416f1634c8fe36995cc12bec8, d27c98b9fb15d9fdf29691974b7bf52002c57b9a, 572bf45bf7504e8250808c81701ad34438155fe3.
+
+**Not yet completed / validation**
+- Other screen families still require visual review and interaction checks against the approved chat reference.
+- No build, unit test, instrumentation test, screenshot review or physical-device test was run for these resource-only changes.
