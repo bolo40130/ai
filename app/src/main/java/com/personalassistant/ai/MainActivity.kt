@@ -1001,7 +1001,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         learningLevelButton = Button(this).apply {
             text = "等级：$learningLevel"
-            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            contentDescription = "选择本地和云端意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
                 if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
                     (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
@@ -1022,7 +1022,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 learningModeEnabled, learningFocus, level = learningLevel
                             ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                         } else {
-                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和云端教师都会按该等级调整教学难度。"
                         }
                     }
                     .setNegativeButton("取消", null)
@@ -3159,9 +3159,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     clearTutorImagePreview()
                     tutorImageButton.text = "📷 识别图片"
                     engineStatus.text = "已移除待识别图片。"
-                } else if (!deepSeekSettingsStore.isPreferred()) {
-                    engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
                 } else {
+                    // Attachment is local-only until Send. sendMessage() verifies Gemini
+                    // consent, enablement and quota before any image can leave the device.
                     if (which == 0) captureTutorImage() else chooseTutorGalleryImage()
                 }
             }
@@ -3170,10 +3170,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun chooseTutorImage() {
-        if (!deepSeekSettingsStore.isPreferred()) {
-            engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
-            return
-        }
+        // Let the user select or capture an image even before configuring Gemini.
+        // The image stays local; sendMessage() enforces Gemini authorization before upload.
         AlertDialog.Builder(this)
             .setTitle("添加学习图片")
             .setItems(arrayOf("📷 现在拍摄", "🖼 从相册选择")) { _, choice ->
