@@ -47,7 +47,8 @@ class CloudAiRouterPolicyTest {
             localQwenReady = true,
             imageAttached = true
         )
-        assertEquals(CloudTutorProvider.LOCAL_QWEN, route.provider)
+        assertNull(route.provider)
+        assertTrue(route.reason.contains("图片不会发送给 Groq"))
     }
 
     @Test
