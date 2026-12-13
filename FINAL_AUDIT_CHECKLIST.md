@@ -284,3 +284,14 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 **Coverage note:** `TutorOcrRequestPolicyTest` now covers background request ownership independently from foreground dispatch. The asynchronous Activity/executor behavior still requires integration and ROG Phone 7 validation; do not mark these device gates complete based on the unit policy test alone.
 
 - [ ] Start the one-tap model performance probe, background the app during Whisper inference and during TTS load/generation; verify cancellation is observed, test-only TTS unload is attempted, the exclusive AppWorkGate lease is released, and no new heavy inference begins while backgrounded.
+
+
+### Chat model background-load lifecycle
+
+- [ ] Queue local chat-model loading behind another gate owner, background the Activity before grant, and verify the pending request is cancelled or the granted lease is immediately released without starting model load.
+- [ ] Background after the grant but before its main-thread callback; verify the foreground guard closes the lease and no peer model is evicted.
+- [ ] Background while `prepareRuntimeFor(Target.CHAT)` is releasing another runtime; verify the next step aborts and no further model eviction or chat initialization begins.
+- [ ] Background during LiteRT chat-model initialization; verify the serialized engine worker unloads the model after initialization, the MODEL_LOAD lease remains held through unload completion, and the UI reports the confirmed residency state.
+- [ ] Return to foreground after each cancellation path; verify a user can reload the chat model and send a message normally.
+
+**Coverage note:** `RuntimeResidencyPolicyTest.chatModelLoadRequiresLiveForegroundActivity` covers the pure foreground gate. Queue handoff, asynchronous native initialization/unload ordering, and real-device memory behavior remain integration/ROG Phone 7 gates.
