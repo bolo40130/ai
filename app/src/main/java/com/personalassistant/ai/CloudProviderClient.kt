@@ -104,7 +104,7 @@ class CloudProviderClient {
                             total += line.length + 1L
                             if (total > MAX_STREAM_CHARS) throw IOException("云端回复超过安全长度限制。")
                             if (credential.provider == CloudModelProvider.GEMINI) {
-                                val payload = line.trim()
+                                val payload = line.trim().removePrefix("data:").trim()
                                 if (payload.isBlank() || payload.startsWith(":")) continue
                                 val json = runCatching { JSONObject(payload) }.getOrNull() ?: continue
                                 val text = geminiText(json)
@@ -137,7 +137,10 @@ class CloudProviderClient {
                     }
                 } catch (error: Exception) {
                     if (!cancelled.get() && terminal.compareAndSet(false, true)) {
-                        callbacks.onError(error.message?.take(400) ?: "云端请求失败，请检查网络和 API 配置。")
+                        val safeMessage = if (error is IllegalStateException) error.message
+                            else "连接服务商失败，请检查网络、API Key 和模型名称。"
+                        callbacks.onError(safeMessage?.replace(credential.apiKey, "[已隐藏]")?.take(400)
+                            ?: "云端请求失败，请检查网络和 API 配置。")
                     }
                 } finally {
                     runCatching { connection?.disconnect() }
