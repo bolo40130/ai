@@ -2,6 +2,8 @@ package com.personalassistant.ai
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
@@ -68,7 +70,37 @@ class CloudProvidersActivity : Activity() {
                 setPadding(0, dp(8), 0, 0)
             })
         })
-        CloudModelProvider.values().filter { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }.forEach { provider -> content.addView(providerCard(provider)) }
+        content.addView(card().apply {
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "还没有 API Key？"
+                textSize = 16f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            addView(TextView(this@CloudProvidersActivity).apply {
+                text = "在官方平台登录并创建个人 API Key，复制后粘贴到下方对应服务。平台可能要求账号验证或账单设置；免费额度并非所有账户都保证可用。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            addView(Button(this@CloudProvidersActivity).apply {
+                text = "打开 Google AI Studio · 获取 Gemini Key"
+                isAllCaps = false
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                }
+                AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this, primary = true)
+            })
+            addView(Button(this@CloudProvidersActivity).apply {
+                text = "打开 Groq Console · 获取 Groq Key"
+                isAllCaps = false
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")))
+                }
+                AppDesignSystem.styleToolButton(this@CloudProvidersActivity, this)
+            })
+        })
+                CloudModelProvider.values().filter { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }.forEach { provider -> content.addView(providerCard(provider)) }
         content.addView(card().apply {
             val fallback = CheckBox(this@CloudProvidersActivity).apply {
                 text = "云端失败时回退到本地 Qwen（默认开启）"
