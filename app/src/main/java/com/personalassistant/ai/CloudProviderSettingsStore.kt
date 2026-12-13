@@ -82,6 +82,12 @@ class CloudProviderSettingsStore(context: Context) {
             prefs.getString(KEY_PREFERRED_PROVIDER, null)?.let(CloudModelProvider::valueOf)
         }.getOrNull()
 
+    fun setGroqFallbackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GROQ_FALLBACK, enabled).apply()
+    }
+
+    fun isGroqFallbackEnabled(): Boolean = prefs.getBoolean(KEY_GROQ_FALLBACK, false)
+
     fun setLocalFallbackEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LOCAL_FALLBACK, enabled).apply()
     }
@@ -218,6 +224,7 @@ class CloudProviderSettingsStore(context: Context) {
     companion object {
         private const val KEY_PREFERRED_PROVIDER = "preferred_provider"
         private const val KEY_LOCAL_FALLBACK = "local_fallback_enabled"
+        private const val KEY_GROQ_FALLBACK = "groq_fallback_enabled"
         private const val KEY_SHARE_MEMORY = "share_long_term_memory"
         private const val IV_BYTES = 12
         private const val TAG_BYTES = 16
