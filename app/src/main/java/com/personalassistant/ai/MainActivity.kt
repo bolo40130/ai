@@ -4110,7 +4110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             // Only a zero-token text failure may fail over to independently consented Groq.
             if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && cloudPartial.isBlank() &&
-                !imageAttached && !activityDestroyed
+                !imageAttached && !activityDestroyed && !localFallbackStarted.get()
             ) {
                 val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
                 val groqKey = runCatching { cloudProviderCredentialStore.loadApiKey(CloudTutorProvider.GROQ) }.getOrNull()
@@ -4221,7 +4221,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val failureMessage = when {
                     !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
                     localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
-                    imageAttached -> "图片教学需要可用的 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
+                    imageAttached -> "图片教学需要可用的 Gemini 云端服务；本地聊天模型不支持图片识别。图片未转交给 Groq 或本地文本模型。"
                     fallbackEnabled && !localEngine.isReady && modelFile.isFile -> "联网教学失败；本地模型文件存在但尚未就绪。请到工具页检查完整性并加载后重试。"
                     fallbackEnabled && !localEngine.isReady -> "联网教学失败；本地模型尚未下载。请到工具页下载并加载本地聊天模型后重试。"
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
