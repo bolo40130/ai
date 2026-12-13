@@ -39,7 +39,7 @@ class CloudProvidersActivity : Activity() {
             typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
         })
         root.addView(TextView(this).apply {
-            text = "连接官方模型服务。API Key 只保存在本机加密空间；启用后，你发送的教学内容会传给所选服务商。"
+            text = "Gemini 主力 · Groq 备用。API Key 只保存在本机加密空间；云端请求会把必要教学内容发送给所选服务商。"
             textSize = 13f
             setTextColor(AppDesignSystem.Colors.textSecondary)
             setPadding(0, dp(5), 0, dp(12))
@@ -67,7 +67,7 @@ class CloudProvidersActivity : Activity() {
                 setPadding(0, dp(8), 0, 0)
             })
         })
-        CloudModelProvider.values().forEach { provider -> content.addView(providerCard(provider)) }
+        CloudModelProvider.values().filter { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }.forEach { provider -> content.addView(providerCard(provider)) }
         content.addView(card().apply {
             val fallback = CheckBox(this@CloudProvidersActivity).apply {
                 text = "云端失败时回退到本地 Qwen（默认开启）"
@@ -76,6 +76,33 @@ class CloudProvidersActivity : Activity() {
                 setOnCheckedChangeListener { _, checked -> store.setLocalFallbackEnabled(checked) }
             }
             addView(fallback)
+            val groqFallback = CheckBox(this@CloudProvidersActivity).apply {
+                text = "Gemini 无响应时，允许自动将本次请求转发给 Groq（默认关闭）"
+                isChecked = store.isGroqFallbackEnabled()
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                setOnCheckedChangeListener { _, checked ->
+                    if (!checked) {
+                        store.setGroqFallbackEnabled(false)
+                    } else {
+                        AlertDialog.Builder(this@CloudProvidersActivity)
+                            .setTitle("允许备用服务接收请求？")
+                            .setMessage("只有 Gemini 在尚未返回任何回答内容时失败，应用才会把同一条消息和必要的近期上下文发送给 Groq。图片不会转发给 Groq。Groq 可能收费或受额度限制；不同服务商的数据处理政策不同。是否允许？")
+                            .setNegativeButton("不允许") { _, _ ->
+                                groqFallback.isChecked = false
+                                store.setGroqFallbackEnabled(false)
+                            }
+                            .setPositiveButton("我已了解，允许") { _, _ ->
+                                store.setGroqFallbackEnabled(true)
+                            }
+                            .setOnCancelListener {
+                                groqFallback.isChecked = false
+                                store.setGroqFallbackEnabled(false)
+                            }
+                            .show()
+                    }
+                }
+            }
+            addView(groqFallback)
             val shareMemory = CheckBox(this@CloudProvidersActivity).apply {
                 text = "允许云端服务读取本机长期学习记忆（默认关闭）"
                 isChecked = store.shouldShareMemory()
@@ -84,7 +111,7 @@ class CloudProvidersActivity : Activity() {
             }
             addView(shareMemory)
             addView(TextView(this@CloudProvidersActivity).apply {
-                text = "关闭时只发送当前对话所需的近期上下文；开启后才会附带长期记忆。优先服务由各服务卡片中的“设为优先”决定；没有可用云端服务时使用本地模型。"
+                text = "关闭时只发送当前对话所需的近期上下文；开启后才会附带长期记忆。Gemini 是主力，Groq 可作为备用；只有你明确允许时才会把未开始生成的请求转发给 Groq。没有可用云端服务时使用本地模型。"
                 textSize = 12f
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(4), 0, 0)
@@ -128,7 +155,6 @@ class CloudProvidersActivity : Activity() {
             text = when (provider) {
                 CloudModelProvider.GEMINI -> "Google Gemini"
                 CloudModelProvider.GROQ -> "Groq"
-                CloudModelProvider.DEEPSEEK -> "DeepSeek 官方 API"
             }
             textSize = 17f
             setTextColor(AppDesignSystem.Colors.textPrimary)
@@ -138,7 +164,6 @@ class CloudProvidersActivity : Activity() {
             text = when (provider) {
                 CloudModelProvider.GEMINI -> "适合复杂讲解与综合教学"
                 CloudModelProvider.GROQ -> "适合快速问答与翻译"
-                CloudModelProvider.DEEPSEEK -> "保留 DeepSeek，改为你的官方 API Key 直连"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -348,7 +373,7 @@ class CloudProvidersActivity : Activity() {
     }
 
     private fun refreshAll() {
-        CloudModelProvider.values().forEach { provider ->
+        CloudModelProvider.values().filter { it == CloudModelProvider.GEMINI || it == CloudModelProvider.GROQ }.forEach { provider ->
             val configured = runCatching { store.load(provider) != null }.getOrDefault(false)
             val enabled = configured && store.isEnabled(provider)
             enabledChecks[provider]?.let {
