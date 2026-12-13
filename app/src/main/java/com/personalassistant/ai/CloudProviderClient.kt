@@ -15,7 +15,7 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Direct BYOK client for Gemini, Groq and DeepSeek.
+ * Direct BYOK transport for Gemini and Groq. Legacy DeepSeek request support remains migration-only.
  * Provider credentials are read only for the lifetime of a request and are never logged.
  */
 class CloudProviderClient {
