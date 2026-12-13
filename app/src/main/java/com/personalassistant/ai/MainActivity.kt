@@ -3636,9 +3636,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val cloudProviderCredential = cloudRoute?.primary
         val groqFallbackCredential = cloudRoute?.groqFallback
-        val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        // Gemini BYOK is the only active cloud route that accepts image input.
-        val deepSeekEnabled = cloudProviderCredential == null && deepSeekPreferred
+        // 1.1.1 removes legacy DeepSeek from the active provider route.
+        // Keep its adapter/settings data only for migration compatibility.
+        if (deepSeekSettingsStore.isPreferred()) deepSeekSettingsStore.setPreferred(false)
+        val deepSeekEnabled = false
         if (selectedTutorImage != null && cloudProviderCredential == null && !deepSeekEnabled) {
             closeChatLease(chatLease)
             engineStatus.text = "请先配置并启用 Gemini 官方 API，再发送图片；也可以移除图片后继续文字聊天。"
@@ -3646,8 +3647,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             finishVoiceConversationTurn()
             return
         }
-        val cloudPreferred = cloudProviderCredential == null && !deepSeekEnabled &&
-            cloudAiSettingsStore.isCloudPreferred()
+        // Legacy managed Cloudflare/DeepSeek routing is not part of the 1.1.1
+        // Gemini + Groq provider architecture; never silently send requests there.
+        val cloudPreferred = false
         val cloudCredentials = if (cloudPreferred) {
             try {
                 cloudAiSettingsStore.load()
