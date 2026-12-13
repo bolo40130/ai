@@ -148,7 +148,7 @@ class CloudProviderClient {
                         // The failed attempt has not emitted visible content, so retrying
                         // cannot duplicate an answer already shown to the learner.
                         try {
-                            Thread.sleep(RETRY_BASE_DELAY_MS * (1L shl retryAttempt))
+                            Thread.sleep(CloudAiRouter.retryDelayMillis(retryAttempt))
                         } catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
                         }
@@ -193,9 +193,8 @@ class CloudProviderClient {
     private fun isTransientFailure(error: Exception): Boolean {
         if (error is SocketTimeoutException || error is ConnectException) return true
         val message = error.message.orEmpty()
-        return message.contains("HTTP 408") ||
-            Regex("HTTP 5[0-9]{2}").containsMatchIn(message) ||
-            message.contains("暂时不可用")
+        val status = Regex("HTTP ([0-9]{3})").find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return status?.let(CloudAiRouter::isRetryableHttpStatus) == true
     }
 
     private fun endpointFor(credential: CloudProviderCredential): String {
@@ -301,7 +300,6 @@ class CloudProviderClient {
 
     companion object {
         private const val MAX_TRANSIENT_RETRIES = 2
-        private const val RETRY_BASE_DELAY_MS = 750L
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 90_000
         private const val MAX_REQUEST_BYTES = 4_000_000
