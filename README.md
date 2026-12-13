@@ -3,11 +3,15 @@
 An Android-first personal assistant for Chinese and Italian conversation, practical Italian learning, local conversation memory, speech input/output, and user-authorized voice cloning.
 
 **Target device:** ASUS ROG Phone 7 · Snapdragon 8 Gen 2 · ARM64  
-**Current app version:** 0.10.0 · versionCode 11  
+**Current app version:** 1.1.1 · versionCode 12 (cloud-provider branch; pending consolidated validation)  
 **Android:** minSdk 26 · targetSdk 35  
 **Application ID:** `com.personalassistant.ai`
 
 > This repository currently produces installable Debug APKs for testing. It is not yet a signed production release, and physical ROG Phone 7 acceptance testing is still required.
+
+## Cloud AI in 1.1.1
+
+The active cloud design is Gemini as the primary provider, Groq as an explicitly consented text-only backup, and the on-device Qwen model as the offline fallback. Routing and encrypted API-key storage are implemented inside the Android app; no external Python proxy or user-managed server is required. DeepSeek and OpenRouter are not active provider choices in this version. The cloud-provider branch still requires its consolidated build, automated validation and real-device/provider-key acceptance before it can be treated as a release.
 
 ## Current implementation
 
@@ -28,7 +32,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Optional learning-mode switch; ordinary chat remains available.
 - Seven topics cover restaurant work, daily life, shopping and ordering, public services/residence procedures, transport/driving, grammar correction, and vocabulary review.
 - Selected topic and mode are stored locally.
-- Learner CEFR level (A1/A2/B1/B2) is selectable and stored locally; both local and DeepSeek tutor prompts use it to adapt vocabulary, sentence length, grammar explanations and exercise difficulty.
+- Learner CEFR level (A1/A2/B1/B2) is selectable and stored locally; both local and cloud tutor prompts use it to adapt vocabulary, sentence length, grammar explanations and exercise difficulty.
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
 - A CEFR vocabulary library is organized into A1, A2, B1 and B2, with high-frequency groups for daily words, verbs, nouns, adjectives, adverbs, connectors, prepositions and fixed expressions. The current curated catalog contains 276 entries (80 A1, 66 A2, 65 B1 and 65 B2); it is a curated starting set, not a claim to be an exhaustive official frequency list. Each entry includes an Italian word or expression, Chinese meaning, part of speech and short contextual example. Each level can be practiced as a Chinese-to-Italian typing quiz with progress, answer reveal and shuffled practice.

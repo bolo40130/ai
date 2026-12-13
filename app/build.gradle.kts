@@ -102,8 +102,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 11
-        versionName = "0.10.0"
+        versionCode = 12
+        versionName = "1.1.1"
 
         if (zonos3Source != null) {
             ndk {
