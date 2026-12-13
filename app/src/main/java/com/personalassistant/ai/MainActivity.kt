@@ -1077,73 +1077,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(cloudModeButton)
 
-        toolsContent.addView(TextView(this).apply {
-            text = "AI 意大利语教师 · DeepSeek"
-            textSize = 16f
-            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(8))
-        })
-        deepSeekStatus = TextView(this).apply {
-            textSize = 13f
-            text = "DeepSeek 使用项目托管的云端服务，无需填写 API Key。首次使用前可检查服务清单和设备授权状态。"
-        }
-        toolsContent.addView(deepSeekStatus)
-        toolsContent.addView(Button(this).apply {
-            text = "检查云端连接"
-            contentDescription = "检查 DeepSeek 托管服务是否已启用，并验证本机授权"
-            setOnClickListener {
-                isEnabled = false
-                deepSeekStatus.text = "正在验证签名服务配置和本机授权…"
-                Thread({
-                    val result = runCatching {
-                        val managedService = ManagedTutorServiceConnector(applicationContext)
-                        val baseUrl = managedService.resolveBaseUrl()
-                        managedService.ensureSession()
-                        baseUrl
-                    }
-                    runOnUiThread {
-                        isEnabled = true
-                        if (activityDestroyed) return@runOnUiThread
-                        deepSeekStatus.text = result.fold(
-                            onSuccess = {
-                                "托管服务配置有效，本机授权已建立。首次聊天请求仍会验证模型推理服务。"
-                            },
-                            onFailure = {
-                                "云端连接不可用：" + (it.message ?: "未知错误")
-                            }
-                        )
-                    }
-                }, "deepseek-connection-check").start()
-            }
-        })
-        deepSeekModeButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已选择" else "启用 DeepSeek 意大利语教师"
-            setOnClickListener {
-                if (deepSeekSettingsStore.isPreferred()) {
-                    deepSeekSettingsStore.setPreferred(false)
-                    text = "启用 DeepSeek 意大利语教师"
-                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前本地模式。"
-                } else {
-                    deepSeekSettingsStore.setPreferred(true)
-                    cloudAiSettingsStore.setCloudPreferred(false)
-                    cloudModeButton.text = "聊天模式：本地备用"
-                    text = "DeepSeek 教师：已选择（待连接验证）"
-                    deepSeekStatus.text = "已选择 DeepSeek 云端回答，但尚未验证连接。请先点击“检查云端连接”。"
-                }
-            }
-        }
-        toolsContent.addView(deepSeekModeButton)
-        deepSeekDepthButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.depth() == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-            setOnClickListener {
-                val next = if (deepSeekSettingsStore.depth() == TutorDepth.FAST) TutorDepth.DEEP else TutorDepth.FAST
-                deepSeekSettingsStore.setDepth(next)
-                text = if (next == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-                deepSeekStatus.text = "当前模式：${if (next == TutorDepth.DEEP) "深入讲解（启用思考）" else "快速回答（关闭思考）"}"
-            }
-        }
-        toolsContent.addView(deepSeekDepthButton)
 
         // New BYOK settings are isolated from the retired managed/legacy provider UI.
         toolsContent.addView(TextView(this).apply {
@@ -1154,7 +1087,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(14), dp(14), dp(14), dp(6))
         })
         toolsContent.addView(TextView(this).apply {
-            text = "Gemini 主力 · Groq 备用 · 本地 Qwen 兜底。分别配置 API Key、数据授权和免费方案确认。当前设置页已支持加密保存与真实连接测试；聊天自动路由正在接入，尚未启用。"
+            text = "Gemini 主力 · Groq 备用 · 本地 Qwen 兜底。聊天已接入本地路由：按独立授权使用云端模型，云端不可用时回退本地 Qwen。未配置或未授权的云端服务不会收到对话。"
             textSize = 12.5f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(dp(14), 0, dp(14), dp(6))
