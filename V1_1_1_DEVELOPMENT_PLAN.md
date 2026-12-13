@@ -354,3 +354,24 @@ Every completed development phase or independently completed work package must c
 5. **Report the closeout to the user.** Summarize what changed, whether the goal direction remains aligned, what evidence exists, what has not been tested, and the next step. A phase is not called complete until the plan and goal review are both recorded.
 
 This rule applies across the user's active software projects, not only AI Italian Learning. Reuse unchanged-module test evidence under the regression policy; do not trigger redundant builds merely to create a closeout record. If the work is only a small subtask within an open phase, record it as a work-package checkpoint and do not mislabel the whole phase complete.
+
+
+### 2026-12-13 — OCR completion survives background transition
+
+**Finding**
+- Source review found that OCR completion used a foreground-gated publication policy. If the Activity stopped while the single-thread OCR executor was working, the completion callback returned without clearing the active-request/in-progress state. The selected image could then remain stuck as “recognizing” after the user returned.
+
+**Source fix**
+- Split request ownership from foreground dispatch in `TutorOcrRequestPolicy`. A still-current request may safely store its OCR result while the Activity is backgrounded; replaced/removed images and destroyed Activities remain rejected.
+- Added `tutorOcrSendPending`: background completion stores the result but does not automatically start a chat request. On foreground return, the pending send resumes once the OCR work is complete. If OCR finishes after the Activity has already resumed, the existing callback sends normally.
+- Image replacement/removal invalidates the pending auto-send intent together with OCR state.
+- Commits: policy `ee3006c0d19ac23fc2a561822367b5b0cb9e698b`; unit test `ccdc191003005b1652d3692c375694c6c11f03a6`; MainActivity integration `472c03929e99c9f8ed835ee7217b67c826b75b21`.
+
+**Goal-direction review**
+- This is a bounded reliability fix within the frozen 1.1.1 OCR/chat integration scope. It preserves local OCR, image/Gemini routing, the existing chat UI and cloud-provider policy. It introduces no provider, permission, dependency, data-sharing or billing change and does not expand product scope.
+- It protects the intended user flow: select image → local OCR → inspectable OCR text → tutor analysis. It does not claim OCR accuracy or device acceptance beyond the existing tests.
+
+**Validation status and remaining work**
+- Added a JVM policy test asserting that a backgrounded Activity can still own/store the current result while foreground-gated dispatch remains blocked. Existing stale replacement/removal/destroyed Activity tests remain in place.
+- Source patch only at this checkpoint. No Gradle test, APK build, emulator run or physical-device test was run for these commits. Run the targeted JVM test at the agreed integration checkpoint; on ROG Phone 7 verify background during OCR, foreground before OCR completion, foreground after OCR completion, image replacement/removal and no duplicate send.
+- Next bounded task: continue the voice/OCR lifecycle boundary review, then close the work package with fetched-back source/docs and CI evidence. The overall 1.1.1 phase remains open.
