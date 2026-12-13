@@ -166,7 +166,7 @@ class CloudProvidersActivity : Activity() {
         card.addView(key, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         val model = EditText(this).apply {
             hint = "模型名称"
-            singleLine = true
+            setSingleLine(true)
             setText(saved?.model ?: provider.defaultModel)
             setPadding(dp(13), dp(10), dp(13), dp(10))
             background = AppDesignSystem.roundedSurface(
