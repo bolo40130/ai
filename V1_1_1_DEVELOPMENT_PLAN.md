@@ -341,3 +341,16 @@
 - Follow-up race guard in commit `91f5938969fa58916051fae21144b8d2e56ebaab`: skip scheduling when ZONOS3 is not resident, and if the user returns to the foreground after native unload has already started, update the TTS button and status after unload completes rather than leaving a stale “loaded” label. Source was fetched back and verified; runtime/build validation remains pending.
 
 - Teardown cleanup in commit `50395b15393c87093ea2fbeccf58ba1293c567be`: explicitly cancel and clear any still-pending background TTS eviction request in `onDestroy()`. A fetched-back check confirms the cancellation is in the teardown block (separate from the normal `onStop()` scheduling/cancellation path).
+
+
+## Mandatory phase-closeout rule — plan update and goal-direction review
+
+Every completed development phase or independently completed work package must close with BOTH a development-plan update and an explicit project-goal/direction check. A code commit alone is not a phase closeout.
+
+1. **Update the development plan in the same work batch.** Record the completed scope, concrete files/commits, behavior changed, dependencies/interfaces affected, validation evidence and exact status (source-reviewed, unit-tested, CI-built, emulator-tested, or physical-device-accepted). Record what remains open and the next bounded task. Do not mark unrun tests as passed.
+2. **Reconcile against the frozen product goal and release scope.** State whether the work advances the agreed 1.1.1 deliverable, preserves existing 1.1 learning/voice/OCR capabilities, follows the pale-blue UI and free-first Gemini/Groq/local-Qwen policy, and stays within the frozen scope. Identify regressions, scope creep, new dependencies, privacy/cost implications, and any change to acceptance gates.
+3. **Update the final audit checklist when acceptance criteria, risk, or test evidence changes.** Keep implementation notes in the development plan and actionable pass/fail gates in the audit checklist; do not duplicate large narratives unnecessarily.
+4. **Verify the documentation commit.** Fetch the updated plan/checklist back from the target branch and confirm the new entry is present. If the code and documentation are separate commits, record both SHAs and their relationship.
+5. **Report the closeout to the user.** Summarize what changed, whether the goal direction remains aligned, what evidence exists, what has not been tested, and the next step. A phase is not called complete until the plan and goal review are both recorded.
+
+This rule applies across the user's active software projects, not only AI Italian Learning. Reuse unchanged-module test evidence under the regression policy; do not trigger redundant builds merely to create a closeout record. If the work is only a small subtask within an open phase, record it as a work-package checkpoint and do not mislabel the whole phase complete.
