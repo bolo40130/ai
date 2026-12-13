@@ -123,6 +123,16 @@ class CloudProviderCredentialStore(context: Context) {
     }
 
     /**
+     * Clear only this app's local pause after the user explicitly confirms that the
+     * provider quota may have refreshed. This does not query the provider or send a
+     * request; the next normal request is the only real availability check.
+     */
+    fun clearQuotaBlockAfterUserConfirmation(provider: CloudTutorProvider) {
+        require(provider != CloudTutorProvider.LOCAL_QWEN)
+        preferences.edit().putBoolean(key(provider, "quota_exhausted"), false).apply()
+    }
+
+    /**
      * Clear a quota block only after an actual successful request to this same provider.
      * No daily reset is inferred because provider quota windows can differ.
      */
