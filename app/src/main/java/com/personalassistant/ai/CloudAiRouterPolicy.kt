@@ -17,11 +17,12 @@ data class RemoteProviderState(
     val enabled: Boolean,
     val consentGranted: Boolean,
     val configured: Boolean,
+    val freeTierOnlyConfirmed: Boolean = false,
     val quotaExhausted: Boolean = false,
     val temporarilyUnavailable: Boolean = false
 ) {
     fun isEligible(): Boolean =
-        enabled && consentGranted && configured && !quotaExhausted && !temporarilyUnavailable
+        enabled && consentGranted && configured && freeTierOnlyConfirmed && !quotaExhausted && !temporarilyUnavailable
 }
 
 data class CloudTutorRoute(
