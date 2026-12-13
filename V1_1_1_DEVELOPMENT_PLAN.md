@@ -279,3 +279,14 @@
 - This change is Kotlin UI/recovery logic only; no JNI/CMake/native inputs changed. No new ARM64 build was started.
 - No new Debug build or unit test was run in this development batch. The changed code still requires the single planned integration JVM/Debug gate and on-device recovery verification. Do not treat source inspection as runtime acceptance.
 
+
+
+### 2026-12-13 — pale-blue screen-family source audit
+
+- Re-inspected the main navigation, learning home, tools grouping, curriculum map, lesson workspace, unit quiz, vocabulary notebook/search/review queues, course-quiz mistakes, learning dashboard, daily study plan and chat composer against `docs/UI_DESIGN_SYSTEM_V1_1_1.md`.
+- Confirmed the learning and tools homes use actual card hierarchy and grouped controls rather than a background-only recolor; curriculum, vocabulary and review screens reference the shared pale-blue tokens.
+- Re-scanned `MainActivity.kt`: no hard-coded hexadecimal colors or legacy green brand references remain in that source. Semantic success/warning/error colors remain intentional.
+- No functional or visual defect was confirmed in this source-only pass, so no speculative UI code change was made.
+- Updated the UI design document with the reviewed screen families and explicit remaining acceptance work. Documentation commit: `053ea5f33534fedc99efd91866c60550dc3bdb10`.
+- Runtime screenshots, dynamic-state inspection, TalkBack and ROG Phone 7 interaction/keyboard acceptance remain pending. OCR result, voice/model runtime states and AI provider settings still need focused cross-state review.
+- No APK build or test was started; this batch changed documentation only and remains within the agreed develop-first / single integration-validation workflow.
