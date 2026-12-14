@@ -4628,7 +4628,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val localFallbackStarted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
-            if (imageAttached) releaseTutorImage()
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
@@ -4639,6 +4638,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             val complete = synchronized(answer) { answer.toString().trim() }
             val displayComplete = complete
+            // A transport-level completion can still contain no usable model answer.
+            // Keep the selected image attached in that case so the visible retry action
+            // really retries the same image instead of silently degrading to text-only.
+            if (imageAttached) {
+                if (complete.isNotBlank()) releaseTutorImage() else retainTutorImageForRetry()
+            }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
                 drainSpeechSegments(
                     speechBuffer, flush = true, epoch = responseEpoch,
