@@ -592,3 +592,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Mandatory startup, recovery and handoff rules: `PROJECT_CONTINUITY_PROTOCOL.md`.
 - Current verified project snapshot: `PROJECT_HANDOFF.md`.
 - The handoff is a navigation aid; live repository/PR/CI evidence takes precedence. Reconcile it before every resumed batch.
+
+## Development execution policy — dual-track module-by-module (confirmed 2026-12-14)
+
+- UI design/refinement and functional implementation/audit are parallel workstreams within the frozen WP-A–WP-G scope. Neither workstream waits for the entire other workstream to finish.
+- Work is parallelized only where file ownership, runtime state and integration boundaries are independent. Shared files and device/build resources remain serialized.
+- Each bounded module follows the same closeout loop: (1) implement or fix real behavior and identify actual states/callbacks; (2) refine the UI for that behavior, including loading/empty/error/success/disabled states; (3) connect the module end-to-end; (4) run focused checks and record exact evidence, untested paths and remaining risks.
+- UI is iterative: after functional wiring or real-device feedback, refine layout, hierarchy, spacing, motion, accessibility and theme behavior. The first visual pass is not treated as immutable final design.
+- Do not defer all UI until all functions are complete; do not defer all functional work until all UI is complete. Do not replace real behavior with static/demo screens to accelerate visual progress.
+- Overall Stage 1 runtime/test and Stage 2 visual/navigation exit gates remain independently mandatory. This module-level integration does not authorize premature global integration or final APK packaging. Preserve the PR #138 dependency and frozen WP-A–WP-G scope.
+- Current status: Tool Center and Learning home first visual batch is source-implemented; the functional runner audit and remaining screen-family redesign are both in progress. Latest UI source has not yet been compiled or accepted on emulator/device.
