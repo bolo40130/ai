@@ -9917,26 +9917,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "另一个高负载任务正在使用设备资源，暂时不能删除声音档案。"
                     return@setPositiveButton
                 }
+                voiceImportInProgress = true
+                voiceStatus.text = "正在安全删除${voiceLanguageLabel(language)}声音档案…"
                 try {
-                    invalidateVoiceProfileAssets(language)
-                    imported?.takeIf { it.exists() }?.let {
-                        check(it.delete()) { "无法删除导入的声音文件。" }
+                    verifyExecutor.execute {
+                        try {
+                            invalidateVoiceProfileAssets(language)
+                            imported?.takeIf { it.exists() }?.let {
+                                check(it.delete()) { "无法删除导入的声音文件。" }
+                            }
+                            legacySample?.takeIf { it.exists() }?.let {
+                                check(it.delete()) { "无法删除旧声音样本。" }
+                            }
+                            check(
+                                voicePrefs.edit()
+                                    .remove("imported_file_name_$language")
+                                    .remove("imported_display_name_$language")
+                                    .remove("imported_mime_type_$language")
+                                    .remove("imported_duration_ms_$language")
+                                    .commit()
+                            ) { "声音档案删除记录未能保存。" }
+                            mainHandler.post {
+                                if (!activityDestroyed) {
+                                    refreshVoiceSampleStatus()
+                                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已删除。"
+                                }
+                            }
+                        } catch (error: Exception) {
+                            mainHandler.post {
+                                if (!activityDestroyed) {
+                                    voiceStatus.text = "删除未完整完成：${error.message ?: "文件清理失败"}。档案已锁定，重新打开应用后会继续恢复清理。"
+                                }
+                            }
+                        } finally {
+                            deleteLease.close()
+                            mainHandler.post { voiceImportInProgress = false }
+                        }
                     }
-                    legacySample?.takeIf { it.exists() }?.let {
-                        check(it.delete()) { "无法删除旧声音样本。" }
-                    }
-                    check(
-                        voicePrefs.edit()
-                            .remove("imported_file_name_$language")
-                            .remove("imported_display_name_$language")
-                            .remove("imported_mime_type_$language")
-                            .remove("imported_duration_ms_$language")
-                            .commit()
-                    ) { "声音档案删除记录未能保存。" }
-                    refreshVoiceSampleStatus()
-                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已删除。"
-                } finally {
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
                     deleteLease.close()
+                    voiceImportInProgress = false
+                    voiceStatus.text = "无法启动声音档案删除任务：" + (error.message ?: "任务队列已关闭")
                 }
             }
             .show()
