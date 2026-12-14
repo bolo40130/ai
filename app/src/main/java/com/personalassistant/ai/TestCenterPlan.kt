@@ -123,7 +123,7 @@ internal object TestCenterPlan {
         case("SPEAKER-TTS-USABILITY", TestCenterModule.SPEAKER, "档案绑定与 TTS 可用性", 30_000L),
         case("OCR-LOCAL-IMAGE", TestCenterModule.OCR, "本地代表性图片 OCR", 20_000L),
         case("STORAGE-PERSISTENCE", TestCenterModule.STORAGE, "本地数据持久化", 10_000L),
-        case("STORAGE-BACKUP-RECOVERY", TestCenterModule.STORAGE, "备份与恢复完整性", 30_000L),
+        case("STORAGE-BACKUP-RECOVERY", TestCenterModule.STORAGE, "备份与恢复安全检查（需用户手动确认）", 30_000L, physicalDeviceOnly = true),
         case("STABILITY-CANCELLATION", TestCenterModule.STABILITY, "任务取消与资源释放", 15_000L),
         case("STABILITY-RESTORE", TestCenterModule.STABILITY, "进程恢复与任务连续性", 30_000L, physicalDeviceOnly = true),
         case("MODEL-ACTIVATION-IDENTITY", TestCenterModule.LOCAL_MODEL, "模型文件身份与完整性", 3_000L, automaticActivationCase = true),
