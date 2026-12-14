@@ -164,3 +164,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The real-microphone probe now detects common Android emulator build fingerprints and records `EMULATOR` evidence there. Only non-emulator devices are eligible to satisfy the device-only pass policy.
 - Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`.
 - Static source only; no compile, JVM test, emulator run or ROG Phone 7 acceptance is claimed.
+
+
+## Performance Center live recommendation — 2026-12-15
+
+- Added a live plain-language runtime recommendation card to the unified performance/Test Center screen. It refreshes with the existing live device snapshot and interprets current memory pressure, thermal state and last persisted chat+ASR/three-runtime test results.
+- The recommendation is advisory only; the UI explicitly states it will not automatically load or unload models.
+- Source commit: `72b6b83c94a698fdb0b506da286b171e3cee13ee`.
+- Source-only verification; build, screenshot, emulator, CI, APK and ROG Phone 7 checks remain open.
