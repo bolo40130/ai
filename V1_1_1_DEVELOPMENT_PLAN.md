@@ -477,3 +477,10 @@ This rule applies across the user's active software projects, not only AI Italia
 - No provider real-inference smoke test using user credentials, ROG Phone 7 runtime/JNI/ASR/TTS playback acceptance, or end-to-end UI acceptance is claimed.
 - Reuse these exact successful CI results while source/build inputs remain unchanged. Do not trigger duplicate builds merely to re-confirm the same revision. If integration changes relevant inputs, run the single planned integration validation checkpoint.
 - Continue with targeted source review and device acceptance planning; preserve frozen 1.1.1 scope and the handbook's phase-closeout/goal-direction review rules.
+
+**Downloaded artifact inspection (same CI artifacts)**
+- Downloaded both ZIP artifacts and inspected their contents. Standard install candidate: `outputs/apk/debug/app-debug.apk` (232,520,886 bytes). Native install candidate: `app-debug.apk` (95,087,804 bytes).
+- Parsed the published JUnit XML bundle: 64 test suites, 366 tests, 0 failures, 0 errors.
+- Recomputed the native APK SHA-256 and matched the workflow-provided checksum exactly: `b7fa47af86fd2d9c8b938f836a62b810e0c449fd309a627d1a204f1ed262f4ea`.
+- Inspected APK ZIP entries: the ARM64 native candidate contains `libpersonal_ai_voice.so` plus the expected ARM64 GGML, ONNX Runtime and Sherpa libraries; the standard candidate does not contain `libpersonal_ai_voice.so`. For testing the integrated native voice/TTS path, use the native-enabled ARM64 candidate.
+- These are downloaded build outputs and static archive/checksum inspections only. No installation, runtime/JNI load, microphone recognition, TTS PCM playback, or UI interaction has been performed on a phone.
