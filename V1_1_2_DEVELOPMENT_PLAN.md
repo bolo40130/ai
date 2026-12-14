@@ -82,6 +82,14 @@ Update this plan and the relevant audit checklist with exact files/commits, beha
 - Cloud Gemini/Groq already use SSE line-by-line streaming (no full-response buffering was found). The chat UI previously showed first-token time only on the first chunk and immediately overwrote it; it now retains first-chunk latency throughout streaming and reports end-to-end completion time, output character count and end-to-end average characters/second. Local model metrics subsequently replace the generic status with backend/load/inference detail.
 - No ROG Phone 7 speed gain has been measured yet. The code instrumentation is in place; the before/after device benchmark remains required.
 
+### Conversation history, draft and interrupted-turn reliability — 2026-12-14
+- The active request text is supplied separately from retained memory. Both the full memory context and privacy-limited recent context now apply the same policy to exclude only the final persisted copy of the current user turn.
+- De-duplication accepts exact equality, plus a prefix only when the stored content is exactly at the 3,000-character message cap (the known persistence truncation limit). Short prefix matches are not removed.
+- Six JVM test cases cover current-turn exclusion, preserving earlier identical turns, nonmatching tails, short-prefix preservation, storage-cap truncation and blank requests. Source added; tests not executed.
+- Empty completions are not counted as successful cloud turns and keep the selected tutor image for retry. Error/cancel partial output is persisted and displayed with an explicit incomplete-reply marker.
+- Reviewed the process-wide serial memory executor, pending draft replacement/clear rules, history snapshot plus revision ordering, restore-triggered refresh guards and compaction cursor validation. Compaction commit revalidates the target message and requires two later messages to remain, protecting the recent live window when new turns arrive during summary generation.
+- Source-only verification. No Android compile, JUnit run, cloud/local request, emulator, APK or physical-device validation was performed. Continue with the chat/AI-teaching screen UI family while retaining these real lifecycle callbacks and state paths.
+
 ### High-value model candidate discovered — not adopted yet
 - The current LiteRT Community Qwen3-0.6B card lists a newer dynamic INT4 artifact (`Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`, about 328 MiB) and states that its GPU path requires LiteRT-LM 0.19.0 or newer. The existing app is on 0.18.0 and uses the older INT8 artifact, so this is not a drop-in replacement.
 - Published reference measurements report faster GPU decode on Galaxy S26 and Pixel 8a for the newer artifact, but CPU speed is similar and the newer artifact uses more peak memory on those examples. These are not ROG Phone 7 results and cannot be treated as expected user-device performance.
