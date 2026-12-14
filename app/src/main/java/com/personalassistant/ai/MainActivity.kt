@@ -14052,11 +14052,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 backend = if (::localEngine.isInitialized) localEngine.backendName else null
             )
             if (onComplete != null) { onComplete(result); return }
-            if (onComplete != null) {
-                lease.close()
-                mainHandler.post { onComplete(result) }
-                return
-            }
             val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
             val aiOfflineResult = result.copy(
                 caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
@@ -14143,6 +14138,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = metrics?.backendName ?: localEngine.backendName
             )
+            if (onComplete != null) {
+                lease.close()
+                mainHandler.post { onComplete(result) }
+                return
+            }
             val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
             val aiOfflineResult = result.copy(
                 caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
@@ -14300,11 +14300,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 backend = if (::localEngine.isInitialized) localEngine.backendName else null
             )
             if (onComplete != null) { onComplete(result); return }
-            if (onComplete != null) {
-                lease.close()
-                mainHandler.post { onComplete(result) }
-                return
-            }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
@@ -14378,6 +14373,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = localEngine.backendName
             )
+            if (onComplete != null) {
+                lease.close()
+                mainHandler.post { onComplete(result) }
+                return
+            }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
