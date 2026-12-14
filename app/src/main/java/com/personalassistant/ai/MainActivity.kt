@@ -9765,15 +9765,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
-            .setMessage(
-                "App 将在本机分析整段音频，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
-                    "首次使用会下载约 544 KB 的本地语音检测组件；音频不会上传。" +
-                    "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
-            )
-            .setNegativeButton("取消", null)
-            .setPositiveButton("开始分析") { _, _ ->
+        val startPreparation: () -> Unit = { _, _ ->
                 val prepareLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
                 if (prepareLease == null) {
                     voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后再处理声音。"
@@ -9879,13 +9871,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voicePrepareInProgress = false
                     voiceStatus.text = "无法启动声音分析任务：" + (error.message ?: "任务队列已关闭")
                 }
-            }
-            .create().also { dialog ->
-                dialog.show()
-                if (autoExtract) {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-                }
-            }
+            
+        }
+        if (autoExtract) {
+            startPreparation()
+        } else {
+        AlertDialog.Builder(this)
+            .setTitle("自动筛选${voiceLanguageLabel(language)}声音参考片段")
+            .setMessage(
+                "App 将在本机分析整段音频，自动选择人声较连续、音量合适且没有明显爆音的片段。" +
+                    "首次使用会下载约 544 KB 的本地语音检测组件；音频不会上传。" +
+                    "送入声音编码器的音频最多 60 秒；原始导入文件最长 5 分钟。"
+            )
+            .setNegativeButton("取消", null)
+                        .setPositiveButton("开始分析") { _, _ -> startPreparation() }
+            .show()
+        }
     }
 
     private fun cancelModelPerformanceProbe() {
