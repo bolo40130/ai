@@ -239,3 +239,13 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - The final delivery report must include exact source SHA, standard and native workflow/job results, artifact URL, APK SHA-256, package/version/ABI verification, test evidence, untested/device-only items and known limitations.
 - Keep the 1.1.1 dependency intact. Do not start 1.1.3 feature implementation before the 1.1.2 candidate has been delivered and the user's ROG Phone 7 feedback has been assessed.
 - Use parallel work only when ownership and resources are independent. Shared-file edits and Gradle packaging are serialized; avoid redundant builds and artificial commits solely to trigger CI.
+
+
+## 17. Project continuity and chat handoff (mandatory)
+
+- Durable project state lives in repository files and live CI/artifact evidence, not in chat history. Chat summaries are navigation aids, never proof of code, tests, builds or APK delivery.
+- Follow `PROJECT_CONTINUITY_PROTOCOL.md`; maintain `PROJECT_HANDOFF.md` at every coherent milestone and before a planned interruption/window transition.
+- Before resuming, read this handbook, the active version plan, frozen scope, specialist test/UI documents, continuity protocol, handoff and final checklist; verify live branch/HEAD/PR/CI and reconcile discrepancies before editing.
+- Report source, tests, build, APK artifact and physical-device acceptance as five independent evidence levels.
+- The assistant cannot guarantee automatic creation of a new chat or a fixed-threshold capacity warning. Do not claim either happened; keep the handoff current so a user-opened chat can resume safely.
+- Parallelize only non-overlapping tasks; serialize shared-file edits, Gradle packaging and shared device/emulator tests.
