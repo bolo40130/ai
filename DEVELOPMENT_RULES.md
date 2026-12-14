@@ -216,3 +216,14 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Reuse evidence only when the complete relevant input/runtime scope is unchanged, and always retain the original commit, model artifact and timestamp. Never relabel stale evidence as a fresh pass.
 - Keep privacy and provider-consent rules: synthetic prompts by default; no default upload of audio, speaker embeddings, private learning history or full vocabulary data; no billable cloud test without explicit enablement and consent.
 - Full design and acceptance criteria: docs/TEST_ARCHITECTURE_V1_1_2.md.
+
+
+## 15. 1.1.2 scope freeze and implementation discipline
+
+- The approved 1.1.2 scope is frozen in `docs/AI_ITALIAN_1_1_2_SCOPE_FREEZE.md`. Treat it as the authoritative feature and acceptance boundary for this release.
+- Do not add new product features to 1.1.2 without explicit user approval. Defects, security fixes, compatibility fixes and work required to meet an already-approved acceptance criterion remain in scope. New ideas go to the 1.1.3 backlog.
+- Tool Center uses a two-column adaptive grid of category cards. Category pages use concise vertical lists; individual feature pages own their actual controls and workflows.
+- Manual full-system and individual-module test launch controls live only in the unified Performance & Test Center. Feature pages show live health/status and the latest relevant result, but do not add duplicate manual test-launch controls or independent test histories.
+- Contextual automatic checks are part of the feature lifecycle (for example, profile usability verification after cloning and a model activation smoke test after model install/update/reload). They use the shared test/result infrastructure and are not additional test centers.
+- Implement light, dark and follow-system appearance modes as real persisted themes. Validate the main screen families in all applicable themes; do not treat a color inversion as dark-theme implementation.
+- Complete feature implementation, source review and focused tests before the controlled integration build. Do not claim completion from documentation, UI presence or CI compilation alone.
