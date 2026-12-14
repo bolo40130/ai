@@ -37,6 +37,7 @@ object VoiceAudioPreprocessor {
     private const val MAX_CLIPPING_RATIO = 0.02
     private const val MAX_DECODED_PCM_BYTES = 128L * 1024L * 1024L
     private const val MAX_SOURCE_DURATION_SECONDS = 5L * 60L
+    private const val MAX_DECODER_IDLE_NANOS = 60_000_000_000L
 
     data class AnalysisResult(
         val outputDurationMs: Long,
