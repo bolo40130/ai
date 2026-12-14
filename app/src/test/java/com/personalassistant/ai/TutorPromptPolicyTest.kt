@@ -17,6 +17,7 @@ class TutorPromptPolicyTest {
         assertTrue(fast.system.contains("意大利语 — 中文释义"))
         assertTrue(fast.system.contains("例句："))
         assertTrue(fast.system.contains("A1"))
+        assertFalse(fast.system.contains("DeepSeek"))
     }
 
     @Test fun selectedLevelIsNormalizedBeforeItEntersTheTutorPrompt() {
