@@ -38,7 +38,7 @@
 ## Known functional/acceptance gaps
 - `STORAGE-BACKUP-RECOVERY` has no automated runner by design: an isolated runner against the production LocalMemoryStore could mutate real learning data. The case is now held as `NEEDS_PHYSICAL_DEVICE_CHECK` with explicit user-led instructions; successful restore must be tested only on a disposable/test dataset or after an independently secured backup. It remains open until evidence is recorded. Source batch: `afd8abb0373732e9292903fbf56311f7bcaa8fef`, `4cef7812be0baed3434d9920ccc749618ca93203`, `1af1ccaf1c48f54bb153dbf83c53108514ead1d0`.
 - Physical/manual cases remain open: Italian/Chinese real microphone inference, microphone recording, TTS playback state, audible quality/listening and process/task restoration.
-- Test-center case-to-runner semantics, individual-module selection, shared history, cancellation and navigation continuity still need focused validation.
+- The shared serial runner, selectable individual-module suites, cancellation path, shared evidence ledger/history and automatic model-activation smoke checks now have source implementations. Focused compile/runtime, cancellation, navigation-continuity and real-device validation remain open.
 - Tool Center category navigation exists, but final Scheme B visual acceptance, every feature-control audit and task-continuity checks remain open.
 - Persisted Light/Dark/Follow system and product-wide screen-family redesign remain open.
 - ROG Phone 7 performance A/B evidence has not been produced; no speedup claim is allowed.
@@ -172,3 +172,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The recommendation is advisory only; the UI explicitly states it will not automatically load or unload models.
 - Source commit: `72b6b83c94a698fdb0b506da286b171e3cee13ee`.
 - Source-only verification; build, screenshot, emulator, CI, APK and ROG Phone 7 checks remain open.
+
+
+## Latest functional/UI refinement — 2026-12-15
+
+- Performance/Test Center now displays a plain-language runtime recommendation derived from live memory pressure, thermal state, model residency and the most recently persisted chat+ASR / three-runtime probe outcomes. It is advisory and does not change model residency automatically.
+- Source commit: `72b6b83c94a698fdb0b506da286b171e3cee13ee`.
+- Plan/checklist documentation commits: `39d9922b4e9bce08e3461dfd0e0c4e59c2c8c414`, `761522ca60de7e2780305d5146eedc2892ff67e4`, `6c4327862ddc5229cc1a39681c1bb8ee92040cc1`; this status reconciliation follows.
+- Current branch and PR #139 remain open/Draft and stacked on the 1.1.1 router branch. No merge or final build has occurred.
+- All changes in this batch are source/documentation only. Kotlin/Android compile, unit tests, screenshot review, emulator, CI, ARM64 APK and ROG Phone 7 acceptance remain unverified.
