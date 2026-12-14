@@ -11983,7 +11983,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val handle=cloudTutorProviderClient.stream(provider=provider,apiKey=apiKey,prompt=prompt,cancelPrevious=false,
                 callbacks=CloudTutorProviderClient.Callbacks(
                     onChunk={chunk->synchronized(output){output.append(chunk)}},
-                    onComplete->{mainHandler.post{
+                    onComplete = { mainHandler.post {
                         if(terminal.get())return@post
                         val response=synchronized(output){output.toString()}
                         val evaluation=AiProviderTestPolicy.evaluate(testCase.id,response)
@@ -12005,7 +12005,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         markRemainingNotTested(index+1,"前一项 $providerName 请求失败；为避免重复消耗配额，本轮后续用例未发送。")
                         finishSuite(reason+"\n"+failure.message)
                     }},
-                    onCancelled->{mainHandler.post{
+                    onCancelled = { mainHandler.post {
                         if(terminal.get())return@post
                         val saved=persist(testCase,TestCenterOutcome.CANCELLED,startedAt,
                             (System.currentTimeMillis()-startedAt).coerceAtLeast(0L),"用户或应用生命周期取消了当前云端请求。")
@@ -13648,6 +13648,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun finish(outcome: TestCenterOutcome, reason: String, metrics: ModelPerformanceMetrics? = null) {
             if (!completed.compareAndSet(false, true)) return
             if (testCenterLocalModelCancellation === cancelled) testCenterLocalModelCancellation = null
+            val offlineEvaluation = synchronized(output) {
+                AiProviderTestPolicy.evaluate("AI-T05", output.toString())
+            }
             val completedAt = System.currentTimeMillis()
             val result = TestCaseResult(
                 caseId = definition.id,
@@ -13673,7 +13676,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
             val aiOfflineResult = result.copy(
                 caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
-                module = aiOfflineDefinition.module, reason = offlineEvaluation.reason,
+                module = aiOfflineDefinition.module,
+                reason = if (outcome == TestCenterOutcome.CANCELLED) reason else offlineEvaluation.reason,
                 backend = metrics?.backendName ?: localEngine.backendName
             )
             val updated = TestCenterResultLedger.append(
