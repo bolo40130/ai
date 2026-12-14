@@ -173,6 +173,7 @@ class VoiceSampleVaultInstrumentedTest {
         assertArrayEquals(encryptedBefore, existing.readBytes())
         assertFalse(restored.exists())
         assertFalse(File(directory, "replacement.venc").exists())
+        assertFalse(vault.hasExistingKey())
         assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(KEY_ALIAS))
     }
 
