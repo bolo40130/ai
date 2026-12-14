@@ -56,6 +56,30 @@ class TestCenterPlanTest {
     }
 
     @Test
+    fun speakerTtsUsabilityRequiresEveryExistingProfileAndReadyNativeRuntime() {
+        assertEquals(
+            TestCenterOutcome.NOT_TESTED,
+            TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(0, 0, nativeRuntimeReady = true)
+        )
+        assertEquals(
+            TestCenterOutcome.NOT_TESTED,
+            TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(1, 1, nativeRuntimeReady = false)
+        )
+        assertEquals(
+            TestCenterOutcome.PASSED,
+            TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(2, 2, nativeRuntimeReady = true)
+        )
+        assertEquals(
+            TestCenterOutcome.FAILED,
+            TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(2, 1, nativeRuntimeReady = true)
+        )
+        assertEquals(
+            TestCenterOutcome.FAILED,
+            TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(1, 0, nativeRuntimeReady = false)
+        )
+    }
+
+    @Test
     fun speakerProfileReadbackRequiresEveryExistingLanguageProfileToPass() {
         assertEquals(TestCenterOutcome.NOT_TESTED, TestCenterPlan.resolveProfileReadbackOutcome(0, 0))
         assertEquals(TestCenterOutcome.PASSED, TestCenterPlan.resolveProfileReadbackOutcome(1, 1))
