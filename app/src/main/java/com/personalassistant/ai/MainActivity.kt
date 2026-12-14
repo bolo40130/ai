@@ -9424,11 +9424,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .create()
         progressDialog.setCancelable(false)
         progressDialog.setCanceledOnTouchOutside(false)
+        var stageStartedAt = startedAt
         val elapsedTicker = object : Runnable {
             override fun run() {
                 if (!progressDialog.isShowing || activityDestroyed) return
-                val elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
-                progressElapsed.text = "已用时 ${elapsedSeconds / 60}:${"%02d".format(elapsedSeconds % 60)}"
+                val now = SystemClock.elapsedRealtime()
+                val elapsedSeconds = ((now - startedAt) / 1000L).toInt()
+                val stageSeconds = ((now - stageStartedAt) / 1000L).toInt()
+                val total = "${elapsedSeconds / 60}:${"%02d".format(elapsedSeconds % 60)}"
+                val stage = "${stageSeconds / 60}:${"%02d".format(stageSeconds % 60)}"
+                val warning = if (stageSeconds >= 120) " · 本阶段已持续较久，尚未收到完成回调" else ""
+                progressElapsed.text = "总耗时 $total · 当前阶段 $stage$warning"
                 mainHandler.postDelayed(this, 1_000L)
             }
         }
@@ -9442,6 +9448,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         fun updateProgress(message: String, percent: Int? = null) {
             mainHandler.post {
                 if (activityDestroyed) return@post
+                stageStartedAt = SystemClock.elapsedRealtime()
                 voiceStatus.text = message
                 if (progressDialog.isShowing) {
                     progressStage.text = message
