@@ -12312,14 +12312,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("取消", null)
             .setPositiveButton("关闭", null)
             .create()
-        val runner = object : TestCenterOrchestrator.Runner {
+        fun callbackRunner(
+            action: ((TestCaseResult) -> Unit) -> Unit,
+            cancelAction: () -> Unit = {}
+        ) = object : TestCenterOrchestrator.Runner {
             override fun run(
                 definition: TestCaseDefinition,
                 completion: (TestCaseResult) -> Unit
-            ) {
-                runStoragePersistenceCheck(completion)
-            }
+            ) = action(completion)
+            override fun cancel() = cancelAction()
         }
+
+        val storageRunner = callbackRunner { done -> runStoragePersistenceCheck(done) }
+        val asrModelRunner = callbackRunner(
+            action = { done -> runTestCenterAsrModelLoadCheck(done) },
+            cancelAction = { testCenterAsrModelLoadCancellation?.set(true) }
+        )
+        val ocrRunner = callbackRunner(
+            action = { done -> runTestCenterOcrCheck(done) },
+            cancelAction = { cancelTestCenterOcrProbe() }
+        )
+        val speakerReadbackRunner = callbackRunner { done ->
+            runTestCenterSpeakerProfileReadbackCheck(done)
+        }
+        val ttsResultCache = java.util.concurrent.atomic.AtomicReference<TestCaseResult?>(null)
+        val ttsRunner = object : TestCenterOrchestrator.Runner {
+            override fun run(definition: TestCaseDefinition, completion: (TestCaseResult) -> Unit) {
+                val cached = ttsResultCache.get()
+                if (cached != null) {
+                    completion(cached)
+                } else {
+                    runTestCenterTtsPcmCheck { result ->
+                        ttsResultCache.compareAndSet(null, result)
+                        completion(ttsResultCache.get() ?: result)
+                    }
+                }
+            }
+            override fun cancel() = cancelTestCenterTtsProbe()
+        }
+        val localInferenceCache = java.util.concurrent.atomic.AtomicReference<TestCaseResult?>(null)
+        val localInferenceRunner = object : TestCenterOrchestrator.Runner {
+            override fun run(definition: TestCaseDefinition, completion: (TestCaseResult) -> Unit) {
+                val cached = localInferenceCache.get()
+                if (cached != null) {
+                    completion(cached)
+                } else {
+                    runTestCenterLocalModelInferenceCheck { result ->
+                        localInferenceCache.compareAndSet(null, result)
+                        completion(localInferenceCache.get() ?: result)
+                    }
+                }
+            }
+            override fun cancel() = cancelTestCenterLocalModelProbe()
+        }
+        val stabilityRunner = callbackRunner(
+            action = { done -> runTestCenterStabilityCancellationCheck(done) },
+            cancelAction = {
+                testCenterStabilityLifecycleCancelled?.set(true)
+                testCenterStabilityCancellation?.set(true)
+                if (::localEngine.isInitialized) runCatching { localEngine.cancelGeneration() }
+            }
+        )
+        val localModelLoadRunner = callbackRunner { done ->
+            runTestCenterLocalModelLoadReadinessCheck(done)
+        }
+        val runners = mapOf(
+            "STORAGE-PERSISTENCE" to storageRunner,
+            "ASR-MODEL-LOAD" to asrModelRunner,
+            "TTS-NATIVE-PCM" to ttsRunner,
+            "SPEAKER-TTS-USABILITY" to ttsRunner,
+            "SPEAKER-IMPORT-READBACK" to speakerReadbackRunner,
+            "OCR-LOCAL-IMAGE" to ocrRunner,
+            "AI-T05" to localInferenceRunner,
+            "LOCAL-MODEL-LOAD" to localModelLoadRunner,
+            "LOCAL-MODEL-INFERENCE" to localInferenceRunner,
+            "STABILITY-CANCELLATION" to stabilityRunner
+        )
         val orchestrator = TestCenterOrchestrator(
             java.util.concurrent.Executor { command -> mainHandler.post(command) },
             object : TestCenterOrchestrator.Listener {
@@ -12410,7 +12478,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
         val started = orchestrator.start(
             definitions,
-            mapOf("STORAGE-PERSISTENCE" to runner)
+            runners
         )
         if (!started) {
             activeTestCenterOrchestrator = null
@@ -13732,6 +13800,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (problem: Throwable) {
             finish(TestCenterOutcome.FAILED, "无法准备 ASR 运行时。", problem.message)
         }
+    }
+
+    private fun runTestCenterLocalModelLoadReadinessCheck(
+        onComplete: (TestCaseResult) -> Unit
+    ) {
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == "LOCAL-MODEL-LOAD" }
+        val modelPresent = modelFile.isFile
+        val integrityVerified = modelPresent && modelIntegrityCache.isVerified()
+        val runtimeReady = ::localEngine.isInitialized && localEngine.isReady
+        val outcome = when {
+            !modelPresent -> TestCenterOutcome.NOT_TESTED
+            !integrityVerified -> TestCenterOutcome.NOT_TESTED
+            !runtimeReady -> TestCenterOutcome.NOT_TESTED
+            else -> TestCenterOutcome.PASSED
+        }
+        val reason = when {
+            !modelPresent -> "本地 Qwen 模型文件不存在；统一测试不会自动下载模型。"
+            !integrityVerified -> "模型文件尚无有效 SHA-256 完整性标记；需要先完成模型校验。"
+            !runtimeReady -> "模型文件身份已验证，但 Qwen 运行时当前未驻留；统一测试不会自动加载大型模型。"
+            else -> "本地 Qwen 模型文件存在、完整性标记有效且 LiteRT-LM 运行时已就绪。"
+        }
+        onComplete(TestCaseResult(
+            caseId = definition.id,
+            revision = definition.revision,
+            module = definition.module,
+            outcome = outcome,
+            reason = reason,
+            evidence = if (outcome == TestCenterOutcome.PASSED) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE,
+            appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+            deviceModel = android.os.Build.MODEL,
+            androidVersion = android.os.Build.VERSION.RELEASE,
+            modelArtifact = MODEL_FILE_NAME,
+            backend = if (::localEngine.isInitialized) localEngine.backendName else null
+        ))
     }
 
     private fun runTestCenterSpeakerProfileReadbackCheck(
