@@ -192,3 +192,13 @@
 - [ ] Android unit/build CI for commit `e06da6b0cacdaf2515fc319e00189324b1889219` completes successfully.
 - [ ] Verify category-to-feature/back navigation and retained task state on emulator/ROG Phone 7.
 - [ ] Split any remaining multi-operation feature pages where one page still contains unrelated controls.
+
+
+## Follow-up — Tool Center Kotlin compile repair (2026-12-14)
+
+- Source commit: `d7c5699443172333c613ae84b64b68651c18f69b`.
+- Removed the duplicate local `styleToolButtons(View)` declaration that caused conflicting overloads and ambiguous calls in `MainActivity.kt`.
+- Replaced the invalid `minHeight` property assignment on the category tile with Android View's `minimumHeight` property.
+- The prior exact-head CI runs for `862f392a80b1488a5a6a1a299d4467f180702c56` failed at Kotlin compilation in both standard and native-enabled APK workflows. The ARM64 preparation job succeeded; native-enabled APK compilation failed at the same Kotlin errors before native packaging.
+- Validation of the repair commit is still pending. No APK artifact, compile pass, or device acceptance is claimed for `d7c56994`.
+- Remaining confirmed scope gaps: one-step speaker-clone flow; global full-system/module test runner and shared history; model activation smoke tests; persisted Light/Dark/Follow system theme; full visual redesign and screenshot review.
