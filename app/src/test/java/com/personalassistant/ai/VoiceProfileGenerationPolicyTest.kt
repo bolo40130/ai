@@ -5,6 +5,13 @@ import org.junit.Test
 
 class VoiceProfileGenerationPolicyTest {
     @Test
+    fun legacyMigrationRejectsEmbeddingOlderThanPreparedReference() {
+        assertEquals(true, VoiceProfileGenerationPolicy.canMigrateLegacy(100L, 101L))
+        assertEquals(true, VoiceProfileGenerationPolicy.canMigrateLegacy(100L, 100L))
+        assertEquals(false, VoiceProfileGenerationPolicy.canMigrateLegacy(101L, 100L))
+    }
+
+    @Test
     fun acceptsOnlyMatchingPreparedAndEmbeddingGenerations() {
         assertEquals(
             true,
