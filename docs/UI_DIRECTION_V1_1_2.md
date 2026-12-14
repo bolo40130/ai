@@ -1,0 +1,126 @@
+# 1.1.2 Visual Direction — Product-wide Redesign
+
+## Purpose
+
+This document changes the 1.1.2 visual-design method. The objective is not to reskin the existing screens or merely apply the current token set. Treat the existing, frozen 1.1.2 feature set as product requirements and redesign how those capabilities should look and feel as one coherent Android application.
+
+The visual quality target is the natural, polished, carefully composed UI mockups the user sees in ChatGPT: balanced composition, clear hierarchy, generous but purposeful whitespace, thoughtful typography, restrained color, and components that feel designed together. The mockups are a quality reference, not static assets to place over interactive screens.
+
+## Scope boundary
+
+- Keep the 1.1.2 feature scope frozen as already recorded in `V1_1_2_DEVELOPMENT_PLAN.md` and the final audit checklist.
+- Do not add speculative 1.1.3 features or expand product behavior as part of the visual redesign.
+- Existing features may be reorganized visually and navigationally when that improves clarity, but their behavior, permissions, privacy guarantees and data ownership must remain intact.
+- A visual redesign is not permission to remove, hide, stub, or weaken a working feature.
+- Any discovered functional defect is recorded and handled within the existing 1.1.2 scope; do not silently turn visual work into an open-ended feature project.
+
+## Design direction
+
+Use a **soft editorial learning product** direction: warm, calm, confident and contemporary rather than a generic dashboard made from identical cards.
+
+1. Design each screen around its primary user task. The first visual focus should be the action or information that matters most on that screen.
+2. Use composition, alignment, typography, spacing and grouping to create hierarchy. Do not rely on putting every item in a separate rounded rectangle.
+3. Use cards selectively for genuinely grouped or actionable content. Prefer open layouts, section dividers, inline rows and clear typographic hierarchy where they are more natural.
+4. Keep the existing recognizable cool-blue identity as an accent, but do not let the previous pale-blue token palette dictate every surface. Re-evaluate the balance of canvas, neutral surfaces, blue accents and semantic colors across the app. Avoid both sterile all-white screens and excessive tinted panels.
+5. Favor soft shapes and precise edges: restrained corner radii, crisp boundaries, clean icon strokes, subtle state feedback. No broad shadows, haze, glow, blur, glass effects or decorative gradients merely for decoration.
+6. Use a coherent icon family and consistent stroke weight. Avoid mixing emoji, unrelated filled icons and line icons.
+7. Keep copy concise. Explain advanced or risky operations contextually rather than filling the screen with helper text.
+8. Motion should clarify state changes and provide feedback; it must not delay interaction or disguise work.
+
+## Screen-specific art direction
+
+These are design responsibilities, not rigid templates. The implementation may choose better layouts when supported by the actual feature and interaction flow.
+
+### Chat and tutor
+
+- Make the conversation the dominant canvas; keep navigation and composer visually quiet.
+- Message hierarchy should feel conversational and readable, not like a stack of heavy panels.
+- Attachment, microphone and send controls should be compact, familiar and visually balanced.
+- Clearly but unobtrusively distinguish streaming, waiting for a local model, provider switching, cancellation, offline fallback and errors.
+- Preserve keyboard/IME behavior, scroll position and accessible touch targets.
+
+### Learning home and curriculum
+
+- Give the learner one clear next action and a meaningful sense of progress.
+- Use editorial hierarchy and selective progress visualization rather than many equal-weight dashboard tiles.
+- Curriculum should communicate level, lesson sequence, current position, completion and locked prerequisites without visual clutter.
+- Never fabricate progress or imply completion without persisted learning data.
+
+### Vocabulary, review and mistakes
+
+- Prioritize finding and practicing words. Search, filters and due review should be easy to discover.
+- Give Italian headwords visual prominence, with Chinese meaning, level, category and examples in a clear secondary hierarchy.
+- Distinguish due, known and mistake states with restrained semantic cues.
+- Keep review actions direct and make persisted outcomes visible.
+
+### Image and OCR
+
+- Make capture/import the clear primary action.
+- Present recognized source text, AI interpretation and uncertainty as distinct information layers.
+- Keep correction, rotate, crop and retry secondary to the main flow.
+- Preserve the existing OCR-to-chat and add-to-vocabulary behavior; do not create a duplicate OCR engine.
+
+### Voice center and speaker profile
+
+- Make the voice workflow understandable as one guided task, not a collection of technical buttons.
+- Show the current language/profile, actual stage, elapsed time, actionable failure and recovery state.
+- Use indeterminate progress whenever the underlying operation exposes no measurable progress; never draw invented percentages.
+- Separate ASR, TTS, speaker profile and model lifecycle states clearly without overwhelming the default view with diagnostics.
+
+### Tool center
+
+- Retain the approved two-column category landing grid and the existing category/feature hierarchy.
+- Make category cards visually distinct and easy to scan, but avoid oversized cards or repeated descriptive copy.
+- Feature pages should focus on the actual task and current state. Do not duplicate the central test-launch controls across feature pages.
+
+### Performance and test center
+
+- Make the full-system test, individual module test and model-effective automatic checks understandable as different concepts.
+- Show real execution state, elapsed time, completed/skipped/failed modules and useful results.
+- Prefer readable summaries first, with technical details available on demand.
+- A skipped test must never look successful; do not fabricate measurements or benchmark improvements.
+
+### Settings and model management
+
+- Group settings by user intent, not by implementation class.
+- Make current selection, persistence, permission and privacy implications explicit.
+- Use plain-language model lifecycle labels and distinguish downloaded, verified, loading, resident, unavailable and failed states.
+- Keep secrets masked and preserve the existing encryption and consent behavior.
+
+## Responsive and accessibility behavior
+
+- Design for the actual Android phone viewport first, then adapt to larger widths without stretching every element.
+- Support Android font scaling without clipped labels, overlapping controls or inaccessible scroll regions.
+- Maintain at least 44dp practical touch targets; prefer 48dp for primary actions.
+- Provide TalkBack labels and state descriptions for icon-only controls.
+- Preserve keyboard insets, focus order, back navigation, process restoration and long-running task continuity.
+- Light, Dark and Follow system modes must share the same hierarchy and component behavior; dark mode is not a simple inversion if contrast or surface hierarchy becomes poor.
+
+## Design and implementation workflow
+
+1. Inventory the actual 1.1.2 screens, controls, states and navigation paths from source. Treat this inventory as the content brief.
+2. Establish one product-wide visual language and component grammar before polishing individual screens.
+3. Redesign each screen according to its user task. The designer/implementer owns layout decisions; the user is not required to provide a separate mockup for every page.
+4. Implement with real Android views/components and existing feature logic. A static screenshot, background image or decorative overlay is never a substitute for an interactive screen.
+5. Compare actual rendered screenshots against the intended visual direction and adjacent screens. Iterate on composition and hierarchy, not only colors and corner radii.
+6. Verify all existing interactions and dynamic states after each screen-family change. Reuse unaffected test evidence only when the code and assumptions remain unchanged.
+
+## Visual acceptance gate
+
+A screen family is not visually complete merely because it compiles or uses shared tokens. Review:
+
+- Overall composition and visual hierarchy at normal phone size.
+- Whitespace, alignment, typography, icon consistency and density.
+- Normal, pressed, selected, disabled, loading, empty, error and success states where applicable.
+- Light, Dark and Follow system appearance.
+- Larger font scale, keyboard open/closed and scrolling behavior where applicable.
+- Navigation, back behavior and continuity of background work.
+- Real interaction and persisted outcomes for every visible control.
+
+Required screenshot coverage remains: chat (keyboard open/closed), learning home, curriculum/lesson, vocabulary/review, OCR result, voice/model status, AI provider settings, tool center/category/feature pages, performance/test center and general settings.
+
+Visual acceptance and functional acceptance are separate gates. Passing one does not imply the other.
+
+## Versioning rule
+
+This redesign applies only to the existing 1.1.2 feature scope. New product capabilities and a new visual direction for those future capabilities belong to later version planning; do not pre-implement them in 1.1.2.
