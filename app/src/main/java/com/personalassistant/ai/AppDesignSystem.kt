@@ -7,7 +7,7 @@ import android.widget.Button
 
 /**
  * Shared visual tokens for the native app UI.
- * 1.1.1 confirmed brand direction: pale blue, white surfaces and blue-grey text.
+ * Shared semantic palette: pale-blue editorial Light surfaces and a deliberately designed Dark palette.
  * Keep spacing, radii, and surfaces consistent across chat, learning, and tools.
  */
 internal object AppDesignSystem {
