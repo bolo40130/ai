@@ -9454,10 +9454,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        fun finishProgress() {
+        fun finishProgress(dismiss: Boolean = false) {
             mainHandler.post {
                 mainHandler.removeCallbacks(elapsedTicker)
-                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (dismiss && progressDialog.isShowing) progressDialog.dismiss()
             }
         }
 
@@ -9535,6 +9535,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         progressStage.text = "提取完成，声音档案已安全保存。"
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
+                                        progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "完成"
                                     }
                                 }
                             } catch (_: OutOfMemoryError) {
