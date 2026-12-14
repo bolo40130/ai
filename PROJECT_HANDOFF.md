@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; verified head `f8d86a90325fe4897a9ad573829a9ea032b80b2f`; base remains `feat/v1.1.1-gemini-groq-router`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; conversation source checkpoint `f8d86a90325fe4897a9ad573829a9ea032b80b2f`; documentation closeout commits `2de262e6cbd03098826d46c8875fa87da7051cd5` and `dc41ca193782a0f5c7585fc7a8985cbc6e716277`. Base remains `feat/v1.1.1-gemini-groq-router`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -74,7 +74,7 @@
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- Latest PR head `f8d86a90325fe4897a9ad573829a9ea032b80b2f`: no workflow runs or combined status have yet been verified for this head. No compile/test evidence exists for the latest source.
+- At documentation closeout, PR #139 was still Draft/open. The then-current head `dc41ca193782a0f5c7585fc7a8985cbc6e716277` returned no workflow runs and an empty combined status; the subsequent handoff-only commit is also not built or tested. No compile/test evidence exists for the latest source.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
