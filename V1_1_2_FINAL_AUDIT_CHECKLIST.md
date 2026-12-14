@@ -236,3 +236,12 @@
 - This check does not create an AudioTrack and does not play audio. The result is stored separately for each language and surfaced in the voice-profile status. New reference audio clears the previous generation's PCM result.
 - The probe is gated by foreground/runtime/backup state and the shared work gate. It requests native generation cancellation on backgrounding and Activity destruction; an interrupted foreground transition retains the pending check.
 - Evidence level: source implementation plus a string/comment-aware Kotlin delimiter scan (balanced, 12,948 lines at the checked blob). No Kotlin compilation, unit-test pass, successful CI run, APK artifact or ROG Phone 7 validation is claimed. Real listening/playback remains a separate acceptance step.
+
+
+## Follow-up — shared on-device test history (2026-12-14)
+
+- Source commits: `c57f5b16042432914b54c492739a5d2be5f72912`, `88cbd851e71f22f1962c813f2a492ac712dffee6`, `79a3df79d9aa11b8446d36c6ef1df120b637d291`, and `8a7954c5b1e8d3f25dbe47b13501d00fd826f018`.
+- Added a shared local history view in the device performance diagnostics. It retains the latest 20 records, newest first.
+- The existing full model co-residency/performance run and the silent Chinese/Italian speaker-profile PCM checks now write their outcomes into this shared history. Cancelled and failed outcomes are distinguished from completed checks.
+- The history stores only timestamp, test category, outcome and a bounded diagnostic summary. It does not store prompts, audio, speaker embeddings or learning records.
+- Evidence level: source implementation plus balanced Kotlin delimiter scan. No Kotlin compilation, test execution, APK artifact or ROG Phone 7 validation is claimed. Dedicated per-module runners and automatic model activation checks remain outstanding.
