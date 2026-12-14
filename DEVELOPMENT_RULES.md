@@ -227,3 +227,15 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Contextual automatic checks are part of the feature lifecycle (for example, profile usability verification after cloning and a model activation smoke test after model install/update/reload). They use the shared test/result infrastructure and are not additional test centers.
 - Implement light, dark and follow-system appearance modes as real persisted themes. Validate the main screen families in all applicable themes; do not treat a color inversion as dark-theme implementation.
 - Complete feature implementation, source review and focused tests before the controlled integration build. Do not claim completion from documentation, UI presence or CI compilation alone.
+
+
+## 16. Mandatory 1.1.2 project-handbook execution contract
+
+- Before starting any 1.1.2 task, read `V1_1_2_DEVELOPMENT_PLAN.md` section **1.1.2 Project Handbook — authoritative delivery contract**, this development handbook, the relevant scope/UI/test specification and the corresponding final-audit checklist items.
+- The project handbook is the release objective and completion contract. The scope-freeze document is the product boundary. The UI direction and test architecture are specialist acceptance contracts. The checklist is the evidence ledger. Do not rely on conversation summaries or memory instead of the current repository documents.
+- Every code/documentation change must map to a frozen 1.1.2 work package and checklist item. If no frozen criterion justifies it, defer it to 1.1.3 unless it is a defect, security, compatibility or required acceptance fix.
+- Do not declare a work package complete because source code exists, a page opens, controls are visible, a static scan passes or an APK compiles. Record source review, focused tests, CI build, emulator checks and physical-device checks as separate evidence levels.
+- The only final 1.1.2 APK deliverable is the integrated ARM64 native-enabled build from the coherent integration source commit. Intermediate artifacts may be offered for early testing but must be labelled intermediate and must not be called the completed 1.1.2 release.
+- The final delivery report must include exact source SHA, standard and native workflow/job results, artifact URL, APK SHA-256, package/version/ABI verification, test evidence, untested/device-only items and known limitations.
+- Keep the 1.1.1 dependency intact. Do not start 1.1.3 feature implementation before the 1.1.2 candidate has been delivered and the user's ROG Phone 7 feedback has been assessed.
+- Use parallel work only when ownership and resources are independent. Shared-file edits and Gradle packaging are serialized; avoid redundant builds and artificial commits solely to trigger CI.
