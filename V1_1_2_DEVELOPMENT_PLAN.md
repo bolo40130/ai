@@ -252,3 +252,12 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - This exposed workflow filters that previously accepted only `integration/v1.1-final` as a pull-request base. Added the 1.1.1 branch as an allowed base for both standard Android/unit-test validation and ARM64 native validation.
 - Commits: cloud validation filter `cf4580296030d82387c889b038822be983aa030f`; native validation filter `2a3942c7f300d4d58a5b0cbf7d51592bae49901a`.
 - Fetch-back confirmed both filters. The latest run must still prove both jobs execute on the stacked PR; a skipped workflow is not a pass.
+
+
+### Interrupted profile deletion and source-path hardening
+- Follow-up review found that the earlier invalidation marker recovered prepared audio/embeddings but did not remember whether the user had explicitly requested full profile deletion. A process death between derived-asset cleanup and imported-source deletion could therefore leave the imported audio behind.
+- Full deletion now commits a paired `profile_invalidated` + `profile_delete_pending` marker before removing any files. The recovery path removes prepared slots, embeddings, imported encrypted source and the legacy Italian plaintext source, then clears metadata/markers only after file deletion succeeds. Import replacement continues to use invalidation-only semantics and preserves the newly active source.
+- The new marker is included in portable-restore preference rollback. Imported source names are allowlisted to the old fixed encrypted filename or a generated UUID filename; arbitrary paths cannot be used for decrypt/delete.
+- Added pure policy tests for paired delete markers and source filename allowlisting.
+- Commits: deletion transaction/recovery `3fe43c0f66b44f018b94c7006f3bf66afd0b2d4c`; rollback marker `b8b4fce461f3de9c41f65d3e16da882229d01827`; clear markers on successful delete `182b954a04f5f3290453483935b45d6af7a349ac`; source-path allowlist `fa1353607bb7fdf640ba6445aef1a862e2302c94`; policy/test `ff9cb95c9f76375cdc54bfe1680963b71918d170` / `6628d04117b5fb3d666210bf0b8973836d2cda2b`; recovery marker policy/test/use `505a9b01910c9d4d82155a0a7a974b7bea042907` / `226cd7a68a725e1ee68f9f7543af7df01350185e` / `516c2385452311b49b4d1139c1d84bcf51ab0b19`; final delete status/path cleanup `ddad88d0593c4c4489a4503876fde586b816ac45`.
+- Still requires CI and a real process-death fault-injection/device test; no deletion recovery pass is claimed yet.
