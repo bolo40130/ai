@@ -6,7 +6,7 @@
 **Latest UI source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3` (chat image preparation/send ordering)
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
 **Latest functional-track source batch:** `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`, `38b5766b438f4f010d98ced3a70c0dc662e194e9` (AI cloud suite, bilingual real-microphone ASR entry points and emulator/physical evidence distinction)
-**Latest version-plan checkpoint:** `c5af9e2543fc76b105b816832d08b917718d8f90` (previously recorded; new functional batch documentation follows)
+**Latest version-plan checkpoint:** `b176f6ecb1283e6e733d9f03213123b0d8ce0b54` (cloud AI/ASR entry points and physical-versus-emulator evidence recorded)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`; the current functional batch and follow-up documentation are on this head. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `38b5766b438f4f010d98ced3a70c0dc662e194e9`; latest version-plan checkpoint `b176f6ecb1283e6e733d9f03213123b0d8ce0b54`; handoff and audit documentation were updated after it. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -110,7 +110,7 @@
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- At latest application-source checkpoint `7d07872deacbe857afafb3f312192bad06f499b3` and current branch/PR head `f1ea0ca77644d56c4defb8175705e0c6d936126a`, the live pull-request workflow query returned 0 runs and combined commit status returned 0 entries. No standard Android compile/JUnit or ARM64 native build evidence exists for this latest source. The latest known successful native-enabled ARM64 Debug build is older commit `b4a792db484e3677c4d36e00766f159d47a313c1` (run `49332400608`); it is not the current candidate and must not be delivered as final.
+- At latest application-source checkpoint `38b5766b438f4f010d98ced3a70c0dc662e194e9` and current branch/PR head at the last verification, the live pull-request workflow query returned 0 runs and combined commit status returned 0 entries. No standard Android compile/JUnit or ARM64 native build evidence exists for this latest source. The latest known successful native-enabled ARM64 Debug build is older commit `b4a792db484e3677c4d36e00766f159d47a313c1` (run `49332400608`); it is not the current candidate and must not be delivered as final.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
