@@ -79,3 +79,11 @@
 - [ ] Instrumentation tests use an isolated test alias and never delete the production voice-vault alias.
 - [ ] Voice profile deletion runs off the UI thread and reports recoverable failure without falsely claiming deletion succeeded.
 - [ ] Restore rollback journal snapshots/restores prepared slot, generation, embedding generation and invalidation marker values, including Boolean type.
+
+
+## ROG Phone 7 local/cloud response benchmark prompts
+- [ ] Run the fixed short Chinese translation prompt, short Italian explanation prompt, medium Chinese grammar explanation prompt and one multi-turn follow-up.
+- [ ] Separate cold model load from warm turns; repeat warm prompts at least five times and record median/slowest result.
+- [ ] Compare old thinking-enabled local APK and new direct-answer local profile using identical prompts.
+- [ ] Record backend, load time, end-to-end first chunk, inference first chunk, total time, output chars, inference chars/s, prompt chars, PSS and thermal state.
+- [ ] If Gemini/Groq are configured, record provider and end-to-end first-chunk/completion timings separately from local metrics.
