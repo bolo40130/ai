@@ -373,6 +373,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var testCenterLocalModelCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterCloudCancellation: CloudTutorProviderClient.RequestHandle? = null
     @Volatile private var testCenterCloudLease: AppWorkGate.Lease? = null
+    private val modelActivationProbeInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var testCenterStabilityCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterStabilityLifecycleCancelled: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
@@ -2576,6 +2577,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         localEngine.load(modelFile.absolutePath, memoryContext) { status ->
                             try {
                                 onStatus(status)
+                                if (status.startsWith("本地 AI 已就绪")) {
+                                    mainHandler.postDelayed(
+                                        { runModelActivationSmokeChecks(status) },
+                                        500L
+                                    )
+                                }
                             } finally {
                                 if (!status.contains("正在加载本地模型")) {
                                     modelLoadInProgress = false
@@ -11850,6 +11857,181 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Runs the three frozen lightweight activation checks only after a new successful
+     * local-model load callback. This is not called on ordinary app startup.
+     */
+    private fun runModelActivationSmokeChecks(successfulLoadStatus: String) {
+        if (!modelActivationProbeInProgress.compareAndSet(false, true)) return
+        val identityDefinition = TestCenterPlan.activationCases.first { it.id == "MODEL-ACTIVATION-IDENTITY" }
+        val loadDefinition = TestCenterPlan.activationCases.first { it.id == "MODEL-ACTIVATION-LOAD" }
+        val inferenceDefinition = TestCenterPlan.activationCases.first { it.id == "MODEL-ACTIVATION-INFERENCE" }
+
+        fun persist(
+            definition: TestCaseDefinition,
+            outcome: TestCenterOutcome,
+            reason: String,
+            startedAt: Long? = null,
+            durationMs: Long? = null,
+            error: String? = null
+        ): Boolean {
+            val evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED)
+                TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterPlan.resolveOutcome(definition, outcome, evidence),
+                startedAtEpochMs = startedAt,
+                durationMs = durationMs,
+                reason = reason,
+                error = error,
+                evidence = evidence,
+                appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = MODEL_FILE_NAME,
+                backend = if (::localEngine.isInitialized) localEngine.backendName else null
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            return runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+        }
+
+        val identityPassed = runCatching {
+            modelFile.isFile && modelFile.length() == MODEL_FILE_BYTES && modelIntegrityCache.isVerified()
+        }.getOrDefault(false)
+        val identityReason = if (identityPassed) {
+            "模型文件存在、大小符合冻结规格，且本机 SHA-256 完整性标记有效。"
+        } else {
+            "模型文件身份或完整性标记不可用；激活推理不继续。"
+        }
+        if (!persist(
+                identityDefinition,
+                if (identityPassed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                identityReason,
+                System.currentTimeMillis(),
+                0L,
+                if (identityPassed) null else "modelFilePresent=" + modelFile.isFile +
+                    ", sizeMatches=" + (modelFile.length() == MODEL_FILE_BYTES) +
+                    ", integrityVerified=" + modelIntegrityCache.isVerified()
+            )
+        ) android.util.Log.w("TestCenter", "Unable to persist model activation identity result")
+
+        val loadReason = "收到本地模型成功加载回调：" + successfulLoadStatus +
+            "；此记录只证明本次运行时初始化，不代表性能基准通过。"
+        if (!persist(
+                loadDefinition,
+                if (identityPassed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                loadReason,
+                System.currentTimeMillis(),
+                0L,
+                if (identityPassed) null else "模型身份检查未通过。"
+            )
+        ) android.util.Log.w("TestCenter", "Unable to persist model activation load result")
+
+        fun finishNotTested(reason: String) {
+            val saved = persist(inferenceDefinition, TestCenterOutcome.NOT_TESTED, reason)
+            modelActivationProbeInProgress.set(false)
+            appendSharedTestHistory(
+                "本地模型激活轻量检查",
+                if (identityPassed) "推理未测试" else "模型身份失败",
+                identityReason + " " + loadReason + " " + reason +
+                    if (saved) " 激活推理未执行，结果已记录。" else " 激活推理结果保存失败。"
+            )
+        }
+
+        if (!identityPassed) {
+            finishNotTested("身份检查未通过，跳过最小推理。")
+            return
+        }
+        if (activityDestroyed || !asrActivityForeground || !localEngine.isReady ||
+            localEngine.isGenerating || nativeTtsBusy || nativeTtsLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive() || voiceImportInProgress ||
+            voicePrepareInProgress || backupBusy || pendingUserSendAfterModelLoad ||
+            AppStorageCoordinator.backupRecoveryFailed
+        ) {
+            finishNotTested("模型加载完成后设备任务或应用前台状态发生变化；未打断现有工作。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if (lease == null) {
+            finishNotTested("设备任务闸门正被其他工作占用；激活推理未启动。")
+            return
+        }
+
+        val startedAt = System.currentTimeMillis()
+        val startedElapsed = android.os.SystemClock.elapsedRealtime()
+        val output = StringBuilder()
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finishInference(outcome: TestCenterOutcome, reason: String, error: String? = null) {
+            if (!completed.compareAndSet(false, true)) return
+            val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+            val saved = persist(inferenceDefinition, outcome, reason, startedAt, duration, error)
+            lease.close()
+            modelActivationProbeInProgress.set(false)
+            appendSharedTestHistory(
+                "本地模型激活轻量检查",
+                when (outcome) {
+                    TestCenterOutcome.PASSED -> "通过"
+                    TestCenterOutcome.FAILED -> "失败"
+                    TestCenterOutcome.CANCELLED -> "已取消"
+                    else -> "未测试"
+                },
+                identityReason + " " + loadReason + " " + reason +
+                    if (saved) " 只保存用例结果和性能元数据，未保存提示词或模型回答。" else " 激活推理结果保存失败。"
+            )
+            mainHandler.post {
+                if (!activityDestroyed && asrActivityForeground && ::engineStatus.isInitialized) {
+                    engineStatus.text = "本地模型激活检查：" +
+                        if (outcome == TestCenterOutcome.PASSED) "通过" else if (outcome == TestCenterOutcome.FAILED) "发现问题" else "未完成"
+                }
+            }
+        }
+
+        try {
+            localEngine.sendStreaming(
+                text = AiProviderTestPolicy.offlineCase.prompt,
+                memoryContext = "",
+                onChunk = { chunk ->
+                    if (!completed.get()) synchronized(output) { output.append(chunk) }
+                },
+                onDone = {
+                    val response = synchronized(output) { output.toString() }
+                    val evaluation = AiProviderTestPolicy.evaluate("AI-T05", response)
+                    finishInference(
+                        if (evaluation.passed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                        "自动激活最小推理：" + evaluation.reason,
+                        if (evaluation.passed) null else "输出未覆盖固定离线回答要求。"
+                    )
+                },
+                onError = { failure ->
+                    finishInference(
+                        TestCenterOutcome.FAILED,
+                        "自动激活推理失败：" + (failure.message ?: failure.javaClass.simpleName),
+                        failure.message
+                    )
+                },
+                onCancelled = {
+                    finishInference(TestCenterOutcome.CANCELLED, "应用生命周期或模型运行时取消了激活推理。")
+                },
+                requestStartedAtElapsedMs = startedElapsed
+            )
+        } catch (failure: Throwable) {
+            finishInference(
+                TestCenterOutcome.FAILED,
+                "无法启动自动激活推理：" + (failure.message ?: failure.javaClass.simpleName),
+                failure.message
+            )
+        }
+    }
+
     private fun showAiRoutingTestMenu() {
         AlertDialog.Builder(this).setTitle("AI 推理测试")
             .setMessage("AI-T01～T04：选择一个已单独授权的云端服务商，依次发送 4 条固定合成提示词。\nAI-T05：只在本机 Qwen 上执行离线回答，不发送网络请求。\n配置诊断不会发送提示词。")
@@ -15316,6 +15498,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         testCenterCloudCancellation = null
         testCenterCloudLease?.close()
         testCenterCloudLease = null
+        modelActivationProbeInProgress.set(false)
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
