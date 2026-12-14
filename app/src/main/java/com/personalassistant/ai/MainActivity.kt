@@ -10104,6 +10104,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     .remove("imported_display_name_$language")
                                     .remove("imported_mime_type_$language")
                                     .remove("imported_duration_ms_$language")
+                                    .remove("profile_invalidated_$language")
+                                    .remove("profile_delete_pending_$language")
                                     .commit()
                             ) { "声音档案删除记录未能保存。" }
                             mainHandler.post {
