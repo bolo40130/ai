@@ -11845,11 +11845,107 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, 12, 0, 0)
         })
-        AlertDialog.Builder(this)
+        val dialogBuilder = AlertDialog.Builder(this)
             .setTitle(module.label)
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("关闭", null)
-            .show()
+        if (module == TestCenterModule.STORAGE) {
+            dialogBuilder.setNeutralButton("运行本地持久化检查", null)
+        }
+        val dialog = dialogBuilder.create()
+        dialog.setOnShowListener {
+            if (module == TestCenterModule.STORAGE) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    dialog.dismiss()
+                    runStoragePersistenceCheck()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun runStoragePersistenceCheck() {
+        val startedAt = System.currentTimeMillis()
+        try {
+            verifyExecutor.execute {
+                val preferences = getSharedPreferences("test_center_probe_v1", MODE_PRIVATE)
+                val key = "probe_" + java.util.UUID.randomUUID().toString()
+                val token = java.util.UUID.randomUUID().toString()
+                val writeOk = runCatching {
+                    preferences.edit().putString(key, token).commit()
+                }.getOrDefault(false)
+                val readBack = runCatching { preferences.getString(key, null) }.getOrNull()
+                val cleanupOk = runCatching {
+                    preferences.edit().remove(key).commit()
+                }.getOrDefault(false)
+                val passed = writeOk && readBack == token && cleanupOk && !preferences.contains(key)
+                val completedAt = System.currentTimeMillis()
+                val definition = TestCenterPlan.fullSystemCases.first {
+                    it.id == "STORAGE-PERSISTENCE"
+                }
+                val result = TestCaseResult(
+                    caseId = definition.id,
+                    revision = definition.revision,
+                    module = definition.module,
+                    outcome = TestCenterPlan.resolveOutcome(
+                        definition,
+                        if (passed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                        TestCenterEvidence.AUTOMATED
+                    ),
+                    startedAtEpochMs = startedAt,
+                    durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                    reason = if (passed) {
+                        "临时随机值已成功写入、回读并清理；未读取或修改用户学习数据。"
+                    } else {
+                        "临时偏好写入、回读或清理至少一个步骤失败。"
+                    },
+                    error = if (passed) null else "writeOk=$writeOk, readBackMatches=${readBack == token}, cleanupOk=$cleanupOk",
+                    evidence = TestCenterEvidence.AUTOMATED,
+                    appVersion = runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                    }.getOrNull(),
+                    deviceModel = android.os.Build.MODEL,
+                    androidVersion = android.os.Build.VERSION.RELEASE
+                )
+                val existing = modelPerformancePrefs.getString(
+                    TestCenterResultLedger.PREFERENCES_KEY, "[]"
+                )
+                val updated = TestCenterResultLedger.append(existing, listOf(result))
+                val evidenceSaved = runCatching {
+                    modelPerformancePrefs.edit()
+                        .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                        .commit()
+                }.getOrDefault(false)
+                if (evidenceSaved) {
+                    appendSharedTestHistory(
+                        "存储持久化独立检查",
+                        if (passed) "通过" else "失败",
+                        result.reason ?: "无详细信息"
+                    )
+                }
+                mainHandler.post {
+                    if (activityDestroyed || isFinishing || isDestroyed) return@post
+                    AlertDialog.Builder(this)
+                        .setTitle("本地数据持久化检查")
+                        .setMessage(
+                            (if (passed) "检查通过。" else "检查失败。") + "\n" +
+                                (result.reason ?: "") + "\n" +
+                                if (evidenceSaved) "用例证据已保存到本机。" else "证据保存失败，本次结果未写入测试历史。"
+                        )
+                        .setPositiveButton("查看存储模块") { _, _ ->
+                            showTestCenterModuleDetails(TestCenterModule.STORAGE)
+                        }
+                        .setNegativeButton("关闭", null)
+                        .show()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            AlertDialog.Builder(this)
+                .setTitle("无法启动存储检查")
+                .setMessage("测试任务队列当前不可用，请稍后重试。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
     }
 
     private fun showTestCenterEvidenceHistory() {
