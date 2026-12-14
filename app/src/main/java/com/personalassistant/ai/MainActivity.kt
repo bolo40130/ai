@@ -9398,6 +9398,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
             var sourceEncrypted = false
             var profileInvalidationStarted = false
+            var importMetadataCommitSucceeded = false
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
@@ -9424,7 +9425,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
                 val target = File(voiceDirectory, targetName)
                 val previous = importedVoiceFile(language)
-                var importMetadataCommitSucceeded = false
                 voiceVault.encryptFile(temporary, target, language, "source")
                 sourceEncrypted = true
                 temporary.delete()
