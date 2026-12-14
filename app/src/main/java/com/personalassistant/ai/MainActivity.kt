@@ -414,8 +414,157 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val file = File(voiceDirectory, name)
         return if (file.isFile) file else null
     }
+    private fun preparedVoiceSlotFile(language: String, slot: String): File =
+        File(voiceDirectory, "voice_reference_${language}_prepared_${slot}.venc")
+
     private fun preparedVoiceFile(language: String = selectedVoiceLanguage): File =
-        File(voiceDirectory, "voice_reference_${language}_prepared.venc")
+        when (voicePrefs.getString("prepared_slot_$language", null)) {
+            "a" -> preparedVoiceSlotFile(language, "a")
+            "b" -> preparedVoiceSlotFile(language, "b")
+            else -> File(voiceDirectory, "voice_reference_${language}_prepared.venc")
+        }
+
+    private fun ensurePreparedGenerationForExtraction(language: String): String {
+        check(!voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+            "声音档案正在更新或清理，请稍后重新准备参考音频。"
+        }
+        voicePrefs.getString("prepared_generation_$language", null)
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        check(voicePrefs.getString("prepared_slot_$language", null) == null) {
+            "参考音频版本记录缺失，请重新准备参考音频。"
+        }
+        val prepared = preparedVoiceFile(language)
+        require(prepared.isFile) { "请先准备参考音频。" }
+        val legacyGeneration = "legacy-${prepared.length()}-${prepared.lastModified()}"
+        check(
+            voicePrefs.edit()
+                .putString("prepared_generation_$language", legacyGeneration)
+                .commit()
+        ) { "无法保存参考音频版本记录。" }
+        return legacyGeneration
+    }
+
+    private fun hasUsableVoiceEmbedding(language: String): Boolean {
+        if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return false
+        val prepared = preparedVoiceFile(language)
+        val embedding = voiceEmbeddingFile(language)
+        if (!prepared.isFile || !embedding.isFile) return false
+        var preparedGeneration = voicePrefs.getString("prepared_generation_$language", null)
+        var embeddingGeneration = voicePrefs.getString("embedding_generation_$language", null)
+        // One-time migration for existing 1.1 profiles created before generation metadata.
+        if (preparedGeneration.isNullOrBlank() && embeddingGeneration.isNullOrBlank() &&
+            voicePrefs.getString("prepared_slot_$language", null) == null
+        ) {
+            val legacyGeneration = "legacy-${prepared.length()}-${prepared.lastModified()}"
+            val migrated = voicePrefs.edit()
+                .putString("prepared_generation_$language", legacyGeneration)
+                .putString("embedding_generation_$language", legacyGeneration)
+                .commit()
+            if (!migrated) return false
+            preparedGeneration = legacyGeneration
+            embeddingGeneration = legacyGeneration
+        }
+        return VoiceProfileGenerationPolicy.isUsable(
+            preparedExists = prepared.isFile,
+            embeddingExists = embedding.isFile,
+            invalidationPending = voicePrefs.getBoolean("profile_invalidated_$language", false),
+            preparedGeneration = preparedGeneration,
+            embeddingGeneration = embeddingGeneration
+        )
+    }
+
+    private fun loadVoiceEmbedding(language: String): FloatArray {
+        require(hasUsableVoiceEmbedding(language)) {
+            "当前${voiceLanguageLabel(language)}参考音频与说话人特征不匹配，请重新提取特征。"
+        }
+        val file = voiceEmbeddingFile(language)
+        val envelope = file.readBytes()
+        val plaintext = try {
+            voiceVault.decryptBytes(envelope, language, "embedding")
+        } finally {
+            envelope.fill(0)
+        }
+        return try {
+            require(plaintext.size == 192 * 4) { "加密的说话人特征长度异常。" }
+            FloatArray(192).also { values ->
+                ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(values)
+                require(values.all { it.isFinite() }) { "说话人特征包含无效数值。" }
+            }
+        } catch (error: Throwable) {
+            throw error
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
+    private fun invalidateVoiceProfileAssets(language: String) {
+        check(voicePrefs.edit().putBoolean("profile_invalidated_$language", true).commit()) {
+            "无法锁定旧声音档案；为避免使用过期特征，本次操作已停止。"
+        }
+        val assets = listOf(
+            File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
+            preparedVoiceSlotFile(language, "a"),
+            preparedVoiceSlotFile(language, "b"),
+            voiceEmbeddingFile(language)
+        )
+        val undeleted = assets.filter { it.exists() && !it.delete() }
+        check(undeleted.isEmpty()) {
+            "旧声音特征文件无法完整清理；档案已锁定，重新打开应用后会再次尝试清理。"
+        }
+        check(
+            voicePrefs.edit()
+                .remove("prepared_slot_$language")
+                .remove("prepared_generation_$language")
+                .remove("embedding_generation_$language")
+                .remove("prepared_duration_ms_$language")
+                .remove("prepared_start_seconds_$language")
+                .remove("prepared_voiced_ratio_$language")
+                .remove("profile_invalidated_$language")
+                .commit()
+        ) { "声音档案清理记录未能安全提交。" }
+    }
+
+    private fun recoverInterruptedVoiceProfileInvalidation(language: String) {
+        if (!voicePrefs.getBoolean("profile_invalidated_$language", false)) return
+        val assets = listOf(
+            File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
+            preparedVoiceSlotFile(language, "a"),
+            preparedVoiceSlotFile(language, "b"),
+            voiceEmbeddingFile(language)
+        )
+        val undeleted = assets.filter { it.exists() && !it.delete() }
+        if (undeleted.isNotEmpty()) return
+        voicePrefs.edit()
+            .remove("prepared_slot_$language")
+            .remove("prepared_generation_$language")
+            .remove("embedding_generation_$language")
+            .remove("prepared_duration_ms_$language")
+            .remove("prepared_start_seconds_$language")
+            .remove("prepared_voiced_ratio_$language")
+            .remove("profile_invalidated_$language")
+            .commit()
+    }
+
+    private fun cleanupInactivePreparedVoiceSlotsOnce() {
+        listOf("zh", "it").forEach { language ->
+            recoverInterruptedVoiceProfileInvalidation(language)
+            if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return@forEach
+            when (voicePrefs.getString("prepared_slot_$language", null)) {
+                "a" -> {
+                    preparedVoiceSlotFile(language, "b").delete()
+                    File(voiceDirectory, "voice_reference_${language}_prepared.venc").delete()
+                }
+                "b" -> {
+                    preparedVoiceSlotFile(language, "a").delete()
+                    File(voiceDirectory, "voice_reference_${language}_prepared.venc").delete()
+                }
+                else -> {
+                    preparedVoiceSlotFile(language, "a").delete()
+                    preparedVoiceSlotFile(language, "b").delete()
+                }
+            }
+        }
+    }
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
