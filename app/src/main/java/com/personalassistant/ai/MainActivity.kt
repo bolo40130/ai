@@ -9453,7 +9453,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         mainHandler.post(elapsedTicker)
 
-        fun updateProgress(message: String, step: Int? = null) {
+        fun updateProgress(message: String, step: Int? = null, indeterminate: Boolean = false) {
             mainHandler.post {
                 if (activityDestroyed) return@post
                 stageStartedAt = SystemClock.elapsedRealtime()
@@ -9462,7 +9462,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     progressStage.text = if (step == null) message else "步骤 $step/8 · $message"
                     // Progress represents completed workflow stages, not estimated elapsed work.
                     // Long native inference remains indeterminate because JNI has no progress callback.
-                    if (step == null) {
+                    if (step == null || indeterminate) {
                         progressBar.isIndeterminate = true
                     } else {
                         progressBar.isIndeterminate = false
@@ -9473,6 +9473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         fun showProgressFailure(message: String) {
             mainHandler.post {
+                voicePrepareInProgress = false
                 if (activityDestroyed) return@post
                 voiceStatus.text = message
                 if (progressDialog.isShowing) {
@@ -9489,10 +9490,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        updateProgress("正在检查设备模型状态…", 1)
+        updateProgress("正在检查设备模型状态…", 1, indeterminate = true)
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.SPEAKER_ENCODER,
-            onProgress = { stage -> updateProgress(stage, 1) },
+            onProgress = { stage -> updateProgress(stage, 1, indeterminate = true) },
             onReady = {
                 if (!RuntimeResidencyPolicy.mayContinueSpeakerPreparation(activityDestroyed, asrActivityForeground)) {
                     voicePrepareInProgress = false
@@ -9527,7 +9528,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                     throw IllegalStateException("原生语音库加载失败：${NativeVoiceEngine.errorMessage()}")
                                 }
-                                updateProgress("正在加载 MECT-B2 说话人编码器…", 5)
+                                updateProgress("正在加载 MECT-B2 说话人编码器…", 5, indeterminate = true)
                                 var encoderLoadAttempted = false
                                 val embedding = try {
                                     encoderLoadAttempted = true
@@ -9539,7 +9540,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     }
                                     updateProgress(
                                         "正在提取说话人特征…\n原生编码器正在分析音频；此阶段暂不提供内部百分比，请勿重复点击。",
-                                        6
+                                        6,
+                                        indeterminate = true
                                     )
                                     NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
                                         ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
@@ -9568,9 +9570,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                                 mainHandler.post {
                                     voicePrepareInProgress = false
+                                    if (activityDestroyed) return@post
                                     voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
                                     if (progressDialog.isShowing) {
-                                        progressStage.text = "提取完成，声音档案已安全保存。"
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
                                         progressStage.text = "步骤 8/8 · 提取完成，声音档案已安全保存。"
@@ -9578,19 +9580,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     }
                                 }
                             } catch (_: OutOfMemoryError) {
-                                voicePrepareInProgress = false
                                 showProgressFailure("设备内存不足，${voiceLanguageLabel(language)}说话人特征提取已停止。请关闭其他应用后重试。")
                             } catch (error: Exception) {
-                                voicePrepareInProgress = false
                                 if (error is java.util.concurrent.CancellationException &&
-                                    !activityDestroyed && !asrActivityForeground
+                                    error.message?.contains("后台") == true
                                 ) {
                                     showProgressFailure("应用已切到后台，已暂停说话人特征提取；返回前台后可以重新提取。")
                                 } else {
                                     showProgressFailure("提取失败（其他推理模型已释放）：${error.message ?: "原生声音引擎错误"}")
                                 }
                             } catch (error: UnsatisfiedLinkError) {
-                                voicePrepareInProgress = false
                                 showProgressFailure("原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}")
                             } finally {
                                 extractedEmbedding?.fill(0.0f)
