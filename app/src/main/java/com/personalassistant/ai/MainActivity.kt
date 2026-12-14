@@ -9765,11 +9765,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
             return
         }
-        val startPreparation: () -> Unit = { _, _ ->
+        val startPreparation: () -> Unit = startPreparation@{
                 val prepareLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
                 if (prepareLease == null) {
                     voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后再处理声音。"
-                    return@setPositiveButton
+                    return@startPreparation
                 }
                 voicePrepareInProgress = true
                 voiceStatus.text = "正在本机分析音频并筛选最佳片段…"
