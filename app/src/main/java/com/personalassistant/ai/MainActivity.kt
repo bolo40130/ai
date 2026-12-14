@@ -169,6 +169,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tutorImageEditRow: LinearLayout
     private lateinit var tutorImageRotateButton: Button
     private lateinit var tutorImageCropButton: Button
+    private lateinit var tutorImageRemoveButton: Button
     private var tutorImagePreviewBitmap: Bitmap? = null
     @Volatile private var pendingTutorImage: PreparedTutorImage? = null
     @Volatile private var tutorOcrImage: PreparedTutorImage? = null
@@ -2261,12 +2262,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "Choose a photo of Italian text or a real-world sign for AI explanation"
             setOnClickListener {
                 if (pendingTutorImage != null) {
-                    pendingTutorImage?.clear()
-                    pendingTutorImage = null
-                    invalidateTutorOcrState()
-                    clearTutorImagePreview()
-                    text = "📷 识别图片"
-                    engineStatus.text = "已移除待识别图片。"
+                    removeTutorImageAttachment()
                 } else {
                     chooseTutorImage()
                 }
@@ -2333,12 +2329,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "裁剪图片"
             setOnClickListener { chooseTutorImageCrop() }
         }
+        tutorImageRemoveButton = Button(this).apply {
+            text = "移除图片"
+            contentDescription = "移除待发送图片并取消其识别或编辑"
+            setOnClickListener { removeTutorImageAttachment() }
+        }
         tutorImageEditRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             visibility = View.GONE
             addView(tutorImageRotateButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tutorImageCropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4)
+            })
+            addView(tutorImageRemoveButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4)
+            })
         }
         controls.addView(tutorImageEditRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3831,12 +3837,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("添加学习内容")
             .setItems(options) { _, which ->
                 if (hasImage && which == 2) {
-                    pendingTutorImage?.clear()
-                    pendingTutorImage = null
-                    invalidateTutorOcrState()
-                    clearTutorImagePreview()
-                    tutorImageButton.text = "📷 识别图片"
-                    engineStatus.text = "已移除待识别图片。"
+                    removeTutorImageAttachment()
                 } else {
                     // Attachment is local-only until Send. sendMessage() verifies Gemini
                     // consent, enablement and quota before any image can leave the device.
@@ -3900,6 +3901,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             pendingTutorCameraFile = null
             engineStatus.text = error.message ?: "无法启动相机，请稍后重试。"
         }
+    }
+
+    /**
+     * Remove the selected image and reset every UI/worker gate associated with it.
+     * A transform already running on the serial image executor may finish later;
+     * its identity check will discard the stale result without wedging the next image.
+     */
+    private fun removeTutorImageAttachment() {
+        pendingTutorImage?.clear()
+        pendingTutorImage = null
+        invalidateTutorOcrState()
+        tutorImageEditing = false
+        if (::tutorImageButton.isInitialized) {
+            tutorImageButton.isEnabled = true
+            tutorImageButton.text = "📷 识别图片"
+        }
+        if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
+        if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
+        if (::tutorImageRemoveButton.isInitialized) tutorImageRemoveButton.isEnabled = true
+        clearTutorImagePreview()
+        if (::engineStatus.isInitialized) engineStatus.text = "已移除待识别图片。"
     }
 
     /** Invalidates in-flight OCR ownership so stale callbacks cannot publish results. */
@@ -4036,6 +4058,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()
+        // A previous image may have been removed while its transform was still
+        // finishing on the serial executor. Reset that stale UI gate before
+        // preparing the replacement so the new image can be edited and sent.
+        tutorImageEditing = false
+        if (::tutorImageRotateButton.isInitialized) tutorImageRotateButton.isEnabled = true
+        if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
+        if (::tutorImageRemoveButton.isInitialized) tutorImageRemoveButton.isEnabled = true
         clearTutorImagePreview()
         tutorImageButton.isEnabled = false
         tutorImageButton.text = "正在处理图片…"
@@ -4102,6 +4131,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         tutorImageButton.isEnabled = true
                         tutorImageButton.text = "图片已选 · 点击移除"
                         tutorImageEditRow.visibility = View.VISIBLE
+                        tutorImageRotateButton.isEnabled = true
+                        tutorImageCropButton.isEnabled = true
+                        tutorImageRemoveButton.isEnabled = true
                         engineStatus.text = "图片已压缩为 ${prepared.width}×${prepared.height} JPEG（不超过 1.8 MB）。点击“发送”后才会上传；发送前可旋转、裁剪或移除。"
                     }
                 } catch (error: Exception) {
