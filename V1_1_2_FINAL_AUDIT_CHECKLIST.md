@@ -104,3 +104,13 @@
 - [ ] If restore recovery fails, rollback assets are preserved and profile cleanup remains blocked.
 - [ ] Profile migration, import, preparation, extraction, deletion and TTS profile reads are blocked during active backup/restore or restore recovery.
 - [ ] After successful restore, profile slot reconciliation runs and the voice status is refreshed.
+
+
+## Imported-source transaction and durable slot-pointer recovery
+- [ ] Import writes a unique encrypted source generation and never overwrites the active source before metadata commit.
+- [ ] Source pointer, duration/display metadata and invalidation gate commit in one preference transaction.
+- [ ] If metadata commit fails, old and new encrypted source files remain until startup reconciles against durable preferences.
+- [ ] After a successful commit, orphan source cleanup keeps only the active language source and does not touch the other language or unrelated files.
+- [ ] If prepared-slot pointer commit fails, both encrypted slots remain; startup removes the inactive slot using persisted preferences.
+- [ ] If app backgrounds during synchronous JNI embedding extraction, the result is not persisted after JNI returns.
+- [ ] Test import interruption before encryption, after encryption/before pointer commit, after pointer commit/before invalidation completion, and SharedPreferences commit failure.
