@@ -273,3 +273,14 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - The MediaCodec decode loop previously only detected timeout after input EOS. A decoder that stopped returning input buffers before EOS, or repeatedly returned empty output buffers, could keep the preprocessing worker occupied indefinitely.
 - Added a monotonic 60-second no-progress timeout checked on every loop; queued input, output format changes and decoded PCM count as progress. It does not impose a total duration limit beyond the existing five-minute/128 MiB source bounds.
 - Commits: `215017eba1ffda79f977bc938280d5c4e5229927`, loop-wide check `cd3700c5990fa227c8964455e893d14700eb97eb`, timeout constant `e2a9b42b62faa4580754ddee8ca2d7645eeb14c2`.
+
+
+## Automated validation checkpoint — exact branch head 80c8d7f (2026-12-14)
+- GitHub Actions validated exact PR head `80c8d7f527318b7245684b14c015d5f1845848bb`.
+- Android workflow run `49245749266`: job `android` completed successfully. The workflow step running `testDebugUnitTest`, `assembleDebug` and `assembleDebugAndroidTest` succeeded, and the installable debug APK/test APK artifact was published.
+- ARM64 workflow run `49245749269`: `prepare-native` and `build-native-apk` both completed successfully. Native-enabled ARM64 Debug APK metadata, native library and checksum verification passed; artifact published.
+- Artifacts: `italian-ai-v1.1-debug-apks` (ID `16730964904`, SHA-256 `c05c50538e798dc2addf8e903d96f95f6e730f4b1baf825857c097a13752f2ad`) and `personal-ai-native-tts-debug-apk` (ID `16730614629`, SHA-256 `7a005254271f85dc5184c74b7b3a65243c5fe4676bd4429e52e42e7f9e967043`). These are CI artifacts, not yet installed or exercised on ROG Phone 7.
+- Android workflow assembles the instrumentation APK but does not execute Android Keystore instrumentation tests on a hosted device. Those remain pending alongside process-death/restore fault injection, real imported audio extraction, ZONOS3 PCM playback and the latency A/B benchmark.
+- Source-review follow-up confirms the pinned native speaker encoder reads the bounded mono PCM16/16 kHz WAV, returns exactly 192 finite floats, wipes temporary native audio/embedding buffers, and frees partial encoder state on load failure. The Android-side extraction flow releases the encoder in `finally`, rejects stale profile generations, and does not commit if the app moved to background during synchronous JNI extraction.
+- Local Qwen direct-answer configuration and performance instrumentation are compiled successfully. This is not a measured speedup. No before/after device benchmark has been run.
+- Next: use the published ARM64 APK for a focused ROG Phone 7 acceptance pass, then record measurements and only optimize a demonstrated bottleneck. Do not start another identical build unless source changes.
