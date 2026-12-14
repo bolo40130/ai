@@ -315,3 +315,13 @@ The current Tool Center source audit confirms that controls are still built into
 - Split existing content into feature sections for offline ASR, speaker profiles, voice-model management, long-term memory/summaries, conversation history, backup/restore, device diagnostics and local data management.
 - This is a navigation foundation using existing controls; it does not yet complete the global full-system/module test runner, automatic model activation tests, automatic one-step speaker-clone workflow, or theme modes.
 - Validation for this source commit: Cloud AI PR validation run #697 and ARM64 native workflow run #956 were started; final conclusions must be fetched before marking this batch passed. No device visual acceptance is claimed.
+
+
+## Implementation checkpoint — automatic speaker-clone workflow (2026-12-14)
+
+- Commit: `fda387e62d1576ea6ff94217be9a2057b0ddb308`.
+- Replaced the separate per-language import, prepare and extraction user actions with one import-and-create-profile action.
+- A successful encrypted import now schedules local quality analysis/preparation; a committed prepared-audio generation then schedules MECT-B2 extraction.
+- The encrypted 192-float embedding is read back through the vault and checked for generation binding, exact dimension and finite values before the UI says it can be used as TTS input.
+- The status text explicitly distinguishes profile/decryption readiness from actual ZONOS3 generation and playback. Native PCM generation remains a separate acceptance gate.
+- Source review only: no Kotlin compilation, focused unit suite, CI build or ROG Phone 7 test has been run for this commit. Do not start a build for this isolated batch; continue the remaining planned work and validate at the coherent integration checkpoint.
