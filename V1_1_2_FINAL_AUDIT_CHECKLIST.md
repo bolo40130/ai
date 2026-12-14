@@ -363,3 +363,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Execute the repository JUnit suite and validate the latest Android source/CI build.
 - [ ] Complete ROG Phone 7 physical-device checks.
 - The source-only coordinator syntax check passed against minimal Kotlin type stubs; this is not a JUnit run or Android build. Keep the Stage 1 exit gate open.
+
+
+## Stage 1 source checkpoint — first MainActivity suite integration (2026-12-14)
+
+- [x] Add a user-facing unified-suite entry to the performance/test-center screen.
+- [x] Display per-case progress and final outcome counts.
+- [x] Support suite cancellation and persist each generated case result to the bounded evidence ledger/shared history.
+- [x] Connect the real temporary-storage persistence probe through a completion callback.
+- [ ] Connect all remaining eligible runners; currently non-connected cases are explicitly Not tested.
+- [ ] Run Android compilation and the repository JUnit suite against the latest source.
+- [ ] Validate dialog lifecycle, cancellation and evidence display on an emulator and ROG Phone 7.
+- The suite is deliberately partial: one automatic runner is wired. Do not mark the unified full-system acceptance gate complete.
