@@ -302,7 +302,7 @@ Included in 1.1.2:
 
 Scope freeze: no new product feature expansion beyond this list without explicit approval; new ideas move to 1.1.3. Defect, security, compatibility and acceptance-gap fixes remain in scope.
 
-Implementation order: reconcile stacked PR dependency; audit screen/navigation and runtime ownership; implement bounded UI/voice/test/theme batches; run focused regressions; perform one coherent integration build; deliver a native ARM64 APK with exact source SHA, checksum and honest device-test status.
+Implementation order: reconcile the stacked PR dependency; inventory screen/navigation and runtime ownership; prioritize completion of the WP-A/WP-B visual workstream before the first integration; continue non-conflicting WP-C–WP-F audit and reliability work in parallel; once both visual and runtime/test exit gates are met, perform one coherent integration build; deliver a native ARM64 APK with exact source SHA, checksum and honest device-test status.
 
 The current Tool Center source audit confirms that controls are still built into one long `toolsContent` column and the speaker-clone flow still exposes separate analysis and extraction buttons. These are open implementation items, not completed features.
 
@@ -477,6 +477,8 @@ As of the current branch checkpoint:
 
 This section turns the WP-A–WP-G scope into explicit development stages. It does not add scope or supersede the frozen acceptance criteria.
 
+**User-directed sequencing adjustment — 2026-12-14:** WP-A/WP-B visual implementation is the prioritized coding stream and may proceed before Stage 1 is closed. Stage 1 runtime/test work remains open and may continue in parallel only where file ownership and runtime resources do not conflict. This is not permission to integrate early: the first coherent integration remains blocked until both the WP-A/WP-B visual gate and the WP-C–WP-F runtime/test gate are satisfied.
+
 ### Stage 0 — Baseline and scope lock
 - Verify this branch remains based on the required 1.1.1 dependency and that the 1.1.1 implementation is preserved.
 - Re-read this handbook, DEVELOPMENT_RULES.md, scope freeze, UI direction, test architecture and final audit checklist before each development batch.
@@ -521,6 +523,16 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Commit a coherent batch rather than one commit per tiny edit. Keep focused source checks and unit tests during development; defer the full APK build to Stage 3.
 - After each batch, report the exact source SHA, changed work package, evidence actually obtained, remaining gaps and next stage task. Never claim source edits, a page opening, CI compilation, emulator behavior or physical-device behavior as interchangeable proof.
 
+
+## Implementation checkpoint — visual-first Tool Center and theme batch (2026-12-14)
+
+- Branch: `feat/v1.1.2-speaker-perf`.
+- UI source commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`.
+- Added six consistent custom outline category icons; refined the Tool Center landing header and responsive two-column card grid; changed category feature navigation to concise divider-separated rows while preserving existing actions.
+- Added semantic light/dark palette tokens, native dark application/dialog styles, persisted Light/Dark/Follow system selection and a safe theme-recreation guard for detected active work.
+- Validation: source review only. No Android compile, automated UI test, screenshot comparison, emulator run or physical-device acceptance has been completed for this batch.
+- Remaining WP-A/WP-B work: redesign and validate the other screen families, verify theme adaptation and task continuity, then complete visual screenshot review. This checkpoint does not close Stage 2.
+- Integration remains blocked until both Stage 1 runtime/test and Stage 2 visual/navigation gates are satisfied.
 
 ## Stage 1 source checkpoint — real bilingual ASR language probe (2026-12-14)
 
