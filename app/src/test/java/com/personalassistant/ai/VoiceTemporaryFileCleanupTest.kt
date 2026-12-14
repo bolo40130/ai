@@ -77,4 +77,31 @@ class VoiceTemporaryFileCleanupTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun orphanedImportedSourcesAreRemovedButActiveAndUnrelatedFilesRemain() {
+        val directory = Files.createTempDirectory("voice-source-cleanup-").toFile()
+        try {
+            val active = File(directory, "imported_reference_zh_123.venc").apply { writeText("active") }
+            val orphan = File(directory, "imported_reference_zh_456.venc").apply { writeText("orphan") }
+            val legacy = File(directory, "imported_reference_zh.venc").apply { writeText("legacy orphan") }
+            val otherLanguage = File(directory, "imported_reference_it_789.venc").apply { writeText("other language") }
+            val unrelated = File(directory, "custom_voice.venc").apply { writeText("keep") }
+            val temporary = File(directory, "imported_reference_zh_999.venc.tmp").apply { writeText("keep") }
+
+            val deleted = VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                directory, "zh", active.name
+            )
+
+            assertEquals(2, deleted)
+            assertTrue(active.isFile)
+            assertFalse(orphan.exists())
+            assertFalse(legacy.exists())
+            assertTrue(otherLanguage.isFile)
+            assertTrue(unrelated.isFile)
+            assertTrue(temporary.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
