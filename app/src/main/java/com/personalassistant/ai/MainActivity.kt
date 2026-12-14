@@ -4473,7 +4473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     adaptation
                 )
                 val contextReadyAt = SystemClock.elapsedRealtime()
-                replyBubble.text = ""
+                replyBubble.text = "正在生成回复…"
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, selectedTutorImage,
