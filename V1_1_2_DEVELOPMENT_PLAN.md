@@ -191,3 +191,36 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Added a pure policy gate and JVM coverage for active backup/restore and failed recovery states.
 - Exact commits: cleanup ordering `982b045ac4075461f257db2efc5796b97f7ffbe5`; policy gate `6e6cb581a56f2b79f521a783f66fe336a3d460fc`; policy tests `3ebaf5f9a8a758913f0da828e39e82b89493ea0c`; operation guards `a4c1a64d109e1ce4d415ac8dc86f848f8be4c3b0`; active backup/restore gate `a4b31b5cde71248d1e6fbeec2c979f486994ade3`; test `16786c52354094b81b05f99298a79883bfbc101f`; UI/lifecycle integration `e8631d2d3939765fe47f7dbd9c9f396d0858ba86`.
 - This corrects the startup ordering before any 1.1.2 APK is delivered. The recovery-order fix itself is source-reviewed but still awaits JVM/Android/restore-fault-injection validation.
+
+
+## Additional work-package checkpoint — atomic imported-source generations (2026-12-14)
+
+### Defect found during follow-up review
+- Imported source audio was encrypted directly over the currently referenced fixed filename, then the SharedPreferences pointer/metadata was committed. If that commit failed or the process died between file replacement and metadata commit, the prior source file could already have been overwritten while metadata still described the old source.
+- A related durability edge existed in prepared-reference slot cleanup: Android SharedPreferences may update its in-memory map even when `commit()` returns false. Deleting the previously active slot based on that in-memory pointer could leave the durable old pointer referencing a deleted slot after process restart.
+
+### Changes
+- Each imported source is now encrypted to a unique generation filename. The active source filename, metadata and `profile_invalidated` gate are committed together; old prepared/embedding assets cannot remain usable beside a newly committed source.
+- Old source generations are removed only after the pointer commit is confirmed. If `commit()` returns false, both encrypted generations are retained; startup reconciles against the durable preferences.
+- Added allowlisted cleanup for orphaned imported source generations. It preserves the active source, the other language, unrelated files and temporary suffixes.
+- Prepared-reference slot cleanup now runs only after a successful durable pointer commit. If commit fails, both encrypted slots remain; startup reads the persisted pointer and removes the inactive slot safely.
+- Startup cleanup now first recovers interrupted invalidation, reconciles imported source generations, then removes inactive prepared slots.
+- If the app moves to background while synchronous JNI embedding extraction is running, the returned embedding is no longer committed after JNI returns; the native call itself cannot be interrupted.
+
+### Relevant commits
+- Orphan source cleanup helper: `b79419a09eca00e932b10d63dee252a08b7e13ab`
+- Orphan source cleanup test: `8e558417f7a71548d83da3392e3b9ac13724253e`
+- Atomic source pointer and invalidation gate: `cac37bb9dfc57858e0996b06694f6bdc3df2890e`
+- Durable preference commit handling: `3466351ac537e9a68df30b1f3ec1c0aae5766d1c`
+- Import commit flag scope correction: `53742cb4efc062e8bace354c37b11d35b3bbc365`
+- Startup slot reconciliation and comment correction: `b49f1eb632211431ad9e5ca108eb48c7ef1b8a60`
+- Background-after-JNI persistence guard: `369ba645d23dd639c45eb985f9a732d88ac0b2d4`
+
+### Validation boundary
+- These changes are source-reviewed and fetched back, but they were committed after the successful CI head `5d08c480f764bf81d10abfdbc362579f48ddf50f`. They are not yet covered by that CI run.
+- Next gate must run JVM tests and Android/ARM64 builds for the new head. Android Keystore instrumentation is compiled by the current workflow but is not executed on a hosted device; a device/instrumentation run remains required.
+- No ROG Phone 7 audio import, crash-recovery, feature extraction, TTS, or latency benchmark is claimed.
+
+### Direction review
+- This remains within 1.1.2 speaker-profile integrity and response measurement; no new user-facing feature scope was added.
+- No APK/device speed improvement is claimed until identical prompts are measured on the ROG Phone 7.
