@@ -131,7 +131,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var initialMemoryLoadQueued = false
     private var conversationRefreshQueued = false
     private var pendingConversationRefresh = false
-    private val restoreListener: () -> Unit = { refreshRestoredConversationIfNeeded() }
+    private val restoreListener: () -> Unit = {
+        if (!AppStorageCoordinator.restoreRecoveryInProgress && !AppStorageCoordinator.backupRecoveryFailed) {
+            cleanupInactivePreparedVoiceSlotsOnce()
+        }
+        refreshVoiceSampleStatus()
+        refreshRestoredConversationIfNeeded()
+    }
     private val conversationListener: () -> Unit = {
         runOnUiThread { onConversationHistoryChanged() }
     }
@@ -398,7 +404,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (shouldClean) {
             VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
-            cleanupInactivePreparedVoiceSlotsOnce()
             // Backup export/restore work directories can contain decrypted voice
             // samples if Android kills the process before the normal finally block.
             // Restore recovery is journaled in voiceDirectory and does not depend
@@ -426,6 +431,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
     private fun ensurePreparedGenerationForExtraction(language: String): String {
+        check(!AppStorageCoordinator.restoreRecoveryInProgress && !AppStorageCoordinator.backupRecoveryFailed) {
+            "本机数据恢复尚未完成，暂时不能提取说话人特征。"
+        }
         check(!voicePrefs.getBoolean("profile_invalidated_$language", false)) {
             "声音档案正在更新或清理，请稍后重新准备参考音频。"
         }
@@ -453,6 +461,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun hasUsableVoiceEmbedding(language: String): Boolean {
+        if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) return false
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return false
         val prepared = preparedVoiceFile(language)
         val embedding = voiceEmbeddingFile(language)
@@ -9880,6 +9889,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return null
     }
     private fun refreshVoiceSampleStatus() {
+        if (AppStorageCoordinator.restoreRecoveryInProgress) {
+            voiceStatus.text = "正在检查并恢复本机数据，声音档案暂不可用。"
+            return
+        }
+        if (AppStorageCoordinator.backupRecoveryFailed) {
+            voiceStatus.text = "本机数据恢复未完成，声音档案操作已锁定；请先解决恢复问题。"
+            return
+        }
         val language = selectedVoiceLanguage
         val imported = importedVoiceFile(language)
         if (imported != null) {
