@@ -11178,6 +11178,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 activeSpeakerEncoderDownloadId = -1L
                 downloadPrefs.edit().remove("speaker_download_id").apply()
+                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
                 speakerEncoderButton.isEnabled = true
                 speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
             }
@@ -11350,6 +11351,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     activeSpeakerEncoderDownloadId = -1L
                 }
                 downloadPrefs.edit().remove("speaker_download_id").apply()
+                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
                 deleteOnWorker()
             }
             3, 4 -> {
