@@ -917,7 +917,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
             background = AppDesignSystem.heroSurface(this@MainActivity)
-            elevation = dp(1).toFloat()
+            elevation = 0f
         }
         learningHero.addView(TextView(this).apply {
             text = "IL TUO PERCORSO  ·  意大利语学习路径"
@@ -968,7 +968,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppDesignSystem.Colors.surface,
                     AppDesignSystem.Colors.border
                 )
-                elevation = dp(1).toFloat()
+                elevation = 0f
                 setOnClickListener { action() }
             }
             tile.addView(TextView(this).apply {
@@ -1063,7 +1063,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dp(AppDesignSystem.Spacing.lg)
             )
             background = AppDesignSystem.heroSurface(this@MainActivity)
-            elevation = dp(1).toFloat()
+            elevation = 0f
         }
         toolsHero.addView(TextView(this).apply {
             text = "STRUMENTI  ·  工具"
@@ -1650,7 +1650,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AppDesignSystem.Colors.surface,
                     AppDesignSystem.Colors.border
                 )
-                elevation = dp(1).toFloat()
+                elevation = 0f
             }
             toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1758,7 +1758,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 this@MainActivity, AppDesignSystem.Radius.composerDp,
                 AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(1).toFloat()
+            elevation = 0f
             clipToPadding = false
         }
         val inputRow = LinearLayout(this).apply {
@@ -2030,7 +2030,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else -> AppDesignSystem.Colors.surfaceMuted.toInt()
                     })
                 }
-                view.elevation = if (isPrimary) dp(1).toFloat() else 0f
+                view.elevation = 0f
             }
             if (view is ViewGroup) {
                 for (index in 0 until view.childCount) styleButtonsRecursively(view.getChildAt(index))
@@ -6412,7 +6412,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(19))
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-            elevation = dp(1).toFloat()
+            elevation = 0f
         }
         hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
         hero.addView(text("今日学习计划", 23f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -7029,7 +7029,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
                     background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-                    elevation = dp(1).toFloat()
+                    elevation = 0f
                 }
                 hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
                 hero.addView(makeText("意大利语词汇库", AppDesignSystem.Typography.pageTitleSp + 2f, AppDesignSystem.Colors.surface.toInt(), true).apply {
@@ -10717,7 +10717,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     this@MainActivity, AppDesignSystem.Radius.cardDp,
                     AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
                 )
-                elevation = dp(1).toFloat()
+                elevation = 0f
                 isClickable = true
                 isFocusable = true
             }
@@ -11215,7 +11215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 this@MainActivity, AppDesignSystem.Radius.cardDp,
                 AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
             )
-            elevation = dp(1).toFloat()
+            elevation = 0f
         }
         fun label(value: String, size: Float = 13f, color: Int = AppDesignSystem.Colors.textSecondary.toInt()) =
             TextView(this).apply {
@@ -11240,7 +11240,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(19), dp(19), dp(19), dp(18))
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
-            elevation = dp(1).toFloat()
+            elevation = 0f
         }
         hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
