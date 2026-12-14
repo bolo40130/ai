@@ -28,6 +28,10 @@ class VoiceSampleVaultInstrumentedTest {
             deleteRecursively()
             mkdirs()
         }
+        KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            if (containsAlias(KEY_ALIAS)) deleteEntry(KEY_ALIAS)
+        }
         vault = VoiceSampleVault(context, KEY_ALIAS, directory)
     }
 
