@@ -23,6 +23,23 @@ internal object VoiceProfileGenerationPolicy {
     fun canMigrateLegacy(preparedModifiedAt: Long, embeddingModifiedAt: Long): Boolean =
         embeddingModifiedAt >= preparedModifiedAt
 
+    /**
+     * Returns a deterministic playback order only when every configured language
+     * has a usable profile. Null means a configured profile is incomplete or invalid.
+     */
+    fun playbackLanguages(
+        configuredLanguages: List<String>,
+        usableLanguages: Set<String>
+    ): List<String>? {
+        val supportedOrder = listOf("it", "zh")
+        val configured = configuredLanguages.toSet()
+        require(configured.all { it in supportedOrder }) { "Unsupported voice profile language" }
+        require(usableLanguages.all { it in supportedOrder }) { "Unsupported usable voice profile language" }
+        if (configured.isEmpty()) return emptyList()
+        if (!usableLanguages.containsAll(configured)) return null
+        return supportedOrder.filter { it in configured }
+    }
+
     fun isUsable(
         preparedExists: Boolean,
         embeddingExists: Boolean,
