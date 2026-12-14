@@ -57,3 +57,11 @@
 - [ ] Compare old vs new local Qwen direct-answer mode using identical prompts; record first-chunk latency, total time, chars/s, backend, model-load time, prompt size, PSS and thermal state.
 - [ ] Do not claim a speed improvement until target-device A/B results are recorded.
 - [ ] Evaluate the newer Qwen3 dynamic-INT4 artifact only after exact revision/SHA pinning and LiteRT-LM 0.19.0+ compatibility checks; keep current INT8 as rollback until device acceptance.
+
+
+## Chat responsiveness — additional streaming measurement
+- [ ] First-chunk latency remains visible after subsequent chunks arrive.
+- [ ] Cloud Gemini/Groq completion reports end-to-end time, output characters and end-to-end average characters/second.
+- [ ] Local completion reports selected backend, model-load duration, prompt character count, inference first chunk, total inference time, character throughput and PSS.
+- [ ] Metrics distinguish end-to-end latency from inference-only latency; do not label character throughput as token/s.
+- [ ] Compare direct-answer mode against the prior thinking-enabled local Qwen behavior using identical Chinese/Italian tutoring prompts.
