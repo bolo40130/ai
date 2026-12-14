@@ -114,3 +114,6 @@
 - [ ] If prepared-slot pointer commit fails, both encrypted slots remain; startup removes the inactive slot using persisted preferences.
 - [ ] If app backgrounds during synchronous JNI embedding extraction, the result is not persisted after JNI returns.
 - [ ] Test import interruption before encryption, after encryption/before pointer commit, after pointer commit/before invalidation completion, and SharedPreferences commit failure.
+
+- [ ] Startup temp cleanup does not mutate permanent voice assets before portable-restore rollback recovery completes.
+- [ ] Permanent source/slot reconciliation runs only after restore recovery succeeds and no backup restore is active.
