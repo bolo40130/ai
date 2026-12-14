@@ -495,6 +495,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "当前${voiceLanguageLabel(language)}参考音频与说话人特征不匹配，请重新提取特征。"
         }
         val file = voiceEmbeddingFile(language)
+        require(file.length() in 1L..2_048L) { "加密的说话人特征文件大小异常。" }
         val envelope = file.readBytes()
         val plaintext = try {
             voiceVault.decryptBytes(envelope, language, "embedding")
