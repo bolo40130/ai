@@ -239,3 +239,14 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - The final delivery report must include exact source SHA, standard and native workflow/job results, artifact URL, APK SHA-256, package/version/ABI verification, test evidence, untested/device-only items and known limitations.
 - Keep the 1.1.1 dependency intact. Do not start 1.1.3 feature implementation before the 1.1.2 candidate has been delivered and the user's ROG Phone 7 feedback has been assessed.
 - Use parallel work only when ownership and resources are independent. Shared-file edits and Gradle packaging are serialized; avoid redundant builds and artificial commits solely to trigger CI.
+
+
+## 17. Project continuity and chat handoff (mandatory)
+
+- Durable project state lives in the repository and its CI/artifact evidence, not in a chat window. Chat history and memory are navigation aids, never proof of implementation, tests, builds or APK delivery.
+- Follow `PROJECT_CONTINUITY_PROTOCOL.md` for context transitions, new-chat startup, bounded-batch closeout, parallel-work ownership and recovery.
+- Maintain `PROJECT_HANDOFF.md` at each coherent milestone and before a planned interruption/window transition. Record exact branch, HEAD SHA, active PR, phase, verified source/test/build/APK/device status, blockers and next bounded task.
+- Before resuming in a new chat or after a branch/context change, read this handbook, the active version plan, frozen scope, continuity protocol, handoff and final audit checklist; then verify live branch/HEAD/PR/CI. Reconcile discrepancies before editing.
+- Report five evidence levels separately: source, tests, build, APK artifact and physical-device acceptance. Never infer one from another or carry forward stale evidence without naming its tested commit and unchanged inputs.
+- The assistant cannot guarantee automatic creation of a new chat window or a reliable fixed-threshold capacity warning. Do not claim either happened. Keep handoff updates current so a user-opened new chat can resume safely.
+- For parallel work, assign non-overlapping file ownership; serialize shared-file edits, Gradle packaging and shared device/emulator tests. Reconcile branch and commits before integration.
