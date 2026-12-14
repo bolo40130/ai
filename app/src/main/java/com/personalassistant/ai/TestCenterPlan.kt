@@ -93,10 +93,11 @@ internal object TestCenterPlan {
         title: String,
         durationMs: Long,
         physicalDeviceOnly: Boolean = false,
-        automaticActivationCase: Boolean = false
+        automaticActivationCase: Boolean = false,
+        revision: Int = 1
     ) = TestCaseDefinition(
         id = id,
-        revision = 1,
+        revision = revision,
         module = module,
         title = title,
         expectedDurationMs = durationMs,
@@ -117,7 +118,7 @@ internal object TestCenterPlan {
         case("ASR-ZH-INFERENCE", TestCenterModule.ASR, "中文真实识别推理（需现场朗读）", 20_000L, physicalDeviceOnly = true),
         case("ASR-DEVICE-RECORDING", TestCenterModule.ASR, "真实麦克风录音与识别", 30_000L, physicalDeviceOnly = true),
         case("TTS-NATIVE-PCM", TestCenterModule.TTS, "原生 TTS PCM 生成与有效性", 20_000L),
-        case("TTS-PLAYBACK-STATE", TestCenterModule.TTS, "AudioTrack 播放状态", 10_000L, physicalDeviceOnly = true),
+        case("TTS-PLAYBACK-STATE", TestCenterModule.TTS, "所有已配置语言的 AudioTrack 播放状态", 30_000L, physicalDeviceOnly = true, revision = 2),
         case("TTS-AUDIBLE-QUALITY", TestCenterModule.TTS, "语音自然度与可懂度听测", 60_000L, physicalDeviceOnly = true),
         case("SPEAKER-IMPORT-READBACK", TestCenterModule.SPEAKER, "声音档案加密保存与回读", 45_000L),
         case("SPEAKER-TTS-USABILITY", TestCenterModule.SPEAKER, "档案绑定与 TTS 可用性", 30_000L),
