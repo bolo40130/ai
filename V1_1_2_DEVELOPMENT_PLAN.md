@@ -284,3 +284,24 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Source-review follow-up confirms the pinned native speaker encoder reads the bounded mono PCM16/16 kHz WAV, returns exactly 192 finite floats, wipes temporary native audio/embedding buffers, and frees partial encoder state on load failure. The Android-side extraction flow releases the encoder in `finally`, rejects stale profile generations, and does not commit if the app moved to background during synchronous JNI extraction.
 - Local Qwen direct-answer configuration and performance instrumentation are compiled successfully. This is not a measured speedup. No before/after device benchmark has been run.
 - Next: use the published ARM64 APK for a focused ROG Phone 7 acceptance pass, then record measurements and only optimize a demonstrated bottleneck. Do not start another identical build unless source changes.
+
+
+## User-approved 1.1.2 scope freeze — 2026-12-14
+
+The authoritative scope and delivery boundary is now `docs/AI_ITALIAN_1_1_2_SCOPE_FREEZE.md`. This section supersedes any narrower wording above that could be read as excluding the approved UI/navigation/theme and unified test-center work.
+
+Included in 1.1.2:
+- Complete the approved pale-blue UI refinement on actual screens, with crisp low-shadow surfaces and cross-state review.
+- Rebuild Tool Center as a responsive two-column category-card grid; category pages use concise vertical lists and feature pages own real operations.
+- Organize ASR, TTS, speaker cloning and voice runtime status under Voice Center.
+- Simplify speaker cloning to one user-facing import-and-clone workflow that automatically analyzes/prepares audio, extracts the 192-dimensional profile, encrypts/saves it and verifies TTS usability.
+- Implement one global Performance & Test Center as the only manual test-launch area: full system test, individual module selection and shared history. Module pages show health/latest results without duplicate manual test buttons.
+- Automatically smoke-test a model after install/update/reload; this remains distinct from performance benchmarking.
+- Add persisted Light, Dark and Follow system themes with real screen-family adaptation and task continuity.
+- Retain the existing speaker reliability and local/cloud responsiveness work, and complete ROG Phone 7 A/B measurements before making device-performance claims.
+
+Scope freeze: no new product feature expansion beyond this list without explicit approval; new ideas move to 1.1.3. Defect, security, compatibility and acceptance-gap fixes remain in scope.
+
+Implementation order: reconcile stacked PR dependency; audit screen/navigation and runtime ownership; implement bounded UI/voice/test/theme batches; run focused regressions; perform one coherent integration build; deliver a native ARM64 APK with exact source SHA, checksum and honest device-test status.
+
+The current Tool Center source audit confirms that controls are still built into one long `toolsContent` column and the speaker-clone flow still exposes separate analysis and extraction buttons. These are open implementation items, not completed features.
