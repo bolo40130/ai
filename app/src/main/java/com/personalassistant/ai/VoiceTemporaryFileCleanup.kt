@@ -9,6 +9,23 @@ import java.io.File
 internal object VoiceTemporaryFileCleanup {
     private val languages = listOf("zh", "it")
 
+    fun cleanupOrphanedImportedSources(directory: File, language: String, activeFileName: String?): Int {
+        require(language in languages) { "Unsupported voice profile language." }
+        if (!directory.isDirectory) return 0
+        val legacyName = "imported_reference_$language.venc"
+        val generatedPrefix = "imported_reference_${language}_"
+        var deleted = 0
+        directory.listFiles()?.forEach { file ->
+            val knownSource = file.isFile && file.name.endsWith(".venc") &&
+                (file.name == legacyName || file.name.startsWith(generatedPrefix))
+            if (knownSource && file.name != activeFileName &&
+                runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+        return deleted
+    }
+
     fun cleanupInterrupted(directory: File): Int {
         if (!directory.isDirectory) return 0
         val names = languages.flatMap { language ->
