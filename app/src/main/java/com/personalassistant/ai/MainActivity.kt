@@ -10031,10 +10031,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         voiceProfilePcmProbeGenerationId = null
                     }
                     nativeTtsBusy = false
-                    voiceProfilePcmProbeLanguage = null
                     lease.close()
                 }
                 mainHandler.post {
+                    voiceProfilePcmProbeLanguage = null
                     if (activityDestroyed) return@post
                     if (passed) {
                         voicePrefs.edit()
