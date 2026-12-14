@@ -427,9 +427,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importedVoiceFile(language: String = selectedVoiceLanguage): File? {
+        if (language !in setOf("zh", "it")) return null
         val name = voicePrefs.getString("imported_file_name_$language", null) ?: return null
+        // Preferences are private, but a damaged or restored value must never turn a
+        // voice-profile delete/decrypt operation into an arbitrary path operation.
+        val legacyName = "imported_reference_$language.venc"
+        val generatedPrefix = "imported_reference_${language}_"
+        val allowedName = name == legacyName ||
+            (name.startsWith(generatedPrefix) && name.endsWith(".venc") && name.length <= 128)
+        if (!allowedName || File(name).name != name) return null
         val file = File(voiceDirectory, name)
-        return if (file.isFile) file else null
+        return if (file.isFile && file.parentFile?.canonicalFile == voiceDirectory.canonicalFile) file else null
     }
     private fun preparedVoiceSlotFile(language: String, slot: String): File =
         File(voiceDirectory, "voice_reference_${language}_prepared_${slot}.venc")
