@@ -415,6 +415,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voicePrefs.getString("imported_file_name_$language", null)
                 )
             }
+            // The durable slot pointer is now loaded from disk, so stale inactive
+            // prepared generations can be removed safely after process restart.
+            cleanupInactivePreparedVoiceSlotsOnce()
             // Backup export/restore work directories can contain decrypted voice
             // samples if Android kills the process before the normal finally block.
             // Restore recovery is journaled in voiceDirectory and does not depend
@@ -9599,9 +9602,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } finally {
-                        // Reconcile slot ownership from the committed preference pointer.
-                        // This also handles SharedPreferences.commit() returning false after
-                        // its in-memory map was updated.
+                        // Only remove the previous slot after commit() confirms that the
+                        // new pointer is durable. On failure keep both slots for startup
+                        // reconciliation against the last persisted pointer.
                         if (preparedPointerCommitSucceeded) cleanupInactivePreparedVoiceSlotsOnce()
                         decodedSource.delete()
                         preparedPlain.delete()
