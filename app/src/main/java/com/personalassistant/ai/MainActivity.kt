@@ -136,6 +136,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!AppStorageCoordinator.restoreRecoveryInProgress &&
             !AppStorageCoordinator.backupRecoveryFailed &&
             !AppStorageCoordinator.backupRestoreInProgress) {
+            listOf("zh", "it").forEach { language ->
+                recoverInterruptedVoiceProfileInvalidation(language)
+                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                    voiceDirectory,
+                    language,
+                    voicePrefs.getString("imported_file_name_$language", null)
+                )
+            }
             cleanupInactivePreparedVoiceSlotsOnce()
         }
         refreshVoiceSampleStatus()
@@ -407,17 +415,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (shouldClean) {
             VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
-            listOf("zh", "it").forEach { language ->
-                recoverInterruptedVoiceProfileInvalidation(language)
-                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
-                    voiceDirectory,
-                    language,
-                    voicePrefs.getString("imported_file_name_$language", null)
-                )
-            }
-            // The durable slot pointer is now loaded from disk, so stale inactive
-            // prepared generations can be removed safely after process restart.
-            cleanupInactivePreparedVoiceSlotsOnce()
             // Backup export/restore work directories can contain decrypted voice
             // samples if Android kills the process before the normal finally block.
             // Restore recovery is journaled in voiceDirectory and does not depend
