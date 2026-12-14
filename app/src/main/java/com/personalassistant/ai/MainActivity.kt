@@ -1838,34 +1838,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(dp(3), 0, dp(3), dp(12))
             })
-            features.forEach { feature ->
+            features.forEachIndexed { index, feature ->
                 val entry = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
                     contentDescription = feature.title + "。" + feature.description
-                    setPadding(dp(16), dp(14), dp(16), dp(14))
-                    background = AppDesignSystem.roundedSurface(
-                        this@MainActivity, AppDesignSystem.Radius.cardDp,
-                        AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
-                    )
-                    elevation = 0f
+                    setPadding(dp(10), dp(15), dp(8), dp(15))
+                    foreground = android.util.TypedValue().let { value ->
+                        if (theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+                            getDrawable(value.resourceId)
+                        } else null
+                    }
                     setOnClickListener { showFeature(category, feature) }
                 }
-                entry.addView(TextView(this).apply {
+                val copy = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                copy.addView(TextView(this).apply {
                     text = feature.title
-                    textSize = AppDesignSystem.Typography.sectionTitleSp
-                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                    textSize = 16f
+                    setTextColor(AppDesignSystem.Colors.textPrimary)
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 })
-                entry.addView(TextView(this).apply {
+                copy.addView(TextView(this).apply {
                     text = feature.description
                     textSize = AppDesignSystem.Typography.bodySmallSp
-                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                    setTextColor(AppDesignSystem.Colors.textSecondary)
                     setPadding(0, dp(4), 0, 0)
                 })
+                entry.addView(copy)
+                entry.addView(TextView(this).apply {
+                    text = "›"
+                    textSize = 27f
+                    gravity = Gravity.CENTER
+                    setTextColor(AppDesignSystem.Colors.accentStrong)
+                    contentDescription = "打开"
+                }, LinearLayout.LayoutParams(dp(32), dp(40)))
                 page.addView(entry, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) })
+                ))
+                if (index < features.lastIndex) {
+                    page.addView(View(this).apply {
+                        setBackgroundColor(AppDesignSystem.Colors.border)
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+                    ).apply {
+                        marginStart = dp(10)
+                        marginEnd = dp(10)
+                    })
+                }
             }
             return page
         }
