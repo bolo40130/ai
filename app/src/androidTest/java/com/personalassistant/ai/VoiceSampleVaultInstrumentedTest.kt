@@ -190,6 +190,6 @@ class VoiceSampleVaultInstrumentedTest {
     }
 
     companion object {
-        private const val KEY_ALIAS = "personal_ai_voice_samples_aes_gcm_v1"
+        private const val KEY_ALIAS = "personal_ai_voice_samples_test_aes_gcm_v1"
     }
 }
