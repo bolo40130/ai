@@ -26,6 +26,10 @@ internal object RuntimeResidencyPolicy {
         asrCancelled: Boolean
     ): Boolean = !activityDestroyed && activityForeground && !asrCancelled
 
+    /** Speaker preparation may evict peer models only while the Activity is foregrounded. */
+    fun mayContinueSpeakerPreparation(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
+        !activityDestroyed && activityForeground
+
     fun evictionsFor(target: Target, snapshot: ModelDeviceSnapshot): List<Runtime> = when (target) {
         Target.CHAT, Target.ASR -> {
             if (snapshot.ttsResident && !ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot)) {
