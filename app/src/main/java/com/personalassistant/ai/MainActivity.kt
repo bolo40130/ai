@@ -13760,6 +13760,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var runtimeReady = false
         var recordingAttempted = false
         val recordingEvidenceSaved = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun microphoneDeviceEvidence(): TestCenterEvidence {
+            val fingerprint = android.os.Build.FINGERPRINT.lowercase(Locale.ROOT)
+            val model = android.os.Build.MODEL.lowercase(Locale.ROOT)
+            val hardware = android.os.Build.HARDWARE.lowercase(Locale.ROOT)
+            val product = android.os.Build.PRODUCT.lowercase(Locale.ROOT)
+            val isEmulator = fingerprint.startsWith("generic") ||
+                fingerprint.contains("emulator") ||
+                model.contains("google_sdk") || model.contains("emulator") ||
+                hardware == "goldfish" || hardware == "ranchu" ||
+                product.contains("sdk_gphone") || product.contains("emulator")
+            return if (isEmulator) TestCenterEvidence.EMULATOR else TestCenterEvidence.PHYSICAL_DEVICE
+        }
         var startButton: Button? = null
         var stopButton: Button? = null
         var cancelButton: Button? = null
@@ -13776,7 +13788,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             val evidence = if (outcome == TestCenterOutcome.PASSED ||
                 outcome == TestCenterOutcome.FAILED
-            ) TestCenterEvidence.PHYSICAL_DEVICE else TestCenterEvidence.NONE
+            ) microphoneDeviceEvidence() else TestCenterEvidence.NONE
             val result = TestCaseResult(
                 caseId = recordingDefinition.id,
                 revision = recordingDefinition.revision,
@@ -13819,7 +13831,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (testCenterAsrLanguageCancellation === cancelled) testCenterAsrLanguageCancellation = null
             if (offlineAsrLease === lease) releaseOfflineAsrLease() else lease.close()
             val evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
-                TestCenterEvidence.PHYSICAL_DEVICE
+                microphoneDeviceEvidence()
             } else TestCenterEvidence.NONE
             val result = TestCaseResult(
                 caseId = definition.id,
