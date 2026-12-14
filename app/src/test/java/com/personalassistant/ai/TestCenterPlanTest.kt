@@ -39,6 +39,14 @@ class TestCenterPlanTest {
     }
 
     @Test
+    fun speakerProfileReadbackRequiresEveryExistingLanguageProfileToPass() {
+        assertEquals(TestCenterOutcome.NOT_TESTED, TestCenterPlan.resolveProfileReadbackOutcome(0, 0))
+        assertEquals(TestCenterOutcome.PASSED, TestCenterPlan.resolveProfileReadbackOutcome(1, 1))
+        assertEquals(TestCenterOutcome.PASSED, TestCenterPlan.resolveProfileReadbackOutcome(2, 2))
+        assertEquals(TestCenterOutcome.FAILED, TestCenterPlan.resolveProfileReadbackOutcome(2, 1))
+        assertEquals(TestCenterOutcome.FAILED, TestCenterPlan.resolveProfileReadbackOutcome(2, 0))
+    }
+    @Test
     fun skippedAndNotTestedCasesCanNeverProducePassingSummary() {
         val results = listOf(
             result("AI-T01", TestCenterModule.AI_ROUTING, TestCenterOutcome.PASSED),
