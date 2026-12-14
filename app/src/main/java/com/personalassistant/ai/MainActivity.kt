@@ -11656,7 +11656,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lastModelPerformanceReport = report
         appendSharedTestHistory(
             "系统性能与模型共存",
-            if (report.contains("性能测试中断") || report.contains("未通过")) "发现问题/未完全通过" else "已完成",
+            when {
+                report.contains("取消") -> "用户取消"
+                report.contains("性能测试中断") || report.contains("未通过") -> "发现问题/未完全通过"
+                else -> "已完成"
+            },
             report
         )
         val editor = modelPerformancePrefs.edit()
