@@ -11854,6 +11854,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dialogBuilder.setNeutralButton("运行本地持久化检查", null)
             TestCenterModule.SPEAKER ->
                 dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
+            TestCenterModule.TTS ->
+                dialogBuilder.setNeutralButton("运行原生 TTS PCM 检查", null)
             else -> Unit
         }
         val dialog = dialogBuilder.create()
@@ -11868,6 +11870,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
                         runSpeakerProfileReadbackCheck()
+                    }
+                TestCenterModule.TTS ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runTestCenterTtsPcmCheck()
                     }
                 else -> Unit
             }
@@ -12201,6 +12208,207 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setMessage("测试任务队列当前不可用，请稍后重试。")
                 .setPositiveButton("关闭", null)
                 .show()
+        }
+    }
+
+    /**
+     * Executes a real ZONOS3 JNI synthesis against the saved Italian embedding.
+     * This case validates native PCM only; playback and audible quality stay separate.
+     */
+    private fun runTestCenterTtsPcmCheck() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "TTS-NATIVE-PCM"
+        }
+        fun recordNotTested(reason: String) {
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = reason,
+                evidence = TestCenterEvidence.NONE,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = modelPerformancePrefs.edit()
+                .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                .commit()
+            if (saved) appendSharedTestHistory("原生 TTS PCM 检查", "未测试", reason)
+            AlertDialog.Builder(this)
+                .setTitle("原生 TTS PCM 检查")
+                .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
+        if (activityDestroyed || !asrActivityForeground) {
+            recordNotTested("应用不在前台，未启动原生语音测试。")
+            return
+        }
+        if (!nativeTtsReady) {
+            recordNotTested("ZONOS3 原生语音运行时尚未加载。请先在语音中心加载模型，再运行本项检查。")
+            return
+        }
+        if (!hasUsableVoiceEmbedding("it")) {
+            recordNotTested("当前没有可用的意大利语声音档案。请先完成意大利语声音档案提取。")
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive() ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            AppStorageCoordinator.asrModelInstallInProgress
+        ) {
+            recordNotTested("当前有模型、录音、声音档案或备份任务正在运行；本次未打断现有任务。")
+            return
+        }
+        val snapshot = captureModelDeviceSnapshot()
+        if (!ModelPerformanceAdvisor.canProbeTts(snapshot)) {
+            recordNotTested("当前内存余量或设备热状态不适合执行额外 TTS 推理，请释放资源或等待设备冷却后重试。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
+        if (lease == null) {
+            recordNotTested("设备资源正被其他任务使用，未启动 TTS 检查。")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("原生 TTS PCM 检查")
+            .setMessage("正在准备意大利语声音档案并调用 ZONOS3 原生生成。不会播放音频。")
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (cancelled.compareAndSet(false, true)) {
+                    runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+                    dialog.setMessage("已请求取消，正在等待原生生成安全结束并清理缓冲区…")
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                }
+            }
+        }
+        dialog.show()
+        nativeTtsBusy = true
+        try {
+            verifyExecutor.execute {
+                var embedding: FloatArray? = null
+                var audio: FloatArray? = null
+                var outcome = TestCenterOutcome.NOT_TESTED
+                var reason = ""
+                var audioDurationMs: Long? = null
+                try {
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "TTS 检查已取消或应用离开前台。"
+                    }
+                    embedding = loadVoiceEmbedding("it")
+                    check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
+                        "解密后的意大利语说话人特征无效。"
+                    }
+                    val generationStarted = System.nanoTime()
+                    audio = NativeVoiceEngine.nativeGenerateSpeech(
+                        "Ciao, questo è un controllo del sintetizzatore italiano.",
+                        embedding!!,
+                        "it",
+                        generationId
+                    ) ?: throw IllegalStateException("ZONOS3 未返回 PCM 音频。")
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "TTS 检查已取消或应用离开前台。"
+                    }
+                    val metrics = NativeTtsPcmDiagnostics.validate(
+                        audio!!, sampleRateHz = 44_100
+                    )
+                    audioDurationMs = metrics.durationMs
+                    val generationMs = (System.nanoTime() - generationStarted) / 1_000_000L
+                    outcome = TestCenterOutcome.PASSED
+                    reason = "真实 ZONOS3 JNI 生成与 PCM 校验通过；生成耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms。未播放音频。"
+                } catch (error: Throwable) {
+                    outcome = if (cancelled.get() ||
+                        error is InterruptedException ||
+                        error.message?.contains("cancel", ignoreCase = true) == true
+                    ) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED
+                    reason = error.message ?: error.javaClass.simpleName
+                } finally {
+                    audio?.fill(0f)
+                    embedding?.fill(0f)
+                    nativeTtsBusy = false
+                    lease.close()
+                }
+                val completedAt = System.currentTimeMillis()
+                val result = TestCaseResult(
+                    caseId = definition.id,
+                    revision = definition.revision,
+                    module = definition.module,
+                    outcome = outcome,
+                    startedAtEpochMs = startedAt,
+                    durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                    reason = reason,
+                    evidence = when (outcome) {
+                        TestCenterOutcome.PASSED, TestCenterOutcome.FAILED ->
+                            TestCenterEvidence.AUTOMATED
+                        else -> TestCenterEvidence.NONE
+                    },
+                    appVersion = runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                    }.getOrNull(),
+                    deviceModel = android.os.Build.MODEL,
+                    androidVersion = android.os.Build.VERSION.RELEASE,
+                    modelArtifact = "ZONOS3",
+                    backend = "native-zonos3"
+                )
+                val updated = TestCenterResultLedger.append(
+                    modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                    listOf(result)
+                )
+                val saved = runCatching {
+                    modelPerformancePrefs.edit()
+                        .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                        .commit()
+                }.getOrDefault(false)
+                if (saved) {
+                    appendSharedTestHistory(
+                        "原生 TTS PCM 检查",
+                        when (outcome) {
+                            TestCenterOutcome.PASSED -> "通过"
+                            TestCenterOutcome.FAILED -> "失败"
+                            else -> "已取消"
+                        },
+                        reason
+                    )
+                }
+                mainHandler.post {
+                    if (activityDestroyed || isFinishing || isDestroyed) return@post
+                    dialog.setMessage(
+                        when (outcome) {
+                            TestCenterOutcome.PASSED -> "检查通过。"
+                            TestCenterOutcome.FAILED -> "检查失败。"
+                            else -> "检查已取消。"
+                        } + "\n" + reason +
+                            if (saved) "\n用例证据已保存到统一测试历史。"
+                            else "\n证据保存失败，本次结果未写入测试历史。"
+                    )
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                        text = "关闭"
+                        isEnabled = true
+                        setOnClickListener { dialog.dismiss() }
+                    }
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            nativeTtsBusy = false
+            lease.close()
+            dialog.setMessage("无法启动 TTS 检查：" + (error.message ?: "任务队列已关闭"))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                text = "关闭"
+                setOnClickListener { dialog.dismiss() }
+            }
         }
     }
 
