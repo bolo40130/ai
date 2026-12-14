@@ -1155,6 +1155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
             }
         }
+        toolsContent.addView(TextView(this).apply { text = "应用设置"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(modeButton)
 
         learningModeButton = Button(this).apply {
@@ -1328,6 +1329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
+        toolsContent.addView(TextView(this).apply { text = "离线语音识别"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
         val asrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -1509,6 +1511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
 
+        toolsContent.addView(TextView(this).apply { text = "语音模型管理"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
         speakerEncoderButton = Button(this).apply {
             text = if (speakerEncoderFile.isFile) "检查说话人特征模型" else "下载说话人特征模型（约 45 MB）"
             setOnClickListener { installSpeakerEncoder() }
@@ -1528,7 +1531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
 
         toolsContent.addView(TextView(this).apply {
-            text = "记忆与数据"
+            text = "长期记忆与总结"
             textSize = 16f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -1557,18 +1560,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "自动滚动摘要 · 生成 / 更新"
             setOnClickListener { generateRollingSummary() }
         })
+        toolsContent.addView(TextView(this).apply { text = "对话历史"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
             text = "对话历史 · 搜索 / 删除 / 新对话"
             setOnClickListener { showConversationHistory() }
         })
+        toolsContent.addView(TextView(this).apply { text = "备份与恢复"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
             text = "学习数据加密备份 / 恢复（词汇、课程进度、阶段记录、错题、学习计划）"
             setOnClickListener { showPortableBackupMenu() }
         })
+        toolsContent.addView(TextView(this).apply { text = "设备性能诊断"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
-            text = "设备性能与模型管理"
+            text = "设备性能诊断"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
+        toolsContent.addView(TextView(this).apply { text = "本机数据管理"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
             text = "清除本机记忆"
             setOnClickListener {
@@ -1625,107 +1632,344 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
+        fun styleToolButtons(view: View) {
+            if (view === asrCard) return
+            if (view is Button) {
+                val label = view.text?.toString().orEmpty()
+                AppDesignSystem.styleToolButton(
+                    this, view,
+                    primary = label.startsWith("下载本地模型") || label.contains("导入并准备"),
+                    destructive = label.contains("清除本机记忆")
+                )
+            } else if (view is ViewGroup) {
+                for (index in 0 until view.childCount) styleToolButtons(view.getChildAt(index))
+            }
+        }
         toolItems.forEach(::styleToolButtons)
         toolsContent.removeAllViews()
+        toolsContent.orientation = LinearLayout.VERTICAL
         toolsContent.setPadding(
-            dp(AppDesignSystem.Spacing.xxs),
-            dp(AppDesignSystem.Spacing.sm),
-            dp(AppDesignSystem.Spacing.xxs),
-            dp(AppDesignSystem.Spacing.xl)
+            dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.sm),
+            dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xl)
         )
         toolsContent.setBackgroundColor(AppDesignSystem.Colors.canvas)
-        var currentToolCard: LinearLayout? = null
-        fun startToolCard() {
-            currentToolCard = LinearLayout(this).apply {
+
+        val sectionTitles = setOf(
+            "应用设置", "意大利语学习", "本地模型", "联网 AI（免费额度优先）",
+            "离线语音识别", "我的声音（仅保存在本机）", "语音模型管理",
+            "长期记忆与总结", "对话历史", "备份与恢复", "设备性能诊断", "本机数据管理"
+        )
+        val sectionCards = linkedMapOf<String, LinearLayout>()
+        var activeCard: LinearLayout? = null
+        fun newSection(title: String) {
+            activeCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(
-                    dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.sm),
-                    dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.md)
+                    dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.sm),
+                    dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.md)
                 )
                 background = AppDesignSystem.roundedSurface(
-                    this@MainActivity,
-                    AppDesignSystem.Radius.cardDp,
-                    AppDesignSystem.Colors.surface,
-                    AppDesignSystem.Colors.border
+                    this@MainActivity, AppDesignSystem.Radius.cardDp,
+                    AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
                 )
                 elevation = 0f
             }
-            toolsContent.addView(currentToolCard, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(11) })
+            sectionCards[title] = activeCard!!
+            activeCard!!.addView(TextView(this).apply {
+                text = title
+                textSize = AppDesignSystem.Typography.sectionTitleSp
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(0, 0, 0, dp(AppDesignSystem.Spacing.xs))
+            })
         }
-        val toolSectionTitles = setOf(
-            "意大利语学习",
-            "本地模型",
-            "联网 AI（免费额度优先）",
-            "我的声音（仅保存在本机）",
-            "记忆与数据",
-        )
         toolItems.forEach { child ->
-            // Identify actual section headings by their content, not text size:
-            // accessibility/font scaling must not merge all tool sections into one card.
-            val isSectionTitle = child is TextView &&
-                child.text?.toString()?.let(toolSectionTitles::contains) == true
-            if (isSectionTitle) {
-                startToolCard()
-                (child as TextView).apply {
-                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                    textSize = AppDesignSystem.Typography.sectionTitleSp
-                    typeface = android.graphics.Typeface.create(
-                        "sans-serif-medium", android.graphics.Typeface.NORMAL
-                    )
-                    setPadding(0, 0, 0, dp(AppDesignSystem.Spacing.xs))
-                }
-            } else if (currentToolCard == null) {
-                startToolCard()
+            if (child === toolsHero) return@forEach
+            val heading = (child as? TextView)?.text?.toString()
+            if (heading != null && heading in sectionTitles) {
+                newSection(heading)
+                return@forEach
             }
+            if (activeCard == null) newSection("应用设置")
             if (child is Button) {
                 child.apply {
                     isAllCaps = false
                     textSize = AppDesignSystem.Typography.bodySp
                     minHeight = dp(44)
                     setPadding(
-                        dp(AppDesignSystem.Spacing.md),
-                        dp(AppDesignSystem.Spacing.xs),
-                        dp(AppDesignSystem.Spacing.md),
-                        dp(AppDesignSystem.Spacing.xs)
+                        dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs),
+                        dp(AppDesignSystem.Spacing.md), dp(AppDesignSystem.Spacing.xs)
                     )
                     val destructive = text?.toString()?.contains("清除") == true
-                    setTextColor(
-                        if (destructive) AppDesignSystem.Colors.danger.toInt()
-                        else AppDesignSystem.Colors.accentStrong.toInt()
-                    )
+                    setTextColor(if (destructive) AppDesignSystem.Colors.danger.toInt()
+                        else AppDesignSystem.Colors.accentStrong.toInt())
                     backgroundTintList = android.content.res.ColorStateList.valueOf(
                         if (destructive) AppDesignSystem.Colors.dangerSoft
                         else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
+                    stateListAnimator = null
+                    elevation = 0f
                 }
             }
             if (child is CheckBox) {
                 child.apply {
                     textSize = AppDesignSystem.Typography.bodySmallSp
                     setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-                    setPadding(dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.xxs), dp(AppDesignSystem.Spacing.xs))
+                    minHeight = dp(48)
                     buttonTintList = android.content.res.ColorStateList(
-                        arrayOf(
-                            intArrayOf(android.R.attr.state_checked),
-                            intArrayOf()
-                        ),
+                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                         intArrayOf(AppDesignSystem.Colors.accentStrong.toInt(), AppDesignSystem.Colors.border.toInt())
                     )
-                    minHeight = dp(48)
                 }
             }
             val params = child.layoutParams as? LinearLayout.LayoutParams
-                ?: LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            params.topMargin = maxOf(params.topMargin, dp(AppDesignSystem.Spacing.xxs / 2))
-            params.bottomMargin = maxOf(params.bottomMargin, dp(AppDesignSystem.Spacing.xxs - 1))
-            currentToolCard?.addView(child, params)
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.topMargin = maxOf(params.topMargin, dp(2))
+            params.bottomMargin = maxOf(params.bottomMargin, dp(3))
+            activeCard!!.addView(child, params)
         }
+
+        data class ToolFeature(val title: String, val description: String, val section: LinearLayout?)
+        val categoryPages = linkedMapOf<String, LinearLayout>()
+        val featurePages = linkedMapOf<String, LinearLayout>()
+        val categoryFeatures = linkedMapOf<String, List<ToolFeature>>()
+        var showCategoryPage: (String) -> Unit = {}
+        var showToolHomePage: () -> Unit = {}
+        fun sectionFeature(section: String, title: String, description: String) =
+            ToolFeature(title, description, sectionCards[section])
+
+        categoryFeatures["AI 与模型"] = listOf(
+            sectionFeature("本地模型", "本地 AI 模型", "下载、校验和管理本地教学模型。"),
+            sectionFeature("联网 AI（免费额度优先）", "云端 AI 服务", "管理 Gemini、Groq 授权和服务状态。")
+        )
+        categoryFeatures["语音中心"] = listOf(
+            sectionFeature("离线语音识别", "离线语音识别", "管理 Whisper 模型与中文、意大利语识别。"),
+            sectionFeature("我的声音（仅保存在本机）", "声音克隆", "管理中文和意大利语声音档案。"),
+            sectionFeature("语音模型管理", "语音模型管理", "管理说话人编码器和语音合成模型。")
+        )
+        categoryFeatures["数据与存储"] = listOf(
+            sectionFeature("长期记忆与总结", "长期记忆与总结", "查看记忆、阶段总结和自动摘要。"),
+            sectionFeature("对话历史", "对话历史", "搜索、管理和删除本机对话。"),
+            sectionFeature("备份与恢复", "备份与恢复", "创建或恢复加密学习数据备份。"),
+            sectionFeature("本机数据管理", "本机数据管理", "管理本机记忆与数据清理。")
+        )
+        categoryFeatures["应用设置"] = listOf(
+            sectionFeature("应用设置", "通用与语音偏好", "调整默认语音语言及应用内学习偏好。"),
+            sectionFeature("意大利语学习", "学习模式设置", "调整学习模式、主题和 CEFR 难度。")
+        )
+        categoryFeatures["性能与测试中心"] = listOf(
+            sectionFeature("设备性能诊断", "设备运行诊断", "查看设备资源、模型驻留和运行诊断。")
+        )
+        val ocrFeaturePage = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+            )
+            addView(TextView(this@MainActivity).apply {
+                text = "复用聊天中的图片识别流程，不重复建立第二套 OCR 引擎。"
+                textSize = AppDesignSystem.Typography.bodySmallSp
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "打开图片识别"
+                contentDescription = "打开聊天中的图片选择和 OCR 识别流程"
+                setOnClickListener {
+                    navigateToChatTab()
+                    showTutorAttachmentMenu()
+                }
+            })
+        }
+        categoryFeatures["图片与 OCR"] = listOf(
+            ToolFeature("图片识别", "图片与 OCR", ocrFeaturePage)
+        )
+
+        fun makePageHeader(backLabel: String, action: () -> Unit): View {
+            return Button(this).apply {
+                text = "‹  $backLabel"
+                isAllCaps = false
+                contentDescription = "返回$backLabel"
+                minHeight = dp(44)
+                setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.controlDp,
+                    AppDesignSystem.Colors.surfaceMuted, AppDesignSystem.Colors.border
+                )
+                stateListAnimator = null
+                elevation = 0f
+                setOnClickListener { action() }
+            }
+        }
+        fun makeFeaturePage(category: String, feature: ToolFeature): LinearLayout {
+            val page = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(24))
+                setBackgroundColor(AppDesignSystem.Colors.canvas)
+            }
+            page.addView(makePageHeader(category) { showCategoryPage(category) })
+            page.addView(TextView(this).apply {
+                text = feature.title
+                textSize = AppDesignSystem.Typography.pageTitleSp
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+                setPadding(dp(3), dp(14), dp(3), dp(4))
+            })
+            page.addView(TextView(this).apply {
+                text = feature.description
+                textSize = AppDesignSystem.Typography.bodySmallSp
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(dp(3), 0, dp(3), dp(12))
+            })
+            feature.section?.let { content ->
+                page.addView(content, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(12) })
+            }
+            return page
+        }
+        fun showFeature(category: String, feature: ToolFeature) {
+            val key = "$category/\u0024{feature.title}"
+            val page = featurePages[key] ?: makeFeaturePage(category, feature).also { featurePages[key] = it }
+            toolsContent.removeAllViews()
+            toolsContent.addView(page)
+            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
+        }
+        fun makeCategoryPage(category: String, subtitle: String, features: List<ToolFeature>): LinearLayout {
+            val page = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(24))
+                setBackgroundColor(AppDesignSystem.Colors.canvas)
+            }
+            page.addView(makePageHeader("工具中心") { showToolHomePage() })
+            page.addView(TextView(this).apply {
+                text = category
+                textSize = AppDesignSystem.Typography.pageTitleSp
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+                setPadding(dp(3), dp(14), dp(3), dp(4))
+            })
+            page.addView(TextView(this).apply {
+                text = subtitle
+                textSize = AppDesignSystem.Typography.bodySmallSp
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(dp(3), 0, dp(3), dp(12))
+            })
+            features.forEach { feature ->
+                val entry = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "\u0024{feature.title}。\u0024{feature.description}"
+                    setPadding(dp(16), dp(14), dp(16), dp(14))
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                    )
+                    elevation = 0f
+                    setOnClickListener { showFeature(category, feature) }
+                }
+                entry.addView(TextView(this).apply {
+                    text = feature.title
+                    textSize = AppDesignSystem.Typography.sectionTitleSp
+                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                })
+                entry.addView(TextView(this).apply {
+                    text = feature.description
+                    textSize = AppDesignSystem.Typography.bodySmallSp
+                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                })
+                page.addView(entry, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) })
+            }
+            return page
+        }
+        fun showCategory(category: String) {
+            val page = categoryPages[category] ?: return
+            toolsContent.removeAllViews()
+            toolsContent.addView(page)
+            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
+        }
+        fun showToolHome() {
+            toolsContent.removeAllViews()
+            toolsContent.addView(homePage)
+            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
+        }
+
+        val homePage = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(24))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+            addView(toolsHero, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) })
+        }
+        val categoryDefinitions = listOf(
+            Triple("AI 与模型", "AI 服务和本地模型", "AI"),
+            Triple("语音中心", "识别、合成和声音克隆", "语"),
+            Triple("图片与 OCR", "图片文字识别与讲解", "图"),
+            Triple("数据与存储", "记忆、历史和加密备份", "数"),
+            Triple("应用设置", "外观、语言和学习偏好", "设"),
+            Triple("性能与测试中心", "设备状态和系统测试", "测")
+        )
+        categoryDefinitions.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            pair.forEach { (category, subtitle, glyph) ->
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "$category。$subtitle"
+                    minHeight = dp(132)
+                    setPadding(dp(14), dp(14), dp(12), dp(12))
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.cardDp,
+                        AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
+                    )
+                    elevation = 0f
+                    setOnClickListener { showCategoryPage(category) }
+                }
+                tile.addView(TextView(this).apply {
+                    text = glyph
+                    textSize = 19f
+                    gravity = Gravity.CENTER
+                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+                    background = AppDesignSystem.roundedSurface(
+                        this@MainActivity, AppDesignSystem.Radius.controlDp,
+                        AppDesignSystem.Colors.accentSoft, AppDesignSystem.Colors.border
+                    )
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                }, LinearLayout.LayoutParams(dp(42), dp(42)))
+                tile.addView(TextView(this).apply {
+                    text = category
+                    textSize = AppDesignSystem.Typography.sectionTitleSp
+                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    setPadding(0, dp(9), 0, dp(3))
+                })
+                tile.addView(TextView(this).apply {
+                    text = subtitle
+                    textSize = AppDesignSystem.Typography.captionSp
+                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                    maxLines = 2
+                })
+                row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (row.childCount == 0) marginEnd = dp(8) else marginStart = dp(8)
+                })
+            }
+            homePage.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+        }
+        categoryDefinitions.forEach { (category, subtitle, _) ->
+            categoryPages[category] = makeCategoryPage(category, subtitle, categoryFeatures[category].orEmpty())
+        }
+        showToolHome()
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = false
