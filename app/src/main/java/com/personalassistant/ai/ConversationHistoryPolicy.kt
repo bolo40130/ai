@@ -14,7 +14,10 @@ internal fun conversationHistoryBeforeCurrentTurn(
         currentUserMessage.isNotBlank() &&
         last?.role == "user" &&
         last.content.isNotBlank() &&
-        last.content == currentUserMessage.take(last.content.length)
+        (
+            last.content == currentUserMessage ||
+                (last.content.length == 3000 && currentUserMessage.startsWith(last.content))
+            )
     ) {
         messages.dropLast(1)
     } else {
