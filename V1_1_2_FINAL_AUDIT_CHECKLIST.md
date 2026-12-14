@@ -375,3 +375,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Run Android compilation and the repository JUnit suite against the latest source.
 - [ ] Validate dialog lifecycle, cancellation and evidence display on an emulator and ROG Phone 7.
 - The suite is deliberately partial: one automatic runner is wired. Do not mark the unified full-system acceptance gate complete.
+
+
+## Project continuity and delivery evidence
+- [ ] `DEVELOPMENT_RULES.md`, `PROJECT_CONTINUITY_PROTOCOL.md`, active version plan, frozen scope and this checklist were read before the work batch.
+- [ ] `PROJECT_HANDOFF.md` records the exact branch and HEAD SHA and has been reconciled with live repository/PR/CI state.
+- [ ] Source, tests, build, APK artifact and physical-device acceptance are reported as separate evidence levels.
+- [ ] Every reused test/build result names its original tested SHA and confirms relevant inputs are unchanged.
+- [ ] New-chat resume follows the mandatory startup procedure; no progress is inferred solely from chat history.
