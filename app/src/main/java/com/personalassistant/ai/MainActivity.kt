@@ -371,6 +371,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterLocalModelCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterCloudCancellation: CloudTutorProviderClient.RequestHandle? = null
+    @Volatile private var testCenterCloudLease: AppWorkGate.Lease? = null
     @Volatile private var testCenterStabilityCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterStabilityLifecycleCancelled: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
@@ -11848,6 +11850,185 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun showAiRoutingTestMenu() {
+        AlertDialog.Builder(this).setTitle("AI 推理测试")
+            .setMessage("AI-T01～T04：选择一个已单独授权的云端服务商，依次发送 4 条固定合成提示词。\nAI-T05：只在本机 Qwen 上执行离线回答，不发送网络请求。\n配置诊断不会发送提示词。")
+            .setNegativeButton("本地 Qwen · T05"){_,_->runTestCenterLocalModelInferenceCheck()}
+            .setNeutralButton("配置诊断"){_,_->showAiRoutingReadiness()}
+            .setPositiveButton("云端 · T01～T04"){_,_->showAiCloudProviderSelection()}
+            .show()
+    }
+    private fun showAiCloudProviderSelection() {
+        val gemini=runCatching{cloudProviderCredentialStore.remoteState(CloudTutorProvider.GEMINI)}.getOrNull()
+        val groq=runCatching{cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ)}.getOrNull()
+        val choices=mutableListOf<CloudTutorProvider>()
+        if(gemini?.isEligible()==true)choices+=CloudTutorProvider.GEMINI
+        if(groq?.isEligible()==true)choices+=CloudTutorProvider.GROQ
+        val message=buildString{
+            append("每次只测试一个服务商，Gemini 与 Groq 的结果完全分开。")
+            append("\nGemini：").append(if(gemini?.isEligible()==true)"已授权且可测试" else "未满足启用、授权、密钥、免费方案或额度条件")
+            append("\nGroq：").append(if(groq?.isEligible()==true)"已授权且可测试" else "未满足启用、授权、密钥、免费方案或额度条件")
+            append("\n\n不可用的服务商不会被自动启用，也不会被静默切换。")
+        }
+        if(choices.isEmpty()){
+            AlertDialog.Builder(this).setTitle("没有可测试的云端服务商")
+                .setMessage(message+"\n请先在云端模型设置中完成对应服务商的独立配置。")
+                .setPositiveButton("关闭",null).show();return
+        }
+        val labels=choices.map{if(it==CloudTutorProvider.GEMINI)"Gemini（4 次固定请求）" else "Groq（4 次固定请求）"}.toTypedArray()
+        AlertDialog.Builder(this).setTitle("选择本轮测试服务商").setMessage(message)
+            .setItems(labels){_,which->showAiCloudTestConfirmation(choices[which])}
+            .setNegativeButton("取消",null).show()
+    }
+    private fun showAiCloudTestConfirmation(provider:CloudTutorProvider) {
+        val state=runCatching{cloudProviderCredentialStore.remoteState(provider)}.getOrNull()
+        if(state?.isEligible()!=true){
+            AlertDialog.Builder(this).setTitle("服务商状态已变化")
+                .setMessage("该服务商当前不再满足启用、数据授权、密钥、免费方案确认和额度条件。没有发送请求。")
+                .setPositiveButton("关闭",null).show();return
+        }
+        val providerName=if(provider==CloudTutorProvider.GEMINI)"Gemini" else "Groq"
+        AlertDialog.Builder(this).setTitle("确认发送固定测试请求")
+            .setMessage("即将向 "+providerName+" 单独发送 4 次请求（AI-T01～T04），可能消耗该服务商的免费额度或令牌配额。\n\n"+
+                "只发送应用内固定的合成意大利语教学提示词；不会发送你的聊天记录、学习记忆、词库、图片、录音或声音档案。\n\n不会自动改用另一个服务商。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("确认发送 4 次请求"){_,_->runAiCloudProviderTestSuite(provider)}
+            .show()
+    }
+    private fun runAiCloudProviderTestSuite(provider:CloudTutorProvider) {
+        val state=runCatching{cloudProviderCredentialStore.remoteState(provider)}.getOrNull()
+        val apiKey=runCatching{cloudProviderCredentialStore.loadApiKey(provider)}.getOrNull()
+        val providerName=if(provider==CloudTutorProvider.GEMINI)"Gemini" else "Groq"
+        val cases=AiProviderTestPolicy.cloudCases
+        val definitions=cases.map{testCase->TestCenterPlan.fullSystemCases.first{it.id==testCase.id}}
+        fun persist(testCase:AiProviderTestCase,outcome:TestCenterOutcome,startedAt:Long?=null,durationMs:Long?=null,reason:String,error:String?=null):Boolean{
+            val definition=definitions.first{it.id==testCase.id}
+            val evidence=if(outcome==TestCenterOutcome.PASSED||outcome==TestCenterOutcome.FAILED)TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE
+            val result=TestCaseResult(
+                caseId=definition.id,revision=definition.revision,module=definition.module,
+                outcome=TestCenterPlan.resolveOutcome(definition,outcome,evidence),
+                startedAtEpochMs=startedAt,durationMs=durationMs,reason=reason,error=error,evidence=evidence,
+                appVersion=runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull(),
+                deviceModel=android.os.Build.MODEL,androidVersion=android.os.Build.VERSION.RELEASE,
+                modelArtifact=if(provider==CloudTutorProvider.GEMINI)CloudTutorProviderClient.GEMINI_MODEL else CloudTutorProviderClient.GROQ_MODEL,
+                backend=provider.name.lowercase(java.util.Locale.ROOT))
+            val updated=TestCenterResultLedger.append(modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY,"[]"),listOf(result))
+            return runCatching{modelPerformancePrefs.edit().putString(TestCenterResultLedger.PREFERENCES_KEY,updated).commit()}.getOrDefault(false)
+        }
+        if(state?.isEligible()!=true||apiKey.isNullOrBlank()){
+            val reason="启动前复核发现 $providerName 未满足授权或凭据条件；没有发送任何请求。"
+            val saved=cases.map{persist(it,TestCenterOutcome.NOT_TESTED,reason=reason)}.all{it}
+            AlertDialog.Builder(this).setTitle("$providerName 云端测试未启动")
+                .setMessage(reason+if(saved)"\n4 项均已记录为“未测试”。" else "\n部分结果未能写入测试历史。")
+                .setPositiveButton("关闭",null).show();return
+        }
+        if(activityDestroyed||!asrActivityForeground||cloudTutorProviderClient.isGenerating||localEngine.isGenerating||
+            nativeTtsBusy||nativeTtsLoadInProgress||asrBusy||asrRecorder.isCaptureActive()||
+            voiceImportInProgress||voicePrepareInProgress||backupBusy||AppStorageCoordinator.backupRecoveryFailed){
+            val reason="应用当前正在执行其他任务或不适合发起云端测试；没有打断现有任务。"
+            val saved=cases.map{persist(it,TestCenterOutcome.NOT_TESTED,reason=reason)}.all{it}
+            AlertDialog.Builder(this).setTitle("$providerName 云端测试暂不可用")
+                .setMessage(reason+if(saved)"\n4 项均已记录为“未测试”。" else "\n部分结果未能写入测试历史。")
+                .setPositiveButton("关闭",null).show();return
+        }
+        val lease=AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if(lease==null){
+            val reason="设备任务闸门正被其他工作占用；没有启动云端测试。"
+            val saved=cases.map{persist(it,TestCenterOutcome.NOT_TESTED,reason=reason)}.all{it}
+            AlertDialog.Builder(this).setTitle("$providerName 云端测试未启动")
+                .setMessage(reason+if(saved)"\n4 项均已记录为“未测试”。" else "\n部分结果未能写入测试历史。")
+                .setPositiveButton("关闭",null).show();return
+        }
+        val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
+        val terminal=java.util.concurrent.atomic.AtomicBoolean(false)
+        val recorded=mutableListOf<TestCenterOutcome>()
+        testCenterCloudLease=lease
+        val dialog=AlertDialog.Builder(this).setTitle("$providerName · AI-T01～T04")
+            .setMessage("准备执行第 1/"+cases.size+" 项固定测试…").setNegativeButton("取消测试",null).create()
+        fun releaseLease(){if(testCenterCloudLease===lease){testCenterCloudLease=null;lease.close()}}
+        fun finishSuite(message:String){
+            if(!terminal.compareAndSet(false,true))return
+            testCenterCloudCancellation=null;releaseLease()
+            val passed=recorded.count{it==TestCenterOutcome.PASSED}
+            val failed=recorded.count{it==TestCenterOutcome.FAILED}
+            val notTested=recorded.count{it==TestCenterOutcome.NOT_TESTED}
+            val cancelledCount=recorded.count{it==TestCenterOutcome.CANCELLED}
+            val summary="通过 $passed 项，失败 $failed 项，未测试 $notTested 项，取消 $cancelledCount 项。"
+            if(recorded.isNotEmpty())appendSharedTestHistory("$providerName 固定 AI 测试",summary,message)
+            if(!activityDestroyed&&!isFinishing&&!isDestroyed){
+                dialog.setMessage(summary+"\n"+message+"\n结果已分别写入统一测试历史（如保存成功）。")
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply{text="关闭";isEnabled=true;setOnClickListener{dialog.dismiss()}}
+            }
+        }
+        fun markRemainingNotTested(fromIndex:Int,reason:String){
+            for(index in fromIndex until cases.size){
+                val saved=persist(cases[index],TestCenterOutcome.NOT_TESTED,reason=reason)
+                recorded+=TestCenterOutcome.NOT_TESTED
+                if(!saved)android.util.Log.w("TestCenter","Unable to persist "+cases[index].id)
+            }
+        }
+        fun startCase(index:Int){
+            if(terminal.get())return
+            if(cancelled.get()){
+                markRemainingNotTested(index,"用户取消了本轮 $providerName 测试；该用例未发送请求。")
+                finishSuite("用户取消测试。");return
+            }
+            if(index>=cases.size){finishSuite("四项固定提示词均已执行；每项均按实际回复内容独立判定。");return}
+            val testCase=cases[index]
+            val startedAt=System.currentTimeMillis()
+            val output=StringBuilder()
+            if(!activityDestroyed&&!isFinishing&&!isDestroyed)
+                dialog.setMessage("正在执行第 "+(index+1)+"/"+cases.size+" 项："+testCase.id+" · "+testCase.title+"\n只记录判定和性能元数据，不保存提示词或模型回复。")
+            val prompt=DeepSeekTutorPolicy.build(userMessage=testCase.prompt,depth=TutorDepth.DEEP,learnerLevel="A1",focus="固定 AI 测试",memoryContext="")
+            val handle=cloudTutorProviderClient.stream(provider=provider,apiKey=apiKey,prompt=prompt,cancelPrevious=false,
+                callbacks=CloudTutorProviderClient.Callbacks(
+                    onChunk={chunk->synchronized(output){output.append(chunk)}},
+                    onComplete->{mainHandler.post{
+                        if(terminal.get())return@post
+                        val response=synchronized(output){output.toString()}
+                        val evaluation=AiProviderTestPolicy.evaluate(testCase.id,response)
+                        val saved=persist(testCase,if(evaluation.passed)TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                            startedAt,(System.currentTimeMillis()-startedAt).coerceAtLeast(0L),evaluation.reason,
+                            if(evaluation.passed)null else "关键内容覆盖检查未通过。")
+                        recorded+=if(evaluation.passed)TestCenterOutcome.PASSED else TestCenterOutcome.FAILED
+                        if(!saved)android.util.Log.w("TestCenter","Unable to persist "+testCase.id)
+                        startCase(index+1)
+                    }},
+                    onError={failure->mainHandler.post{
+                        if(terminal.get())return@post
+                        if(failure.quotaLimited)runCatching{cloudProviderCredentialStore.markQuotaExhausted(provider)}
+                        val reason="$providerName 请求失败；未自动重试或切换服务商。"
+                        val saved=persist(testCase,TestCenterOutcome.FAILED,startedAt,
+                            (System.currentTimeMillis()-startedAt).coerceAtLeast(0L),reason,failure.message)
+                        recorded+=TestCenterOutcome.FAILED
+                        if(!saved)android.util.Log.w("TestCenter","Unable to persist "+testCase.id)
+                        markRemainingNotTested(index+1,"前一项 $providerName 请求失败；为避免重复消耗配额，本轮后续用例未发送。")
+                        finishSuite(reason+"\n"+failure.message)
+                    }},
+                    onCancelled->{mainHandler.post{
+                        if(terminal.get())return@post
+                        val saved=persist(testCase,TestCenterOutcome.CANCELLED,startedAt,
+                            (System.currentTimeMillis()-startedAt).coerceAtLeast(0L),"用户或应用生命周期取消了当前云端请求。")
+                        recorded+=TestCenterOutcome.CANCELLED
+                        if(!saved)android.util.Log.w("TestCenter","Unable to persist cancelled "+testCase.id)
+                        markRemainingNotTested(index+1,"当前云端请求已取消；本轮后续用例未发送。")
+                        finishSuite("测试已取消。")
+                    }}
+                ))
+            testCenterCloudCancellation=handle
+        }
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener{
+                if(cancelled.compareAndSet(false,true)){
+                    dialog.setMessage("已请求取消当前请求，正在等待服务连接安全关闭…")
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=false
+                    testCenterCloudCancellation?.cancel()
+                }
+            }
+        }
+        dialog.show();startCase(0)
+    }
+
     /**
      * Read-only AI route preflight. It inspects persisted provider consent/configuration
      * and local model residency without sending prompts, consuming provider quota,
@@ -11963,7 +12144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("关闭", null)
         when (module) {
             TestCenterModule.AI_ROUTING ->
-                dialogBuilder.setNeutralButton("检查 AI 路由配置", null)
+                dialogBuilder.setNeutralButton("运行 AI 推理测试", null)
             TestCenterModule.STORAGE ->
                 dialogBuilder.setNeutralButton("运行本地持久化检查", null)
             TestCenterModule.ASR ->
@@ -11986,7 +12167,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 TestCenterModule.AI_ROUTING ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
-                        showAiRoutingReadiness()
+                        showAiRoutingTestMenu()
                     }
                 TestCenterModule.STORAGE ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -13406,9 +13587,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = if (::localEngine.isInitialized) localEngine.backendName else null
             )
+            val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
+            val aiOfflineResult = result.copy(
+                caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
+                module = aiOfflineDefinition.module,
+                backend = if (::localEngine.isInitialized) localEngine.backendName else null
+            )
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
-                listOf(result)
+                listOf(result, aiOfflineResult)
             )
             val saved = runCatching {
                 modelPerformancePrefs.edit()
@@ -13483,9 +13670,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = metrics?.backendName ?: localEngine.backendName
             )
+            val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
+            val aiOfflineResult = result.copy(
+                caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
+                module = aiOfflineDefinition.module, reason = offlineEvaluation.reason,
+                backend = metrics?.backendName ?: localEngine.backendName
+            )
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
-                listOf(result)
+                listOf(result, aiOfflineResult)
             )
             val saved = runCatching {
                 modelPerformancePrefs.edit()
@@ -13528,16 +13721,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val metrics = metricsRef.get()
             if (metrics == null && !metricsFallback) return
             val responseLength = synchronized(output) { output.length }
+            val offlineEvaluation = synchronized(output) {
+                AiProviderTestPolicy.evaluate("AI-T05", output.toString())
+            }
             val outcome = when {
                 cancelled.get() || activityDestroyed || !asrActivityForeground ->
                     TestCenterOutcome.CANCELLED
-                responseLength > 0 -> TestCenterOutcome.PASSED
+                offlineEvaluation.passed -> TestCenterOutcome.PASSED
                 else -> TestCenterOutcome.FAILED
             }
             val reason = buildString {
                 when (outcome) {
-                    TestCenterOutcome.PASSED -> append("固定本地提示词返回非空文本（").append(responseLength).append(" 字符）。")
-                    TestCenterOutcome.FAILED -> append("本地推理结束但没有返回可用文本。")
+                    TestCenterOutcome.PASSED -> append("AI-T05 本地固定回答通过关键内容覆盖检查；").append(offlineEvaluation.reason)
+                    TestCenterOutcome.FAILED -> append("AI-T05 本地固定回答未通过关键内容检查；").append(offlineEvaluation.reason)
                     else -> append("用户或应用生命周期请求取消；本次输出已丢弃。")
                 }
                 if (metrics != null) {
@@ -15104,6 +15300,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelTestCenterOcrProbe()
         cancelTestCenterLocalModelProbe()
         cancelTestCenterStabilityProbe()
+        testCenterCloudCancellation?.cancel()
+        testCenterCloudCancellation = null
+        testCenterCloudLease?.close()
+        testCenterCloudLease = null
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
