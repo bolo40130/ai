@@ -411,3 +411,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Exercise Italian, Chinese and recording checks on ROG Phone 7; verify permission denial, cancellation, short capture, background interruption and resource release.
 - [ ] Verify Gemini/Groq selection, consent recheck, quota failure, cancellation and provider-specific result attribution using explicitly authorized test accounts.
 - Evidence boundary: source-only; none of the above runtime or device checks are claimed passed.
+
+
+### ASR physical-evidence guard — source follow-up
+
+- [x] Source distinguishes common emulator fingerprints from non-emulator devices before assigning microphone evidence.
+- [ ] Verify on emulator that a successful mic probe remains NEEDS_PHYSICAL_DEVICE_CHECK.
+- [ ] Verify on ROG Phone 7 that real microphone capture and bilingual keyword checks record PHYSICAL_DEVICE evidence.
+- Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`. Source checkbox only; runtime acceptance remains open.
