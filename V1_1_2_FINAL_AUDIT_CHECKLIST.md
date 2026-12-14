@@ -427,3 +427,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Review recommendation and layout in Light/Dark/Follow system on ROG Phone 7.
 - [ ] Verify refresh behavior during active model loading/testing and after process recreation.
 - [ ] Compile and include in the final ARM64 native-enabled APK.
+
+
+## WP-C / WP-D — explicit native TTS playback-state action
+
+- [x] Source: TTS module detail exposes a user-confirmed local native-voice playback check.
+- [x] Source: playback result is tied to the frozen TTS-PLAYBACK-STATE case and requires AudioTrack playback-head completion.
+- [x] Source: emulator evidence cannot be normalized to a physical-device pass.
+- [ ] Compile and run focused JVM/Android checks.
+- [ ] Verify playback state, cancellation, timeout, AudioTrack error/recreation and resource release on emulator.
+- [ ] Verify on ROG Phone 7 with Chinese and Italian profiles; separately perform subjective audible-quality listening acceptance.
+- Source commit: `6f05cb74c4c7517691633ac6e63ddeb099fdd414`. Source checkboxes only; runtime/device acceptance remains open.
