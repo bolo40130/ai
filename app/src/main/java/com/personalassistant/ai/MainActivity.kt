@@ -12828,7 +12828,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         AlertDialog.Builder(this)
             .setTitle(if (normalized == "it") "意大利语真实识别检查" else "中文真实识别检查")
-            .setMessage(reason + if (saved) "\\n结果已保存为“未测试”。" else "\\n结果保存失败。")
+            .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
             .setPositiveButton("关闭", null)
             .show()
     }
@@ -12884,9 +12884,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         val dialog = AlertDialog.Builder(this)
             .setTitle("$languageTitle真实语音识别检查")
-            .setMessage("正在准备本机 Whisper。准备完成后，点击“开始录音”，清晰朗读下面的短句，再点击“停止并识别”。\\n\\n" +
+            .setMessage("正在准备本机 Whisper。准备完成后，点击“开始录音”，清晰朗读下面的短句，再点击“停止并识别”。\n\n" +
                 AsrLanguageProbePolicy.prompt(normalized) +
-                "\\n\\n录音最长 90 秒；音频仅在内存中处理，不保存录音或识别文本。")
+                "\n\n录音最长 90 秒；音频仅在内存中处理，不保存录音或识别文本。")
             .setPositiveButton("开始录音", null)
             .setNeutralButton("停止并识别", null)
             .setNegativeButton("取消", null)
@@ -12950,9 +12950,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         TestCenterOutcome.NOT_TESTED -> "本次未测试。"
                         TestCenterOutcome.SKIPPED -> "检查已跳过。"
                         TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "需要真机检查。"
-                    } + "\\n" + reason +
-                    (transcript?.takeIf { it.isNotBlank() }?.let { "\\n\\n临时识别结果：$it" } ?: "") +
-                    if (saved) "\\n\\n非敏感用例证据已保存。" else "\\n\\n结果保存失败，未写入测试历史。"
+                    } + "\n" + reason +
+                    (transcript?.takeIf { it.isNotBlank() }?.let { "\n\n临时识别结果：$it" } ?: "") +
+                    if (saved) "\n\n非敏感用例证据已保存。" else "\n\n结果保存失败，未写入测试历史。"
                 )
                 startButton?.apply { text = "关闭"; isEnabled = true; setOnClickListener { dialog.dismiss() } }
                 stopButton?.isEnabled = false
@@ -12971,8 +12971,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 asrBusy = true
                 startButton?.isEnabled = false
                 stopButton?.isEnabled = true
-                dialog.setMessage("正在使用麦克风录音。请朗读：\\n\\n" + AsrLanguageProbePolicy.prompt(normalized) +
-                    "\\n\\n读完后点击“停止并识别”。")
+                dialog.setMessage("正在使用麦克风录音。请朗读：\n\n" + AsrLanguageProbePolicy.prompt(normalized) +
+                    "\n\n读完后点击“停止并识别”。")
                 try {
                     asrRecorder.start(
                         onComplete = { samples ->
@@ -13028,6 +13028,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             mainHandler.post {
                                 if (!finalized.get() && !activityDestroyed) dialog.setMessage("检测到语音结束，正在整理音频并进行本机识别…")
                             }
+                        },
+                        onCaptureReleased = {
+                            mainHandler.post {
+                                if (!asrBusy) scheduleOfflineAsrIdleEviction()
+                            }
                         }
                     )
                 } catch (problem: Throwable) {
@@ -13082,9 +13087,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         runtimeReady = true
                                         asrBusy = false
                                         startButton?.isEnabled = true
-                                        dialog.setMessage("本机 Whisper 已准备就绪。点击“开始录音”，朗读下面的短句，再点击“停止并识别”。\\n\\n" +
+                                        dialog.setMessage("本机 Whisper 已准备就绪。点击“开始录音”，朗读下面的短句，再点击“停止并识别”。\n\n" +
                                             AsrLanguageProbePolicy.prompt(normalized) +
-                                            "\\n\\n音频仅在内存中处理，不保存录音或识别文本。")
+                                            "\n\n音频仅在内存中处理，不保存录音或识别文本。")
                                     }
                                 }
                             } catch (problem: Throwable) {
