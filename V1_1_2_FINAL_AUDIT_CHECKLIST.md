@@ -390,3 +390,12 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Handoff records the exact application-source checkpoint and separately identifies test/build/APK/device evidence.
 - [ ] New-session startup verifies live branch, HEAD, PR dependency and CI before implementation.
 - [ ] No completion claim is based only on chat history or source presence.
+
+## Test Center — safe backup/recovery manual acceptance
+- [ ] Unified suite reports STORAGE-BACKUP-RECOVERY as NEEDS_PHYSICAL_DEVICE_CHECK, not Passed, until user-led evidence is recorded.
+- [ ] Create a password-protected backup to a separate file and verify correct-password readability.
+- [ ] Verify a wrong password is rejected and current learning data remains unchanged.
+- [ ] Perform successful restore only on a disposable/test dataset or after independently securing the current dataset; never use an automated runner against live user data.
+- [ ] Verify vocabulary, course mastery, stage progress and quiz mistakes after restore.
+- [ ] Verify conversations, private facts and local Chinese/Italian voice profiles remain unchanged.
+- [ ] Record device/app version, backup source, test steps and actual result. Backup creation alone does not pass restore acceptance.
