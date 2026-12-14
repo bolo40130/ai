@@ -398,6 +398,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (shouldClean) {
             VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
+            cleanupInactivePreparedVoiceSlotsOnce()
             // Backup export/restore work directories can contain decrypted voice
             // samples if Android kills the process before the normal finally block.
             // Restore recovery is journaled in voiceDirectory and does not depend
@@ -490,8 +491,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(values)
                 require(values.all { it.isFinite() }) { "说话人特征包含无效数值。" }
             }
-        } catch (error: Throwable) {
-            throw error
         } finally {
             plaintext.fill(0)
         }
