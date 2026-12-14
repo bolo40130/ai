@@ -12477,7 +12477,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this.progress = 0
         }
         val details = TextView(this).apply {
-            text = "固定用例：${definitions.size} 项。云端 AI 用例需要单独授权；麦克风和听感项目需要现场操作。"
+            text = "本次用例：${definitions.size} 项。云端 AI 用例需要单独授权；麦克风和听感项目需要现场操作。"
             textSize = 12f
             setPadding(0, dp(10), 0, 0)
         }
@@ -12602,7 +12602,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }.getOrDefault(false)
                     if (saved) {
                         appendSharedTestHistory(
-                            "统一测试 · ${result.caseId}",
+                            "${title} · ${result.caseId}",
                             when (result.outcome) {
                                 TestCenterOutcome.PASSED -> "通过"
                                 TestCenterOutcome.FAILED -> "失败"
@@ -12626,11 +12626,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (activityDestroyed || isFinishing || isDestroyed || !dialog.isShowing) return
                     val summary = TestCenterPlan.summarize(results)
                     progress.text = when (summary.outcome) {
-                        TestCenterOutcome.PASSED -> "统一测试流程完成：全部通过。"
-                        TestCenterOutcome.FAILED -> "统一测试流程完成：存在失败项目。"
-                        TestCenterOutcome.CANCELLED -> "统一测试流程已取消。"
-                        TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "流程完成：仍有项目需要真机检查。"
-                        else -> "流程完成：仍有项目未测试。"
+                        TestCenterOutcome.PASSED -> "${title}完成：全部通过。"
+                        TestCenterOutcome.FAILED -> "${title}完成：存在失败项目。"
+                        TestCenterOutcome.CANCELLED -> "${title}已取消。"
+                        TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "${title}完成：仍有项目需要真机检查。"
+                        else -> "${title}完成：仍有项目未测试。"
                     }
                     details.text = "通过 ${summary.passed} · 失败 ${summary.failed} · 未测试 ${summary.notTested} · 待真机 ${summary.needsPhysicalDevice} · 取消 ${summary.cancelled} / 共 ${summary.total} 项。" +
                         "\n只有全部项目通过且证据齐全，才会形成完整通过结论。"
