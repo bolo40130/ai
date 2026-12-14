@@ -182,3 +182,12 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - **Automated validation:** pending for the 1.1.2 head. The successful Android and ARM64 runs cited above belong only to the 1.1.1 baseline commit `d1c27af8a6dd62460fc85f9629d2921a8fbda780`, not this branch.
 - **Device validation:** pending. No new 1.1.2 APK has been installed on ROG Phone 7; no measured speed improvement or speaker-extraction success is claimed.
 - The earlier checkpoint's “Next: finish source review” is superseded by this status. Next action is to run the focused JVM and Android instrumentation gates plus the Android/ARM64 CI build for this coherent 1.1.2 work package, then fix only observed failures before the ROG Phone 7 A/B run.
+
+
+## Additional recovery-order issue found and corrected (2026-12-14)
+- A final lifecycle review found that startup inactive-slot cleanup had been placed in the early temporary-file cleanup path, before asynchronous portable-restore journal recovery. That could delete an inactive encrypted speaker slot that a pending restore rollback still needed.
+- Moved inactive-slot reconciliation to the restore listener, after successful recovery completion. On recovery failure, cleanup is skipped and rollback assets remain untouched.
+- Speaker profile migration, reads and extraction now fail closed while restore recovery or a backup/restore operation is active. Import, prepare, delete, TTS and backup entry points are blocked until the relevant storage operation is complete.
+- Added a pure policy gate and JVM coverage for active backup/restore and failed recovery states.
+- Exact commits: cleanup ordering `982b045ac4075461f257db2efc5796b97f7ffbe5`; policy gate `6e6cb581a56f2b79f521a783f66fe336a3d460fc`; policy tests `3ebaf5f9a8a758913f0da828e39e82b89493ea0c`; operation guards `a4c1a64d109e1ce4d415ac8dc86f848f8be4c3b0`; active backup/restore gate `a4b31b5cde71248d1e6fbeec2c979f486994ade3`; test `16786c52354094b81b05f99298a79883bfbc101f`; UI/lifecycle integration `e8631d2d3939765fe47f7dbd9c9f396d0858ba86`.
+- This corrects the startup ordering before any 1.1.2 APK is delivered. The recovery-order fix itself is source-reviewed but still awaits JVM/Android/restore-fault-injection validation.
