@@ -1613,24 +1613,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        // Give the tools screen a consistent 44dp touch target and soft visual treatment.
-        // Keep the offline-ASR card's purpose-built mode/download/cancel button colors intact.
-        fun styleToolButtons(view: View) {
-            if (view === asrCard) return
-            if (view is Button) {
-                val label = view.text?.toString().orEmpty()
-                AppDesignSystem.styleToolButton(
-                    this,
-                    view,
-                    primary = label.startsWith("下载本地模型") || label.contains("导入并准备"),
-                    destructive = label.contains("清除本机记忆")
-                )
-            } else if (view is ViewGroup) {
-                for (index in 0 until view.childCount) {
-                    styleToolButtons(view.getChildAt(index))
-                }
-            }
-        }
+        // Capture existing feature cards before rebuilding the Tool Center navigation.
+        // Their controls are styled once and then moved into their destination pages.
         val toolItems = (0 until toolsContent.childCount).map { toolsContent.getChildAt(it) }
         fun styleToolButtons(view: View) {
             if (view === asrCard) return
@@ -1926,7 +1910,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     isClickable = true
                     isFocusable = true
                     contentDescription = "$category。$subtitle"
-                    minHeight = dp(132)
+                    minimumHeight = dp(132)
                     setPadding(dp(14), dp(14), dp(12), dp(12))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
