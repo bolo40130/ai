@@ -19,7 +19,7 @@ internal class ToolCategoryIconView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AppDesignSystem.Colors.accentStrong
         style = Paint.Style.STROKE
-        strokeWidth = 2f * density
+        strokeWidth = 2f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -29,7 +29,7 @@ internal class ToolCategoryIconView(
         val save = canvas.save()
         val side = minOf(width, height).toFloat()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
-        canvas.scale(side / (40f * density), side / (40f * density))
+        canvas.scale(side / 40f, side / 40f)
         when (icon) {
             "ai" -> drawAi(canvas)
             "voice" -> drawVoice(canvas)
