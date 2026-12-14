@@ -3,7 +3,8 @@
 **Verified date:** 2026-12-14 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Application/source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
+**Latest UI source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
+**Latest functional-track source batch:** `afd8abb0373732e9292903fbf56311f7bcaa8fef`, `4cef7812be0baed3434d9920ccc749618ca93203`, `1af1ccaf1c48f54bb153dbf83c53108514ead1d0`
 **Latest dual-track documentation checkpoint:** `1c1acb9ea9c20b65bf5a291265f391c88642dbb0`
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
@@ -34,7 +35,7 @@
 - The OCR automated fixture verifies the bundled local ML Kit pipeline only; it does not prove recognition accuracy on representative real-world images.
 
 ## Known functional/acceptance gaps
-- `STORAGE-BACKUP-RECOVERY` has no automated runner by design: an isolated runner against the production LocalMemoryStore could mutate real learning data. The case is now held as `NEEDS_PHYSICAL_DEVICE_CHECK` with explicit user-led instructions; successful restore must be tested only on a disposable/test dataset or after an independently secured backup. It remains open until evidence is recorded.
+- `STORAGE-BACKUP-RECOVERY` has no automated runner by design: an isolated runner against the production LocalMemoryStore could mutate real learning data. The case is now held as `NEEDS_PHYSICAL_DEVICE_CHECK` with explicit user-led instructions; successful restore must be tested only on a disposable/test dataset or after an independently secured backup. It remains open until evidence is recorded. Source batch: `afd8abb0373732e9292903fbf56311f7bcaa8fef`, `4cef7812be0baed3434d9920ccc749618ca93203`, `1af1ccaf1c48f54bb153dbf83c53108514ead1d0`.
 - Physical/manual cases remain open: Italian/Chinese real microphone inference, microphone recording, TTS playback state, audible quality/listening and process/task restoration.
 - Test-center case-to-runner semantics, individual-module selection, shared history, cancellation and navigation continuity still need focused validation.
 - Tool Center category navigation exists, but final Scheme B visual acceptance, every feature-control audit and task-continuity checks remain open.
@@ -63,7 +64,7 @@
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- CI runs and combined status checks for the latest UI source checkpoint `d166275489fda0691563a9f39517f93a8354df7e`: none returned for push or pull_request events; combined status is empty.
+- Latest PR head `76fe5439ae03df039466c50d3bc78029dd7e3e73`: no workflow runs returned for push or pull_request events; combined status is empty. The functional source commits listed above are included in the branch, but no compile/test evidence exists for them.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
