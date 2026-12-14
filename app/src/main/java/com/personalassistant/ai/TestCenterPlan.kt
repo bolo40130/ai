@@ -149,6 +149,23 @@ internal object TestCenterPlan {
      * Every existing language profile must pass read-back; one valid profile
      * must not hide a corrupt or mismatched profile in the other language.
      */
+    fun resolveSpeakerTtsUsabilityOutcome(
+        profileCount: Int,
+        usableProfileCount: Int,
+        nativeRuntimeReady: Boolean
+    ): TestCenterOutcome {
+        require(profileCount >= 0) { "profileCount must not be negative" }
+        require(usableProfileCount in 0..profileCount) {
+            "usableProfileCount must be within profileCount"
+        }
+        return when {
+            profileCount == 0 -> TestCenterOutcome.NOT_TESTED
+            usableProfileCount != profileCount -> TestCenterOutcome.FAILED
+            !nativeRuntimeReady -> TestCenterOutcome.NOT_TESTED
+            else -> TestCenterOutcome.PASSED
+        }
+    }
+
     fun resolveProfileReadbackOutcome(candidateCount: Int, verifiedCount: Int): TestCenterOutcome {
         require(candidateCount >= 0) { "candidateCount must not be negative" }
         require(verifiedCount in 0..candidateCount) { "verifiedCount must be within candidateCount" }
