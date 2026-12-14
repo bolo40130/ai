@@ -1308,7 +1308,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "选择本地和云端意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
                 if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-                            memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                    cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
                 ) {
                     engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
                     return@setOnClickListener
@@ -1644,7 +1644,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
                         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-                                            memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                            cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
                         ) {
                             engineStatus.text = "请等待当前 AI 回复、备份恢复或记忆操作完成后，再清除记忆。"
                             return@setPositiveButton
@@ -4087,7 +4087,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-memorySendInProgress) {
+            cloudTutorProviderClient.isGenerating || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -5007,7 +5007,6 @@ memorySendInProgress) {
                 learningModeEnabled = learningModeEnabled, learningFocus = learningFocus,
                 onChunk = onChunk, onDone = onDone, onError = onError, onCancelled = onCancelled
             )
-        } else {
         } else {
             localEngine.sendStreaming(
                 message,
@@ -9009,7 +9008,7 @@ memorySendInProgress) {
             return
         }
         if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-            memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
+            cloudTutorProviderClient.isGenerating || memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
         ) {
             engineStatus.text = "请先结束当前回复或等待中的消息，再开始新的语音对话。"
             return
@@ -9080,7 +9079,7 @@ memorySendInProgress) {
         queuedAsrLease?.close()
         queuedAsrLease = null
         val responseInProgress = memorySendInProgress || pendingChatRequest != null ||
-            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
+            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating
         if (responseInProgress) {
             cancelCurrentResponse()
         } else {
@@ -15606,7 +15605,7 @@ memorySendInProgress) {
             chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress) ||
             (localEngine.isGenerating && !automaticSummaryInProgress) ||
-            cloudflareWorkersAiClient.isGenerating ||
+            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating
         if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
