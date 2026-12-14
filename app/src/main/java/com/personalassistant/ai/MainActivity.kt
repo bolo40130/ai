@@ -9325,6 +9325,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             verifyExecutor.execute {
             val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
+            var sourceEncrypted = false
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
@@ -9353,6 +9354,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val target = File(voiceDirectory, targetName)
                 val previous = importedVoiceFile(language)
                 voiceVault.encryptFile(temporary, target, language, "source")
+                sourceEncrypted = true
                 temporary.delete()
                 check(
                     voicePrefs.edit()
@@ -9369,12 +9371,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: OutOfMemoryError) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = "设备内存不足，声音导入已停止。请关闭其他应用后重试。"
+                    voiceStatus.text = if (sourceEncrypted) {
+                        "新声音文件已加密保存，但后续记录或旧特征清理未完成；旧特征已锁定，请重新打开应用恢复清理。"
+                    } else {
+                        "设备内存不足，声音导入已停止。请关闭其他应用后重试。"
+                    }
                 }
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = "导入失败：${error.message ?: "音频文件无法使用"}"
+                    voiceStatus.text = if (sourceEncrypted) {
+                        "新声音文件已加密保存，但后续步骤未完成：${error.message ?: "档案清理失败"}。旧特征已锁定，请重新打开应用恢复清理。"
+                    } else {
+                        "导入失败：${error.message ?: "音频文件无法使用"}"
+                    }
                 }
             } finally {
                 importLease.close()
