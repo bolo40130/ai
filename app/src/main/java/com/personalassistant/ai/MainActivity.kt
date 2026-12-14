@@ -11888,6 +11888,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (module) {
             TestCenterModule.STORAGE ->
                 dialogBuilder.setNeutralButton("运行本地持久化检查", null)
+            TestCenterModule.ASR ->
+                dialogBuilder.setNeutralButton("运行离线识别模型加载检查", null)
             TestCenterModule.SPEAKER ->
                 dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
             TestCenterModule.TTS ->
@@ -11907,6 +11909,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
                         runStoragePersistenceCheck()
+                    }
+                TestCenterModule.ASR ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runTestCenterAsrModelLoadCheck()
                     }
                 TestCenterModule.SPEAKER ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -12558,6 +12565,208 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * not real-world photo accuracy. OCR Tasks cannot be interrupted mid-call;
      * cancellation discards the result after the task releases its resources.
      */
+    /**
+     * Verifies the installed offline Whisper model can initialize and release its
+     * real Sherpa-ONNX runtime. This is deliberately separate from Italian/Chinese
+     * phrase-accuracy cases, which remain Not tested until real speech fixtures or
+     * a physical recording are supplied.
+     */
+    private fun runTestCenterAsrModelLoadCheck() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "ASR-MODEL-LOAD"
+        }
+        fun saveResult(
+            outcome: TestCenterOutcome,
+            reason: String,
+            error: String? = null,
+            startedAt: Long? = null,
+            durationMs: Long? = null,
+            backend: String? = null,
+            evidence: TestCenterEvidence = TestCenterEvidence.NONE
+        ) {
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = outcome,
+                startedAtEpochMs = startedAt,
+                durationMs = durationMs,
+                reason = reason,
+                error = error,
+                evidence = evidence,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = "Whisper tiny multilingual",
+                backend = backend
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) {
+                appendSharedTestHistory(
+                    "离线 ASR 模型加载检查",
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "通过"
+                        TestCenterOutcome.FAILED -> "失败"
+                        TestCenterOutcome.CANCELLED -> "已取消"
+                        TestCenterOutcome.SKIPPED -> "已跳过"
+                        TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "待真机"
+                        TestCenterOutcome.NOT_TESTED -> "未测试"
+                    },
+                    reason
+                )
+            }
+            mainHandler.post {
+                if (activityDestroyed || isFinishing || isDestroyed) return@post
+                AlertDialog.Builder(this)
+                    .setTitle("离线 ASR 模型加载检查")
+                    .setMessage(
+                        reason + "\n" +
+                            (error?.let { "错误：$it\n" } ?: "") +
+                            if (saved) "用例证据已保存到统一测试历史。" else "证据保存失败，本次结果未写入统一测试历史。"
+                    )
+                    .setPositiveButton("查看 ASR 模块") { _, _ ->
+                        showTestCenterModuleDetails(TestCenterModule.ASR)
+                    }
+                    .setNegativeButton("关闭", null)
+                    .show()
+            }
+        }
+
+        if (activityDestroyed || !asrActivityForeground) {
+            saveResult(TestCenterOutcome.NOT_TESTED, "应用不在前台，未启动离线 ASR 模型检查。")
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            AppStorageCoordinator.asrModelInstallInProgress ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive()
+        ) {
+            saveResult(
+                TestCenterOutcome.NOT_TESTED,
+                "录音、模型安装/加载、声音档案或备份任务正在运行；本次未打断现有任务。"
+            )
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            saveResult(TestCenterOutcome.NOT_TESTED, "设备资源正被其他任务使用，未启动 ASR 检查。")
+            return
+        }
+
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        asrBusy = true
+        val startedAt = System.currentTimeMillis()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("离线 ASR 模型加载检查")
+            .setMessage("正在检查模型完整性并初始化真实 Whisper 识别运行时。此项不评估中文/意大利语识别准确率。")
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                cancelled.set(true)
+                dialog.setMessage("已请求取消；如果原生模型初始化正在进行，需要等待初始化结束后安全释放。")
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+            }
+        }
+        dialog.setOnCancelListener { cancelled.set(true) }
+        dialog.show()
+
+        try {
+            asrExecutor.execute {
+                var temporaryEngine: OfflineWhisperEngine? = null
+                var outcome = TestCenterOutcome.NOT_TESTED
+                var reason = ""
+                var failure: String? = null
+                var backend: String? = "sherpa-onnx-whisper-cpu"
+                try {
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "ASR 检查在初始化前已取消或应用已离开前台。"
+                    }
+                    val files = asrModelManager.installedModel()
+                    if (files == null) {
+                        outcome = TestCenterOutcome.NOT_TESTED
+                        reason = "未找到通过完整性标记验证的离线 Whisper 模型；未尝试加载。"
+                        backend = null
+                    } else {
+                        val resident = synchronized(asrEngineLock) { asrEngine }
+                        if (resident != null) {
+                            outcome = TestCenterOutcome.PASSED
+                            reason = "已复用当前驻留的 Whisper 运行时；模型文件完整性标记有效。未触碰现有识别会话。"
+                            backend = "sherpa-onnx-whisper-cpu (resident)"
+                        } else {
+                            temporaryEngine = OfflineWhisperEngine(files, numThreads = 4)
+                            check(!cancelled.get()) { "ASR 模型初始化完成后收到取消请求。" }
+                            outcome = TestCenterOutcome.PASSED
+                            reason = "离线 Whisper 模型已成功初始化；临时运行时随后安全释放。此结果只证明加载/释放，不证明中文或意大利语短语识别准确率。"
+                        }
+                    }
+                } catch (problem: Throwable) {
+                    outcome = if (cancelled.get() || problem is InterruptedException) {
+                        TestCenterOutcome.CANCELLED
+                    } else {
+                        TestCenterOutcome.FAILED
+                    }
+                    reason = if (outcome == TestCenterOutcome.CANCELLED) {
+                        "ASR 检查已取消；正在完成运行时清理。"
+                    } else {
+                        "离线 Whisper 运行时初始化失败。"
+                    }
+                    failure = problem.message ?: problem.javaClass.simpleName
+                } finally {
+                    try {
+                        temporaryEngine?.close()
+                    } catch (cleanupError: Throwable) {
+                        outcome = TestCenterOutcome.FAILED
+                        reason = "ASR 运行时清理失败，无法确认原生资源已释放。"
+                        failure = cleanupError.message ?: cleanupError.javaClass.simpleName
+                    }
+                    asrBusy = false
+                    lease.close()
+                    refreshAsrRuntimeStatus()
+                    mainHandler.post { scheduleOfflineAsrIdleEviction() }
+                }
+                val completedAt = System.currentTimeMillis()
+                saveResult(
+                    outcome = outcome,
+                    reason = reason,
+                    error = failure,
+                    startedAt = startedAt,
+                    durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                    backend = backend,
+                    evidence = if (outcome == TestCenterOutcome.NOT_TESTED) {
+                        TestCenterEvidence.NONE
+                    } else {
+                        TestCenterEvidence.AUTOMATED
+                    }
+                )
+                mainHandler.post {
+                    if (!activityDestroyed && !isFinishing && !isDestroyed) dialog.dismiss()
+                }
+            }
+        } catch (rejected: java.util.concurrent.RejectedExecutionException) {
+            asrBusy = false
+            lease.close()
+            refreshAsrRuntimeStatus()
+            saveResult(
+                TestCenterOutcome.NOT_TESTED,
+                "ASR 工作队列已关闭，无法启动模型加载检查。",
+                rejected.message
+            )
+        }
+    }
+
     private fun runTestCenterOcrCheck() {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "OCR-LOCAL-IMAGE"
