@@ -9724,6 +9724,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             try {
                                 requireSpeakerForeground()
+                                val preparedGeneration = ensurePreparedGenerationForExtraction(language)
                                 updateProgress("正在解密并准备参考音频…", 3)
                                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                                 requireSpeakerForeground()
@@ -9782,6 +9783,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     plainEmbeddingBytes = bytes.array()
                                     plainEmbedding.writeBytes(plainEmbeddingBytes!!)
                                     voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
+                                    check(
+                                        voicePrefs.edit()
+                                            .putString("embedding_generation_$language", preparedGeneration)
+                                            .commit()
+                                    ) { "说话人特征已加密，但版本记录未能安全保存；请重新提取。" }
                                 } finally {
                                     plainEmbedding.delete()
                                 }
