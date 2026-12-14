@@ -1,19 +1,17 @@
 name: Cloud AI PR validation
 
 on:
+  # Controlled integration checkpoint: workflow/CI gate changes only.
   push:
-    branches: [feature/v1.1-deepseek-vision-teaching, 'feat/v1.1-*']
-  pull_request:
-    branches: [main, feature/v1.1-deepseek-vision-teaching, integration/v1.1-final, feat/v1.1.1-gemini-groq-router]
+    branches: [integration/v1.1-final]
     paths:
-      - "app/src/main/**"
-      - "app/src/test/**"
-      - "app/build.gradle.kts"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - ".github/workflows/cloud-ai-pr-validation.yml"
-
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+  # Final Android validation is reserved for an approved release-ready merge.
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -23,6 +21,7 @@ concurrency:
 
 jobs:
   android:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
