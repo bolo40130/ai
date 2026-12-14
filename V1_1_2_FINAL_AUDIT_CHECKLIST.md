@@ -226,3 +226,13 @@
 - Download failure, insufficient storage, transfer-start failure, explicit cancellation and model deletion clear the pending continuation; the UI reports that the workflow paused and existing valid profiles are retained.
 - A pending language is stored in private voice preferences so DownloadManager completion can resume after Activity/process recreation.
 - Evidence level: source implementation only. No Kotlin compilation, unit test, CI pass, APK artifact or ROG Phone 7 validation is claimed. Native ZONOS3 PCM generation/playback is still a separate pending gate; this change does not auto-download the approximately 1.12 GB TTS runtime.
+
+
+## Follow-up — silent native PCM validation for saved speaker profiles (2026-12-14)
+
+- Source commits: `17b472c5aced80ecdbf22120d332515012b7d123`, `744fb2392ec98daac62940b74c549b5b722946e8`, and `24856deacd7a486897ead390703960e3dfdf74b8`.
+- A newly encrypted Chinese or Italian 192D profile now records a pending native TTS check. If ZONOS3 is not resident, the pending state is retained; a successful model load or foreground resume retries it.
+- When the runtime is resident, the app acquires the MANUAL_TTS work lease, decrypts only the matching language embedding, invokes the real JNI `nativeGenerateSpeech()` with `cmn` or `it`, validates the returned float PCM through `NativeTtsPcmDiagnostics.validate()`, and zeroes both PCM and embedding buffers.
+- This check does not create an AudioTrack and does not play audio. The result is stored separately for each language and surfaced in the voice-profile status. New reference audio clears the previous generation's PCM result.
+- The probe is gated by foreground/runtime/backup state and the shared work gate. It requests native generation cancellation on backgrounding and Activity destruction; an interrupted foreground transition retains the pending check.
+- Evidence level: source implementation plus a string/comment-aware Kotlin delimiter scan (balanced, 12,948 lines at the checked blob). No Kotlin compilation, unit-test pass, successful CI run, APK artifact or ROG Phone 7 validation is claimed. Real listening/playback remains a separate acceptance step.
