@@ -10002,6 +10002,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val language = selectedVoiceLanguage
         val imported = importedVoiceFile(language)
+        if (voicePrefs.getString("imported_file_name_$language", null) != null && imported == null) {
+            voiceStatus.text = "导入音频记录无效或文件缺失；应用未读取其他路径，请重新导入该语言的参考音频。"
+            return
+        }
         if (imported != null) {
             val displayName = voicePrefs.getString("imported_display_name_$language", imported.name) ?: imported.name
             val duration = voicePrefs.getLong("imported_duration_ms_$language", 0L)
