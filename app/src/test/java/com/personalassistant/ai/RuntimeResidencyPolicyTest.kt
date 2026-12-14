@@ -44,6 +44,13 @@ class RuntimeResidencyPolicyTest {
     }
 
     @Test
+    fun speakerPreparationRequiresLiveForegroundActivity() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueSpeakerPreparation(false, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueSpeakerPreparation(false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueSpeakerPreparation(true, true))
+    }
+
+    @Test
     fun loadingChatKeepsTtsAndWhisperWhenThreeRuntimeHeadroomIsSafe() {
         assertEquals(
             emptyList<RuntimeResidencyPolicy.Runtime>(),
