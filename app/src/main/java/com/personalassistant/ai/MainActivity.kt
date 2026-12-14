@@ -1470,32 +1470,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             val importAndPrepare = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             importAndPrepare.addView(Button(this).apply {
-                text = "导入${title}音频"
+                text = "导入并自动创建${title}声音档案"
                 setOnClickListener {
                     selectedVoiceLanguage = language
                     refreshVoiceSampleStatus()
                     chooseVoiceAudioFile(language)
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            importAndPrepare.addView(Button(this).apply {
-                text = "分析/准备"
-                setOnClickListener {
-                    selectedVoiceLanguage = language
-                    refreshVoiceSampleStatus()
-                    prepareVoiceReference()
-                }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             toolsContent.addView(importAndPrepare)
 
             val profileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            profileActions.addView(Button(this).apply {
-                text = "提取说话人特征"
-                setOnClickListener {
-                    selectedVoiceLanguage = language
-                    refreshVoiceSampleStatus()
-                    extractVoiceEmbedding(language)
-                }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             profileActions.addView(Button(this).apply {
                 text = "删除${title}档案"
                 setOnClickListener {
@@ -9650,6 +9634,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var sourceEncrypted = false
             var profileInvalidationStarted = false
             var importMetadataCommitSucceeded = false
+            var importSucceeded = false
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
@@ -9705,6 +9690,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 // switched the active source pointer.
                 invalidateVoiceProfileAssets(language, markerAlreadySet = true)
                 previous?.takeIf { it != target }?.delete()
+                importSucceeded = true
                 runOnUiThread { refreshVoiceSampleStatus() }
             } catch (_: OutOfMemoryError) {
                 temporary.delete()
@@ -9744,7 +9730,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                 }
                 importLease.close()
-                runOnUiThread { voiceImportInProgress = false }
+                runOnUiThread {
+                    voiceImportInProgress = false
+                    if (importSucceeded && !activityDestroyed) {
+                        voiceStatus.text = "音频已安全导入，开始自动分析并创建声音档案…"
+                        prepareVoiceReference(autoExtract = true)
+                    }
+                }
             }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -9754,7 +9746,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun prepareVoiceReference() {
+    private fun prepareVoiceReference(autoExtract: Boolean = false) {
         val language = selectedVoiceLanguage
         if (voicePrepareInProgress || voiceImportInProgress || backupBusy ||
             AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
@@ -9799,6 +9791,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val preparedCandidate = preparedVoiceSlotFile(language, nextSlot)
                     var preparedCommitted = false
                     var preparedPointerCommitSucceeded = false
+                    var preparationSucceeded = false
                     try {
                         if (voiceVault.isEncrypted(source)) {
                             voiceVault.decryptFile(source, decodedSource, language, "source")
@@ -9839,6 +9832,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ) { "参考音频已准备，但原始文件加密迁移记录未能保存。" }
                             if (source != migrated) source.delete()
                         }
+                        preparationSucceeded = true
                         runOnUiThread {
                             if (!activityDestroyed) {
                                 voiceStatus.text =
@@ -9871,7 +9865,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         decodedSource.delete()
                         preparedPlain.delete()
                         prepareLease.close()
-                        runOnUiThread { voicePrepareInProgress = false }
+                        runOnUiThread {
+                            voicePrepareInProgress = false
+                            if (preparationSucceeded && autoExtract && !activityDestroyed) {
+                                voiceStatus.text = "参考音频已准备，开始提取 192 维说话人特征…"
+                                extractVoiceEmbedding(language)
+                            }
+                        }
                     }
                     }
                 } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -9880,7 +9880,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceStatus.text = "无法启动声音分析任务：" + (error.message ?: "任务队列已关闭")
                 }
             }
-            .show()
+            .create().also { dialog ->
+                dialog.show()
+                if (autoExtract) {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                }
+            }
     }
 
     private fun cancelModelPerformanceProbe() {
@@ -10160,13 +10165,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             .putString("embedding_generation_$language", preparedGeneration)
                                             .commit()
                                     ) { "说话人特征已加密，但版本记录未能安全保存；请重新提取。" }
+                                    check(hasUsableVoiceEmbedding(language)) {
+                                        "加密声音档案与参考音频版本不匹配，不能用于 TTS。"
+                                    }
+                                    val decryptedCheck = loadVoiceEmbedding(language)
+                                    try {
+                                        check(decryptedCheck.size == 192 && decryptedCheck.all { it.isFinite() }) {
+                                            "声音档案解密校验失败，不能用于 TTS。"
+                                        }
+                                    } finally {
+                                        decryptedCheck.fill(0f)
+                                    }
                                 } finally {
                                     plainEmbedding.delete()
                                 }
                                 mainHandler.post {
                                     voicePrepareInProgress = false
                                     if (activityDestroyed) return@post
-                                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已加密保存；192 维特征已解密回读并通过版本匹配检查，可作为 TTS 输入。实际语音生成与播放仍需在语音模型加载后验证。"
                                     if (progressDialog.isShowing) {
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
