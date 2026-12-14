@@ -34,7 +34,7 @@
 - The OCR automated fixture verifies the bundled local ML Kit pipeline only; it does not prove recognition accuracy on representative real-world images.
 
 ## Known functional/acceptance gaps
-- `STORAGE-BACKUP-RECOVERY` still has no independent unified runner. Decide whether to implement a safe isolated real runner or explicitly define the necessary user-led/manual acceptance path; do not mark it passed by inference.
+- `STORAGE-BACKUP-RECOVERY` has no automated runner by design: an isolated runner against the production LocalMemoryStore could mutate real learning data. The case is now held as `NEEDS_PHYSICAL_DEVICE_CHECK` with explicit user-led instructions; successful restore must be tested only on a disposable/test dataset or after an independently secured backup. It remains open until evidence is recorded.
 - Physical/manual cases remain open: Italian/Chinese real microphone inference, microphone recording, TTS playback state, audible quality/listening and process/task restoration.
 - Test-center case-to-runner semantics, individual-module selection, shared history, cancellation and navigation continuity still need focused validation.
 - Tool Center category navigation exists, but final Scheme B visual acceptance, every feature-control audit and task-continuity checks remain open.
@@ -48,6 +48,12 @@
 - Added semantic light/dark color tokens, native dark app/dialog themes, persisted `light` / `dark` / `system` theme resolution and a settings selector. Theme recreation is blocked while detected AI, ASR, TTS, voice import/preparation, backup, model-install or Test Center work is active.
 - UI commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`, `2523a65d836441c7e3aa3d2dea3672a29e034e49`, `8a5210504a459e0abbb32b59b3bd8190dec54010`, `d166275489fda0691563a9f39517f93a8354df7e`.
 - Source only: no Android compile, screenshot review, automated UI test, emulator run or device acceptance has been performed for this batch. The visual system is not yet complete across the other screen families.
+
+## Latest functional-track correction — safe backup/recovery acceptance (2026-12-14)
+- `STORAGE-BACKUP-RECOVERY` was registered but had no MainActivity runner. Rather than risk an automated restore against live learning data, it is now explicitly user-led (`physicalDeviceOnly = true`) and remains `NEEDS_PHYSICAL_DEVICE_CHECK` in the unified suite.
+- The orchestrator reason now states that the user must choose the backup and verify data before/after; no automated overwrite of real learning data occurs. A focused test asserts that automated evidence cannot mark the case Passed.
+- Manual acceptance requires a separate encrypted backup, correct/wrong-password checks, restore only on a disposable/test dataset or after independent protection of current data, and verification that conversations/private facts/local voice profiles remain intact. Backup creation alone is not restore acceptance.
+- Source changed: `TestCenterPlan.kt`, `TestCenterOrchestrator.kt`, `TestCenterPlanTest.kt`. Test source only; not executed, not compiled, and not device-accepted.
 
 ## Latest bounded source fix
 - Fixed bilingual speaker-profile read-back aggregation: the case now passes only if every existing Chinese/Italian profile candidate validates; no profiles means Not tested; any partial failure means Failed.
