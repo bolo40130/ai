@@ -125,6 +125,10 @@ internal object AppDesignSystem {
             backgroundColor,
             strokeColor
         )
+        // Native state-list animators can add a soft shadow/halo to flat controls.
+        // Keep the approved crisp surface treatment consistent across screens.
+        button.stateListAnimator = null
+        button.elevation = 0f
         button.backgroundTintList = null
         button.setTextColor(
             when {
