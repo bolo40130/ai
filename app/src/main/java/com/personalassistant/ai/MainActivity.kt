@@ -9424,6 +9424,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (durationMs > MAX_VOICE_AUDIO_DURATION_MS) throw IllegalArgumentException("音频超过 5 分钟。请剪辑后再选择。")
                 val target = File(voiceDirectory, targetName)
                 val previous = importedVoiceFile(language)
+                var importMetadataCommitSucceeded = false
                 voiceVault.encryptFile(temporary, target, language, "source")
                 sourceEncrypted = true
                 temporary.delete()
@@ -9436,6 +9437,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // death cannot expose a new import alongside an old usable embedding.
                     .putBoolean("profile_invalidated_$language", true)
                     .commit()
+                importMetadataCommitSucceeded = metadataCommitted
                 profileInvalidationStarted = voicePrefs.getBoolean("profile_invalidated_$language", false)
                 check(metadataCommitted) { "新声音文件已加密，但导入记录未能安全提交。" }
                 // The profile is already blocked by the same preference transaction that
@@ -9446,7 +9448,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: OutOfMemoryError) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = if (sourceEncrypted && profileInvalidationStarted) {
+                    voiceStatus.text = if (sourceEncrypted && importMetadataCommitSucceeded && profileInvalidationStarted) {
                         "新声音文件已加密保存，但旧特征清理未完成；档案已锁定，请重新打开应用恢复清理。"
                     } else if (sourceEncrypted) {
                         "新声音文件已加密，但导入记录未能保存；原有声音档案仍保留，请重新导入。"
@@ -9457,7 +9459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = if (sourceEncrypted && profileInvalidationStarted) {
+                    voiceStatus.text = if (sourceEncrypted && importMetadataCommitSucceeded && profileInvalidationStarted) {
                         "新声音文件已加密保存，但后续步骤未完成：${error.message ?: "档案清理失败"}。旧特征已锁定，请重新打开应用恢复清理。"
                     } else if (sourceEncrypted) {
                         "新声音文件已加密，但导入记录未能保存：${error.message ?: "未知错误"}。原有声音档案仍保留，请重新导入。"
@@ -9466,11 +9468,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } finally {
-                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
-                    voiceDirectory,
-                    language,
-                    voicePrefs.getString("imported_file_name_$language", null)
-                )
+                // If SharedPreferences.commit() returned false, its in-memory map may
+                // already differ from the last durable state. Keep both encrypted source
+                // generations until next startup reconciles against persisted preferences.
+                if (importMetadataCommitSucceeded) {
+                    VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                        voiceDirectory,
+                        language,
+                        voicePrefs.getString("imported_file_name_$language", null)
+                    )
+                }
                 importLease.close()
                 runOnUiThread { voiceImportInProgress = false }
             }
@@ -9526,6 +9533,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val nextSlot = if (currentSlot == "a") "b" else "a"
                     val preparedCandidate = preparedVoiceSlotFile(language, nextSlot)
                     var preparedCommitted = false
+                    var preparedPointerCommitSucceeded = false
                     try {
                         if (voiceVault.isEncrypted(source)) {
                             voiceVault.decryptFile(source, decodedSource, language, "source")
@@ -9537,16 +9545,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // matching embedding remain usable until the new encrypted file is ready.
                         voiceVault.encryptFile(preparedPlain, preparedCandidate, language, "prepared")
                         val newGeneration = java.util.UUID.randomUUID().toString()
-                        check(
-                            voicePrefs.edit()
-                                .putString("prepared_slot_$language", nextSlot)
-                                .putString("prepared_generation_$language", newGeneration)
-                                .remove("embedding_generation_$language")
-                                .putLong("prepared_duration_ms_$language", result.outputDurationMs)
-                                .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
-                                .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
-                                .commit()
-                        ) { "新参考音频已加密，但版本记录未能安全提交；旧档案保持不变。" }
+                        preparedPointerCommitSucceeded = voicePrefs.edit()
+                            .putString("prepared_slot_$language", nextSlot)
+                            .putString("prepared_generation_$language", newGeneration)
+                            .remove("embedding_generation_$language")
+                            .putLong("prepared_duration_ms_$language", result.outputDurationMs)
+                            .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
+                            .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
+                            .commit()
+                        check(preparedPointerCommitSucceeded) {
+                            "新参考音频已加密，但版本记录未能安全提交；新旧加密槽均已保留，重启后会按已保存记录恢复。"
+                        }
                         preparedCommitted = true
                         // The generation mismatch blocks stale use even if deletion is interrupted.
                         voiceEmbeddingFile(language).delete()
@@ -9593,7 +9602,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // Reconcile slot ownership from the committed preference pointer.
                         // This also handles SharedPreferences.commit() returning false after
                         // its in-memory map was updated.
-                        cleanupInactivePreparedVoiceSlotsOnce()
+                        if (preparedPointerCommitSucceeded) cleanupInactivePreparedVoiceSlotsOnce()
                         decodedSource.delete()
                         preparedPlain.delete()
                         prepareLease.close()
