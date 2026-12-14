@@ -2011,7 +2011,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         try {
                             verifyExecutor.execute {
                                 val unloaded = runCatching {
-                                    if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    requireSpeakerForeground()
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                         throw IllegalStateException(NativeVoiceEngine.errorMessage())
                                     }
                                     NativeVoiceEngine.nativeUnloadTtsRuntime()
@@ -9513,9 +9514,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val wavPlain = File(voiceDirectory, "voice_encoder_input_${language}.tmp.wav")
                             var extractedEmbedding: FloatArray? = null
                             var plainEmbeddingBytes: ByteArray? = null
+                            fun requireSpeakerForeground() {
+                                if (!RuntimeResidencyPolicy.mayContinueSpeakerPreparation(activityDestroyed, asrActivityForeground)) {
+                                    throw java.util.concurrent.CancellationException("应用已切到后台，暂停启动原生特征提取。")
+                                }
+                            }
                             try {
+                                requireSpeakerForeground()
                                 updateProgress("正在解密并准备参考音频…", 3)
                                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
+                                requireSpeakerForeground()
                                 updateProgress("正在校验 MECT-B2 模型文件…", 4)
                                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
                                     (speakerEncoderIntegrityCache.isVerified() || run {
@@ -9524,6 +9532,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (matches) speakerEncoderIntegrityCache.markVerified(actualSha)
                                         matches
                                     })
+                                requireSpeakerForeground()
                                 if (!validModel) {
                                     speakerEncoderIntegrityCache.invalidate()
                                     speakerEncoderFile.delete()
@@ -9535,6 +9544,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 updateProgress("正在加载 MECT-B2 说话人编码器…", 5, indeterminate = true)
                                 var encoderLoadAttempted = false
                                 val embedding = try {
+                                    requireSpeakerForeground()
                                     encoderLoadAttempted = true
                                     if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
                                         throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
@@ -9593,7 +9603,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } else {
                                     showProgressFailure("提取失败（其他推理模型已释放）：${error.message ?: "原生声音引擎错误"}")
                                 }
-                            } catch (error: UnsatisfiedLinkError) {
+                            } catch (error: LinkageError) {
                                 showProgressFailure("原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}")
                             } finally {
                                 extractedEmbedding?.fill(0.0f)
