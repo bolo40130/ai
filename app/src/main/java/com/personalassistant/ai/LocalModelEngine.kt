@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Serializes LiteRT-LM access on one worker and exposes token/chunk callbacks.
+ * Serializes LiteRT-LM access on one worker and exposes streamed text-chunk callbacks.
  * The UI never waits for model initialization or decoding.
  */
 data class ModelPerformanceMetrics(
