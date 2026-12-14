@@ -10037,6 +10037,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceProfilePcmProbeLanguage = null
                     if (activityDestroyed) return@post
                     if (passed) {
+                        appendSharedTestHistory(
+                            "声音档案原生 PCM · ${voiceLanguageLabel(language)}",
+                            "通过",
+                            "真实 ZONOS3 JNI 生成与 PCM 校验通过；耗时 ${(System.nanoTime() - startedAt) / 1_000_000L} ms，PCM 时长 ${durationMs} ms；未播放音频。"
+                        )
                         voicePrefs.edit()
                             .putBoolean("speaker_pcm_validation_pending_$language", false)
                             .putString(
@@ -10056,6 +10061,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .putString("speaker_pcm_validation_status_$language", "等待应用回到前台后继续验证。")
                             .apply()
                     } else {
+                        appendSharedTestHistory(
+                            "声音档案原生 PCM · ${voiceLanguageLabel(language)}",
+                            "未通过",
+                            failure ?: "未知错误"
+                        )
                         voicePrefs.edit()
                             .putBoolean("speaker_pcm_validation_pending_$language", false)
                             .putString("speaker_pcm_validation_status_$language", "原生 PCM 验证失败：${failure ?: "未知错误"}")
@@ -11564,6 +11574,72 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private val sharedTestHistoryLock = Any()
+
+    /**
+     * Shared, on-device history for real module/system checks. Keep only the latest
+     * 20 entries and never include prompts, audio, embeddings or learning content.
+     */
+    private fun appendSharedTestHistory(category: String, result: String, detail: String) {
+        synchronized(sharedTestHistoryLock) {
+            val existing = modelPerformancePrefs.getString("shared_test_history_v1", "[]") ?: "[]"
+            val history = runCatching { org.json.JSONArray(existing) }.getOrElse { org.json.JSONArray() }
+            val entry = org.json.JSONObject()
+                .put("at", System.currentTimeMillis())
+                .put("category", category.take(48))
+                .put("result", result.take(48))
+                .put("detail", detail.take(1200))
+            val updated = org.json.JSONArray().put(entry)
+            val start = (history.length() - 19).coerceAtLeast(0)
+            for (index in start until history.length()) {
+                val previous = history.optJSONObject(index) ?: continue
+                updated.put(previous)
+            }
+            if (!modelPerformancePrefs.edit().putString("shared_test_history_v1", updated.toString()).commit()) {
+                android.util.Log.w("ModelTestHistory", "Unable to persist shared test history entry")
+            }
+        }
+    }
+
+    private fun showSharedTestHistory() {
+        val history = runCatching {
+            org.json.JSONArray(modelPerformancePrefs.getString("shared_test_history_v1", "[]") ?: "[]")
+        }.getOrElse { org.json.JSONArray() }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        if (history.length() == 0) {
+            content.addView(android.widget.TextView(this).apply {
+                text = "还没有测试记录。完成系统测试或独立模块检查后，结果会保存在这里。"
+                textSize = 14f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            })
+        } else {
+            for (index in history.length() - 1 downTo 0) {
+                val entry = history.optJSONObject(index) ?: continue
+                val at = entry.optLong("at", 0L)
+                val timestamp = if (at > 0L) {
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(at))
+                } else "时间未知"
+                content.addView(android.widget.TextView(this).apply {
+                    text = "${entry.optString("category", "测试")} · ${entry.optString("result", "未知")}\n$timestamp\n${entry.optString("detail", "")}"
+                    textSize = 13f
+                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                    setPadding(0, dp(9), 0, dp(9))
+                })
+                if (index > 0) content.addView(View(this).apply {
+                    setBackgroundColor(AppDesignSystem.Colors.border.toInt())
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("共享测试历史（最近 20 条）")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
     private fun persistModelPerformanceReport(
         report: String,
         asrPassed: Boolean? = null,
@@ -11576,6 +11652,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val completedAt = System.currentTimeMillis()
         lastModelPerformanceAt = completedAt
         lastModelPerformanceReport = report
+        appendSharedTestHistory(
+            "系统性能与模型共存",
+            if (report.contains("性能测试中断") || report.contains("未通过")) "发现问题/未完全通过" else "已完成",
+            report
+        )
         val editor = modelPerformancePrefs.edit()
             .putString("last_report", report)
             .putLong("completed_at", completedAt)
@@ -11737,6 +11818,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         reportCard.addView(report)
         reportCard.addView(reportMeta)
         root.addView(reportCard)
+        val historyCard = card()
+        historyCard.addView(label("共享测试历史", 14f, AppDesignSystem.Colors.textPrimary.toInt()))
+        historyCard.addView(label("系统性能与后续独立模块测试统一记录在本机，最多保留最近 20 条。", 12f))
+        val historyButton = Button(this).apply {
+            text = "查看测试历史"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
+            setOnClickListener { showSharedTestHistory() }
+        }
+        historyCard.addView(historyButton)
+        addGap(root, 10)
+        root.addView(historyCard)
 
         val buttonRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
