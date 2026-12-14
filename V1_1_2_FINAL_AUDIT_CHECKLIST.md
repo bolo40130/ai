@@ -96,3 +96,11 @@
 - [ ] Local status distinguishes recent model-load time, current-turn request-plus-memory character count, inference-only throughput and end-to-end throughput. It must not imply that request-size characters include the full retained conversation.
 - [ ] Cloud status keeps end-to-end first-chunk/completion timing distinct from local inference-only metrics.
 - [ ] App system backup is disabled and custom portable backup excludes private voice samples and speaker embeddings.
+
+
+## Startup restore ordering and profile access lock
+- [ ] Startup temp cleanup does not delete rollback journal files or inactive profile slots needed by portable-restore recovery.
+- [ ] Inactive prepared-slot reconciliation runs only after restore recovery succeeds.
+- [ ] If restore recovery fails, rollback assets are preserved and profile cleanup remains blocked.
+- [ ] Profile migration, import, preparation, extraction, deletion and TTS profile reads are blocked during active backup/restore or restore recovery.
+- [ ] After successful restore, profile slot reconciliation runs and the voice status is refreshed.
