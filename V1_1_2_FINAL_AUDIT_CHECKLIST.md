@@ -65,3 +65,17 @@
 - [ ] Local completion reports selected backend, model-load duration, prompt character count, inference first chunk, total inference time, character throughput and PSS.
 - [ ] Metrics distinguish end-to-end latency from inference-only latency; do not label character throughput as token/s.
 - [ ] Compare direct-answer mode against the prior thinking-enabled local Qwen behavior using identical Chinese/Italian tutoring prompts.
+
+
+## Speaker profile consistency and Keystore recovery
+- [ ] Prepared reference is written to the inactive encrypted slot; the active slot pointer and generation commit only after the new encrypted file is complete.
+- [ ] Failed preparation before generation commit preserves the previous prepared reference and matching embedding.
+- [ ] After a new prepared generation commits, every TTS entry point rejects the previous embedding until a new embedding is saved for that generation.
+- [ ] Process death before slot commit keeps the old profile usable and startup removes the orphan candidate; process death after slot commit keeps the new reference active and rejects stale embedding.
+- [ ] Import/delete invalidation marker blocks TTS during interrupted cleanup and startup recovery removes stale prepared/embedding assets.
+- [ ] Legacy 1.1 profile migration only accepts a matching timestamp order; an embedding older than the prepared reference is rejected and re-extraction is required.
+- [ ] Missing Keystore alias: decrypt fails with a clear missing-key error, no replacement alias is created, encrypted file bytes remain unchanged, and new encryption is blocked while existing encrypted assets remain.
+- [ ] Concurrent VoiceSampleVault instances cannot race to create/replace the same alias.
+- [ ] Instrumentation tests use an isolated test alias and never delete the production voice-vault alias.
+- [ ] Voice profile deletion runs off the UI thread and reports recoverable failure without falsely claiming deletion succeeded.
+- [ ] Restore rollback journal snapshots/restores prepared slot, generation, embedding generation and invalidation marker values, including Boolean type.
