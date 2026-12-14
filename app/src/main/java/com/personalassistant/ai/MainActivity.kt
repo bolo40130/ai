@@ -179,6 +179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
     @Volatile private var tutorImageEditing = false
     @Volatile private var tutorImageOperationGeneration = 0L
+    private var tutorImagePreparationInProgress = false
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder by lazy {
@@ -3925,6 +3926,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         tutorImageOperationGeneration += 1L
+        tutorImagePreparationInProgress = false
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()
@@ -4090,6 +4092,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tutorImageCropButton.isInitialized) tutorImageCropButton.isEnabled = true
         if (::tutorImageRemoveButton.isInitialized) tutorImageRemoveButton.isEnabled = true
         clearTutorImagePreview()
+        tutorImagePreparationInProgress = true
         tutorImageButton.isEnabled = false
         tutorImageButton.text = "正在处理图片…"
         engineStatus.text = "正在安全读取图片尺寸并压缩；原图不会保存到应用目录。"
@@ -4149,6 +4152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             prepared.clear()
                             return@runOnUiThread
                         }
+                        tutorImagePreparationInProgress = false
                         pendingTutorImage?.clear()
                         pendingTutorImage = prepared
                         runCatching { showTutorImagePreview(prepared) }
@@ -4163,6 +4167,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (error: Exception) {
                     runOnUiThread {
                         if (!activityDestroyed && operationGeneration == tutorImageOperationGeneration) {
+                            tutorImagePreparationInProgress = false
                             tutorImageButton.isEnabled = true
                             tutorImageButton.text = "📷 识别图片"
                             engineStatus.text = error.message ?: "图片处理失败，请重新选择。"
@@ -4177,6 +4182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             sourceFileToDelete?.delete()
             if (operationGeneration == tutorImageOperationGeneration) {
+                tutorImagePreparationInProgress = false
                 tutorImageButton.isEnabled = true
                 tutorImageButton.text = "📷 识别图片"
                 engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
@@ -4187,6 +4193,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun sendMessage() {
         if (tutorImageEditing) {
             engineStatus.text = "图片仍在编辑，请稍候再发送。"
+            finishVoiceConversationTurn()
+            return
+        }
+        if (tutorImagePreparationInProgress) {
+            engineStatus.text = "图片仍在处理中，请等图片准备完成后再发送。"
             finishVoiceConversationTurn()
             return
         }
