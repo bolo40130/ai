@@ -245,3 +245,10 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - The source-copy buffer used while importing audio is now wiped in a `finally` block. Import will not commit the new source pointer if the temporary plaintext staging file cannot be deleted; startup cleanup retains a recovery path for interrupted staging.
 - Commit: `799a97a003cb6325eb0b84707ee830ec9ec38ba1`.
 - The current 16 kHz conversion uses streaming linear interpolation, not a high-order anti-aliasing FIR resampler. This is bounded-memory and fast, but its audio/embedding quality across 44.1/48 kHz sources should be checked on real recordings before replacing it with a more expensive filter. No quality regression or improvement is claimed from source inspection alone.
+
+
+### Stacked-PR validation routing
+- PR #139 is now correctly based on `feat/v1.1.1-gemini-groq-router`, so its review diff contains only the 1.1.2 delta instead of duplicating all 1.1.1 files.
+- This exposed workflow filters that previously accepted only `integration/v1.1-final` as a pull-request base. Added the 1.1.1 branch as an allowed base for both standard Android/unit-test validation and ARM64 native validation.
+- Commits: cloud validation filter `cf4580296030d82387c889b038822be983aa030f`; native validation filter `2a3942c7f300d4d58a5b0cbf7d51592bae49901a`.
+- Fetch-back confirmed both filters. The latest run must still prove both jobs execute on the stacked PR; a skipped workflow is not a pass.
