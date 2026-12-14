@@ -176,3 +176,28 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Compare CPU thread counts and GPU/CPU paths only through supported LiteRT-LM configuration. Enable MTP/speculative decoding only if the exact Qwen artifact supports it; preserve answer correctness and Italian-learning quality.
 - Adopt only repeatable measured optimizations. Do not lower response length or truncate context solely to make a benchmark faster. Record negative experiments and retain the safest baseline when gains are inconclusive.
 - Update V1_1_2_DEVELOPMENT_PLAN.md and V1_1_2_FINAL_AUDIT_CHECKLIST.md at each completed work-package checkpoint, including exact commits and evidence. Device acceptance remains separate from source review and CI.
+
+
+## 12. User-facing repeatable acceptance tests (1.1.2 onward)
+
+- Provide a simple in-app "体验测试" entry that can run fixed, versioned test templates without requiring the user to invent prompts or understand engineering metrics. The screen must be a real implemented workflow, not a mockup or static sample.
+- Separate automated/device-measurable checks from subjective user review. The app may report measured latency, success/failure, backend, model-load time, memory/thermal readings and playback state only when actually collected. Never show illustrative/sample values as live measurements.
+- Keep a stable prompt set with IDs and revisions. Initial AI template: T01 Chinese-to-Italian translation; T02 Italian grammar explanation; T03 error correction; T04 three-turn context follow-up; T05 local offline answer. Keep exact prompts and evaluation criteria identical across compared builds.
+- Run at least five warm repetitions per prompt class for performance comparisons; measure cold model load separately. Use the same device, model artifact, backend, network condition, prompt, output budget and comparable battery/thermal/background conditions. Report median and range, not a single lucky run.
+- For cloud providers, separately report first streamed chunk and end-to-end response. For local inference, separately report cold load, warm first chunk and total generation. Never compare unlike metrics as if equivalent.
+- Include a short user-facing quality rubric: correct meaning, grammar explanation understandable in Chinese, natural Italian examples, correction actually fixes the error, and context retained across turns. Offer simple "更好 / 差不多 / 更差" feedback with optional note; subjective feedback must remain distinct from automated pass/fail.
+- A/B comparison must display plain-language conclusion: faster / similar / slower; teaching quality better / similar / worse; stability pass / issue. Explain which test cases support the conclusion and show missing/failed cases rather than hiding them.
+- Keep regression templates versioned. If a prompt or scoring rubric changes, create a new template revision and do not compare it directly with old results without rerunning the old revision.
+- Provide one-tap quick test and a separate full test. Quick test is a smoke check, not a statistically valid performance benchmark. Full test performs the repeated runs and reports its longer expected duration before starting.
+- Preserve privacy: do not upload recordings, speaker embeddings, private learning history or full vocabulary data as part of these tests. Use fixed synthetic prompts unless the user explicitly starts a feature-specific local test.
+- A user-facing green/pass status requires the relevant checks actually ran. If a check cannot run on the device, label it "未测试/需要真机验证", not passed.
+
+## 13. Flat, crisp surface and edge treatment (user-approved refinement)
+
+- Retain the approved pale-blue canvas, white rounded cards, blue-grey typography and blue primary actions, but refine the surfaces to look crisp rather than hazy.
+- Default content cards should use a clean white fill, a thin cool-blue border (about 1dp; tokenized), and zero or near-zero elevation. Do not apply broad grey/white shadows, glow, blurred outlines or stacked tonal overlays around ordinary cards.
+- Reserve a restrained shadow/elevation only for genuinely floating elements (menus, dialogs, bottom sheets, transient overlays), and keep it neutral and subtle. Do not use shadows to separate every card.
+- Inspect and remove unintended Material tonal elevation/surface tint, default component elevation, duplicated borders and parent/child background contrast that create a white-grey halo at card edges.
+- Keep corner radii consistent and edges sharply defined; use spacing and a subtle border, not shadow, to separate adjacent surfaces.
+- Validate both light and dark themes if supported, at normal and enlarged font scale. Compare actual screenshots on the target ROG Phone 7; do not judge only from design tokens or preview mocks.
+- This is a refinement of the approved visual direction, not a change to the pale-blue brand palette. Apply to actual screens in batches while preserving all interactions.
