@@ -4631,7 +4631,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
                 cloudAiSettingsStore.recordCloudRequestFinished(
                     outputCharacters = synchronized(answer) { answer.length },
-                    succeeded = true,
+                    // HTTP/SSE completion is not sufficient: an empty model result is not a successful tutor turn.
+                    succeeded = synchronized(answer) { answer.isNotBlank() },
                     quotaLimited = false
                 )
                 refreshCloudAiUsageStatus()
