@@ -145,6 +145,20 @@ internal object TestCenterPlan {
     fun estimatedDurationMs(cases: List<TestCaseDefinition>): Long =
         cases.sumOf { it.expectedDurationMs }
 
+    /**
+     * Every existing language profile must pass read-back; one valid profile
+     * must not hide a corrupt or mismatched profile in the other language.
+     */
+    fun resolveProfileReadbackOutcome(candidateCount: Int, verifiedCount: Int): TestCenterOutcome {
+        require(candidateCount >= 0) { "candidateCount must not be negative" }
+        require(verifiedCount in 0..candidateCount) { "verifiedCount must be within candidateCount" }
+        return when {
+            candidateCount == 0 -> TestCenterOutcome.NOT_TESTED
+            verifiedCount == candidateCount -> TestCenterOutcome.PASSED
+            else -> TestCenterOutcome.FAILED
+        }
+    }
+
     fun summarize(results: List<TestCaseResult>): TestCenterSummary {
         val passed = results.count { it.outcome == TestCenterOutcome.PASSED }
         val failed = results.count { it.outcome == TestCenterOutcome.FAILED }
