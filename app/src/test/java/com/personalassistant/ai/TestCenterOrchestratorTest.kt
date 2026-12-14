@@ -69,6 +69,24 @@ class TestCenterOrchestratorTest {
     }
 
     @Test
+    fun microphoneLanguageCasesAreHeldForUserLedDeviceVerification() {
+        val cases = listOf(definition("ASR-IT-INFERENCE"), definition("ASR-ZH-INFERENCE"))
+        val collector = Collector()
+        var invoked = false
+
+        TestCenterOrchestrator(directExecutor, collector).start(
+            cases,
+            cases.associate { it.id to runner { _, _ -> invoked = true } }
+        )
+
+        assertFalse(invoked)
+        assertEquals(2, collector.results.size)
+        assertTrue(collector.results.all {
+            it.outcome == TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK
+        })
+    }
+
+    @Test
     fun missingRunnerRemainsNotTestedAndCannotBeReportedAsPass() {
         val case = definition("SPEAKER-TTS-USABILITY")
         val collector = Collector()
