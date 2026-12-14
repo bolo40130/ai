@@ -1556,7 +1556,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "学习数据加密备份 / 恢复（词汇、课程进度、阶段记录、错题、学习计划）"
             setOnClickListener { showPortableBackupMenu() }
         })
-        toolsContent.addView(TextView(this).apply { text = "设备性能诊断"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
+        toolsContent.addView(TextView(this).apply { text = "统一性能与测试中心"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
             text = "设备性能诊断"
             setOnClickListener { showDevicePerformanceDiagnostics() }
@@ -11796,7 +11796,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val latestByCase = TestCenterPlan.individualModuleCases(module).mapNotNull { definition ->
             allResults.lastOrNull { it.caseId == definition.id }?.let { definition.id to it }
         }.toMap()
-        val moduleResults = latestByCase.values.toList()
+        val moduleResults = TestCenterPlan.individualModuleCases(module).map { definition ->
+            latestByCase[definition.id] ?: TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED
+            )
+        }
         val summary = TestCenterPlan.summarize(moduleResults)
         fun outcomeLabel(outcome: TestCenterOutcome) = when (outcome) {
             TestCenterOutcome.PASSED -> "通过"
@@ -12083,7 +12090,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER_VERTICAL
         }
         val testButton = Button(this).apply {
-            text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
+            text = if (modelPerformanceTestInProgress) "正在检查…" else "开始模型共存检查"
             isEnabled = !modelPerformanceTestInProgress
             AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
         }
