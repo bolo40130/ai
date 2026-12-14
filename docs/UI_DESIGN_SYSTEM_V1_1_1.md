@@ -138,3 +138,16 @@ The following MainActivity screen families were inspected at source level agains
 - MainActivity contains no remaining hard-coded hexadecimal color literals or legacy green brand color references in the inspected source.
 
 This is a source review only. It does not certify screenshots, dynamic-state rendering, TalkBack behavior, or real-device touch/keyboard behavior. The required visual acceptance set in Section 7 remains open for emulator/ROG Phone 7 verification. OCR result presentation, voice/model runtime states and AI provider settings still require focused cross-state screenshot and interaction review.
+
+
+## 9. User-approved refinement — crisp, low-shadow surfaces (2026-12-14)
+
+The user approved the pale-blue/white rounded-card visual concept and clarified that the current app's card edges look hazy because of white-grey shadowing. Refine the same design language as follows:
+
+- Ordinary content cards: white surface, thin cool-blue 1dp border, 0dp elevation by default. Use spacing and border definition instead of ambient shadow.
+- Avoid broad grey/white shadows, glow, blur, halo, stacked borders and tonal surface overlays that make edges look washed out.
+- Floating menus, dialogs and bottom sheets may use restrained elevation because they need to separate from underlying content; keep it subtle and localized.
+- Inspect Material3 tonalElevation/surfaceTintColor and component defaults as likely sources of the pale halo; set explicit values where needed rather than layering compensating colors.
+- Keep existing pale-blue canvas (#F4F8FC), white surfaces (#FFFFFF), cool-blue border (#DFE9F3), blue-grey text and blue action palette. Do not revert to green or use dark heavy outlines.
+- Prefer crisp typography and icon strokes, consistent corner radii and clean 1dp boundaries. Do not make the interface look hard-edged; the intended result remains soft in shape but precise at the edges.
+- Apply to actual screens, not just tokens. Review chat, learning home, vocabulary, OCR, voice/model management and settings screenshots side-by-side, including pressed/selected/disabled states and real interaction.
