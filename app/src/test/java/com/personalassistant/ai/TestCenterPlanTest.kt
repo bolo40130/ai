@@ -149,4 +149,14 @@ class TestCenterPlanTest {
         assertTrue(TestCenterResultLedger.decode(unknownSchema).isEmpty())
     }
 
+    @Test
+    fun asrRuntimeLoadCaseIsSeparateFromLanguageAccuracyCases() {
+        val asrCases = TestCenterPlan.individualModuleCases(TestCenterModule.ASR)
+        assertTrue(asrCases.any { it.id == "ASR-MODEL-LOAD" })
+        assertTrue(asrCases.any { it.id == "ASR-IT-INFERENCE" })
+        assertTrue(asrCases.any { it.id == "ASR-ZH-INFERENCE" })
+        assertTrue(asrCases.first { it.id == "ASR-MODEL-LOAD" }.title.contains("加载"))
+        assertEquals(4, asrCases.size)
+    }
+
 }
