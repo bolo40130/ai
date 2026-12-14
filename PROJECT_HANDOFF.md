@@ -1,16 +1,16 @@
 # AI Italian App — Current Project Handoff
 
-**Verified date:** 2026-12-14 (Europe/Rome)
+**Verified date:** 2026-12-15 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Latest UI source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
+**Latest UI source checkpoint:** `758ed835b3a673336c390ce54b224379aafad452`
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
-**Latest functional-track source batch:** `afd8abb0373732e9292903fbf56311f7bcaa8fef`, `4cef7812be0baed3434d9920ccc749618ca93203`, `1af1ccaf1c48f54bb153dbf83c53108514ead1d0`
-**Latest dual-track documentation checkpoint:** `1c1acb9ea9c20b65bf5a291265f391c88642dbb0`
+**Latest functional-track source batch:** `d6ceea2a9951fe51831dae7f2db7bea947084250`, `c3e6adc10bcec5b0aebb8bf557c17bf6aa3de5bc`, `45d72b8d5487a1dbc03469ace78557ecb8f140dc` (speaker TTS usability outcome policy, focused test source and MainActivity runner)
+**Latest version-plan checkpoint:** `9826246a8329f6726687fc2aa96d00b62793e31f` (chat tutor UI source batch recorded; this handoff refresh follows)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
-> Treat this as a navigation snapshot, not live proof. On resume, verify the live branch tip, PR head/base, workflow runs and combined checks before editing. The source checkpoint above is the latest app-source fix recorded in this handoff.
+> Treat this as a navigation snapshot, not live proof. On resume, verify the live branch tip, PR head/base, workflow runs and combined checks before editing. The UI source checkpoint above is the latest chat-screen source batch. The live branch tip may be a later documentation-only commit; always verify it before editing.
 
 ## Controlling product goal and scope
 - Required delivery: complete, integrated, installable ARM64 native-voice APK for ROG Phone 7 acceptance. Every included control must perform real behavior; UI-only/demo/mock output is not acceptable.
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; conversation source checkpoint `f8d86a90325fe4897a9ad573829a9ea032b80b2f`; documentation closeout commits `2de262e6cbd03098826d46c8875fa87da7051cd5` and `dc41ca193782a0f5c7585fc7a8985cbc6e716277`. Base remains `feat/v1.1.1-gemini-groq-router`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current source head `758ed835b3a673336c390ce54b224379aafad452`, followed by version-plan documentation commit `9826246a8329f6726687fc2aa96d00b62793e31f` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -71,10 +71,25 @@
 - Source commits in this bounded pass: `00080192354a60953668166f2b85c663c6fd51e5` (history matching), `2389b19b4ce2dac5a3e8a9655437abadb162816e` and `3fd367cebc59116b5222972266fab82b9d20c4e9` (focused policy tests), `f8d86a90325fe4897a9ad573829a9ea032b80b2f` (incomplete-reply UI label). Earlier turn-context fixes remain in the same PR.
 - This is source review and implementation, not acceptance: JUnit, Android compilation, streaming race tests, cloud/local live calls, emulator, APK and ROG Phone 7 checks remain unperformed. The next bounded UI module is the chat/AI-teaching screen family; inspect and preserve these callbacks before visual refinement.
 
+
+## Latest chat / AI tutor UI source batch — 2026-12-15
+
+- Inspected the actual chat screen and preserved the existing MainActivity callbacks/state paths for message creation, encrypted conversation restoration, provider routing, local fallback, streaming, image attachment/OCR, voice conversation, stop/cancel, retry retention, copy and TTS playback.
+- Source commits: `51990f3eea4bbf0f48898e1df1a0dec6f8c0e8d0` and `758ed835b3a673336c390ce54b224379aafad452`.
+- Added a compact tutor identity/header, a grouped runtime-status surface, sender labels outside message bubbles, a more distinct assistant surface in Light/Dark themes, and visible “正在生成回复…” text while the first streamed chunk is pending.
+- Source-only. No Android compile, JVM/instrumentation tests, screenshot review, emulator run, APK build or ROG Phone 7 acceptance has been performed. Chat screen-family visual acceptance remains open.
+- Next bounded UI task: inspect/validate Light and Dark rendering with keyboard open/closed; verify message alignment, scrolling, composer and attachment/microphone/send/stop controls, image retry, streaming, provider-switch/error/cancel states and TalkBack labels. Preserve real behavior and make focused corrections only.
+
+## Latest functional-track follow-up — speaker TTS usability
+
+- Added a separate speaker TTS eligibility outcome policy, focused unit-test source and a MainActivity runner so speaker usability is not conflated with silent native PCM generation.
+- Commits: `d6ceea2a9951fe51831dae7f2db7bea947084250`, `c3e6adc10bcec5b0aebb8bf557c17bf6aa3de5bc`, `45d72b8d5487a1dbc03469ace78557ecb8f140dc`.
+- Source/test source only. The test has not been executed; no Android compile, audio playback or device listening acceptance is claimed.
+
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- At documentation closeout, PR #139 was still Draft/open. The then-current head `dc41ca193782a0f5c7585fc7a8985cbc6e716277` returned no workflow runs and an empty combined status; the subsequent handoff-only commit is also not built or tested. No compile/test evidence exists for the latest source.
+- At source checkpoint `758ed835b3a673336c390ce54b224379aafad452`, PR #139 was Draft/open and there were no pull-request workflow runs or combined status checks. Documentation-only commits followed; they do not alter app inputs. No compile/test evidence exists for the latest application source.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
