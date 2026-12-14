@@ -574,3 +574,9 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Commits: `3aef93b1e8ecfe9baac3a9c2fc2a322d78d88ef7` (policy), `084012a0f29b26b3a8dc72392c506e1cb9221202` (tests), `fbf9e3f6151346d46b356bc82881b43458ab8178` (application wiring).
 - Evidence level: source + test source only. The repository JUnit suite, Android compile, CI, APK and ROG Phone 7 behavior have not been run for this checkpoint. Keep Stage 1 exit gate open.
 - Goal-direction review: this is a correctness fix inside frozen WP-C/WP-D; no new feature, provider, model, curriculum or 1.1.3 scope was introduced.
+
+## Cross-session continuity
+
+- Mandatory startup, recovery and handoff rules: `PROJECT_CONTINUITY_PROTOCOL.md`.
+- Current verified project snapshot: `PROJECT_HANDOFF.md`.
+- The handoff is a navigation aid; live repository/PR/CI evidence takes precedence. Reconcile it before every resumed batch.
