@@ -155,6 +155,9 @@ class TestCenterPlanTest {
         assertTrue(asrCases.any { it.id == "ASR-MODEL-LOAD" })
         assertTrue(asrCases.any { it.id == "ASR-IT-INFERENCE" })
         assertTrue(asrCases.any { it.id == "ASR-ZH-INFERENCE" })
+        assertTrue(asrCases.first { it.id == "ASR-IT-INFERENCE" }.physicalDeviceOnly)
+        assertTrue(asrCases.first { it.id == "ASR-ZH-INFERENCE" }.physicalDeviceOnly)
+        assertFalse(asrCases.first { it.id == "ASR-MODEL-LOAD" }.physicalDeviceOnly)
         assertTrue(asrCases.first { it.id == "ASR-MODEL-LOAD" }.title.contains("加载"))
         assertEquals(4, asrCases.size)
     }
