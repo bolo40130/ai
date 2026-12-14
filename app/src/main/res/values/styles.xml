@@ -22,4 +22,24 @@
         <item name="android:textColorSecondary">#718397</item>
         <item name="android:windowBackground">#FFFFFF</item>
     </style>
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#79B4F1</item>
+        <item name="android:colorControlActivated">#79B4F1</item>
+        <item name="android:colorControlHighlight">#2679B4F1</item>
+        <item name="android:windowBackground">#0D1117</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0D1117</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:navigationBarColor">#151B23</item>
+        <item name="android:alertDialogTheme">@style/AppAlertDialogThemeDark</item>
+    </style>
+
+    <style name="AppAlertDialogThemeDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#79B4F1</item>
+        <item name="android:colorControlActivated">#79B4F1</item>
+        <item name="android:colorControlHighlight">#2679B4F1</item>
+        <item name="android:textColorPrimary">#F2F5F8</item>
+        <item name="android:textColorSecondary">#A6B4C3</item>
+        <item name="android:windowBackground">#151B23</item>
+    </style>
 </resources>
