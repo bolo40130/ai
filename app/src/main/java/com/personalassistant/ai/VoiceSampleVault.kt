@@ -175,10 +175,12 @@ class VoiceSampleVault(
         return "com.personalassistant.ai:voice:v1:$profile:$kind".toByteArray(Charsets.UTF_8)
     }
 
-    fun hasExistingKey(): Boolean = runCatching {
+    fun hasExistingKey(): Boolean = try {
         getExistingKey()
         true
-    }.getOrDefault(false)
+    } catch (_: Exception) {
+        false
+    }
 
     private fun getExistingKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
