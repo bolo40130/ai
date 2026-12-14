@@ -9394,9 +9394,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         voicePrepareInProgress = true
         val startedAt = SystemClock.elapsedRealtime()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
         val progressPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24.dp(), 8.dp(), 24.dp(), 16.dp())
+            setPadding(dp(24), dp(8), dp(24), dp(16))
         }
         val progressStage = TextView(this).apply {
             text = "正在检查设备模型状态…"
@@ -9413,8 +9415,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         progressPanel.addView(progressStage)
         progressPanel.addView(progressBar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 8.dp()
-        ).apply { topMargin = 16.dp(); bottomMargin = 12.dp() })
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(8)
+        ).apply { topMargin = dp(16); bottomMargin = dp(12) })
         progressPanel.addView(progressElapsed)
 
         val progressDialog = AlertDialog.Builder(this)
