@@ -371,6 +371,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterLocalModelCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var activeTestCenterOrchestrator: TestCenterOrchestrator? = null
     @Volatile private var testCenterCloudCancellation: CloudTutorProviderClient.RequestHandle? = null
     @Volatile private var testCenterCloudLease: AppWorkGate.Lease? = null
     private val modelActivationProbeInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -12272,6 +12273,150 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun runTestCenterFullSystemSuite() {
+        if (activeTestCenterOrchestrator?.isRunning() == true) {
+            AlertDialog.Builder(this)
+                .setTitle("统一测试正在运行")
+                .setMessage("请等待当前测试流程结束，或使用运行窗口中的取消按钮。")
+                .setPositiveButton("关闭", null)
+                .show()
+            return
+        }
+        val definitions = TestCenterPlan.fullSystemCases
+        val progress = TextView(this).apply {
+            text = "正在准备测试流程…"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(8))
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = definitions.size
+            progress = 0
+        }
+        val details = TextView(this).apply {
+            text = "固定用例：${definitions.size} 项。云端 AI 用例需要单独授权；麦克风和听感项目需要现场操作。"
+            textSize = 12f
+            setPadding(0, dp(10), 0, 0)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+            addView(progress)
+            addView(progressBar)
+            addView(details)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("统一全系统测试")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("关闭", null)
+            .create()
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                runStoragePersistenceCheck(completion)
+            }
+        }
+        val orchestrator = TestCenterOrchestrator(
+            java.util.concurrent.Executor { command -> mainHandler.post(command) },
+            object : TestCenterOrchestrator.Listener {
+                override fun onProgress(
+                    index: Int,
+                    total: Int,
+                    definition: TestCaseDefinition
+                ) {
+                    if (activityDestroyed || !dialog.isShowing) return
+                    progress.text = "正在执行 $index/$total：${definition.title}"
+                    progressBar.progress = index - 1
+                }
+
+                override fun onCaseResult(
+                    index: Int,
+                    total: Int,
+                    result: TestCaseResult
+                ) {
+                    val updated = TestCenterResultLedger.append(
+                        modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                        listOf(result)
+                    )
+                    val saved = runCatching {
+                        modelPerformancePrefs.edit()
+                            .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                            .commit()
+                    }.getOrDefault(false)
+                    if (saved) {
+                        appendSharedTestHistory(
+                            "统一测试 · ${result.caseId}",
+                            when (result.outcome) {
+                                TestCenterOutcome.PASSED -> "通过"
+                                TestCenterOutcome.FAILED -> "失败"
+                                TestCenterOutcome.NOT_TESTED -> "未测试"
+                                TestCenterOutcome.SKIPPED -> "已跳过"
+                                TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "待真机检查"
+                                TestCenterOutcome.CANCELLED -> "已取消"
+                            },
+                            result.reason ?: "无详细信息"
+                        )
+                    }
+                    if (!activityDestroyed && dialog.isShowing) {
+                        details.text = "已完成 $index/$total 项 · 本项：${result.caseId} · ${result.outcome}" +
+                            if (saved) "" else "\n警告：本项证据未能写入本机历史。"
+                        progressBar.progress = index
+                    }
+                }
+
+                override fun onComplete(results: List<TestCaseResult>) {
+                    activeTestCenterOrchestrator = null
+                    if (activityDestroyed || isFinishing || isDestroyed || !dialog.isShowing) return
+                    val summary = TestCenterPlan.summarize(results)
+                    progress.text = when (summary.outcome) {
+                        TestCenterOutcome.PASSED -> "统一测试流程完成：全部通过。"
+                        TestCenterOutcome.FAILED -> "统一测试流程完成：存在失败项目。"
+                        TestCenterOutcome.CANCELLED -> "统一测试流程已取消。"
+                        TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "流程完成：仍有项目需要真机检查。"
+                        else -> "流程完成：仍有项目未测试。"
+                    }
+                    details.text = "通过 ${summary.passed} · 失败 ${summary.failed} · 未测试 ${summary.notTested} · 待真机 ${summary.needsPhysicalDevice} · 取消 ${summary.cancelled} / 共 ${summary.total} 项。" +
+                        "\n只有全部项目通过且证据齐全，才会形成完整通过结论。"
+                    progressBar.progress = progressBar.max
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                        text = "关闭"
+                        isEnabled = true
+                        setOnClickListener { dialog.dismiss() }
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                }
+            }
+        )
+        activeTestCenterOrchestrator = orchestrator
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (orchestrator.isRunning()) {
+                    orchestrator.cancel()
+                    progress.text = "正在取消测试并整理剩余项目…"
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                } else {
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            if (orchestrator.isRunning()) orchestrator.cancel()
+        }
+        dialog.show()
+        val started = orchestrator.start(
+            definitions,
+            mapOf("STORAGE-PERSISTENCE" to runner)
+        )
+        if (!started) {
+            activeTestCenterOrchestrator = null
+            progress.text = "无法启动测试流程。"
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+        }
+    }
+
     private fun showTestCenterModuleDetails(module: TestCenterModule) {
         val allResults = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
@@ -12406,8 +12551,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.show()
     }
 
-    private fun runStoragePersistenceCheck() {
+    private fun runStoragePersistenceCheck(
+        onComplete: ((TestCaseResult) -> Unit)? = null
+    ) {
         val startedAt = System.currentTimeMillis()
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "STORAGE-PERSISTENCE"
+        }
         try {
             verifyExecutor.execute {
                 val preferences = getSharedPreferences("test_center_probe_v1", MODE_PRIVATE)
@@ -12422,9 +12572,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }.getOrDefault(false)
                 val passed = writeOk && readBack == token && cleanupOk && !preferences.contains(key)
                 val completedAt = System.currentTimeMillis()
-                val definition = TestCenterPlan.fullSystemCases.first {
-                    it.id == "STORAGE-PERSISTENCE"
-                }
                 val result = TestCaseResult(
                     caseId = definition.id,
                     revision = definition.revision,
@@ -12449,6 +12596,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     deviceModel = android.os.Build.MODEL,
                     androidVersion = android.os.Build.VERSION.RELEASE
                 )
+                if (onComplete != null) {
+                    mainHandler.post {
+                        if (!activityDestroyed && !isFinishing && !isDestroyed) onComplete(result)
+                    }
+                    return@execute
+                }
                 val existing = modelPerformancePrefs.getString(
                     TestCenterResultLedger.PREFERENCES_KEY, "[]"
                 )
@@ -12482,13 +12635,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
-            AlertDialog.Builder(this)
-                .setTitle("无法启动存储检查")
-                .setMessage("测试任务队列当前不可用，请稍后重试。")
-                .setPositiveButton("关闭", null)
-                .show()
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.FAILED,
+                reason = "测试任务队列当前不可用，无法启动存储检查。",
+                error = error.message ?: error.javaClass.simpleName,
+                evidence = TestCenterEvidence.NONE,
+                startedAtEpochMs = startedAt,
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE
+            )
+            if (onComplete != null) {
+                onComplete(result)
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("无法启动存储检查")
+                    .setMessage(result.reason)
+                    .setPositiveButton("关闭", null)
+                    .show()
+            }
         }
     }
+
 
     /**
      * Read-only verification of the currently saved Chinese/Italian voice profiles.
@@ -14362,6 +14532,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         addGap(root, 8)
         val moduleCard = card()
+        val fullSystemButton = Button(this).apply {
+            text = "运行统一测试流程"
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
+            setOnClickListener { runTestCenterFullSystemSuite() }
+        }
+        moduleCard.addView(fullSystemButton)
+        moduleCard.addView(label(
+            "串行检查全部冻结用例；当前只自动执行已接入的项目，其余项目会标记为未测试或待真机检查。",
+            12f
+        ))
         TestCenterModule.values().toList().chunked(2).forEach { modules ->
             val moduleRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -15490,6 +15670,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
         AppStorageCoordinator.removeConversationListener(conversationListener)
         activityDestroyed = true
+        activeTestCenterOrchestrator?.cancel()
+        activeTestCenterOrchestrator = null
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
         cancelTestCenterLocalModelProbe()
