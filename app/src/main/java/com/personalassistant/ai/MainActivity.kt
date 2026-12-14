@@ -13877,11 +13877,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 lease.close()
-                val outcome = when {
-                    verifiedLanguages.isNotEmpty() -> TestCenterOutcome.PASSED
-                    candidates.isEmpty() -> TestCenterOutcome.NOT_TESTED
-                    else -> TestCenterOutcome.FAILED
-                }
+                val outcome = TestCenterPlan.resolveProfileReadbackOutcome(
+                    candidateCount = candidates.size,
+                    verifiedCount = verifiedLanguages.size
+                )
                 val result = TestCaseResult(
                     caseId = definition.id,
                     revision = definition.revision,
@@ -13889,10 +13888,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     outcome = outcome,
                     startedAtEpochMs = startedAt,
                     durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
-                    reason = if (verifiedLanguages.isNotEmpty()) {
-                        "声音档案加密数据已真实解密，特征向量维度与数值检查通过：${verifiedLanguages.joinToString()}。未保存或输出特征内容。"
-                    } else {
-                        failures.joinToString("；")
+                    reason = when (outcome) {
+                        TestCenterOutcome.PASSED ->
+                            "所有现存声音档案均已真实解密，特征维度与数值检查通过：${verifiedLanguages.joinToString()}。未保存或输出特征内容。"
+                        TestCenterOutcome.NOT_TESTED ->
+                            "没有可供回读的中文或意大利语声音档案；本项未测试。"
+                        else ->
+                            "声音档案回读未全部通过。已验证：${verifiedLanguages.joinToString()}；失败：${failures.joinToString("；")}"
                     },
                     error = failures.takeIf { it.isNotEmpty() }?.joinToString("；"),
                     evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
