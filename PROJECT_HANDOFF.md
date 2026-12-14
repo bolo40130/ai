@@ -131,3 +131,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Build: no verified build for the current candidate.
 - APK: no final verified ARM64 APK.
 - Device acceptance: not completed.
+
+## Latest Stage 1 source batch — independent module test-suite execution — 2026-12-15
+
+- Added a shared `runTestCenterSuite(cases, title)` path. The full-system button still runs the complete frozen registry; each module detail page now launches its own `TestCenterPlan.individualModuleCases(module)` subset through the same serial orchestrator.
+- Module suites reuse existing real runners, cancellation, per-case evidence persistence and shared history. Cloud AI cases still require their separate consent path; physical-device-only cases remain Needs physical-device check; unconnected runners remain Not tested.
+- Source commits: `54a1cbcfbfa98da904b3b8f106c93c819a4763ad`, `126dc5a262aa099ec08c7c1c665b2d181b3cf69b`.
+- Static source verification: latest MainActivity blob `2694246de8d6d383ff4f903534b28f3bafd81b1c`; branch and PR #139 head `126dc5a262aa099ec08c7c1c665b2d181b3cf69b`. Full-system and module-suite entry points are present; no old method references remain.
+- Not verified: compile, JUnit, UI screenshots, emulator, CI, APK, device. This is not a claim that every module runner is implemented or that the Test Center is accepted.
+- Continue Stage 1/WP-D gaps and the existing chat UI acceptance gate. Do not merge PR #139 or bypass PR #138.
