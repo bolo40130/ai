@@ -10,6 +10,7 @@ class VoiceProfileGenerationPolicyTest {
         assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(true, false))
         assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(false, true))
         assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(true, true))
+        assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(false, false, true))
     }
 
     @Test
