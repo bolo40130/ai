@@ -26,8 +26,6 @@ class VoiceSampleVault(
     private val alias: String = DEFAULT_KEY_ALIAS,
     private val keyGuardDirectory: File = File(context.applicationContext.filesDir, "voice")
 ) {
-    private val appContext = context.applicationContext
-
     fun encryptFile(source: File, target: File, profile: String, kind: String) {
         require(source.isFile && source.length() in 1L..MAX_VOICE_ASSET_BYTES) {
             "声音文件为空或超过 100 MB，无法加密。"
