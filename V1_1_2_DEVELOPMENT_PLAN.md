@@ -224,3 +224,10 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 ### Direction review
 - This remains within 1.1.2 speaker-profile integrity and response measurement; no new user-facing feature scope was added.
 - No APK/device speed improvement is claimed until identical prompts are measured on the ROG Phone 7.
+
+
+### Restore-recovery ordering correction
+- Follow-up review found that source/slot reconciliation was initially placed in the early startup temp-cleanup hook, which runs before the asynchronous portable-restore rollback journal is recovered.
+- Moved all permanent voice-profile reconciliation to the restore listener. It now runs only after interrupted restore recovery has completed successfully and while no backup restore is active. The early startup hook is limited to known transient/cache cleanup.
+- Commit: `15dff4e3105657c4a9882a8e1fb608b3524db7fa`.
+- This preserves rollback-owned voice files and preference snapshots until the restore transaction has either recovered or explicitly failed closed.
