@@ -17,5 +17,5 @@ internal object CloudProviderFailoverPolicy {
             (failure.quotaLimited ||
                 failure.httpStatus == 408 ||
                 failure.httpStatus == 425 ||
-                failure.httpStatus in 500..599)
+                failure.httpStatus?.let { it in 500..599 } == true)
 }
