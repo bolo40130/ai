@@ -540,3 +540,16 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - The three MODEL-ACTIVATION checks are now triggered only after the LocalModelEngine reports a newly completed successful load. The path checks the verified artifact identity, records runtime initialization, then attempts one minimal local inference. If the app is backgrounded, the model is no longer resident, or the work gate is unavailable, inference remains Not tested. The activation path is not called on ordinary startup and does not launch the full benchmark suite.
 - Latest source checkpoint: `65ae504061a67997149c49c924a199f3e9647725`. No workflow run or combined commit status is associated with this SHA. Android build, emulator execution and ROG Phone 7 evidence remain unavailable.
 - Stage 1 remains open: the shared full-system orchestrator, complete cross-module execution sequencing and latest-source Android validation are not yet complete. Keep all Stage 1 acceptance checkboxes open.
+
+
+## Stage 1 source checkpoint — serial test-center orchestration core (2026-12-14)
+
+- Added `TestCenterOrchestrator` as a side-effect-free serial coordinator over the frozen `TestCenterPlan` definitions. It accepts explicit per-case runner adapters and emits progress, per-case results and one terminal result snapshot.
+- Runner results are normalized to the registered case identity and passed through `TestCenterPlan.resolveOutcome`; a passing result without evidence is downgraded to Not tested.
+- Missing runner adapters remain Not tested. AI-T01–T04 remain Not tested in this generic suite until the user separately selects a provider and confirms the existing cloud test flow. No cloud requests are issued by the coordinator.
+- Physical-device-only cases are held as Needs physical-device check; the coordinator does not automatically request microphone access or trigger listening tests.
+- Cancellation invokes the active runner's cancellation hook and marks the active/remaining cases Cancelled. Duplicate completion callbacks are ignored.
+- Added focused JVM test source for serial ordering, result identity, cloud consent gating, physical-device gating, missing runners, evidence enforcement, cancellation and duplicate callbacks.
+- The coordinator core has been syntax-compiled locally with Kotlin against minimal type stubs. The repository JUnit suite, Android app build, CI, emulator and physical-device tests have not been run for this checkpoint.
+- This is not yet a user-facing one-tap suite: MainActivity adapters, persisted progress UI and wiring to the existing independent runners remain outstanding. Keep Stage 1 acceptance unchecked.
+- Source checkpoint before documentation update: `7d086273195fce59519cc21473d0b0736be012f6`.
