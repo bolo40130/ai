@@ -134,3 +134,6 @@
 - [ ] Import replacement sets invalidation only (not delete-pending) and preserves the newly active source.
 - [ ] Portable restore rollback preserves/restores the delete-pending Boolean.
 - [ ] Corrupt or path-traversal imported filename values are rejected and never used as file paths.
+
+- [ ] Orphan cleanup preserves only a filename that passes the imported-source allowlist; invalid preference paths are never used as active paths.
+- [ ] Missing/invalid imported-source metadata is shown as a repair/re-import state, not as a valid empty profile.
