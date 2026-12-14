@@ -9815,6 +9815,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .putString("prepared_slot_$language", nextSlot)
                             .putString("prepared_generation_$language", newGeneration)
                             .remove("embedding_generation_$language")
+                            .putBoolean("speaker_pcm_validation_pending_$language", false)
+                            .remove("speaker_pcm_validation_status_$language")
                             .putLong("prepared_duration_ms_$language", result.outputDurationMs)
                             .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
                             .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
@@ -10428,8 +10430,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val keyLabel = if (!keyAvailable && hasEncryptedAssets) {
                 "；声音档案加密密钥不可用，无法解密已保存音频"
             } else ""
+            val pcmValidation = voicePrefs.getString("speaker_pcm_validation_status_$language", null)
+                ?.takeIf { it.isNotBlank() }?.let { "；TTS 检查：$it" }.orEmpty()
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
-            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel$keyLabel。"
+            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel$keyLabel$pcmValidation。"
         } else if (language == "it" && isValidVoiceSample()) {
             voiceStatus.text = "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
         } else {
