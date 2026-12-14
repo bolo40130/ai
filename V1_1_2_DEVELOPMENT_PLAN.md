@@ -649,3 +649,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Source commits: `8b0f28fa4bbce02ddd764f12652c2067f5502399`, `59d8be767b6501751804905f55d9a5fec6848402`, `ce4ca4c809a124409822730fe666045c9ee9d387`.
 - Static source/diff review confirms the ownership guards and existing OCR/send/provider consent path remain connected. No Android compile, JUnit execution, rendered screenshot review, emulator run, APK build or ROG Phone 7 acceptance has been performed. The chat module remains **source implemented / runtime and visual acceptance open**.
 - Next acceptance gate: build the exact branch head; exercise image-only send, add/replace/remove while OCR and transform are pending, rotate/crop then send, failed Gemini authorization with retained image, retry, and attempted attachment mutation during an active image request. Also review chat Light/Dark and keyboard open/closed screenshots. Do not start global integration or claim the chat module accepted until this evidence exists.
+
+
+## Stage 1 follow-up — independent module test-suite execution — 2026-12-15
+
+- Frozen requirement: WP-D requires individual module suites to be selectable and launched from the same Test Center, with per-case evidence and truthful outcomes.
+- Source commits: `54a1cbcfbfa98da904b3b8f106c93c819a4763ad` (reuse the shared serial suite runner for an arbitrary case subset; route each module's registered cases through it) and `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` (label module-specific progress, completion and history with the selected suite title).
+- The full-system entry still uses the default complete case list. A module details page now launches `TestCenterPlan.individualModuleCases(module)` through the same orchestrator, cancellation path, evidence ledger and shared history. Cloud cases remain consent-gated; physical-device-only cases remain explicitly held; missing runner adapters remain Not tested.
+- Static source verification at branch head `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` confirmed the full-system entry, selected-module case subset, shared runner and dynamic module labels are wired; no stale full-system method reference remains.
+- Evidence boundary: source-only. No Kotlin/Android compilation, JUnit execution, screenshot review, emulator run, CI build, APK or ROG Phone 7 acceptance is claimed. This closes the missing module-suite launch wiring at source level only; runner coverage and runtime behavior remain subject to the integration gate.
+- Next: continue Stage 1 functional gaps and the chat screen-family acceptance work within WP-A–WP-G. Preserve the PR #138 dependency; do not start an intermediate APK build or claim global Test Center completion.
