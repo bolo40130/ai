@@ -368,6 +368,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var testCenterTtsCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterLocalModelCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
     @Volatile private var voiceProfilePcmProbeGenerationId: Long? = null
     private var memorySendInProgress = false
@@ -9933,6 +9934,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         testCenterOcrCancellation?.set(true)
     }
 
+    private fun cancelTestCenterLocalModelProbe() {
+        testCenterLocalModelCancellation?.set(true)
+        if (::localEngine.isInitialized && localEngine.isGenerating) {
+            runCatching { localEngine.cancelGeneration() }
+        }
+    }
+
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
         require(hasUsableVoiceEmbedding("it")) {
@@ -11876,6 +11884,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dialogBuilder.setNeutralButton("运行原生 TTS PCM 检查", null)
             TestCenterModule.OCR ->
                 dialogBuilder.setNeutralButton("运行本地 OCR 图像检查", null)
+            TestCenterModule.LOCAL_MODEL ->
+                dialogBuilder.setNeutralButton("运行本地模型推理检查", null)
             else -> Unit
         }
         val dialog = dialogBuilder.create()
@@ -11900,6 +11910,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
                         runTestCenterOcrCheck()
+                    }
+                TestCenterModule.LOCAL_MODEL ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runTestCenterLocalModelInferenceCheck()
                     }
                 else -> Unit
             }
@@ -12726,6 +12741,229 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = "关闭"
                 setOnClickListener { dialog.dismiss() }
             }
+        }
+    }
+
+    /**
+     * Runs a fixed, local-only Italian teaching prompt through the actual Qwen engine.
+     * The model must already be loaded and verified; this smoke test never downloads
+     * weights or sends the prompt to a cloud provider.
+     */
+    private fun runTestCenterLocalModelInferenceCheck() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "LOCAL-MODEL-INFERENCE"
+        }
+        fun recordNotTested(reason: String) {
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = reason,
+                evidence = TestCenterEvidence.NONE,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = MODEL_FILE_NAME,
+                backend = if (::localEngine.isInitialized) localEngine.backendName else null
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) appendSharedTestHistory("本地 Qwen 推理检查", "未测试", reason)
+            AlertDialog.Builder(this)
+                .setTitle("本地 Qwen 推理检查")
+                .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
+        if (!::localEngine.isInitialized || !localEngine.isReady) {
+            recordNotTested("本地 Qwen 尚未加载。请先在 AI 与模型页面加载本地模型，再运行推理检查。")
+            return
+        }
+        if (!modelFile.isFile || !modelIntegrityCache.isVerified()) {
+            recordNotTested("本地模型文件或 SHA-256 身份验证标记不可用。请先重新校验模型文件。")
+            return
+        }
+        if (activityDestroyed || !asrActivityForeground ||
+            localEngine.isGenerating || nativeTtsBusy || nativeTtsLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive() ||
+            voiceImportInProgress || voicePrepareInProgress || backupBusy ||
+            AppStorageCoordinator.backupRecoveryFailed
+        ) {
+            recordNotTested("应用状态或其他设备任务不适合启动本地推理；未打断现有任务。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if (lease == null) {
+            recordNotTested("设备资源正被其他任务使用，未启动本地推理。")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val startedElapsed = android.os.SystemClock.elapsedRealtime()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val generationDone = java.util.concurrent.atomic.AtomicBoolean(false)
+        val output = StringBuilder()
+        val metricsRef = java.util.concurrent.atomic.AtomicReference<ModelPerformanceMetrics?>(null)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("本地 Qwen 推理检查")
+            .setMessage("正在通过本机 Qwen3-0.6B 执行固定意大利语教学提示词。不会调用 Gemini、Groq 或其他云端服务。")
+            .setNegativeButton("取消", null)
+            .create()
+        testCenterLocalModelCancellation = cancelled
+
+        fun finish(outcome: TestCenterOutcome, reason: String, metrics: ModelPerformanceMetrics? = null) {
+            if (!completed.compareAndSet(false, true)) return
+            if (testCenterLocalModelCancellation === cancelled) testCenterLocalModelCancellation = null
+            val completedAt = System.currentTimeMillis()
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = outcome,
+                startedAtEpochMs = startedAt,
+                durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                reason = reason,
+                evidence = when (outcome) {
+                    TestCenterOutcome.PASSED, TestCenterOutcome.FAILED ->
+                        TestCenterEvidence.AUTOMATED
+                    else -> TestCenterEvidence.NONE
+                },
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = MODEL_FILE_NAME,
+                backend = metrics?.backendName ?: localEngine.backendName
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) {
+                appendSharedTestHistory(
+                    "本地 Qwen 推理检查",
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "通过"
+                        TestCenterOutcome.FAILED -> "失败"
+                        else -> "已取消"
+                    },
+                    reason
+                )
+            }
+            lease.close()
+            mainHandler.post {
+                if (activityDestroyed || isFinishing || isDestroyed) return@post
+                dialog.setMessage(
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "检查通过。"
+                        TestCenterOutcome.FAILED -> "检查失败。"
+                        else -> "检查已取消。"
+                    } + "\n" + reason +
+                        if (saved) "\n用例证据已保存到统一测试历史。"
+                        else "\n证据保存失败，本次结果未写入测试历史。"
+                )
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                    text = "关闭"
+                    isEnabled = true
+                    setOnClickListener { dialog.dismiss() }
+                }
+            }
+        }
+
+        fun finishIfGenerationDone(metricsFallback: Boolean = false) {
+            if (!generationDone.get() || completed.get()) return
+            val metrics = metricsRef.get()
+            if (metrics == null && !metricsFallback) return
+            val responseLength = synchronized(output) { output.length }
+            val outcome = when {
+                cancelled.get() || activityDestroyed || !asrActivityForeground ->
+                    TestCenterOutcome.CANCELLED
+                responseLength > 0 -> TestCenterOutcome.PASSED
+                else -> TestCenterOutcome.FAILED
+            }
+            val reason = buildString {
+                when (outcome) {
+                    TestCenterOutcome.PASSED -> append("固定本地提示词返回非空文本（").append(responseLength).append(" 字符）。")
+                    TestCenterOutcome.FAILED -> append("本地推理结束但没有返回可用文本。")
+                    else -> append("用户或应用生命周期请求取消；本次输出已丢弃。")
+                }
+                if (metrics != null) {
+                    append(" 后端 ").append(metrics.backendName)
+                    append("；首块 ").append(metrics.timeToFirstChunkMs?.let { "$it ms" } ?: "未提供")
+                    append("；总耗时 ").append(metrics.totalMs).append(" ms")
+                    append("；吞吐 ").append("%.1f".format(Locale.ROOT, metrics.charactersPerSecond)).append(" 字符/秒")
+                    metrics.processPssKb?.let { append("；PSS ").append(it / 1024L).append(" MB") }
+                } else {
+                    append(" 性能指标回调未提供；本次不报告性能数值。")
+                }
+                append(" 未保存提示词或模型回答内容。")
+            }
+            finish(outcome, reason, metrics)
+        }
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (cancelled.compareAndSet(false, true)) {
+                    cancelTestCenterLocalModelProbe()
+                    dialog.setMessage("已请求停止本地推理，正在等待 LiteRT-LM 安全恢复对话会话…")
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                }
+            }
+        }
+        dialog.show()
+        try {
+            localEngine.sendStreaming(
+                text = "请用中文解释意大利语短语“Buongiorno, vorrei un caffè”的意思，并给出一个简短的餐厅点单例句。",
+                memoryContext = "",
+                onChunk = { chunk ->
+                    if (cancelled.get()) {
+                        runCatching { localEngine.cancelGeneration() }
+                    } else {
+                        synchronized(output) { output.append(chunk) }
+                    }
+                },
+                onDone = {
+                    generationDone.set(true)
+                    finishIfGenerationDone()
+                    mainHandler.postDelayed({ finishIfGenerationDone(metricsFallback = true) }, 250L)
+                },
+                onError = { error ->
+                    finish(
+                        if (cancelled.get()) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                        if (cancelled.get()) "本地推理已取消并完成会话恢复。"
+                        else "本地 Qwen 推理失败：" + (error.message ?: error.javaClass.simpleName)
+                    )
+                },
+                onCancelled = {
+                    finish(TestCenterOutcome.CANCELLED, "本地推理已取消；LiteRT-LM 会话恢复回调已完成。")
+                },
+                onMetrics = { metrics ->
+                    metricsRef.set(metrics)
+                    finishIfGenerationDone()
+                },
+                requestStartedAtElapsedMs = startedElapsed
+            )
+        } catch (error: Throwable) {
+            finish(
+                if (cancelled.get()) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                "无法启动本地 Qwen 推理：" + (error.message ?: error.javaClass.simpleName)
+            )
         }
     }
 
@@ -13666,6 +13904,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
+        cancelTestCenterLocalModelProbe()
         voiceProfilePcmProbeGenerationId?.let { generationId ->
             if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
         }
@@ -14029,6 +14268,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityDestroyed = true
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
+        cancelTestCenterLocalModelProbe()
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
