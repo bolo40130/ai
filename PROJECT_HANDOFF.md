@@ -5,8 +5,8 @@
 **Active work branch:** `feat/v1.1.2-speaker-perf`
 **Latest UI source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3` (chat image preparation/send ordering)
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
-**Latest functional-track source batch:** `54a1cbcfbfa98da904b3b8f106c93c819a4763ad`, `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` (independent module-suite execution through the shared Test Center orchestrator)
-**Latest version-plan checkpoint:** `c5af9e2543fc76b105b816832d08b917718d8f90` (module-suite execution and pending image-send guard recorded)
+**Latest functional-track source batch:** `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4` (AI cloud suite and bilingual real-microphone ASR entry points)
+**Latest version-plan checkpoint:** `c5af9e2543fc76b105b816832d08b917718d8f90` (previously recorded; new functional batch documentation follows)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `7d07872deacbe857afafb3f312192bad06f499b3`; latest version-plan checkpoint `c5af9e2543fc76b105b816832d08b917718d8f90`; latest handoff checkpoint is this document update. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`; the current functional batch and follow-up documentation are on this head. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -148,3 +148,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Preparation state is cleared on the active operation's success, failure, executor rejection or explicit removal; stale operations cannot clear the state of a newer selection.
 - Source commit: `7d07872deacbe857afafb3f312192bad06f499b3`.
 - Static source review only; compile, tests, rendered UI, emulator, CI, APK and device acceptance remain open. Add this race to the pending chat acceptance checks.
+
+
+## Latest Stage 1 source batch — in-center cloud AI and bilingual ASR — 2026-12-15
+
+- AI-routing module details now expose the existing explicit-consent Gemini/Groq T01–T04 path. Provider eligibility is rechecked, four requests require a second confirmation, and results remain provider-specific in the shared Test Center ledger/history. The full-system suite still does not silently send cloud requests.
+- ASR module details now expose Italian and Chinese real-microphone checks through the existing runtime preparation, permission, recording, Whisper inference and cancellation path.
+- Actual microphone language results now carry `PHYSICAL_DEVICE` evidence. A successful capture separately records `ASR-DEVICE-RECORDING` with non-sensitive sample-count/device metadata only; PCM and transcript are not persisted.
+- Source commits: `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`.
+- Static source review only. No Kotlin compile, JUnit, instrumentation, emulator, CI, APK or ROG Phone 7 acceptance is claimed. Manual microphone/recognition outcomes remain unverified until exercised on the target device.
