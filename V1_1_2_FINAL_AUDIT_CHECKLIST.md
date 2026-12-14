@@ -123,3 +123,7 @@
 
 - [ ] Import staging buffer is wiped on success and all exception paths; plaintext staging deletion failure prevents source-pointer commit.
 - [ ] Validate 44.1 kHz and 48 kHz mono/stereo recordings through decode, downmix, 16 kHz resampling and MECT-B2 extraction; inspect the prepared WAV and compare embedding stability before considering a higher-quality anti-alias resampler.
+
+- [ ] PR #139 base is the 1.1.1 development branch and the review diff contains only the 1.1.2 delta.
+- [ ] Cloud validation runs `testDebugUnitTest`, `assembleDebug` and `assembleDebugAndroidTest` on PR #139.
+- [ ] Native workflow runs both preparation and ARM64 APK packaging on PR #139; skipped status does not count as validation.
