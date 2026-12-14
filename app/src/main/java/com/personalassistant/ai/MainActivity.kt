@@ -9326,6 +9326,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyExecutor.execute {
             val temporary = File(voiceDirectory, "voice_import_pending_$language.tmp")
             var sourceEncrypted = false
+            var profileInvalidationStarted = false
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
@@ -9365,14 +9366,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .commit()
                 ) { "新声音文件已加密，但导入记录未能保存。" }
                 // Lock the old profile before removing any prepared or embedding files.
+                profileInvalidationStarted = true
                 invalidateVoiceProfileAssets(language)
                 previous?.takeIf { it != target }?.delete()
                 runOnUiThread { refreshVoiceSampleStatus() }
             } catch (_: OutOfMemoryError) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = if (sourceEncrypted) {
-                        "新声音文件已加密保存，但后续记录或旧特征清理未完成；旧特征已锁定，请重新打开应用恢复清理。"
+                    voiceStatus.text = if (sourceEncrypted && profileInvalidationStarted) {
+                        "新声音文件已加密保存，但旧特征清理未完成；档案已锁定，请重新打开应用恢复清理。"
+                    } else if (sourceEncrypted) {
+                        "新声音文件已加密，但导入记录未能保存；原有声音档案仍保留，请重新导入。"
                     } else {
                         "设备内存不足，声音导入已停止。请关闭其他应用后重试。"
                     }
@@ -9380,8 +9384,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (error: Exception) {
                 temporary.delete()
                 runOnUiThread {
-                    voiceStatus.text = if (sourceEncrypted) {
+                    voiceStatus.text = if (sourceEncrypted && profileInvalidationStarted) {
                         "新声音文件已加密保存，但后续步骤未完成：${error.message ?: "档案清理失败"}。旧特征已锁定，请重新打开应用恢复清理。"
+                    } else if (sourceEncrypted) {
+                        "新声音文件已加密，但导入记录未能保存：${error.message ?: "未知错误"}。原有声音档案仍保留，请重新导入。"
                     } else {
                         "导入失败：${error.message ?: "音频文件无法使用"}"
                     }
