@@ -1,28 +1,29 @@
 # Unified test architecture — AI Italian learning app 1.1.2
 
-Status: user-approved design baseline; implementation is not yet claimed complete.
+Status: user-approved architecture baseline; implementation is not yet claimed complete.
 
-## 1. One test center, three execution modes
+## 1. One unified test center, three execution modes
 
-The app exposes one unified **AI Performance & System Experience Center**. It is the central entry point for starting tests and reviewing their shared history. It does not duplicate module test logic.
+The app exposes one global **AI Performance & System Experience Center** under Tool Center. It is the only place where users manually launch system-wide or individual-module test suites and review the shared test history.
 
-### A. Full system test — manual
+### A. Full system test — manual, global
 
-- One action starts the complete applicable system test plan across AI/provider routing, local models, speech recognition, speech synthesis, speaker profiles, OCR, data/storage and stability.
-- Show the scope and estimated duration before starting.
-- Run tests in a safe dependency-aware order; do not run competing model workloads simultaneously.
-- Skip tests that are unavailable or inapplicable, and label them **Not tested / unavailable**. A skipped test is never a pass.
-- Report each module and each test case independently, plus an overall result that cannot hide a failed or skipped critical check.
+- One action starts the complete applicable test plan across AI/provider routing, local models, speech recognition, speech synthesis, speaker profiles, OCR, data/storage and stability.
+- Show scope and an estimated duration before starting.
+- Execute in a safe dependency-aware order; do not run competing model workloads simultaneously.
+- Mark unavailable or inapplicable cases as **Not tested / unavailable** or **Skipped / not applicable**. A skipped case is never a pass.
+- Report each module and test case independently. The overall result must not hide a failed, skipped or device-only critical check.
 
-### B. Individual module test — manual
+### B. Individual module test — manual, global center only
 
-- Allow a user to run only the selected module's test suite (for example AI performance, local model, ASR, TTS, speaker cloning, OCR, or data/storage).
-- Module screens may provide a shortcut to their own relevant test. These shortcuts call the same shared test runner and result store as the central test center; they must not implement parallel copies of the test logic.
+- The user selects a module inside the unified test center (AI performance, local model, ASR, TTS, speaker cloning, OCR, data/storage, etc.) and starts only that module's suite.
+- Do not place duplicate manual test-launch buttons in Tool Center category cards or feature pages. Feature pages may show health, progress, the latest relevant result and a navigation link to the unified test center; they do not own a second manual test entry.
 - A module test must not trigger unrelated full-system tests.
+- Feature-specific validation that is inherently part of a workflow (such as validating a newly created speaker profile) remains automatic and is not considered a separate manual test entry.
 
 ### C. Model activation smoke test — automatic
 
-Trigger a lightweight activation check after a model is newly installed, updated, or reloaded when applicable.
+Trigger a lightweight activation check after a model is newly installed, updated or reloaded when applicable.
 
 Check only what is needed to establish that the exact model artifact is usable:
 1. artifact/file integrity and expected identity;
@@ -34,12 +35,12 @@ This is not a full performance benchmark and must not automatically run the leng
 
 ## 2. Shared execution and result model
 
-- Implement one shared test orchestration/result model. Module-specific test executors own their real checks; the central center schedules them and aggregates results.
-- Each test result records, where applicable: test ID/revision, module, app version, source/build SHA, device/Android version, model artifact and backend, start/end time, duration, outcome, skipped reason, error details and whether the evidence is automated, emulator-based or physical-device-only.
-- Outcomes must distinguish **Passed**, **Failed**, **Not tested**, **Skipped/not applicable**, **Needs physical-device check**, and **Cancelled**.
-- Retain history centrally. A module screen may display its latest relevant result, but must not maintain a separate incompatible history.
-- Reuse prior passing evidence only when the exact relevant source inputs, dependencies, configuration, model artifact and runtime assumptions remain unchanged. Preserve the original tested commit and timestamp; never relabel old evidence as a fresh run.
-- Support progress, elapsed time, cancellation and recoverable failure states. Navigation away from a screen must not silently cancel a background test; the user can inspect its ongoing state from the test center.
+- Implement one shared test orchestration/result model. Module-specific executors own their real checks; the central center schedules them and aggregates results.
+- Each test result records, where applicable: test ID/revision, module, app version, source/build SHA, device/Android version, model artifact and backend, start/end time, duration, outcome, skipped reason, error details and whether evidence is automated, emulator-based or physical-device-only.
+- Outcomes distinguish **Passed**, **Failed**, **Not tested**, **Skipped/not applicable**, **Needs physical-device check** and **Cancelled**.
+- Retain history centrally. A feature page may display its latest relevant result, but must not maintain a separate incompatible history.
+- Reuse prior passing evidence only when the exact relevant source inputs, dependencies, configuration, model artifact and runtime assumptions remain unchanged. Preserve original tested commit and timestamp; never relabel old evidence as a fresh run.
+- Support progress, elapsed time, cancellation and recoverable failure states. Navigation away from a screen must not silently cancel a background test; its ongoing state remains inspectable from the test center.
 - Do not display fabricated percentages, sample metrics or placeholder pass states.
 
 ## 3. Module ownership and scope
@@ -54,15 +55,16 @@ This is not a full performance benchmark and must not automatically run the leng
 | OCR | Image intake, text extraction and result handling using representative images |
 | Data/storage | Persistence, backup/restore and integrity/recovery paths |
 
-The AI prompt suite does not prove ASR, speaker extraction or TTS. Speech checks remain distinct and must include the actual native/PCM/playback path where applicable.
+The AI prompt suite does not prove ASR, speaker extraction or TTS. Speech checks remain distinct and include the actual native/PCM/playback path where applicable.
 
 ## 4. UI placement and navigation
 
 - Tool Center → category page → specific feature page is the standard navigation structure; avoid unnecessary deeper nesting.
-- Keep the **AI Performance & System Experience Center** as the single global test entry.
-- Keep the **Voice Center** as a functional category (ASR, TTS, speaker cloning and voice runtime status). It can show the latest voice test status and link to the relevant test, but it does not host a duplicate test engine or separate history.
-- Feature pages may expose contextual **Test this feature** actions. They invoke the shared module executor and publish results to the unified history.
-- Model installation/management screens do not need a second test center. The model activation smoke test runs automatically after successful install/update/reload and its result is visible in the central history and the relevant model page.
+- Tool Center's category landing page uses a responsive two-column grid of concise square/rounded cards. Category pages use short vertical feature lists; actual feature operations live on their specific pages.
+- Keep the **AI Performance & System Experience Center** as the only global manual test entry.
+- Keep the **Voice Center** as a functional category (ASR, TTS, speaker cloning and voice runtime status). It may show the latest voice result and a link to the test center, but no duplicate manual test-launch controls or separate test history.
+- AI/model, OCR and data feature pages follow the same rule: show operational status and latest result; route manual test requests to the unified center.
+- Model installation/management screens do not need a second test center. The model activation smoke test runs automatically after successful install/update/reload; its result is visible in the central history and relevant model page.
 
 ## 5. Privacy, safety and truthful reporting
 
@@ -74,11 +76,11 @@ The AI prompt suite does not prove ASR, speaker extraction or TTS. Speech checks
 
 ## 6. Acceptance criteria
 
-- Exactly one global full-system test entry and one shared result history.
-- Individual module test shortcuts reuse the same orchestration and persistence.
+- Exactly one global full-system test entry and one global individual-module test selector.
+- One shared orchestration layer and one shared result history.
 - Model activation smoke checks trigger automatically on relevant model lifecycle events and do not launch the full benchmark suite.
 - Full test displays scope/estimated duration, progress, per-case outcomes, skipped items and failure details.
+- Feature pages show relevant live status without duplicating manual test launch controls or test histories.
 - Navigation does not lose a running test or its status.
 - No skipped, unavailable, stale or device-only check is shown as passed.
-- The ROG Phone 7 physical-device checks remain a separately identified acceptance gate.
-
+- ROG Phone 7 physical-device checks remain a separately identified acceptance gate.
