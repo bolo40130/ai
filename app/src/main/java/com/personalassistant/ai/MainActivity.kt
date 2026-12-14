@@ -9703,6 +9703,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val preparedGeneration = try {
             ensurePreparedGenerationForExtraction(language)
+        } catch (_: OutOfMemoryError) {
+            embeddingLease.close()
+            voiceStatus.text = "设备内存不足，无法检查参考音频版本；请关闭其他应用后重试。"
+            return
         } catch (error: Exception) {
             embeddingLease.close()
             voiceStatus.text = error.message ?: "参考音频版本记录无效，请重新准备音频。"
