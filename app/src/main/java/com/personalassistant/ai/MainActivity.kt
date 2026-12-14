@@ -9318,16 +9318,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
+        if (voiceImportInProgress || voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+            voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再导入声音。"
+            return
+        }
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
             recoverInterruptedVoiceProfileInvalidation(language)
             if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
                 voiceStatus.text = "旧声音档案仍在安全清理中，请稍后重新导入。"
                 return
             }
-        }
-        if (voiceImportInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
-            voiceStatus.text = "正在进行备份或恢复，请稍后再导入声音。"
-            return
         }
         val importLease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (importLease == null) {
@@ -9420,8 +9420,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun prepareVoiceReference() {
         val language = selectedVoiceLanguage
-        if (voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
-            voiceStatus.text = "正在进行备份或恢复，请稍后再处理声音档案。"
+        if (voicePrepareInProgress || voiceImportInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+            voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再处理声音档案。"
             return
         }
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
@@ -9921,16 +9921,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample(language: String) {
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
+            voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
+            return
+        }
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
             recoverInterruptedVoiceProfileInvalidation(language)
             if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
                 voiceStatus.text = "旧声音档案仍在安全清理中，请稍后重试删除。"
                 return
             }
-        }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
-            voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
-            return
         }
         val imported = importedVoiceFile(language)
         val legacySample = if (language == "it" && isValidVoiceSample()) voiceSampleFile else null
