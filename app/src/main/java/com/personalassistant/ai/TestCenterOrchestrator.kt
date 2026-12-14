@@ -145,8 +145,8 @@ internal class TestCenterOrchestrator(
                         activeCompletion = null
                     }
                     val normalized = normalizeResult(definition, result)
-                    record(normalized)
                     index = caseIndex + 1
+                    record(normalized)
                     advance()
                 }
             }
@@ -156,6 +156,7 @@ internal class TestCenterOrchestrator(
                     activeRunner = null
                     activeCompletion = null
                 }
+                index = caseIndex + 1
                 record(
                     TestCaseResult(
                         caseId = definition.id,
@@ -167,7 +168,6 @@ internal class TestCenterOrchestrator(
                         evidence = TestCenterEvidence.NONE
                     )
                 )
-                index = caseIndex + 1
                 advance()
             }
         }
@@ -178,6 +178,7 @@ internal class TestCenterOrchestrator(
         outcome: TestCenterOutcome,
         reason: String
     ) {
+        index += 1
         record(
             TestCaseResult(
                 caseId = definition.id,
@@ -188,7 +189,6 @@ internal class TestCenterOrchestrator(
                 evidence = TestCenterEvidence.NONE
             )
         )
-        index += 1
         advance()
     }
 
