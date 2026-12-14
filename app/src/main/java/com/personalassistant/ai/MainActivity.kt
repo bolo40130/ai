@@ -9405,12 +9405,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val targetName = "imported_reference_${language}_${java.util.UUID.randomUUID()}.venc"
                 contentResolver.openInputStream(uri)?.use { input ->
                     temporary.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024); var total = 0L
-                        while (true) {
-                            val count = input.read(buffer); if (count < 0) break
-                            total += count
-                            if (total > MAX_VOICE_AUDIO_BYTES) throw IllegalArgumentException("文件超过 100 MB，请选择较小的音频。")
-                            output.write(buffer, 0, count)
+                        val buffer = ByteArray(64 * 1024)
+                        try {
+                            var total = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > MAX_VOICE_AUDIO_BYTES) {
+                                    throw IllegalArgumentException("文件超过 100 MB，请选择较小的音频。")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        } finally {
+                            buffer.fill(0)
                         }
                     }
                 } ?: throw IllegalArgumentException("无法读取所选音频文件。")
@@ -9427,7 +9435,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val previous = importedVoiceFile(language)
                 voiceVault.encryptFile(temporary, target, language, "source")
                 sourceEncrypted = true
-                temporary.delete()
+                check(!temporary.exists() || temporary.delete()) {
+                    "音频已加密，但临时明文文件无法删除；为保护隐私，本次导入未继续提交。"
+                }
                 val metadataCommitted = voicePrefs.edit()
                     .putString("imported_file_name_$language", targetName)
                     .putString("imported_display_name_$language", "$displayName（已加密）")
