@@ -340,3 +340,134 @@ Implemented in source commits `17b472c5aced80ecdbf22120d332515012b7d123`, `744fb
 - Keep foreground, backup/recovery, runtime readiness and cancellation guards. This is not a listening/playback acceptance test.
 
 Validation status: source-level delimiter/string scan passed. Kotlin compile, unit tests, successful CI, installable APK and ROG Phone 7 checks remain unverified; see the final audit checklist for the evidence boundary.
+
+
+---
+
+# 1.1.2 Project Handbook — authoritative delivery contract (2026-12-14)
+
+> This section is the controlling project brief for all remaining 1.1.2 work. It supersedes the narrower initial objective at the top of this historical plan. If an older checkpoint conflicts with this contract, follow this contract and the linked detailed specifications.
+
+## 1. Product outcome
+
+Deliver a **complete, integrated, installable ARM64 native-voice Android APK for ROG Phone 7 real-device acceptance**. The deliverable must implement every item in the frozen scope below with real behavior, working controls, truthful status and recoverable operations. A navigation shell, static UI, mock result, standard non-native APK, source-only commit or CI build alone is not the 1.1.2 completion deliverable.
+
+The first user-facing delivery is the **integrated 1.1.2 candidate APK** for physical-device testing. Report any remaining device-only checks honestly; do not label them passed before the user tests them. Fix issues found in that test before calling the release accepted.
+
+## 2. Authoritative documents and precedence
+
+Every development batch MUST read this handbook and `DEVELOPMENT_RULES.md`. The detailed requirements are:
+
+1. `docs/AI_ITALIAN_1_1_2_SCOPE_FREEZE.md` — frozen product scope and delivery boundary.
+2. `docs/TEST_ARCHITECTURE_V1_1_2.md` — test-center architecture and test outcomes.
+3. `docs/UI_DIRECTION_V1_1_2.md` — product-wide visual direction and approved Tool Center Scheme B reference.
+4. `V1_1_2_FINAL_AUDIT_CHECKLIST.md` — executable acceptance checklist and evidence ledger.
+5. `DEVELOPMENT_RULES.md` — mandatory engineering, security, CI, test reuse and reporting rules.
+
+Precedence: this handbook defines the release outcome and work packages; the scope-freeze document defines included/excluded product behavior; test/UI documents define their specialist acceptance criteria; the development rules define how work is executed. A checklist item can be marked complete only with evidence. If a conflict is discovered, stop and reconcile the documents before expanding implementation.
+
+## 3. Frozen 1.1.2 work packages — all required
+
+### WP-A — Product-wide UI quality
+- Apply one coherent, polished visual language to real Android screens: chat/tutor, learning home, curriculum/lesson, vocabulary/review/mistakes, image/OCR, Voice Center/model management, Tool Center/category/feature pages, Performance & Test Center, AI/provider settings and general settings.
+- Preserve the approved cool-blue identity while using clear neutral surfaces, crisp thin borders, restrained elevation and readable typography. Remove washed-out shadows, glow, blur and unintended tonal overlays.
+- Tool Center MUST use the approved Scheme B: responsive two-column category-card grid; consistent blue line icons; clear bright titles; short muted descriptions; six frozen categories; correct navigation and back path. Light mode uses the same composition with adapted surfaces.
+- Implement persisted Light, Dark and Follow system modes. Dark mode must be intentionally designed, not mechanically inverted. Theme changes must not interrupt active work.
+- Review real normal/selected/pressed/disabled/loading/empty/error/success states, accessibility labels, 44–48dp touch targets, font scaling, keyboard/insets, scrolling, navigation and task continuity. Screenshot review is required; token-only changes do not pass.
+
+### WP-B — Tool Center information architecture
+- Landing → category → feature page, with correct back navigation and state restoration.
+- Frozen categories: AI and models; Voice Center; Image and OCR; Data and storage; App appearance/settings; Performance and Test Center.
+- Category pages use concise feature lists; feature pages contain the real operation and status.
+- Do not duplicate curriculum, vocabulary or mistake-review learning workflows in Tool Center. OCR reuses the existing chat image-recognition path; do not create a second OCR engine.
+- Downloads, audio analysis, model loading, extraction and tests continue or recover across navigation according to lifecycle rules.
+
+### WP-C — Voice Center and one-step speaker cloning
+- Voice Center groups offline ASR, TTS, speaker profiles/cloning and voice-runtime/model status.
+- One import action per language starts the real pipeline: inspect audio → analyze speech/quality → prepare bounded mono 16-kHz PCM16 reference → obtain/verify MECT-B2 → extract 192-dimensional speaker embedding → encrypt and persist → decrypt/read back and validate generation binding → verify actual TTS profile usability.
+- Chinese and Italian profiles are independent. Failed replacement must preserve the previous valid profile. Handle cancellation, restart/process death, background transitions, deletion/recovery, temporary plaintext cleanup and exclusive resource ownership.
+- MECT-B2 is a speaker encoder, not a TTS model. Do not automatically download the large ZONOS3 TTS model as part of importing a voice sample.
+- Native TTS verification must call the actual JNI generation path and validate real PCM. PCM generation, AudioTrack playback and subjective audible quality are separate gates. Never auto-play imported samples or generated validation speech.
+- Progress must show truthful stages and elapsed time. Use indeterminate progress for work with no measured progress callback; never invent percentages.
+
+### WP-D — Unified AI Performance & System Experience Center
+- Exactly one global manual test center and one shared history/result store.
+- Provide: (1) manual full-system test; (2) manual individual-module tests selected within the same center; (3) automatic lightweight model-activation smoke tests after install/update/reload.
+- Full-system coverage includes applicable AI/provider routing, local model, ASR, TTS, speaker cloning, OCR, data/storage and stability checks. Show scope and expected duration; report each case independently.
+- Module tests run only the selected module, use real operations, can be cancelled, use shared resource gates and release resources safely.
+- AI suite uses fixed revisioned T01–T05 cases: translation, grammar explanation, correction, context retention and offline answer. Gemini, Groq and local Qwen are reported separately with confirmed actual backend/model. Use five warm runs and separate cold-load timing; report median and range, first chunk, completion, character throughput and PSS where available.
+- ASR checks real Chinese/Italian inference and audio processing. TTS checks real native PCM; playback-state checks are separate from physical listening. Speaker tests cover extraction, encryption/readback and TTS usability. OCR uses representative local images. Storage tests cover persistence/backup/recovery.
+- Model activation smoke test checks exact artifact identity/integrity, runtime load, one minimal real model-specific operation and output validity. It is not a full benchmark and must not auto-run lengthy tests.
+- Feature pages show live health/latest result and link to the center; no duplicate manual test-launch controls or independent histories.
+- Outcomes must distinguish Passed, Failed, Not tested, Skipped/not applicable, Needs physical-device check and Cancelled. Skipped, stale or device-only evidence is never a pass.
+
+### WP-E — AI responsiveness and local/cloud runtime
+- Preserve the provider-neutral router and user consent/security rules. Gemini, Groq and local Qwen are measured independently; no silent paid requests or unapproved provider failover.
+- Local Qwen uses the approved direct-answer configuration and reports backend/model, load time, first chunk, total time, output characters/throughput and PSS with accurate labels.
+- Cloud streaming reports first streamed chunk and end-to-end completion separately. Do not call character throughput token/s.
+- Adopt runtime/model/thread/cache changes only with repeatable ROG Phone 7 evidence and no unacceptable answer-quality, memory, thermal or stability regression. No speedup claim without target-device A/B results.
+
+### WP-F — Privacy, security, persistence and reliability
+- Keep voice samples and speaker embeddings local and encrypted at rest; clear transient plaintext/PCM/embedding buffers on all terminal paths as far as platform APIs permit.
+- Never upload recordings, speaker embeddings, private learning history or the full vocabulary database as part of tests. Cloud tests require the relevant provider to be explicitly enabled and consented.
+- Preserve secrets in Keystore-backed storage; do not log credentials or sensitive audio/embedding contents.
+- Keep download revisions, hashes, sizes, ABI and toolchain pins verified. No weakening checks to obtain a green build.
+- Background tasks, cancellation, process recovery and navigation must not create duplicate jobs, lose durable state or leak AppWorkGate leases.
+
+### WP-G — Integrated build and delivery
+- Reconcile the stacked 1.1.1 dependency; do not merge 1.1.2 directly onto an incompatible baseline.
+- Complete source review and focused tests per work package. Reuse prior evidence only if the exact affected inputs/runtime assumptions are unchanged and recorded.
+- At one coherent checkpoint, run required JVM/unit, Android packaging and ARM64 native packaging gates. Serialize Gradle packaging; do not trigger builds for every small commit.
+- Verify package/version metadata, installable APK, ARM64 native library/ELF, APK signature/integrity and SHA-256. Publish the exact source SHA and artifact link.
+- The required deliverable is the **ARM64 native-enabled APK**, not a standard-only APK. Report CI, emulator and ROG Phone 7 acceptance separately.
+
+## 4. Explicitly excluded from 1.1.2
+
+No new product capabilities beyond WP-A through WP-G. In particular, do not add new cloud/provider integrations, new speech/voice services, new model/runtime migrations without measured justification, new curriculum/content expansion, unrelated features or speculative redesign concepts. Move new ideas to the 1.1.3 backlog. Defects, security/compatibility fixes and work needed to satisfy an already-frozen criterion remain in scope.
+
+## 5. Required development sequence
+
+1. Before each batch, re-read this handbook, development rules, relevant source and checklist; inspect exact branch head and workflow triggers.
+2. Keep a single active implementation branch and protect the 1.1.1 dependency. Map each change to one frozen work package and checklist item.
+3. Parallelize only independent read-only review, test-gap analysis, documentation and non-conflicting module work. Serialize edits to shared files and Gradle packaging. Do not create merge conflicts or redundant CI runs for artificial parallelism.
+4. Implement real behavior first for critical gaps: module tests, model activation checks, task continuity/recovery and functional UI controls. Complete UI screen-family work alongside features when ownership is separable; otherwise do it at the next integration boundary without compromising correctness.
+5. After each batch, record exact commit, changed files, behavior, checks actually run, reusable evidence and open risks in the plan/checklist. Never mark source-only work as tested.
+6. At the final integration checkpoint, run the required test/build gates once, inspect reports and APK contents, and deliver the ARM64 native artifact.
+7. User performs ROG Phone 7 acceptance. Collect failures and fix them within frozen scope. Do not start 1.1.3 feature work before the 1.1.2 test feedback is assessed.
+
+## 6. Completion definition — all gates required
+
+1. **Scope gate:** every frozen WP-A–WP-G criterion is implemented; no excluded feature has slipped in.
+2. **Functional gate:** every visible control works; no placeholder/demo-only page; navigation, persistence, cancellation and recovery work.
+3. **Automated gate:** required focused JVM/unit/instrumentation checks pass; unified module/full-system test architecture is implemented; no skipped test is reported as passed.
+4. **Build gate:** standard Android and ARM64 native build gates pass on the same integration source commit; native library and APK integrity/checksum verified.
+5. **Visual gate:** required screen families have actual screenshot review in Light/Dark/Follow system as applicable; interactions and accessibility remain functional.
+6. **Device gate:** install and exercise the ARM64 APK on ROG Phone 7, including voice import/extraction, native PCM, playback/listening, model behavior, task lifecycle, memory and thermal behavior. This gate remains pending until physically performed.
+7. **Delivery gate:** publish APK, exact source SHA, APK SHA-256, build/test evidence, installation notes and known limitations. Do not use the words “1.1.2 complete/accepted” until all required gates are accounted for.
+
+## 7. Current implementation ledger — do not mistake partial progress for completion
+
+As of the current branch checkpoint:
+- Tool Center category/navigation foundation exists; full visual acceptance and every feature-path audit remain open.
+- Automatic speaker import/preparation/extraction and MECT-B2 download continuation have source implementations; real ROG Phone 7 end-to-end acceptance remains open.
+- Silent native PCM profile verification is implemented in source; it does not prove AudioTrack playback or audible quality.
+- Shared local test history has been added for selected test paths; independent module test suites and automatic model-activation smoke checks remain open.
+- Persisted Light/Dark/Follow system theme and product-wide screen-family redesign remain open.
+- A standard Debug APK and ARM64 native-enabled Debug APK have been built in CI for an intermediate source commit. These are development artifacts, not the final integrated 1.1.2 candidate and not device-accepted.
+- Do not mark any item complete based solely on a source commit. Update this ledger and the final audit checklist as evidence changes.
+
+## 8. Mandatory closeout template for every work package
+
+- Work package / checklist IDs:
+- Exact branch and source commit:
+- Files changed:
+- User-visible behavior implemented:
+- Source review:
+- Focused tests run (exact command/test IDs and result):
+- CI workflow/job/run and exact tested SHA:
+- APK artifact/checksum (if applicable):
+- Reused evidence and why inputs are unchanged:
+- Not tested / device-only checks:
+- Remaining risks and next bounded action:
+- Scope-direction check: confirms no 1.1.3 expansion.
+
