@@ -136,12 +136,12 @@ class CloudAiSettingsStore(context: Context) {
 
     fun shouldShareMemory(): Boolean = prefs.getBoolean(KEY_SHARE_MEMORY, false)
 
-    /** Local fallback is enabled by default: it never sends data to another provider. */
+    /** Local fallback requires an explicit user choice; it never sends data to another provider. */
     fun setFallbackToLocal(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FALLBACK_TO_LOCAL, enabled).apply()
     }
 
-    fun shouldFallbackToLocal(): Boolean = prefs.getBoolean(KEY_FALLBACK_TO_LOCAL, true)
+    fun shouldFallbackToLocal(): Boolean = prefs.getBoolean(KEY_FALLBACK_TO_LOCAL, false)
 
     /** Count a request attempt locally. Character counts are estimates, not provider tokens. */
     @Synchronized
