@@ -87,3 +87,12 @@
 - [ ] Compare old thinking-enabled local APK and new direct-answer local profile using identical prompts.
 - [ ] Record backend, load time, end-to-end first chunk, inference first chunk, total time, output chars, inference chars/s, prompt chars, PSS and thermal state.
 - [ ] If Gemini/Groq are configured, record provider and end-to-end first-chunk/completion timings separately from local metrics.
+
+
+## Keystore status and metric interpretation
+- [ ] Keystore status inspection does not create or replace a key; it verifies that the existing AES-GCM key can initialize.
+- [ ] Missing-key warning appears only when encrypted voice assets exist; raw legacy audio without encrypted assets is not falsely reported as undecryptable.
+- [ ] Encrypted speaker embedding reads are capped at 2 KiB before allocation.
+- [ ] Local status distinguishes recent model-load time, current-turn request-plus-memory character count, inference-only throughput and end-to-end throughput. It must not imply that request-size characters include the full retained conversation.
+- [ ] Cloud status keeps end-to-end first-chunk/completion timing distinct from local inference-only metrics.
+- [ ] App system backup is disabled and custom portable backup excludes private voice samples and speaker embeddings.
