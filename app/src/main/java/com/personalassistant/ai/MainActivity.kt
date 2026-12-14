@@ -1207,6 +1207,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             AppStorageCoordinator.asrModelInstallInProgress ||
                             activeTestCenterOrchestrator?.isRunning() == true ||
                             activeChatLease != null || offlineAsrLease != null ||
+                            activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L ||
+                            tts?.isSpeaking == true ||
                             clonedAudioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING ||
                             speechQueueExecutor.activeCount > 0
                         if (hasActiveWork) {
