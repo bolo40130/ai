@@ -4868,7 +4868,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runMemoryTask(
                     operation = {
                         memoryStore.completeChatTurn(
-                            assistantContent = "【未完成的部分回复】\\n$partial",
+                            assistantContent = "【未完成的部分回复】\n$partial",
                             expectedUserMessage = message,
                             clearPendingDraft = false
                         )
@@ -4921,7 +4921,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runMemoryTask(
                     operation = {
                         memoryStore.completeChatTurn(
-                            assistantContent = "【未完成的部分回复】\\n$partial",
+                            assistantContent = "【未完成的部分回复】\n$partial",
                             expectedUserMessage = message,
                             clearPendingDraft = false
                         )
