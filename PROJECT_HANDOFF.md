@@ -3,10 +3,10 @@
 **Verified date:** 2026-12-15 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Latest UI source checkpoint:** `ce4ca4c809a124409822730fe666045c9ee9d387`
+**Latest UI source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3` (chat image preparation/send ordering)
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
-**Latest functional-track source batch:** `d6ceea2a9951fe51831dae7f2db7bea947084250`, `c3e6adc10bcec5b0aebb8bf557c17bf6aa3de5bc`, `45d72b8d5487a1dbc03469ace78557ecb8f140dc` (speaker TTS usability outcome policy, focused test source and MainActivity runner)
-**Latest version-plan checkpoint:** `aa2a28c10a9e6cc48b13bc2990787500ffe0464e` (chat image attachment lifecycle hardening recorded; this handoff refresh follows)
+**Latest functional-track source batch:** `54a1cbcfbfa98da904b3b8f106c93c819a4763ad`, `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` (independent module-suite execution through the shared Test Center orchestrator)
+**Latest version-plan checkpoint:** `c5af9e2543fc76b105b816832d08b917718d8f90` (module-suite execution and pending image-send guard recorded)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current application source head `ce4ca4c809a124409822730fe666045c9ee9d387`, followed by version-plan documentation commit `aa2a28c10a9e6cc48b13bc2990787500ffe0464e` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `7d07872deacbe857afafb3f312192bad06f499b3`; latest version-plan checkpoint `c5af9e2543fc76b105b816832d08b917718d8f90`; latest handoff checkpoint is this document update. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
