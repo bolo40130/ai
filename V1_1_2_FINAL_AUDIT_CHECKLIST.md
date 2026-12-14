@@ -271,3 +271,46 @@ The controlling project objective, frozen WP-A–WP-G scope, delivery sequence a
 - [ ] Trigger the three-case lightweight activation suite only after a successful model install, update or reload.
 - [ ] Verify cancellation, background navigation continuity and resource-gate release for every executor.
 - [ ] Keep physical-device-only ASR recording, TTS playback/listening and lifecycle checks as Needs physical-device check until performed on ROG Phone 7.
+
+
+## Stage-gate acceptance tracking
+
+### Stage 0 — Baseline and scope lock
+- [ ] Required 1.1.1 dependency/base confirmed; no unrelated branch retargeting.
+- [ ] Handbook, rules, scope freeze, UI direction, test architecture and audit list reviewed for this batch.
+- [ ] Existing implementations and evidence classified; gaps mapped to WP-A–WP-G.
+- [ ] No unapproved 1.1.3 scope.
+
+### Stage 1 — Core runtime, orchestration and reliability (WP-C–WP-F)
+- [ ] Voice Center, ASR/TTS and speaker workflows have real success/failure/cancel/retry paths.
+- [ ] Unified full-system executor runs real operations and reports every case honestly.
+- [ ] Independent module runners are connected to real module operations.
+- [ ] Per-case evidence ledger is persisted and displayed; sensitive user content is excluded.
+- [ ] Model activation smoke suite runs after successful install/update/reload only.
+- [ ] Provider identity, local model and performance evidence is correctly attributed.
+- [ ] Privacy, encryption, integrity, lifecycle and resource-release checks pass.
+
+### Stage 2 — Visual/navigation integration (WP-A–WP-B)
+- [ ] Persisted Light/Dark/Follow system theme works across all in-scope screens.
+- [ ] Scheme B Tool Center contains all six frozen categories and working feature pages.
+- [ ] Navigation/back behavior and task continuity work.
+- [ ] Empty/loading/error/success states, accessibility, touch targets and insets reviewed.
+- [ ] Screenshot review completed for key screens in both themes.
+
+### Stage 3 — Integrated regression (WP-G)
+- [ ] One candidate source SHA selected after Stages 1–2.
+- [ ] Focused tests pass before integration build.
+- [ ] Standard Android and ARM64 native workflows pass for the same SHA.
+- [ ] Native libraries, package/version, ABI, signature and APK integrity verified.
+
+### Stage 4 — Final APK delivery
+- [ ] Exact ARM64 native-enabled APK artifact retrieved and verified.
+- [ ] Source SHA, CI run/job, artifact URL and APK SHA-256 recorded.
+- [ ] Package/version/ABI/signature and installation instructions recorded.
+- [ ] Known limitations and untested items clearly reported.
+
+### Stage 5 — ROG Phone 7 physical acceptance
+- [ ] Install/upgrade, permissions, recording, ASR, TTS, speaker profiles and model lifecycle tested.
+- [ ] Memory/thermal/resource behavior and foreground/background transitions tested.
+- [ ] Every visible in-scope control tested.
+- [ ] Physical-device-only outcomes and evidence recorded; no emulator substitution.

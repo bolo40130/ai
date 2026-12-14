@@ -471,3 +471,52 @@ As of the current branch checkpoint:
 - Remaining risks and next bounded action:
 - Scope-direction check: confirms no 1.1.3 expansion.
 
+
+
+## Stage-gated delivery sequence (mandatory execution order)
+
+This section turns the WP-A–WP-G scope into explicit development stages. It does not add scope or supersede the frozen acceptance criteria.
+
+### Stage 0 — Baseline and scope lock
+- Verify this branch remains based on the required 1.1.1 dependency and that the 1.1.1 implementation is preserved.
+- Re-read this handbook, DEVELOPMENT_RULES.md, scope freeze, UI direction, test architecture and final audit checklist before each development batch.
+- Inventory existing implementation, open defects, test evidence and current CI for the exact source SHA.
+- Mark every target as implemented, partial, missing, or awaiting physical-device evidence. Do not duplicate working components.
+- Exit gate: a traceable gap list mapped to WP-A–WP-G and no unapproved 1.1.3 work.
+
+### Stage 1 — Core runtime, test orchestration and reliability (WP-C, WP-D, WP-E, WP-F)
+- Complete the real Voice Center/ASR/TTS/speaker workflows and their failure, cancellation, retry and resource-release paths.
+- Complete one shared test-center entry and executor; implement full-system orchestration, independent module runners, per-case evidence persistence and truthful outcomes.
+- Add the three lightweight model-activation smoke checks after successful install/update/reload only; never run them repeatedly on ordinary app startup.
+- Complete provider identity, local-model and performance measurements without claiming ROG Phone 7 performance before physical A/B evidence.
+- Verify privacy, encryption, model integrity, lifecycle and storage protections.
+- Exit gate: every testable WP-C–WP-F requirement has a real execution path and focused automated evidence; non-automatable cases remain explicitly Not tested / Needs physical-device check. A registry or screen alone does not pass this gate.
+
+### Stage 2 — Product-wide visual and navigation integration (WP-A, WP-B)
+- Apply the frozen visual direction consistently to all in-scope screen families, with persisted Light/Dark/Follow system behavior.
+- Finish the two-column Scheme B Tool Center, its six frozen categories, category/feature pages, back navigation and real control wiring.
+- Review empty/loading/error/success states, accessibility, keyboard/insets, touch targets and screenshots.
+- Exit gate: all in-scope screens are visually coherent and every visible control has a real action or an explicit disabled reason.
+
+### Stage 3 — Integrated regression checkpoint (WP-G)
+- Freeze one candidate source SHA after Stages 1 and 2.
+- Run focused JVM/Android checks first, then one controlled standard Android + ARM64 native integration build for that same SHA.
+- Verify module integration, native libraries, package/version, ABI, signing and APK integrity.
+- Do not repeatedly build intermediate APKs during ordinary feature work. Avoid duplicate or concurrent Gradle builds. PR workflows that run automatically after a branch update are tracked as CI evidence, not treated as a reason to launch another build.
+- Exit gate: all applicable automated checks pass on the same candidate SHA, with failures fixed before release packaging.
+
+### Stage 4 — Final APK and evidence delivery
+- Publish the integrated ARM64 native-enabled APK only after artifact retrieval and verification.
+- Report source SHA, CI run/job URLs, artifact URL, APK SHA-256, package/version, ABI, signature status, automated results and known limitations.
+- Exit gate: the exact APK artifact and its provenance are reproducible and verifiable.
+
+### Stage 5 — ROG Phone 7 physical-device acceptance
+- Verify install/upgrade, microphone permission and recording, Italian/Chinese ASR, TTS generation/playback/listening, speaker-profile import/readback, model downloads, background/foreground transitions, memory/thermal behavior and all visible UI interactions.
+- Record device model, Android version, test date, outcomes and evidence for each physical-device-only case.
+- Exit gate: every physical-device-only checklist item is either passed with evidence or explicitly remains open. Emulator/CI success cannot substitute for this stage.
+
+### Batch and build cadence
+- Work stage by stage; do not jump ahead when an earlier stage has unresolved dependencies.
+- Parallelize only independent tasks. Serialize edits to shared files and shared runtime state.
+- Commit a coherent batch rather than one commit per tiny edit. Keep focused source checks and unit tests during development; defer the full APK build to Stage 3.
+- After each batch, report the exact source SHA, changed work package, evidence actually obtained, remaining gaps and next stage task. Never claim source edits, a page opening, CI compilation, emulator behavior or physical-device behavior as interchangeable proof.
