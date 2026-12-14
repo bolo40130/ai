@@ -602,3 +602,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Do not defer all UI until all functions are complete; do not defer all functional work until all UI is complete. Do not replace real behavior with static/demo screens to accelerate visual progress.
 - Overall Stage 1 runtime/test and Stage 2 visual/navigation exit gates remain independently mandatory. This module-level integration does not authorize premature global integration or final APK packaging. Preserve the PR #138 dependency and frozen WP-A–WP-G scope.
 - Current status: Tool Center and Learning home first visual batch is source-implemented; the functional runner audit and remaining screen-family redesign are both in progress. Latest UI source has not yet been compiled or accepted on emulator/device.
+
+
+## Functional-track checkpoint — safe backup/recovery acceptance (2026-12-14)
+
+- Audit confirmed that STORAGE-BACKUP-RECOVERY is registered in the frozen full-system plan, but no unified runner is wired in MainActivity. The existing PortableAppBackup implementation reads/merges real learning data; constructing an isolated runner against the production LocalMemoryStore could mutate user data. No destructive or live-data round-trip runner was added.
+- The case is now explicitly marked physicalDeviceOnly and titled as requiring user confirmation. The serial orchestrator holds it at NEEDS_PHYSICAL_DEVICE_CHECK and explains that the user must select the backup file and verify before/after data; the unified suite will not overwrite real learning data automatically.
+- Added a focused TestCenterPlan test asserting the case remains user-led and cannot be promoted to Passed by automated evidence.
+- Manual acceptance procedure: (1) create a password-protected backup to a separate file; (2) verify the archive can be read with the correct password and rejects a wrong password without changing current data; (3) perform a successful restore only on a disposable/test dataset or after the user has independently secured the current dataset; (4) verify vocabulary/course/stage/quiz progress while confirming conversations, private facts and local voice profiles remain intact; (5) record device, app version, backup source and observed outcome. Do not treat backup creation alone as restore acceptance.
+- Source changes: TestCenterPlan.kt, TestCenterOrchestrator.kt, and TestCenterPlanTest.kt. Test source has been added but not executed; no Android compile, instrumentation run, emulator or ROG Phone 7 acceptance is claimed.
+- This is a safe acceptance-path correction within frozen WP-D/WP-F, not a new feature. The case remains open until user-led evidence is recorded.
