@@ -177,19 +177,17 @@ class VoiceSampleVault(
         return "com.personalassistant.ai:voice:v1:$profile:$kind".toByteArray(Charsets.UTF_8)
     }
 
-    @Synchronized
-    private fun getExistingKey(): SecretKey {
+    private fun getExistingKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return keyStore.getKey(alias, null) as? SecretKey
+        keyStore.getKey(alias, null) as? SecretKey
             ?: throw IllegalStateException(
                 "本机声音档案加密密钥不存在；已有加密文件已保留，未创建替代密钥。"
             )
     }
 
-    @Synchronized
-    private fun getOrCreateKey(guardDirectory: File?): SecretKey {
+    private fun getOrCreateKey(guardDirectory: File?): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
         val hasEncryptedAssets = guardDirectory?.listFiles()?.any { file ->
             file.isFile && file.name.endsWith(".venc", ignoreCase = true)
         } == true
@@ -210,11 +208,12 @@ class VoiceSampleVault(
                 .setRandomizedEncryptionRequired(true)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     companion object {
         private const val DEFAULT_KEY_ALIAS = "personal_ai_voice_samples_aes_gcm_v1"
+        private val KEY_LOCK = Any()
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val VERSION: Byte = 1
         private const val IV_BYTES = 12
