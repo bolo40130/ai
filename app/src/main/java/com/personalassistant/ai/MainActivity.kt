@@ -1072,31 +1072,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val toolsHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                dp(AppDesignSystem.Spacing.lg),
-                dp(AppDesignSystem.Spacing.lg),
-                dp(AppDesignSystem.Spacing.lg),
-                dp(AppDesignSystem.Spacing.lg)
+                dp(AppDesignSystem.Spacing.xs),
+                dp(AppDesignSystem.Spacing.sm),
+                dp(AppDesignSystem.Spacing.xs),
+                dp(AppDesignSystem.Spacing.md)
             )
-            background = AppDesignSystem.heroSurface(this@MainActivity)
             elevation = 0f
         }
         toolsHero.addView(TextView(this).apply {
-            text = "STRUMENTI  ·  工具"
+            text = "STRUMENTI  /  PERSONALIZZA"
             textSize = AppDesignSystem.Typography.captionSp
-            letterSpacing = 0.08f
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            letterSpacing = 0.12f
+            setTextColor(AppDesignSystem.Colors.accentStrong)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         toolsHero.addView(TextView(this).apply {
-            text = "模型与工具中心"
-            textSize = AppDesignSystem.Typography.pageTitleSp
-            setTextColor(AppDesignSystem.Colors.surface)
+            text = "工具中心"
+            textSize = 27f
+            setTextColor(AppDesignSystem.Colors.textPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
-            setPadding(0, dp(7), 0, dp(5))
+            setPadding(0, dp(5), 0, dp(3))
         })
         toolsHero.addView(TextView(this).apply {
-            text = "管理离线模型、语音功能、隐私和设备运行状态。"
+            text = "管理 AI、语音、图片识别与设备设置。"
             textSize = AppDesignSystem.Typography.bodySmallSp
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary)
         })
         toolsContent.addView(toolsHero)
         toolsScroll.addView(toolsContent)
@@ -1891,64 +1891,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             toolsScroll.post { toolsScroll.scrollTo(0, 0) }
         }
         val categoryDefinitions = listOf(
-            Triple("AI 与模型", "AI 服务和本地模型", "AI"),
-            Triple("语音中心", "识别、合成和声音克隆", "语"),
-            Triple("图片与 OCR", "图片文字识别与讲解", "图"),
-            Triple("数据与存储", "记忆、历史和加密备份", "数"),
-            Triple("应用设置", "外观、语言和学习偏好", "设"),
-            Triple("性能与测试中心", "设备状态和系统测试", "测")
+            Triple("AI 与模型", "AI 服务和本地模型", "ai"),
+            Triple("语音中心", "识别、合成和声音克隆", "voice"),
+            Triple("图片与 OCR", "图片文字识别与讲解", "image"),
+            Triple("数据与存储", "记忆、历史和加密备份", "data"),
+            Triple("应用设置", "外观、语言和学习偏好", "settings"),
+            Triple("性能与测试中心", "设备状态和系统测试", "test")
         )
         categoryDefinitions.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.TOP
             }
-            pair.forEach { (category, subtitle, glyph) ->
+            pair.forEach { (category, subtitle, iconName) ->
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.START
                     isClickable = true
                     isFocusable = true
                     contentDescription = "$category。$subtitle"
-                    minimumHeight = dp(132)
-                    setPadding(dp(14), dp(14), dp(12), dp(12))
+                    minimumHeight = dp(154)
+                    setPadding(dp(16), dp(16), dp(14), dp(14))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
                         AppDesignSystem.Colors.surface, AppDesignSystem.Colors.border
                     )
+                    foreground = android.util.TypedValue().let { value ->
+                        if (theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+                            getDrawable(value.resourceId)
+                        } else null
+                    }
                     elevation = 0f
                     setOnClickListener { showCategoryPage(category) }
                 }
-                tile.addView(TextView(this).apply {
-                    text = glyph
-                    textSize = 19f
-                    gravity = Gravity.CENTER
-                    setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
-                    background = AppDesignSystem.roundedSurface(
-                        this@MainActivity, AppDesignSystem.Radius.controlDp,
-                        AppDesignSystem.Colors.accentSoft, AppDesignSystem.Colors.border
-                    )
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
-                }, LinearLayout.LayoutParams(dp(42), dp(42)))
+                tile.addView(ToolCategoryIconView(this, iconName), LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                    bottomMargin = dp(13)
+                })
                 tile.addView(TextView(this).apply {
                     text = category
-                    textSize = AppDesignSystem.Typography.sectionTitleSp
-                    setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                    setPadding(0, dp(9), 0, dp(3))
+                    textSize = 16f
+                    setTextColor(AppDesignSystem.Colors.textPrimary)
+                    typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+                    maxLines = 2
                 })
                 tile.addView(TextView(this).apply {
                     text = subtitle
                     textSize = AppDesignSystem.Typography.captionSp
-                    setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                    setTextColor(AppDesignSystem.Colors.textSecondary)
                     maxLines = 2
+                    setPadding(0, dp(5), 0, 0)
                 })
-                row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (row.childCount == 0) marginEnd = dp(8) else marginStart = dp(8)
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(154), 1f).apply {
+                    if (row.childCount == 0) marginEnd = dp(7) else marginStart = dp(7)
                 })
             }
             homePage.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            ).apply { bottomMargin = dp(12) })
         }
         categoryDefinitions.forEach { (category, subtitle, _) ->
             categoryPages[category] = makeCategoryPage(category, subtitle, categoryFeatures[category].orEmpty())
