@@ -620,3 +620,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Manual acceptance procedure: (1) create a password-protected backup to a separate file; (2) verify the archive can be read with the correct password and rejects a wrong password without changing current data; (3) perform a successful restore only on a disposable/test dataset or after the user has independently secured the current dataset; (4) verify vocabulary/course/stage/quiz progress while confirming conversations, private facts and local voice profiles remain intact; (5) record device, app version, backup source and observed outcome. Do not treat backup creation alone as restore acceptance.
 - Source changes: TestCenterPlan.kt, TestCenterOrchestrator.kt, and TestCenterPlanTest.kt. Test source has been added but not executed; no Android compile, instrumentation run, emulator or ROG Phone 7 acceptance is claimed.
 - This is a safe acceptance-path correction within frozen WP-D/WP-F, not a new feature. The case remains open until user-led evidence is recorded.
+
+
+## Chat / AI tutor UI source batch — 2026-12-15
+
+- The next UI screen family identified by the handoff is the real chat and AI-teaching screen. Existing callbacks and state paths were inspected before visual changes: message creation, encrypted conversation restoration, streaming updates, provider routing, local fallback, image attachment/OCR, voice conversation, stop/cancel, retry retention, copy and TTS playback remain in the existing MainActivity flow.
+- Source commits: `51990f3eea4bbf0f48898e1df1a0dec6f8c0e8d0` and `758ed835b3a673336c390ce54b224379aafad452`.
+- Added a compact tutor identity/header, grouped runtime status surface, sender labels outside message bubbles, a clearer assistant bubble surface for Light/Dark themes, and a visible pending text while the first streamed chunk is being prepared.
+- This is a source-level UI refinement only. No Android compile, JVM/instrumentation test, screenshot review, emulator run, APK build or physical-device acceptance has been performed for these commits. The screen-family visual gate remains open.
+- Next bounded task: review the chat screen in Light/Dark modes and keyboard open/closed; verify message alignment, scrolling, composer/attachment/microphone/send/stop controls, image retry, streaming, provider-switch/error/cancel states and TalkBack labels. Preserve existing behavior; make only focused fixes, then run the authorized focused validation gate. Do not start the global integration build yet.
