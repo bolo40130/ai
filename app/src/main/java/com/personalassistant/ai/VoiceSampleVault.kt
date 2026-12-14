@@ -176,7 +176,8 @@ class VoiceSampleVault(
     }
 
     fun hasExistingKey(): Boolean = try {
-        getExistingKey()
+        val key = getExistingKey()
+        Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
         true
     } catch (_: Exception) {
         false
