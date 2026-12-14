@@ -87,6 +87,7 @@ class VoiceTemporaryFileCleanupTest {
             val otherLanguage = File(directory, "imported_reference_it_789.venc").apply { writeText("other language") }
             val unrelated = File(directory, "custom_voice.venc").apply { writeText("keep") }
             val temporary = File(directory, "imported_reference_zh_999.venc.tmp").apply { writeText("keep") }
+            val legacyPlaintext = File(directory, "my_voice_reference.wav").apply { writeText("legacy plaintext") }
 
             val deleted = VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
                 directory, "zh", active.name
@@ -99,6 +100,22 @@ class VoiceTemporaryFileCleanupTest {
             assertTrue(otherLanguage.isFile)
             assertTrue(unrelated.isFile)
             assertTrue(temporary.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+    @Test
+    fun legacyItalianPlaintextIsRemovedOnlyAfterAnImportedSourceIsActive() {
+        val directory = Files.createTempDirectory("voice-legacy-source-cleanup-").toFile()
+        try {
+            val legacy = File(directory, "my_voice_reference.wav").apply { writeText("legacy") }
+            assertEquals(0, VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(directory, "it", null))
+            assertTrue(legacy.isFile)
+
+            val active = File(directory, "imported_reference_it_new.venc").apply { writeText("encrypted") }
+            assertEquals(1, VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(directory, "it", active.name))
+            assertFalse(legacy.exists())
+            assertTrue(active.isFile)
         } finally {
             directory.deleteRecursively()
         }
