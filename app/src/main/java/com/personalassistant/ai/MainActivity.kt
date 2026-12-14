@@ -12221,8 +12221,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Read-only profile eligibility check; unlike legacy migration helpers, this never edits profile files or preferences. */
+    private fun isTestCenterVoiceProfileUsable(language: String): Boolean {
+        if (!VoiceProfileGenerationPolicy.mayUseProfile(
+                AppStorageCoordinator.restoreRecoveryInProgress,
+                AppStorageCoordinator.backupRecoveryFailed,
+                AppStorageCoordinator.backupRestoreInProgress
+            )
+        ) return false
+        val prepared = preparedVoiceFile(language)
+        val embedding = voiceEmbeddingFile(language)
+        return VoiceProfileGenerationPolicy.isUsable(
+            preparedExists = prepared.isFile,
+            embeddingExists = embedding.isFile,
+            invalidationPending = voicePrefs.getBoolean("profile_invalidated_$language", false),
+            preparedGeneration = voicePrefs.getString("prepared_generation_$language", null),
+            embeddingGeneration = voicePrefs.getString("embedding_generation_$language", null)
+        ) && voiceVault.isEncrypted(prepared) && voiceVault.isEncrypted(embedding)
+    }
+
+    /** Decrypts a profile embedding without invoking legacy migration or touching saved data. */
+    private fun loadTestCenterVoiceEmbedding(language: String): FloatArray {
+        require(isTestCenterVoiceProfileUsable(language)) {
+            "${voiceLanguageLabel(language)}声音档案不存在或尚未通过只读完整性检查。"
+        }
+        val file = voiceEmbeddingFile(language)
+        require(file.length() in 1L..2_048L) { "加密的说话人特征文件大小异常。" }
+        val envelope = file.readBytes()
+        val plaintext = try {
+            voiceVault.decryptBytes(envelope, language, "embedding")
+        } finally {
+            envelope.fill(0)
+        }
+        val values = FloatArray(192)
+        try {
+            require(plaintext.size == 192 * 4) { "说话人特征长度异常。" }
+            ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(values)
+            require(values.all { it.isFinite() }) { "说话人特征包含无效数值。" }
+            return values
+        } catch (error: Throwable) {
+            values.fill(0f)
+            throw error
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
     /**
-     * Executes a real ZONOS3 JNI synthesis against the saved Italian embedding.
+     * Executes a real ZONOS3 JNI synthesis against one saved language embedding.
      * This case validates native PCM only; playback and audible quality stay separate.
      */
     private fun runTestCenterTtsPcmCheck() {
@@ -12268,7 +12314,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val profileLanguage = listOf("it", "zh").firstOrNull {
-            hasUsableVoiceEmbedding(it)
+            isTestCenterVoiceProfileUsable(it)
         }
         if (profileLanguage == null) {
             recordNotTested("当前没有可用的中文或意大利语声音档案。请先完成声音档案提取。")
@@ -12324,7 +12370,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
                         "TTS 检查已取消或应用离开前台。"
                     }
-                    embedding = loadVoiceEmbedding(profileLanguage)
+                    embedding = loadTestCenterVoiceEmbedding(profileLanguage)
                     check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
                         "解密后的${voiceLanguageLabel(profileLanguage)}说话人特征无效。"
                     }
