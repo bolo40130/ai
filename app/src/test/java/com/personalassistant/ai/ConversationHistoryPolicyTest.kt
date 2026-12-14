@@ -1,0 +1,49 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ConversationHistoryPolicyTest {
+    @Test
+    fun excludesOnlyCurrentUserTurnFromHistory() {
+        val messages = listOf(
+            LocalMemoryStore.Message("user", "Ciao"),
+            LocalMemoryStore.Message("assistant", "你好"),
+            LocalMemoryStore.Message("user", "Come stai?")
+        )
+
+        val prior = conversationHistoryBeforeCurrentTurn(messages, "Come stai?")
+
+        assertEquals(messages.take(2), prior)
+    }
+
+    @Test
+    fun preservesEarlierIdenticalUserMessages() {
+        val messages = listOf(
+            LocalMemoryStore.Message("user", "Ciao"),
+            LocalMemoryStore.Message("assistant", "你好"),
+            LocalMemoryStore.Message("user", "Ciao")
+        )
+
+        val prior = conversationHistoryBeforeCurrentTurn(messages, "Ciao")
+
+        assertEquals(messages.take(2), prior)
+    }
+
+    @Test
+    fun keepsHistoryWhenLastMessageDoesNotMatchCurrentRequest() {
+        val messages = listOf(
+            LocalMemoryStore.Message("user", "Ciao"),
+            LocalMemoryStore.Message("assistant", "你好")
+        )
+
+        assertEquals(messages, conversationHistoryBeforeCurrentTurn(messages, "Come stai?"))
+    }
+
+    @Test
+    fun blankCurrentRequestDoesNotRemoveHistory() {
+        val messages = listOf(LocalMemoryStore.Message("user", "Ciao"))
+
+        assertEquals(messages, conversationHistoryBeforeCurrentTurn(messages, " "))
+    }
+}
