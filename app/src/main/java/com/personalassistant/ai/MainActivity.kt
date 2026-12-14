@@ -938,28 +938,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val learningHero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg), dp(AppDesignSystem.Spacing.lg))
-            background = AppDesignSystem.heroSurface(this@MainActivity)
+            setPadding(
+                dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.md),
+                dp(AppDesignSystem.Spacing.xs), dp(AppDesignSystem.Spacing.md)
+            )
             elevation = 0f
         }
         learningHero.addView(TextView(this).apply {
-            text = "IL TUO PERCORSO  ·  意大利语学习路径"
+            text = "IL TUO PERCORSO  /  学习路径"
             textSize = AppDesignSystem.Typography.captionSp
-            letterSpacing = 0.08f
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            letterSpacing = 0.12f
+            setTextColor(AppDesignSystem.Colors.accentStrong)
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
         learningHero.addView(TextView(this).apply {
             text = "意大利语学习中心"
-            textSize = AppDesignSystem.Typography.pageTitleSp + 2f
-            setTextColor(AppDesignSystem.Colors.surface)
+            textSize = 27f
+            setTextColor(AppDesignSystem.Colors.textPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
-            setPadding(0, dp(7), 0, dp(5))
+            setPadding(0, dp(5), 0, dp(4))
         })
         learningHero.addView(TextView(this).apply {
             text = "从 A1 到 B2，循序练习词汇、语法、阅读、口语与真实生活表达。中文用于辅助理解。"
             textSize = AppDesignSystem.Typography.bodySmallSp
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            setTextColor(AppDesignSystem.Colors.textSecondary)
         })
         learningContent.addView(learningHero)
         learningOverview.apply {
@@ -975,40 +977,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         learningContent.addView(learningOverview)
         fun addLearningAction(title: String, description: String, action: () -> Unit) {
             val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(
-                    dp(AppDesignSystem.Spacing.lg),
-                    dp(AppDesignSystem.Spacing.md),
-                    dp(AppDesignSystem.Spacing.lg),
-                    dp(AppDesignSystem.Spacing.md)
-                )
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(13), dp(8), dp(13))
+                minimumHeight = dp(72)
                 isClickable = true
                 isFocusable = true
                 contentDescription = "$title。$description"
-                background = AppDesignSystem.roundedSurface(
-                    this@MainActivity,
-                    AppDesignSystem.Radius.cardDp,
-                    AppDesignSystem.Colors.surface,
-                    AppDesignSystem.Colors.border
-                )
-                elevation = 0f
+                foreground = android.util.TypedValue().let { value ->
+                    if (this@MainActivity.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+                        this@MainActivity.getDrawable(value.resourceId)
+                    } else null
+                }
                 setOnClickListener { action() }
             }
-            tile.addView(TextView(this).apply {
+            val copy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            copy.addView(TextView(this).apply {
                 text = title
-                textSize = AppDesignSystem.Typography.sectionTitleSp
-                setTextColor(AppDesignSystem.Colors.accentStrong)
+                textSize = 16f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
-            tile.addView(TextView(this).apply {
+            copy.addView(TextView(this).apply {
                 text = description
                 textSize = AppDesignSystem.Typography.captionSp
                 setTextColor(AppDesignSystem.Colors.textSecondary)
-                setPadding(0, dp(AppDesignSystem.Spacing.xxs), 0, 0)
+                setPadding(0, dp(4), 0, 0)
             })
+            tile.addView(copy)
+            tile.addView(TextView(this).apply {
+                text = "›"
+                textSize = 27f
+                gravity = Gravity.CENTER
+                setTextColor(AppDesignSystem.Colors.accentStrong)
+                contentDescription = "打开"
+            }, LinearLayout.LayoutParams(dp(32), dp(40)))
             learningContent.addView(tile, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(AppDesignSystem.Spacing.xs) })
+            ))
+            learningContent.addView(View(this).apply {
+                setBackgroundColor(AppDesignSystem.Colors.border)
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply {
+                marginStart = dp(12)
+                marginEnd = dp(12)
+            })
         }
         addLearningAction("A1 — B2 分级词汇", "按等级和主题学习单词，查看释义、例句并进行答题练习") {
             showVocabularyNotebook()
