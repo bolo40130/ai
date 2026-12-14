@@ -263,3 +263,11 @@ The controlling project objective, frozen WP-A–WP-G scope, delivery sequence a
 - [ ] Every visible control performs its advertised real operation; no placeholder/demo-only feature page or fabricated progress/result.
 - [ ] Final report includes exact source SHA, CI run/job IDs, artifact URL, APK SHA-256, test evidence, untested/device-only checks and known limitations.
 - [ ] ROG Phone 7 physical-device acceptance is completed and recorded before declaring 1.1.2 accepted.
+
+## WP-D — unified test-center implementation checkpoint
+- [ ] Integrate the versioned TestCenterPlan registry with the single global test-center UI and shared executor.
+- [ ] Wire each declared module suite to a real operation; declarations alone are not executed test evidence.
+- [ ] Persist complete per-case evidence metadata and outcomes in the shared history.
+- [ ] Trigger the three-case lightweight activation suite only after a successful model install, update or reload.
+- [ ] Verify cancellation, background navigation continuity and resource-gate release for every executor.
+- [ ] Keep physical-device-only ASR recording, TTS playback/listening and lifecycle checks as Needs physical-device check until performed on ROG Phone 7.
