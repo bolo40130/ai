@@ -11602,6 +11602,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showSharedTestHistory() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val history = runCatching {
             org.json.JSONArray(modelPerformancePrefs.getString("shared_test_history_v1", "[]") ?: "[]")
         }.getOrElse { org.json.JSONArray() }
