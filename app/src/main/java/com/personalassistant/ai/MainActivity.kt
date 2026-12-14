@@ -9318,6 +9318,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
+        if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+            recoverInterruptedVoiceProfileInvalidation(language)
+            if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+                voiceStatus.text = "旧声音档案仍在安全清理中，请稍后重新导入。"
+                return
+            }
+        }
         if (voiceImportInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份或恢复，请稍后再导入声音。"
             return
@@ -9914,6 +9921,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample(language: String) {
+        if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+            recoverInterruptedVoiceProfileInvalidation(language)
+            if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+                voiceStatus.text = "旧声音档案仍在安全清理中，请稍后重试删除。"
+                return
+            }
+        }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
             voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
             return
