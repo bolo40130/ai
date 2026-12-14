@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -34,6 +35,8 @@ object VoiceAudioPreprocessor {
     private const val MIN_VOICED_SECONDS = 15.0
     private const val MIN_VOICED_RATIO = 0.30
     private const val MAX_CLIPPING_RATIO = 0.02
+    private const val MAX_DECODED_PCM_BYTES = 128L * 1024L * 1024L
+    private const val MAX_SOURCE_DURATION_SECONDS = 5L * 60L
 
     data class AnalysisResult(
         val outputDurationMs: Long,
@@ -402,9 +405,18 @@ object VoiceAudioPreprocessor {
                                 }
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
-                                totalFrames += writeDownmixedPcm16(
-                                    buffer.slice().order(ByteOrder.LITTLE_ENDIAN), channelCount, pcmEncoding, output
-                                )
+                                val pcm = buffer.slice().order(ByteOrder.LITTLE_ENDIAN)
+                                val bytesPerSample = pcmBytesPerSample(pcmEncoding)
+                                val frameBytes = Math.multiplyExact(channelCount, bytesPerSample)
+                                require(pcm.remaining() % frameBytes == 0) {
+                                    "解码器返回了不完整的 PCM 音频帧。"
+                                }
+                                val framesInBuffer = pcm.remaining() / frameBytes
+                                val maxFrames = maximumDecodedFrames(sampleRate)
+                                require(totalFrames + framesInBuffer.toLong() <= maxFrames) {
+                                    "解码后的音频超过 5 分钟或 128 MB 安全上限。"
+                                }
+                                totalFrames += writeDownmixedPcm16(pcm, channelCount, pcmEncoding, output)
                             }
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                             decoder.releaseOutputBuffer(outputIndex, false)
@@ -421,16 +433,28 @@ object VoiceAudioPreprocessor {
         }
     }
 
-    private fun writeDownmixedPcm16(
-        buffer: ByteBuffer, channels: Int, encoding: Int, output: BufferedOutputStream
+    internal fun pcmBytesPerSample(encoding: Int): Int = when (encoding) {
+        AudioFormat.ENCODING_PCM_FLOAT -> 4
+        AudioFormat.ENCODING_PCM_8BIT -> 1
+        AudioFormat.ENCODING_PCM_16BIT -> 2
+        else -> throw IllegalArgumentException("解码器返回了暂不支持的 PCM 位深。")
+    }
+
+    internal fun maximumDecodedFrames(sampleRate: Int): Long {
+        require(sampleRate > 0) { "音频采样率无效。" }
+        return min(
+            sampleRate.toLong() * MAX_SOURCE_DURATION_SECONDS,
+            MAX_DECODED_PCM_BYTES / 2L
+        )
+    }
+
+    internal fun writeDownmixedPcm16(
+        buffer: ByteBuffer, channels: Int, encoding: Int, output: OutputStream
     ): Long {
         require(channels > 0) { "音频声道数无效。" }
-        val bytesPerSample = when (encoding) {
-            AudioFormat.ENCODING_PCM_FLOAT -> 4
-            AudioFormat.ENCODING_PCM_8BIT -> 1
-            else -> 2
-        }
-        val frameBytes = channels * bytesPerSample
+        val bytesPerSample = pcmBytesPerSample(encoding)
+        val frameBytes = Math.multiplyExact(channels, bytesPerSample)
+        require(buffer.remaining() % frameBytes == 0) { "PCM 数据未对齐到完整音频帧。" }
         val frames = buffer.remaining() / frameBytes
         repeat(frames) {
             var sum = 0.0
@@ -440,6 +464,7 @@ object VoiceAudioPreprocessor {
                     AudioFormat.ENCODING_PCM_8BIT -> ((buffer.get().toInt() and 0xff) - 128) / 128.0
                     else -> buffer.short / 32768.0
                 }
+                require(value.isFinite()) { "解码音频包含非有限采样值。" }
                 sum += value.coerceIn(-1.0, 1.0)
             }
             val pcm = (sum / channels * 32767.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
