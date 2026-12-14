@@ -5,6 +5,14 @@ import org.junit.Test
 
 class VoiceProfileGenerationPolicyTest {
     @Test
+    fun blocksProfileUseUntilRestoreRecoveryCompletes() {
+        assertEquals(true, VoiceProfileGenerationPolicy.mayUseProfile(false, false))
+        assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(true, false))
+        assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(false, true))
+        assertEquals(false, VoiceProfileGenerationPolicy.mayUseProfile(true, true))
+    }
+
+    @Test
     fun legacyMigrationRejectsEmbeddingOlderThanPreparedReference() {
         assertEquals(true, VoiceProfileGenerationPolicy.canMigrateLegacy(100L, 101L))
         assertEquals(true, VoiceProfileGenerationPolicy.canMigrateLegacy(100L, 100L))
