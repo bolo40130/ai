@@ -18,6 +18,7 @@ import android.widget.TextView
 /** Minimal real BYOK settings. No cloud provider is enabled by default. */
 class CloudProviderSettingsActivity : Activity() {
     private lateinit var store: CloudProviderCredentialStore
+    private lateinit var aiSettings: CloudAiSettingsStore
     private lateinit var status: TextView
     private val statusViews = mutableMapOf<CloudTutorProvider, TextView>()
     private val keyInputs = mutableMapOf<CloudTutorProvider, EditText>()
@@ -29,6 +30,7 @@ class CloudProviderSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = CloudProviderCredentialStore(this)
+        aiSettings = CloudAiSettingsStore(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -53,6 +55,33 @@ class CloudProviderSettingsActivity : Activity() {
         scroll.addView(content)
         content.addView(providerCard(CloudTutorProvider.GEMINI))
         content.addView(providerCard(CloudTutorProvider.GROQ))
+        content.addView(card().apply {
+            addView(TextView(this@CloudProviderSettingsActivity).apply {
+                text = "云端失败后的本地回退"
+                textSize = 16f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            addView(TextView(this@CloudProviderSettingsActivity).apply {
+                text = "Gemini 或 Groq 的文字请求失败、且尚未收到部分回复时，可选择由本机 Qwen 重新回答。不会把内容发送给其他云端服务商；图片请求和已有部分回复不会自动重放。"
+                textSize = 12.5f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(5), 0, dp(5))
+            })
+            addView(CheckBox(this@CloudProviderSettingsActivity).apply {
+                text = "云端文字请求失败后，自动改用本地 Qwen"
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                isChecked = aiSettings.shouldFallbackToLocal()
+                setOnCheckedChangeListener { _, checked ->
+                    aiSettings.setFallbackToLocal(checked)
+                    status.text = if (checked) {
+                        "已允许云端文字请求失败后回退到本地 Qwen。"
+                    } else {
+                        "已关闭自动本地回退；云端请求失败时会保留错误提示，不会自动切换。"
+                    }
+                }
+            })
+        })
         content.addView(card().apply {
             addView(TextView(this@CloudProviderSettingsActivity).apply {
                 text = "费用保护说明"
