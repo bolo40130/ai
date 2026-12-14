@@ -437,11 +437,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val prepared = preparedVoiceFile(language)
         require(prepared.isFile) { "请先准备参考音频。" }
         val legacyGeneration = "legacy-${prepared.length()}-${prepared.lastModified()}"
-        check(
-            voicePrefs.edit()
-                .putString("prepared_generation_$language", legacyGeneration)
-                .commit()
-        ) { "无法保存参考音频版本记录。" }
+        val embedding = voiceEmbeddingFile(language)
+        val legacyEmbeddingMatches = embedding.isFile &&
+            VoiceProfileGenerationPolicy.canMigrateLegacy(prepared.lastModified(), embedding.lastModified())
+        val editor = voicePrefs.edit()
+            .putString("prepared_generation_$language", legacyGeneration)
+        if (legacyEmbeddingMatches) {
+            editor.putString("embedding_generation_$language", legacyGeneration)
+        } else {
+            editor.remove("embedding_generation_$language")
+        }
+        check(editor.commit()) { "无法保存参考音频版本记录。" }
+        if (embedding.isFile && !legacyEmbeddingMatches) embedding.delete()
         return legacyGeneration
     }
 
