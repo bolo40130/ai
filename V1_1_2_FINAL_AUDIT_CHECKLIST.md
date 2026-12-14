@@ -148,3 +148,39 @@
 - [ ] Run Android Keystore instrumentation tests on a real Android device/emulator; current CI only assembles the instrumentation APK.
 - [ ] ROG Phone 7: import Chinese and Italian references, prepare WAV, extract 192D embeddings, relaunch and verify persistence, synthesize/play PCM, test delete/recovery and background interruptions.
 - [ ] ROG Phone 7: compare identical local Qwen prompts across at least five repetitions, warm/cold model, GPU/CPU backend, first-token latency, completion time, output length and PSS. Compare cloud provider only when user has opted in and network is stable.
+
+
+## User-approved 1.1.2 scope-freeze acceptance additions — 2026-12-14
+
+### Tool Center and navigation
+- [ ] Tool Center landing page is a responsive two-column grid of category cards.
+- [ ] Category pages use concise lists; each feature opens a real feature page with working controls.
+- [ ] Learning-first workflows (curriculum, vocabulary, mistakes) are not duplicated in Tool Center.
+- [ ] Navigation/back behavior is correct and does not interrupt downloads, recording, model loading, extraction or tests.
+
+### Voice Center and speaker cloning
+- [ ] ASR, TTS, speaker cloning and runtime health are grouped in Voice Center.
+- [ ] User imports one audio sample and starts one clone workflow; analysis/preparation/extraction are automatic stages.
+- [ ] Chinese and Italian profiles remain independent; failed replacement preserves the previous valid profile.
+- [ ] Encrypted save, restart recovery, TTS profile binding and actual native PCM/playback checks are covered.
+- [ ] Progress is truthful; no invented percentage for synchronous JNI extraction.
+
+### Unified test center
+- [ ] One global manual full-system test entry exists.
+- [ ] Individual module suites are selected and launched only from the same test center.
+- [ ] Feature pages show status/latest result but no duplicate manual test-launch controls or separate histories.
+- [ ] Model install/update/reload triggers a lightweight real activation smoke test, not the full benchmark.
+- [ ] Shared history records source SHA, model/backend, device, timing, outcome and evidence type.
+- [ ] Skipped, stale and device-only checks are never shown as passed.
+
+### Appearance
+- [ ] Light, Dark and Follow system modes are persisted.
+- [ ] Dark palette is intentionally designed, not mechanically inverted.
+- [ ] Chat, learning, vocabulary, OCR, voice/model, Tool Center, test center and settings are visually checked.
+- [ ] Theme changes preserve active work and navigation state.
+
+### Integration and delivery
+- [ ] Focused code/test evidence is recorded per work package.
+- [ ] One coherent standard + ARM64 native integration checkpoint passes.
+- [ ] APK integrity, native library architecture and checksum are verified.
+- [ ] ROG Phone 7 checks are separately reported; CI is not presented as physical-device acceptance.
