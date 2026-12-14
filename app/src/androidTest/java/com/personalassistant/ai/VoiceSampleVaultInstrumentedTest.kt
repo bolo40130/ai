@@ -194,6 +194,19 @@ class VoiceSampleVaultInstrumentedTest {
         assertArrayEquals(existing, target.readBytes())
     }
 
+
+    @Test
+    fun refusesToCreateKeyWhenVaultDirectoryCannotBeInspected() {
+        val invalidDirectory = File(directory, "not-a-directory").apply { writeText("keep") }
+        val guardedVault = VoiceSampleVault(context, KEY_ALIAS, invalidDirectory)
+
+        assertThrows(IllegalStateException::class.java) {
+            guardedVault.encryptBytes("private marker".toByteArray(), "it", "embedding")
+        }
+        assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(KEY_ALIAS))
+        assertTrue(invalidDirectory.readText() == "keep")
+    }
+
     companion object {
         private const val KEY_ALIAS = "personal_ai_voice_samples_test_aes_gcm_v1"
     }
