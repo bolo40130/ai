@@ -309,3 +309,13 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Return to foreground; verify one retry occurs, no duplicate TTS load is queued, and the resulting runtime status reflects actual residency.
 
 **Coverage note:** RuntimeResidencyPolicyTest.ttsPreparationRequiresLiveForegroundActivity covers the pure foreground gate. Asynchronous gate handoff, peer unload ordering, persisted resume and actual native TTS loading remain integration/ROG Phone 7 gates.
+
+
+
+## Speaker embedding extraction progress UI — ROG Phone 7 acceptance
+- [ ] Start Chinese and Italian speaker-profile extraction separately; verify the dialog identifies CHAT, ZONOS3 and Whisper eviction stages accurately, skipping runtimes that are not resident.
+- [ ] Verify WAV preparation/decryption, MECT-B2 integrity check, encoder load, native extraction, 192-dimension validation and encrypted save stage labels.
+- [ ] During native JNI extraction, verify the progress indicator is indeterminate (no fabricated percent) and total/current-stage elapsed times continue updating.
+- [ ] At 120 seconds in one stage, verify the long-stage/no-completion-callback warning appears without falsely marking the operation failed.
+- [ ] Hide the dialog while work continues; verify voice status keeps updating and the operation is not duplicated by another tap.
+- [ ] Verify success reaches 100% and persists the encrypted 192-float profile; verify OOM, invalid model, JNI and executor failures show an actionable error and release the exclusive lease exactly once.
