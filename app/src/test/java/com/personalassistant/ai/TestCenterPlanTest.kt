@@ -31,6 +31,23 @@ class TestCenterPlanTest {
     }
 
     @Test
+    fun backupRecoveryIsExplicitlyHeldForUserLedAcceptance() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "STORAGE-BACKUP-RECOVERY"
+        }
+        assertTrue(definition.physicalDeviceOnly)
+        assertTrue(definition.title.contains("用户手动确认"))
+        assertEquals(
+            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK,
+            TestCenterPlan.resolveOutcome(
+                definition,
+                TestCenterOutcome.PASSED,
+                TestCenterEvidence.AUTOMATED
+            )
+        )
+    }
+
+    @Test
     fun activationPlanIsSmallAndSeparateFromFullSystemBenchmark() {
         assertEquals(3, TestCenterPlan.activationCases.size)
         assertTrue(TestCenterPlan.activationCases.all { it.automaticActivationCase })
