@@ -3,10 +3,10 @@
 **Verified date:** 2026-12-15 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Latest UI source checkpoint:** `758ed835b3a673336c390ce54b224379aafad452`
+**Latest UI source checkpoint:** `0da6c826d0cc9d9a72d7329fc93a855139f71efd`
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
 **Latest functional-track source batch:** `d6ceea2a9951fe51831dae7f2db7bea947084250`, `c3e6adc10bcec5b0aebb8bf557c17bf6aa3de5bc`, `45d72b8d5487a1dbc03469ace78557ecb8f140dc` (speaker TTS usability outcome policy, focused test source and MainActivity runner)
-**Latest version-plan checkpoint:** `9826246a8329f6726687fc2aa96d00b62793e31f` (chat tutor UI source batch recorded; this handoff refresh follows)
+**Latest version-plan checkpoint:** `fd0058efead0b969fabd7a4b88c4d3912e1d9adf` (chat composer image-only send correction recorded; this handoff refresh follows)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current source head `758ed835b3a673336c390ce54b224379aafad452`, followed by version-plan documentation commit `9826246a8329f6726687fc2aa96d00b62793e31f` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current application source head `0da6c826d0cc9d9a72d7329fc93a855139f71efd`, followed by version-plan documentation commit `fd0058efead0b969fabd7a4b88c4d3912e1d9adf` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -79,6 +79,16 @@
 - Added a compact tutor identity/header, a grouped runtime-status surface, sender labels outside message bubbles, a more distinct assistant surface in Light/Dark themes, and visible “正在生成回复…” text while the first streamed chunk is pending.
 - Source-only. No Android compile, JVM/instrumentation tests, screenshot review, emulator run, APK build or ROG Phone 7 acceptance has been performed. Chat screen-family visual acceptance remains open.
 - Next bounded UI task: inspect/validate Light and Dark rendering with keyboard open/closed; verify message alignment, scrolling, composer and attachment/microphone/send/stop controls, image retry, streaming, provider-switch/error/cancel states and TalkBack labels. Preserve real behavior and make focused corrections only.
+
+
+## Chat composer follow-up — image-only send path — 2026-12-15
+
+- Source review found that an image-only attachment left the primary composer action in voice-chat mode because its state was derived only from text presence.
+- Fixed in `0da6c826d0cc9d9a72d7329fc93a855139f71efd`: selected image or text now selects the send action; image-only taps use the existing `sendMessage()` path; preview add/remove refreshes the icon and accessibility label.
+- Static source inspection confirmed that `sendMessage()` creates the existing image-analysis prompt for an empty text field and continues through local OCR and the Gemini authorization/routing checks. No runtime test is claimed.
+- The chat UI source batch is implemented but not accepted. No Android compile, unit test execution, screenshot review, emulator run or physical-device test has been performed. The current GitHub connection exposes no workflow-dispatch action; the repository's manual validation workflow is reserved for the approved integration checkpoint.
+- Do not move to the next screen family yet. Complete rendered Light/Dark and keyboard open/closed review, then focused interaction acceptance for send/attachment, image retry, streaming, cancellation, scroll and accessibility. After this chat module is accepted, ask the user which module to take next.
+
 
 ## Latest functional-track follow-up — speaker TTS usability
 
