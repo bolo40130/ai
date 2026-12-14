@@ -3828,6 +3828,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showTutorAttachmentMenu() {
+        if (activeChatLease != null || localEngine.isGenerating ||
+            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating ||
+            memorySendInProgress
+        ) {
+            engineStatus.text = "当前消息仍在处理中，完成后再更换或移除图片。"
+            return
+        }
         val hasImage = pendingTutorImage != null
         val options = if (hasImage) {
             arrayOf("📷 更换图片（拍摄）", "🖼 更换图片（相册）", "移除已选图片")
@@ -3910,6 +3917,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * its identity check will discard the stale result without wedging the next image.
      */
     private fun removeTutorImageAttachment() {
+        if (activeChatLease != null || localEngine.isGenerating ||
+            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating ||
+            memorySendInProgress
+        ) {
+            engineStatus.text = "图片正在随消息处理，完成后才能移除。"
+            return
+        }
         tutorImageOperationGeneration += 1L
         pendingTutorImage?.clear()
         pendingTutorImage = null
