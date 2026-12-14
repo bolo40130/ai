@@ -98,6 +98,7 @@ class VoiceTemporaryFileCleanupTest {
             assertFalse(orphan.exists())
             assertFalse(legacy.exists())
             assertTrue(otherLanguage.isFile)
+            assertTrue(legacyPlaintext.isFile)
             assertTrue(unrelated.isFile)
             assertTrue(temporary.isFile)
         } finally {
