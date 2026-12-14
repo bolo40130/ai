@@ -55,6 +55,14 @@ spk_model g_model;
 bool g_loaded = false;
 std::string g_model_path;
 
+void reset_speaker_model_locked() {
+    // spk_free() is null-safe and also releases partially initialized backend
+    // state. This matters when upstream spk_load() exits via an exception.
+    spk_free(g_model);
+    g_loaded = false;
+    g_model_path.clear();
+}
+
 class ScopedUtfChars {
 public:
     ScopedUtfChars(JNIEnv *env, jstring value)
@@ -153,12 +161,9 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     if (path.empty()) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_loaded && g_model_path == path) return JNI_TRUE;
-    if (g_loaded) {
-        spk_free(g_model);
-        g_loaded = false;
-        g_model_path.clear();
-    }
+    if (g_loaded) reset_speaker_model_locked();
     if (!spk_load(g_model, path.c_str(), false)) {
+        reset_speaker_model_locked();
         LOGE("Failed to load MECT-B2 speaker encoder: %s", path.c_str());
         return JNI_FALSE;
     }
@@ -167,13 +172,25 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     LOGI("MECT-B2 speaker encoder loaded (CPU)");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load ran out of native memory");
         throw_java_oom(env, "Not enough native memory to load the speaker encoder");
         return JNI_FALSE;
     } catch (const std::exception &error) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load threw an exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load failed with an unknown native exception");
         return JNI_FALSE;
     }
@@ -183,12 +200,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadSpeakerEncoder(
     JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_loaded) {
-        spk_free(g_model);
-        g_loaded = false;
-        g_model_path.clear();
-        LOGI("MECT-B2 speaker encoder unloaded");
-    }
+    const bool was_loaded = g_loaded;
+    reset_speaker_model_locked();
+    if (was_loaded) LOGI("MECT-B2 speaker encoder unloaded");
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL
