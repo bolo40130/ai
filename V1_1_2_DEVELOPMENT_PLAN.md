@@ -147,3 +147,18 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Compare previous thinking-on APK vs the new direct-answer profile on identical prompts. Record cold model load, end-to-end first chunk, inference first chunk, total generation time, output chars, inference chars/s, backend, prompt chars, PSS and thermal state.
 - Run the same prompts through Gemini and Groq when configured; record provider, end-to-end first chunk, end-to-end completion time, output chars and network conditions. Do not mix cloud end-to-end throughput with local inference-only throughput.
 - No default thread-count, model-artifact or output-token changes until this comparison is complete.
+
+
+### Supplemental exact commits for the profile migration path
+- `1443fa9736998e418676f65807fec9b9e4284d1c` — add generation-aware profile helpers and stale-embedding protection.
+- `a0e2579c87f8e997eba7f870de3af2d861d41689` — invalidate old profile after successful source import.
+- `4039b5f7917f917267a214a297a0fa1a26bd6aa5` — clarify profile readiness and extraction status.
+- `5561a9a796a7fd8e99992bfe247bfa7950a68e66` — distinguish encrypted source commit from later cleanup failure.
+- `065417c3a76e070da267469c64b90f07c8ff292e` — switch instrumentation to a dedicated non-production alias.
+- `c24fc3f01fd1794262f3f73fadbe723b0ca1d949` — record profile generation/Keystore work-package checkpoint.
+- `494ebd42e27c992820c3a8f8b3f441022d9aa868` — record profile generation acceptance gates.
+- `c7e99be80d35adf441af2ae925968118768b97db` — add shared profile integrity and response-latency rules.
+- `945e18eccde9c341ea49653f3d46277a7672a227` — add local/cloud response timing acceptance checks.
+- `abebacb0becb79848163ee891e0d63e3284fdedd` — record exact commits and streaming metrics.
+- `d9665ae486b8104f492fb09b9467756cdc1f7510` — pin full SHAs and add repeatable device benchmark protocol.
+- `60457e7a4f01bdfe5016cf3434effba642ac41bf` — add fixed ROG Phone 7 benchmark checklist.
