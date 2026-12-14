@@ -524,7 +524,7 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - After each batch, report the exact source SHA, changed work package, evidence actually obtained, remaining gaps and next stage task. Never claim source edits, a page opening, CI compilation, emulator behavior or physical-device behavior as interchangeable proof.
 
 
-## Implementation checkpoint — visual-first Tool Center and theme batch (2026-12-14)
+## Implementation checkpoint — first UI batch within dual-track development (2026-12-14)
 
 - Branch: `feat/v1.1.2-speaker-perf`.
 - UI source commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`, `2523a65d836441c7e3aa3d2dea3672a29e034e49`, `8a5210504a459e0abbb32b59b3bd8190dec54010`, `d166275489fda0691563a9f39517f93a8354df7e`.
