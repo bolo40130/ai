@@ -31,7 +31,9 @@ class VoiceSampleVault(
             "声音文件为空或超过 100 MB，无法加密。"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(target.parentFile))
+        val guardDirectory = target.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("声音文件目标目录无效。")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(guardDirectory))
         cipher.updateAAD(aad(profile, kind))
         writeAtomically(target) { output ->
             output.write(MAGIC)
@@ -191,12 +193,23 @@ class VoiceSampleVault(
             )
     }
 
-    private fun getOrCreateKey(guardDirectory: File?): SecretKey = synchronized(KEY_LOCK) {
+    private fun getOrCreateKey(guardDirectory: File): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
-        val hasEncryptedAssets = guardDirectory?.listFiles()?.any { file ->
+        val encryptedAssets = if (guardDirectory.exists()) {
+            check(guardDirectory.isDirectory) { "无法安全检查声音档案目录；拒绝创建替代密钥。" }
+            guardDirectory.listFiles()
+                ?: throw IllegalStateException("无法读取声音档案目录；拒绝创建替代密钥。")
+        } else {
+            val parent = guardDirectory.absoluteFile.parentFile
+            check(parent?.isDirectory == true && parent.canRead()) {
+                "无法确认声音档案目录为空；拒绝创建替代密钥。"
+            }
+            emptyArray()
+        }
+        val hasEncryptedAssets = encryptedAssets.any { file ->
             file.isFile && file.name.endsWith(".venc", ignoreCase = true)
-        } == true
+        }
         check(!hasEncryptedAssets) {
             "本机声音档案加密密钥不存在；已有加密文件已保留，拒绝创建无法解密旧档案的替代密钥。"
         }
