@@ -325,3 +325,5 @@ The current Tool Center source audit confirms that controls are still built into
 - The encrypted 192-float embedding is read back through the vault and checked for generation binding, exact dimension and finite values before the UI says it can be used as TTS input.
 - The status text explicitly distinguishes profile/decryption readiness from actual ZONOS3 generation and playback. Native PCM generation remains a separate acceptance gate.
 - Source review only: no Kotlin compilation, focused unit suite, CI build or ROG Phone 7 test has been run for this commit. Do not start a build for this isolated batch; continue the remaining planned work and validate at the coherent integration checkpoint.
+
+- Follow-up commits `87e2d91b20ce9013211120075b46610b3afd4ee4` and `a84820b827fe69060facdd2ba789fa1eb0bfa716` make the automatic path start preparation directly without flashing a confirmation dialog and fix its explicitly labeled early return. A source-level delimiter scan is clean; compilation and runtime validation remain pending.
