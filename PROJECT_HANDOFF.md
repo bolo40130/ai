@@ -140,3 +140,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Static source verification: latest MainActivity blob `2694246de8d6d383ff4f903534b28f3bafd81b1c`; branch and PR #139 head `126dc5a262aa099ec08c7c1c665b2d181b3cf69b`. Full-system and module-suite entry points are present; no old method references remain.
 - Not verified: compile, JUnit, UI screenshots, emulator, CI, APK, device. This is not a claim that every module runner is implemented or that the Test Center is accepted.
 - Continue Stage 1/WP-D gaps and the existing chat UI acceptance gate. Do not merge PR #139 or bypass PR #138.
+
+
+## Chat image preparation/send ordering — 2026-12-15
+
+- Added `tutorImagePreparationInProgress` to distinguish image decoding/compression from image editing. The composer now refuses to send while the selected image is still being prepared, preserving the text draft until the attachment is ready.
+- Preparation state is cleared on the active operation's success, failure, executor rejection or explicit removal; stale operations cannot clear the state of a newer selection.
+- Source commit: `7d07872deacbe857afafb3f312192bad06f499b3`.
+- Static source review only; compile, tests, rendered UI, emulator, CI, APK and device acceptance remain open. Add this race to the pending chat acceptance checks.
