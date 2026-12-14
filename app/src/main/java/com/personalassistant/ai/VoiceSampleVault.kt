@@ -23,7 +23,8 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class VoiceSampleVault(
     context: Context,
-    private val alias: String = DEFAULT_KEY_ALIAS
+    private val alias: String = DEFAULT_KEY_ALIAS,
+    private val keyGuardDirectory: File = File(context.applicationContext.filesDir, "voice")
 ) {
     private val appContext = context.applicationContext
 
@@ -105,7 +106,7 @@ class VoiceSampleVault(
             "声音数据为空或超过安全大小上限。"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(File(appContext.filesDir, "voice")))
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(keyGuardDirectory))
         cipher.updateAAD(aad(profile, kind))
         val encrypted = cipher.doFinal(plaintext)
         return MAGIC + byteArrayOf(VERSION) + cipher.iv + encrypted
