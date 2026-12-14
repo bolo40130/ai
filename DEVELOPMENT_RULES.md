@@ -201,3 +201,18 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Keep corner radii consistent and edges sharply defined; use spacing and a subtle border, not shadow, to separate adjacent surfaces.
 - Validate both light and dark themes if supported, at normal and enlarged font scale. Compare actual screenshots on the target ROG Phone 7; do not judge only from design tokens or preview mocks.
 - This is a refinement of the approved visual direction, not a change to the pale-blue brand palette. Apply to actual screens in batches while preserving all interactions.
+
+
+## 14. Version 1.1.2 unified test architecture (user-approved)
+
+- Keep one global **AI Performance & System Experience Center** as the full-system test entry and shared test-history view.
+- Provide three modes: (a) manually started full-system test across all applicable modules; (b) manually started individual module tests; (c) automatic lightweight model-activation smoke tests after relevant model install, update or reload events.
+- Full-system tests cover applicable AI/provider, local model, ASR, TTS, speaker-cloning, OCR, data/storage and stability checks. Show scope and estimated duration before start. Report per-case outcomes; skipped or unavailable checks remain **Not tested**, never passed.
+- Individual feature pages may offer contextual test shortcuts, but all shortcuts must invoke the same shared orchestration and result store. Do not duplicate test engines or create separate incompatible histories.
+- Automatic model-activation checks verify artifact identity/integrity, runtime initialization, a minimal real model-specific inference/operation and output validity. They are smoke checks, not full performance benchmarks; do not trigger the full test suite after every model lifecycle event.
+- The Voice Center remains a functional category for ASR, TTS, speaker profiles and voice runtime status. It may show latest results and link to shared tests, but must not duplicate the global test center or history.
+- Preserve progress, elapsed time, cancellation and recoverable state across navigation. A running test must not be silently cancelled because its screen is closed.
+- Use explicit outcomes: Passed, Failed, Not tested, Skipped/not applicable, Needs physical-device check and Cancelled. Distinguish automated, emulator and physical-device evidence.
+- Reuse evidence only when the complete relevant input/runtime scope is unchanged, and always retain the original commit, model artifact and timestamp. Never relabel stale evidence as a fresh pass.
+- Keep privacy and provider-consent rules: synthetic prompts by default; no default upload of audio, speaker embeddings, private learning history or full vocabulary data; no billable cloud test without explicit enablement and consent.
+- Full design and acceptance criteria: docs/TEST_ARCHITECTURE_V1_1_2.md.
