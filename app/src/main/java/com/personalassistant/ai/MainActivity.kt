@@ -178,6 +178,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorOcrSendPending = false
     @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
     @Volatile private var tutorImageEditing = false
+    @Volatile private var tutorImageOperationGeneration = 0L
     private var pendingTutorCameraFile: File? = null
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder by lazy {
@@ -3909,6 +3910,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * its identity check will discard the stale result without wedging the next image.
      */
     private fun removeTutorImageAttachment() {
+        tutorImageOperationGeneration += 1L
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()
@@ -3994,6 +3996,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         val source = pendingTutorImage ?: return
         if (tutorImageEditing) return
+        val operationGeneration = ++tutorImageOperationGeneration
         invalidateTutorOcrState()
         tutorImageEditing = true
         tutorImageButton.isEnabled = false
@@ -4015,7 +4018,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prepared = null
                     runOnUiThread {
                         val replacement = readyImage
-                        if (activityDestroyed || pendingTutorImage !== source || replacement == null) {
+                        if (activityDestroyed || operationGeneration != tutorImageOperationGeneration ||
+                            pendingTutorImage !== source || replacement == null
+                        ) {
                             replacement?.clear()
                             return@runOnUiThread
                         }
@@ -4031,11 +4036,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
-                        if (!activityDestroyed) {
+                        if (!activityDestroyed && operationGeneration == tutorImageOperationGeneration) {
                             tutorImageEditing = false
                             tutorImageButton.isEnabled = true
                             tutorImageRotateButton.isEnabled = true
                             tutorImageCropButton.isEnabled = true
+                            tutorImageRemoveButton.isEnabled = true
                             engineStatus.text = error.message ?: "图片编辑失败，原图仍保留。"
                         }
                     }
@@ -4046,15 +4052,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            tutorImageEditing = false
-            tutorImageButton.isEnabled = true
-            tutorImageRotateButton.isEnabled = true
-            tutorImageCropButton.isEnabled = true
-            engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
+            if (operationGeneration == tutorImageOperationGeneration) {
+                tutorImageEditing = false
+                tutorImageButton.isEnabled = true
+                tutorImageRotateButton.isEnabled = true
+                tutorImageCropButton.isEnabled = true
+                tutorImageRemoveButton.isEnabled = true
+                engineStatus.text = "图片编辑队列暂不可用，请稍后重试。"
+            }
         }
     }
 
     private fun prepareTutorImage(uri: Uri, sourceFileToDelete: File? = null) {
+        val operationGeneration = ++tutorImageOperationGeneration
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()
@@ -4121,7 +4131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (decoded != null && !decoded!!.isRecycled) decoded!!.recycle()
                     decoded = null
                     runOnUiThread {
-                        if (activityDestroyed) {
+                        if (activityDestroyed || operationGeneration != tutorImageOperationGeneration) {
                             prepared.clear()
                             return@runOnUiThread
                         }
@@ -4138,7 +4148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
-                        if (!activityDestroyed) {
+                        if (!activityDestroyed && operationGeneration == tutorImageOperationGeneration) {
                             tutorImageButton.isEnabled = true
                             tutorImageButton.text = "📷 识别图片"
                             engineStatus.text = error.message ?: "图片处理失败，请重新选择。"
@@ -4152,9 +4162,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             sourceFileToDelete?.delete()
-            tutorImageButton.isEnabled = true
-            tutorImageButton.text = "📷 识别图片"
-            engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
+            if (operationGeneration == tutorImageOperationGeneration) {
+                tutorImageButton.isEnabled = true
+                tutorImageButton.text = "📷 识别图片"
+                engineStatus.text = "图片处理队列暂不可用，请稍后重试。"
+            }
         }
     }
 
