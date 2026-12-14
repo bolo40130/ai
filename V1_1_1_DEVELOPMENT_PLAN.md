@@ -484,3 +484,25 @@ This rule applies across the user's active software projects, not only AI Italia
 - Recomputed the native APK SHA-256 and matched the workflow-provided checksum exactly: `b7fa47af86fd2d9c8b938f836a62b810e0c449fd309a627d1a204f1ed262f4ea`.
 - Inspected APK ZIP entries: the ARM64 native candidate contains `libpersonal_ai_voice.so` plus the expected ARM64 GGML, ONNX Runtime and Sherpa libraries; the standard candidate does not contain `libpersonal_ai_voice.so`. For testing the integrated native voice/TTS path, use the native-enabled ARM64 candidate.
 - These are downloaded build outputs and static archive/checksum inspections only. No installation, runtime/JNI load, microphone recognition, TTS PCM playback, or UI interaction has been performed on a phone.
+
+
+
+### 2026-12-14 — Speaker embedding extraction progress visibility
+
+**Problem observed / source finding**
+- The user reported waiting about five minutes while the UI showed only a generic combined message: releasing other models and extracting speaker features.
+- Source review confirmed that `extractVoiceEmbedding()` performed three peer-runtime evictions (CHAT, ZONOS3 TTS, Whisper ASR), then WAV decryption, MECT-B2 file integrity verification, native encoder load, synchronous JNI extraction, 192-float validation and encrypted profile save. The UI did not expose stage changes or elapsed time.
+- The JNI method `nativeExtractSpeakerEmbedding(wavPath)` has no progress callback. Do not invent a percentage for the native inference phase; show an indeterminate bar and explicit stage label instead.
+
+**Implementation on `feat/v1.1.1-gemini-groq-router`**
+- `MainActivity.kt` now accepts an optional `prepareRuntimeFor(..., onProgress)` callback. Speaker-profile preparation reports which runtime is being released (CHAT, ZONOS3 or Whisper) and whether all peer runtimes have been released.
+- The extraction flow now presents a progress dialog with stage text, a progress indicator for known local stages, total elapsed time and current-stage elapsed time. If a stage lasts at least 120 seconds, the UI explicitly warns that no completion callback has arrived; it does not falsely declare the task hung.
+- Known stages are shown: peer-runtime release, WAV decrypt/preparation, MECT-B2 integrity check, encoder load, native extraction, 192-dimension validation, encrypted profile save and completion.
+- Native extraction uses an indeterminate bar because JNI exposes no internal progress. The dialog can be hidden without cancelling the protected operation; tapping again is blocked by the existing in-progress guard. Success reaches 100%; errors remain visible in the status/dialog.
+- Source commits: `d53b864be8974679a57d39a38455783ce9c4cc0d`, `04d5f701e5d243cc91addf9fc9af5083444cb6da`, `23ac6ce951bf5a01b1fca45b816b9dceb8d9c191`, `704042b45263cd9da481bce2cff84686ddc9a070`.
+
+**Goal-direction review and validation boundary**
+- This is a usability/diagnostics improvement to the existing local speaker-embedding workflow, within frozen 1.1.1 voice scope; it adds no cloud dependency, upload, model, or billing path.
+- Source fetch-back confirms the dialog, stage callbacks, total/current-stage timer, 120-second long-stage warning, explicit indeterminate native phase and completion state.
+- No Android compile/test result is yet claimed for these latest commits. The previous successful CI/APK artifacts predate this change and must not be presented as containing the progress UI. Reuse prior unchanged tests; use the PR-triggered CI for this changed MainActivity revision and do not start a duplicate build.
+- ROG Phone 7 acceptance remains required: observe each actual eviction stage, long native extraction behavior, hide/reopen behavior, success/error state, and verify no duplicate extraction or lease leak.
