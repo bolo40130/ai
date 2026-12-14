@@ -57,6 +57,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
@@ -2198,18 +2199,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         try {
                             verifyExecutor.execute {
-                                val unloaded = runCatching {
-                                    requireSpeakerForeground()
-                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                val unloadResult = runCatching {
+                                    if (target == RuntimeResidencyPolicy.Target.SPEAKER_ENCODER &&
+                                        !RuntimeResidencyPolicy.mayContinueSpeakerPreparation(activityDestroyed, asrActivityForeground)
+                                    ) {
+                                        throw java.util.concurrent.CancellationException(
+                                            "应用已切到后台，已停止后续模型释放。"
+                                        )
+                                    }
+                                    if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                         throw IllegalStateException(NativeVoiceEngine.errorMessage())
                                     }
                                     NativeVoiceEngine.nativeUnloadTtsRuntime()
                                     true
-                                }.getOrDefault(false)
+                                }
+                                val unloaded = unloadResult.getOrDefault(false)
                                 if (unloaded) nativeTtsReady = false
                                 mainHandler.post {
                                     if (!unloaded) {
-                                        onFailure("ZONOS3 语音运行时释放失败")
+                                        val failure = unloadResult.exceptionOrNull()
+                                        onFailure(
+                                            if (failure is java.util.concurrent.CancellationException) {
+                                                failure.message ?: "应用已切到后台，已停止后续模型释放。"
+                                            } else {
+                                                "ZONOS3 语音运行时释放失败：" + (failure?.message ?: "未知错误")
+                                            }
+                                        )
                                     } else {
                                         if (::ttsModelButton.isInitialized) {
                                             ttsModelButton.text = "重新加载本地语音模型"
@@ -10274,7 +10289,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val profile = segment.language
-        if (nativeTtsReady && hasUsableVoiceEmbedding(profile)) {
+        val embeddingFile = voiceEmbeddingFile(profile)
+        val profileUsable = hasUsableVoiceEmbedding(profile)
+        if (nativeTtsReady && profileUsable) {
             val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
                 ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
             if (ttsLease == null) {
@@ -10346,8 +10363,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
             return
         }
-        if (nativeTtsReady && !embeddingFile.isFile) {
-            engineStatus.text = "尚未准备" + voiceLanguageLabel(profile) + "声音档案，暂时使用系统语音朗读。"
+        if (nativeTtsReady && !profileUsable) {
+            val profileReason = if (embeddingFile.isFile) {
+                "旧特征与当前参考音频不匹配，需要重新提取"
+            } else {
+                "尚未准备声音档案"
+            }
+            engineStatus.text = profileReason + "，暂时使用系统语音朗读。"
         }
         speakSystemTtsBatch(
             listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
