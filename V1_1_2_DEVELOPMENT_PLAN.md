@@ -239,3 +239,9 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Added tests for legacy plaintext cleanup conditions and an Android instrumentation case for an uninspectable vault directory.
 - Commits: legacy cleanup `4446703845bdcfdbfd727f91b6b96aed448df3ae`; cleanup test `fc7a4bbb2c6b954da4e32ad5f776d6c214a3e311`; Chinese-profile preservation assertion `a52214ade960fb7950c9daab884e683a716ec38a`; fail-closed vault directory check `5a0b60cdb07f825cdecf2306b83fc28d132d944a`; instrumentation test `749cd3fc1700468cb2feffb6890d99022f287405`.
 - Still requires the latest CI and a real Android Keystore instrumentation run; no device result is implied.
+
+
+### Import plaintext staging hygiene and resampling limitation
+- The source-copy buffer used while importing audio is now wiped in a `finally` block. Import will not commit the new source pointer if the temporary plaintext staging file cannot be deleted; startup cleanup retains a recovery path for interrupted staging.
+- Commit: `799a97a003cb6325eb0b84707ee830ec9ec38ba1`.
+- The current 16 kHz conversion uses streaming linear interpolation, not a high-order anti-aliasing FIR resampler. This is bounded-memory and fast, but its audio/embedding quality across 44.1/48 kHz sources should be checked on real recordings before replacing it with a more expensive filter. No quality regression or improvement is claimed from source inspection alone.
