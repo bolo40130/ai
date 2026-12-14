@@ -328,3 +328,13 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - Still outstanding: ASR real-language fixtures/recording, AI routing T01–T05 runner, shared full-system coordinator and automatic model-activation triggers.
 - Standard Android CI run 49332400549 and ARM64 native CI run 49332400608 both passed for application-source checkpoint b4a792db484e3677c4d36e00766f159d47a313c1. The native artifact belongs to that earlier checkpoint and does not include the later TTS runner.
 - Current source head: 80c35f9cd8ed7030fbacf94525d1b3c2cd73d824. No CI run or APK build is claimed for this latest source. The workflow trigger policy now reserves Android/ARM64 builds for integration/release gates or explicit workflow dispatch.
+
+
+## Stage 1 source checkpoint — bilingual ASR language probe (2026-12-14)
+
+- [x] Source runner added for user-started Italian and Chinese microphone phrase checks, using the existing in-memory recorder and real Whisper inference.
+- [x] Keyword-based phrase validation added; empty/nonmatching transcripts cannot pass.
+- [x] Audio samples and transcript are not persisted; only non-sensitive case evidence is recorded.
+- [ ] Focused JVM policy tests have not yet been executed.
+- [ ] Current branch has not been compiled or run through CI for this change.
+- [ ] Italian/Chinese microphone capture and recognition still require ROG Phone 7 validation.

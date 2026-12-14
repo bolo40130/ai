@@ -520,3 +520,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Parallelize only independent tasks. Serialize edits to shared files and shared runtime state.
 - Commit a coherent batch rather than one commit per tiny edit. Keep focused source checks and unit tests during development; defer the full APK build to Stage 3.
 - After each batch, report the exact source SHA, changed work package, evidence actually obtained, remaining gaps and next stage task. Never claim source edits, a page opening, CI compilation, emulator behavior or physical-device behavior as interchangeable proof.
+
+
+## Stage 1 source checkpoint — real bilingual ASR language probe (2026-12-14)
+
+- Added a user-started Italian/Chinese microphone test in the unified test center. It uses the existing in-memory 16 kHz OfflineAsrRecorder and the real resident Sherpa-ONNX Whisper engine with an explicit language hint.
+- The prompt is fixed and the result checks required phrase keywords. A non-empty transcript alone is not counted as a language pass.
+- Recording is never started automatically. Android microphone permission is requested through the permission flow; the user must press Start and then Stop (or wait for VAD silence).
+- PCM samples and the temporary transcript are held only in memory and cleared after inference. The ledger stores only outcome, timing, device/model metadata and non-sensitive diagnostic reason; it never stores PCM or transcript text.
+- The model load/release check remains a separate ASR case. Microphone capture and language-phrase recognition are separate Italian/Chinese cases; accuracy remains device-dependent and must still be exercised on ROG Phone 7.
+- Source implementation only at this checkpoint. No JVM tests, Android compile, CI build, emulator run or physical-device test is claimed.

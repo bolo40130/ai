@@ -365,6 +365,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelPerformanceTestInProgress = false
     @Volatile private var modelPerformanceTestCancelled = false
     @Volatile private var modelPerformanceProbeGenerationId: Long? = null
+    @Volatile private var testCenterAsrLanguageCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterPendingAsrLanguage: String? = null
     @Volatile private var testCenterTtsCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
@@ -9591,6 +9593,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     finishVoiceConversationTurn()
                 }
             }
+            TEST_CENTER_ASR_PERMISSION_REQUEST -> {
+                val language = testCenterPendingAsrLanguage
+                testCenterPendingAsrLanguage = null
+                if (language != null) {
+                    if (granted && asrActivityForeground && !activityDestroyed) {
+                        runTestCenterAsrLanguageCheck(language)
+                    } else {
+                        recordTestCenterAsrLanguageNotTested(
+                            language,
+                            if (granted) "应用已离开前台，未启动测试录音。"
+                            else "未授予麦克风权限；没有录制任何音频。"
+                        )
+                    }
+                }
+            }
             SYSTEM_SPEECH_PERMISSION_REQUEST -> {
                 if (MicrophonePermissionPolicy.shouldResumeSystemSpeechInput(
                         granted = granted,
@@ -9919,6 +9936,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (generationId != null && nativeTtsReady) {
             runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
         }
+    }
+
+    private fun cancelTestCenterAsrLanguageCheck() {
+        testCenterAsrLanguageCancellation?.set(true)
+        asrCancelled = true
+        if (asrRecorder.isCaptureActive()) runCatching { asrRecorder.stop() }
     }
 
     private fun cancelTestCenterTtsProbe() {
@@ -11889,7 +11912,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             TestCenterModule.STORAGE ->
                 dialogBuilder.setNeutralButton("运行本地持久化检查", null)
             TestCenterModule.ASR ->
-                dialogBuilder.setNeutralButton("运行离线识别模型加载检查", null)
+                dialogBuilder.setNeutralButton("运行离线识别检查", null)
             TestCenterModule.SPEAKER ->
                 dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
             TestCenterModule.TTS ->
@@ -11913,7 +11936,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 TestCenterModule.ASR ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
-                        runTestCenterAsrModelLoadCheck()
+                        AlertDialog.Builder(this)
+                            .setTitle("选择 ASR 检查")
+                            .setMessage("模型加载检查不需要录音；中文/意大利语识别检查会在你点击开始后使用麦克风录制一小段语音，音频只在内存中处理，不写入文件或测试历史。")
+                            .setNegativeButton("模型加载") { _, _ -> runTestCenterAsrModelLoadCheck() }
+                            .setPositiveButton("意大利语识别") { _, _ -> runTestCenterAsrLanguageCheck("it") }
+                            .setNeutralButton("中文识别") { _, _ -> runTestCenterAsrLanguageCheck("zh") }
+                            .show()
                     }
                 TestCenterModule.SPEAKER ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -12764,6 +12793,323 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "ASR 工作队列已关闭，无法启动模型加载检查。",
                 rejected.message
             )
+        }
+    }
+
+
+    private fun recordTestCenterAsrLanguageNotTested(language: String, reason: String) {
+        val normalized = language.lowercase(Locale.ROOT)
+        val caseId = if (normalized == "it") "ASR-IT-INFERENCE" else "ASR-ZH-INFERENCE"
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == caseId }
+        val result = TestCaseResult(
+            caseId = definition.id,
+            revision = definition.revision,
+            module = definition.module,
+            outcome = TestCenterOutcome.NOT_TESTED,
+            reason = reason,
+            evidence = TestCenterEvidence.NONE,
+            appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+            deviceModel = android.os.Build.MODEL,
+            androidVersion = android.os.Build.VERSION.RELEASE,
+            modelArtifact = "Whisper tiny multilingual",
+            backend = "sherpa-onnx-whisper-cpu"
+        )
+        val updated = TestCenterResultLedger.append(
+            modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+            listOf(result)
+        )
+        val saved = runCatching {
+            modelPerformancePrefs.edit().putString(TestCenterResultLedger.PREFERENCES_KEY, updated).commit()
+        }.getOrDefault(false)
+        if (saved) appendSharedTestHistory(
+            if (normalized == "it") "意大利语真实识别检查" else "中文真实识别检查",
+            "未测试",
+            reason
+        )
+        AlertDialog.Builder(this)
+            .setTitle(if (normalized == "it") "意大利语真实识别检查" else "中文真实识别检查")
+            .setMessage(reason + if (saved) "\\n结果已保存为“未测试”。" else "\\n结果保存失败。")
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
+    /**
+     * User-started bilingual microphone probe. PCM and transcript stay in memory;
+     * only keyword-match status and non-sensitive diagnostics enter the test ledger.
+     */
+    private fun runTestCenterAsrLanguageCheck(language: String) {
+        val normalized = language.lowercase(Locale.ROOT)
+        if (normalized != "it" && normalized != "zh") return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            testCenterPendingAsrLanguage = normalized
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), TEST_CENTER_ASR_PERMISSION_REQUEST)
+            return
+        }
+        if (activityDestroyed || !asrActivityForeground) {
+            recordTestCenterAsrLanguageNotTested(normalized, "应用不在前台，未启动测试录音。")
+            return
+        }
+        if (!asrModelManager.isInstalled()) {
+            recordTestCenterAsrLanguageNotTested(normalized, "未找到已安装且通过完整性标记验证的 Whisper 模型。请先安装离线识别模型。")
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            AppStorageCoordinator.asrModelInstallInProgress ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive() || offlineAsrLease != null
+        ) {
+            recordTestCenterAsrLanguageNotTested(normalized, "当前有录音、模型、声音档案或备份任务正在运行；本次未打断现有任务。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.OFFLINE_ASR)
+        if (lease == null) {
+            recordTestCenterAsrLanguageNotTested(normalized, "设备资源正被其他任务使用，未启动 ASR 语言检查。")
+            return
+        }
+        val caseId = if (normalized == "it") "ASR-IT-INFERENCE" else "ASR-ZH-INFERENCE"
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == caseId }
+        val mode = if (normalized == "it") SpeechRecognitionMode.ITALIAN else SpeechRecognitionMode.CHINESE
+        val languageTitle = if (normalized == "it") "意大利语" else "中文"
+        val startedAt = System.currentTimeMillis()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finalized = java.util.concurrent.atomic.AtomicBoolean(false)
+        testCenterAsrLanguageCancellation = cancelled
+        offlineAsrLease = lease
+        asrCancelled = false
+        asrFocusLost = false
+        asrBusy = true
+        mainHandler.removeCallbacks(asrIdleEvictionRunnable)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("$languageTitle真实语音识别检查")
+            .setMessage("正在准备本机 Whisper。准备完成后，点击“开始录音”，清晰朗读下面的短句，再点击“停止并识别”。\\n\\n" +
+                AsrLanguageProbePolicy.prompt(normalized) +
+                "\\n\\n录音最长 90 秒；音频仅在内存中处理，不保存录音或识别文本。")
+            .setPositiveButton("开始录音", null)
+            .setNeutralButton("停止并识别", null)
+            .setNegativeButton("取消", null)
+            .create()
+        var runtimeReady = false
+        var startButton: Button? = null
+        var stopButton: Button? = null
+        var cancelButton: Button? = null
+
+        fun finish(outcome: TestCenterOutcome, reason: String, error: String? = null, transcript: String? = null) {
+            if (!finalized.compareAndSet(false, true)) return
+            asrBusy = false
+            if (asrActivityForeground && !activityDestroyed) asrCancelled = false
+            if (testCenterAsrLanguageCancellation === cancelled) testCenterAsrLanguageCancellation = null
+            if (offlineAsrLease === lease) releaseOfflineAsrLease() else lease.close()
+            val evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
+                TestCenterEvidence.AUTOMATED
+            } else TestCenterEvidence.NONE
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = outcome,
+                startedAtEpochMs = startedAt,
+                durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                reason = reason,
+                error = error,
+                evidence = evidence,
+                appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = "Whisper tiny multilingual",
+                backend = "sherpa-onnx-whisper-cpu"
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit().putString(TestCenterResultLedger.PREFERENCES_KEY, updated).commit()
+            }.getOrDefault(false)
+            if (saved) appendSharedTestHistory(
+                "$languageTitle真实识别检查",
+                when (outcome) {
+                    TestCenterOutcome.PASSED -> "通过"
+                    TestCenterOutcome.FAILED -> "失败"
+                    TestCenterOutcome.CANCELLED -> "已取消"
+                    TestCenterOutcome.SKIPPED -> "已跳过"
+                    TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "待真机"
+                    TestCenterOutcome.NOT_TESTED -> "未测试"
+                },
+                reason
+            )
+            mainHandler.post {
+                if (activityDestroyed || isFinishing || isDestroyed) return@post
+                dialog.setMessage(
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "检查通过。"
+                        TestCenterOutcome.FAILED -> "检查失败。"
+                        TestCenterOutcome.CANCELLED -> "检查已取消。"
+                        TestCenterOutcome.NOT_TESTED -> "本次未测试。"
+                        TestCenterOutcome.SKIPPED -> "检查已跳过。"
+                        TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "需要真机检查。"
+                    } + "\\n" + reason +
+                    (transcript?.takeIf { it.isNotBlank() }?.let { "\\n\\n临时识别结果：$it" } ?: "") +
+                    if (saved) "\\n\\n非敏感用例证据已保存。" else "\\n\\n结果保存失败，未写入测试历史。"
+                )
+                startButton?.apply { text = "关闭"; isEnabled = true; setOnClickListener { dialog.dismiss() } }
+                stopButton?.isEnabled = false
+                cancelButton?.apply { text = "关闭"; isEnabled = true; setOnClickListener { dialog.dismiss() } }
+            }
+        }
+
+        dialog.setOnShowListener {
+            startButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            stopButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            cancelButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            startButton?.isEnabled = false
+            stopButton?.isEnabled = false
+            startButton?.setOnClickListener {
+                if (!runtimeReady || cancelled.get() || !asrActivityForeground || asrRecorder.isCaptureActive()) return@setOnClickListener
+                asrBusy = true
+                startButton?.isEnabled = false
+                stopButton?.isEnabled = true
+                dialog.setMessage("正在使用麦克风录音。请朗读：\\n\\n" + AsrLanguageProbePolicy.prompt(normalized) +
+                    "\\n\\n读完后点击“停止并识别”。")
+                try {
+                    asrRecorder.start(
+                        onComplete = { samples ->
+                            if (cancelled.get() || !AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
+                                samples.fill(0.0f)
+                                finish(TestCenterOutcome.CANCELLED, "录音已取消或应用离开前台；音频已丢弃。")
+                                return@start
+                            }
+                            try {
+                                asrExecutor.execute {
+                                    try {
+                                        check(!cancelled.get() && !activityDestroyed && asrActivityForeground) { "ASR 识别已取消。" }
+                                        val engine = synchronized(asrEngineLock) { asrEngine }
+                                            ?: throw IllegalStateException("Whisper 运行时已释放，请重新运行检查。")
+                                        val transcript = engine.transcribe(samples, mode) {
+                                            cancelled.get() || asrCancelled || activityDestroyed
+                                        }
+                                        val evaluation = AsrLanguageProbePolicy.evaluate(normalized, transcript.text)
+                                        finish(
+                                            if (evaluation.passed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
+                                            if (evaluation.passed) {
+                                                "真实麦克风录音已由本机 Whisper 识别，且包含该语言测试短句要求的关键词。识别文本未写入测试历史。"
+                                            } else {
+                                                "Whisper 已返回文本，但未识别出全部预设关键词：" +
+                                                    evaluation.missingTerms.joinToString("、") +
+                                                    "。请按提示清晰朗读后重试。识别文本未写入测试历史。"
+                                            },
+                                            transcript = transcript.text
+                                        )
+                                    } catch (problem: Throwable) {
+                                        finish(
+                                            if (cancelled.get() || asrCancelled || problem is InterruptedException) TestCenterOutcome.CANCELLED
+                                            else TestCenterOutcome.FAILED,
+                                            if (cancelled.get() || asrCancelled) "真实语音识别已取消；临时音频已清理。" else "真实语音识别执行失败。",
+                                            problem.message ?: problem.javaClass.simpleName
+                                        )
+                                    } finally {
+                                        samples.fill(0.0f)
+                                    }
+                                }
+                            } catch (rejected: java.util.concurrent.RejectedExecutionException) {
+                                samples.fill(0.0f)
+                                finish(TestCenterOutcome.FAILED, "ASR 工作队列已关闭，无法执行识别。", rejected.message)
+                            }
+                        },
+                        onError = { message ->
+                            finish(
+                                if (cancelled.get() || asrCancelled) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                                message
+                            )
+                        },
+                        onAutoStop = {
+                            mainHandler.post {
+                                if (!finalized.get() && !activityDestroyed) dialog.setMessage("检测到语音结束，正在整理音频并进行本机识别…")
+                            }
+                        }
+                    )
+                } catch (problem: Throwable) {
+                    finish(TestCenterOutcome.FAILED, "无法启动 ASR 麦克风录音。", problem.message)
+                }
+            }
+            stopButton?.setOnClickListener {
+                if (asrRecorder.isRecording()) {
+                    stopButton?.isEnabled = false
+                    dialog.setMessage("录音已停止，正在整理音频并进行本机识别…")
+                    asrRecorder.stop()
+                }
+            }
+            cancelButton?.setOnClickListener {
+                cancelled.set(true)
+                asrCancelled = true
+                cancelButton?.isEnabled = false
+                if (asrRecorder.isCaptureActive()) {
+                    dialog.setMessage("已请求取消；正在停止录音并清理临时音频…")
+                    runCatching { asrRecorder.stop() }
+                } else if (!asrBusy) {
+                    finish(TestCenterOutcome.CANCELLED, "用户取消了 ASR 检查；没有保存录音。")
+                } else {
+                    dialog.setMessage("已请求取消；正在等待当前模型准备步骤安全结束…")
+                }
+            }
+        }
+        dialog.setCancelable(false)
+        dialog.show()
+
+        try {
+            prepareRuntimeFor(
+                target = RuntimeResidencyPolicy.Target.ASR,
+                onReady = {
+                    if (cancelled.get() || activityDestroyed || !asrActivityForeground) {
+                        finish(TestCenterOutcome.CANCELLED, "应用生命周期取消了 ASR 检查。")
+                        return@prepareRuntimeFor
+                    }
+                    try {
+                        asrExecutor.execute {
+                            try {
+                                val files = asrModelManager.installedModel()
+                                    ?: throw IllegalStateException("Whisper 模型缺失或完整性标记无效。")
+                                synchronized(asrEngineLock) {
+                                    if (asrEngine == null) asrEngine = OfflineWhisperEngine(files, numThreads = 4)
+                                }
+                                check(!cancelled.get() && !activityDestroyed && asrActivityForeground) { "应用生命周期取消了 ASR 检查。" }
+                                mainHandler.post {
+                                    if (cancelled.get() || activityDestroyed || !asrActivityForeground) {
+                                        finish(TestCenterOutcome.CANCELLED, "应用生命周期取消了 ASR 检查。")
+                                    } else {
+                                        runtimeReady = true
+                                        asrBusy = false
+                                        startButton?.isEnabled = true
+                                        dialog.setMessage("本机 Whisper 已准备就绪。点击“开始录音”，朗读下面的短句，再点击“停止并识别”。\\n\\n" +
+                                            AsrLanguageProbePolicy.prompt(normalized) +
+                                            "\\n\\n音频仅在内存中处理，不保存录音或识别文本。")
+                                    }
+                                }
+                            } catch (problem: Throwable) {
+                                finish(
+                                    if (cancelled.get() || problem is InterruptedException) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                                    if (cancelled.get()) "ASR 检查已取消。" else "Whisper 运行时准备失败。",
+                                    problem.message ?: problem.javaClass.simpleName
+                                )
+                            }
+                        }
+                    } catch (rejected: java.util.concurrent.RejectedExecutionException) {
+                        finish(TestCenterOutcome.FAILED, "ASR 工作队列已关闭。", rejected.message)
+                    }
+                },
+                onFailure = { message ->
+                    finish(if (cancelled.get()) TestCenterOutcome.CANCELLED else TestCenterOutcome.NOT_TESTED, message)
+                },
+                onProgress = { message ->
+                    if (!activityDestroyed) mainHandler.post {
+                        if (!finalized.get()) dialog.setMessage(message)
+                    }
+                }
+            )
+        } catch (problem: Throwable) {
+            finish(TestCenterOutcome.FAILED, "无法准备 ASR 运行时。", problem.message)
         }
     }
 
@@ -14323,6 +14669,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // exclusive device lease. Cancel it on backgrounding so hidden UI work does
         // not continue heavy inference or model residency after the user leaves.
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
+        cancelTestCenterAsrLanguageCheck()
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
         cancelTestCenterLocalModelProbe()
@@ -14827,6 +15174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val SPEECH_REQUEST = 4102
         private const val OFFLINE_ASR_PERMISSION_REQUEST = 4103
         private const val SYSTEM_SPEECH_PERMISSION_REQUEST = 4104
+        private const val TEST_CENTER_ASR_PERMISSION_REQUEST = 4105
         private const val VOICE_AUDIO_PICK_REQUEST = 4105
         private const val BACKUP_CREATE_REQUEST = 4106
         private const val BACKUP_RESTORE_REQUEST = 4107
