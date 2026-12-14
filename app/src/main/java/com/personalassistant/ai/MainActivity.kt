@@ -4584,6 +4584,7 @@ memorySendInProgress) {
         val cloudUsageRecorded = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
+        val geminiFailoverAllowed = AtomicBoolean(false)
         val imageAttached = tutorImage != null
         val cloudTutorPrompt = if (cloudProviderRoute != null) TutorPromptPolicy.build(
             userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
@@ -4763,7 +4764,7 @@ memorySendInProgress) {
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             // Only a zero-token text failure may fail over to independently consented Groq.
-            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && cloudPartial.isBlank() &&
+            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && geminiFailoverAllowed.get() && cloudPartial.isBlank() &&
                 !imageAttached && !activityDestroyed && !localFallbackStarted.get()
             ) {
                 val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
@@ -4986,6 +4987,12 @@ memorySendInProgress) {
                     },
                     onError = { failure ->
                         if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(provider)
+                        if (CloudProviderFailoverPolicy.mayFailoverToGroq(
+                                failure = failure,
+                                hasPartialResponse = synchronized(answer) { answer.isNotBlank() },
+                                imageAttached = imageAttached
+                            )
+                        ) geminiFailoverAllowed.set(true)
                         onError(IllegalStateException(failure.message))
                     },
                     onCancelled = onCancelled,
