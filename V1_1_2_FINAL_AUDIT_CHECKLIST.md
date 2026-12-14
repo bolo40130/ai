@@ -399,3 +399,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Verify vocabulary, course mastery, stage progress and quiz mistakes after restore.
 - [ ] Verify conversations, private facts and local Chinese/Italian voice profiles remain unchanged.
 - [ ] Record device/app version, backup source, test steps and actual result. Backup creation alone does not pass restore acceptance.
+
+
+## Implementation evidence — in-center AI cloud and bilingual ASR checks (2026-12-15)
+
+- AI-routing module now exposes Gemini/Groq T01–T04 through the existing separate provider eligibility and explicit confirmation flow. Cloud results are written to the shared Test Center ledger; no cloud requests are automatically sent by full-system execution.
+- ASR module now exposes Italian and Chinese real-microphone probes. A successful physical microphone capture records `ASR-DEVICE-RECORDING`; language results use `PHYSICAL_DEVICE` evidence so device-only cases cannot be passed by automated/emulator evidence.
+- Source commits: `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`.
+- [ ] Compile and execute focused JVM tests for the changed source.
+- [ ] Run Android instrumentation/emulator checks at the approved integration gate.
+- [ ] Exercise Italian, Chinese and recording checks on ROG Phone 7; verify permission denial, cancellation, short capture, background interruption and resource release.
+- [ ] Verify Gemini/Groq selection, consent recheck, quota failure, cancellation and provider-specific result attribution using explicitly authorized test accounts.
+- Evidence boundary: source-only; none of the above runtime or device checks are claimed passed.
