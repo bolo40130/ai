@@ -885,7 +885,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(AppDesignSystem.Colors.textSecondary)
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.controlDp,
+                AppDesignSystem.Colors.surfaceMuted, AppDesignSystem.Colors.border
+            )
         }
         pendingMemoryError?.let { engineStatus.text = it }
 
@@ -895,6 +899,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(AppDesignSystem.Colors.surfaceSoft)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
+        // A compact editorial heading identifies the tutor without competing
+        // with the conversation or taking space away from the message composer.
+        val chatHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(5), dp(10), dp(7))
+        }
+        chatHeader.addView(TextView(this).apply {
+            text = "AI ITALIANO  /  意大利语学习"
+            textSize = AppDesignSystem.Typography.captionSp
+            letterSpacing = 0.1f
+            setTextColor(AppDesignSystem.Colors.accentStrong)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        })
+        chatHeader.addView(TextView(this).apply {
+            text = "AI 意大利语教师"
+            textSize = 19f
+            setTextColor(AppDesignSystem.Colors.textPrimary)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
+            setPadding(0, dp(2), 0, dp(1))
+        })
+        chatHeader.addView(TextView(this).apply {
+            text = "中文解释 · 意大利语表达 · 真实场景练习"
+            textSize = AppDesignSystem.Typography.captionSp
+            setTextColor(AppDesignSystem.Colors.textSecondary)
+        })
+        chatScreen.addView(chatHeader, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // Keep runtime feedback with the conversation instead of consuming space on every tab.
         chatScreen.addView(engineStatus, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -5242,7 +5274,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AppDesignSystem.roundedSurface(
                     this@MainActivity,
                     AppDesignSystem.Radius.cardDp,
-                    AppDesignSystem.Colors.surfaceSoft.toInt(),
+                    AppDesignSystem.Colors.surface.toInt(),
                     AppDesignSystem.Colors.border.toInt()
                 )
             }
@@ -5259,7 +5291,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             true
         }
         bubble.contentDescription = if (fromUser) "你的消息，长按复制" else "AI 回复，长按复制"
-        row.addView(bubble)
+        // Keep role identity outside the message surface so long conversations
+        // remain easy to scan without turning every turn into a heavy card.
+        val messageColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (fromUser) Gravity.END else Gravity.START
+        }
+        messageColumn.addView(TextView(this).apply {
+            text = if (fromUser) "你" else "AI 意大利语教师"
+            textSize = AppDesignSystem.Typography.captionSp
+            setTextColor(
+                if (fromUser) AppDesignSystem.Colors.textMuted
+                else AppDesignSystem.Colors.accentStrong
+            )
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(3), 0, dp(3), dp(4))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        messageColumn.addView(bubble)
+        row.addView(messageColumn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
