@@ -4612,7 +4612,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
         val imageAttached = deepSeekImage != null
-        val cloudTutorPrompt = if (cloudProviderRoute != null) DeepSeekTutorPolicy.build(
+        val cloudTutorPrompt = if (cloudProviderRoute != null) TutorPromptPolicy.build(
             userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
             focus = learningFocus, memoryContext = memoryContext, imageTask = imageAttached
         ) else null
@@ -4808,7 +4808,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     cloudTutorProviderClient.stream(
                         provider = CloudTutorProvider.GROQ, apiKey = groqKey,
                         cancelPrevious = false,
-                        prompt = cloudTutorPrompt ?: DeepSeekTutorPolicy.build(
+                        prompt = cloudTutorPrompt ?: TutorPromptPolicy.build(
                             userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
                             focus = learningFocus, memoryContext = memoryContext
                         ),
@@ -5037,7 +5037,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onChunk = onChunk, onDone = onDone, onError = onError, onCancelled = onCancelled
             )
         } else if (deepSeekEnabled) {
-            val tutorPrompt = DeepSeekTutorPolicy.build(
+            val tutorPrompt = TutorPromptPolicy.build(
                 userMessage = message,
                 depth = deepSeekSettingsStore.depth(),
                 learnerLevel = learningLevel,
@@ -12257,7 +12257,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val output=StringBuilder()
             if(!activityDestroyed&&!isFinishing&&!isDestroyed)
                 dialog.setMessage("正在执行第 "+(index+1)+"/"+cases.size+" 项："+testCase.id+" · "+testCase.title+"\n只记录判定和性能元数据，不保存提示词或模型回复。")
-            val prompt=DeepSeekTutorPolicy.build(userMessage=testCase.prompt,depth=TutorDepth.DEEP,learnerLevel="A1",focus="固定 AI 测试",memoryContext="")
+            val prompt=TutorPromptPolicy.build(userMessage=testCase.prompt,depth=TutorDepth.DEEP,learnerLevel="A1",focus="固定 AI 测试",memoryContext="")
             val handle=cloudTutorProviderClient.stream(provider=provider,apiKey=apiKey,prompt=prompt,cancelPrevious=false,
                 callbacks=CloudTutorProviderClient.Callbacks(
                     onChunk={chunk->
