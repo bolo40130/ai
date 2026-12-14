@@ -36,6 +36,22 @@ class VoiceProfileGenerationPolicyTest {
     }
 
     @Test
+    fun rejectsBlankOrOneSidedGenerationMetadata() {
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, " ", " ")
+        )
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, "g1", null)
+        )
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, null, "g1")
+        )
+    }
+
+    @Test
     fun rejectsMissingAssetsOrMissingGenerationMetadata() {
         assertEquals(
             false,
