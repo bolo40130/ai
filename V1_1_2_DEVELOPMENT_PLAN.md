@@ -231,3 +231,11 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Moved all permanent voice-profile reconciliation to the restore listener. It now runs only after interrupted restore recovery has completed successfully and while no backup restore is active. The early startup hook is limited to known transient/cache cleanup.
 - Commit: `15dff4e3105657c4a9882a8e1fb608b3524db7fa`.
 - This preserves rollback-owned voice files and preference snapshots until the restore transaction has either recovered or explicitly failed closed.
+
+
+### Legacy plaintext and Keystore guard follow-up
+- The old Italian single-sample path `my_voice_reference.wav` could remain as plaintext after a successful replacement import because it is not one of the encrypted source-generation names. The orphan-source cleanup now removes it only when a new Italian imported source is active; it preserves it when no replacement exists and does not touch it during Chinese-profile cleanup.
+- Voice-vault key creation now fails closed if the guard path exists but is not a directory, cannot be listed, or its parent cannot be inspected. It no longer treats a failed directory listing as an empty vault.
+- Added tests for legacy plaintext cleanup conditions and an Android instrumentation case for an uninspectable vault directory.
+- Commits: legacy cleanup `4446703845bdcfdbfd727f91b6b96aed448df3ae`; cleanup test `fc7a4bbb2c6b954da4e32ad5f776d6c214a3e311`; Chinese-profile preservation assertion `a52214ade960fb7950c9daab884e683a716ec38a`; fail-closed vault directory check `5a0b60cdb07f825cdecf2306b83fc28d132d944a`; instrumentation test `749cd3fc1700468cb2feffb6890d99022f287405`.
+- Still requires the latest CI and a real Android Keystore instrumentation run; no device result is implied.
