@@ -105,4 +105,48 @@ class TestCenterPlanTest {
             TestCenterEvidence.AUTOMATED
         } else TestCenterEvidence.NONE
     )
+
+    @Test
+    fun evidenceLedgerRoundTripsAllEvidenceMetadata() {
+        val expected = TestCaseResult(
+            caseId = "ASR-IT-INFERENCE",
+            revision = 1,
+            module = TestCenterModule.ASR,
+            outcome = TestCenterOutcome.PASSED,
+            startedAtEpochMs = 1_800_000_000_000L,
+            durationMs = 842L,
+            reason = "Synthetic Italian probe completed",
+            evidence = TestCenterEvidence.AUTOMATED,
+            appVersion = "1.1.2",
+            sourceSha = "abc123",
+            buildSha = "def456",
+            deviceModel = "ROG Phone 7",
+            androidVersion = "15",
+            modelArtifact = "whisper-it",
+            backend = "offline-whisper"
+        )
+        val decoded = TestCenterResultLedger.decode(TestCenterResultLedger.encode(listOf(expected)))
+        assertEquals(listOf(expected), decoded)
+    }
+
+    @Test
+    fun evidenceLedgerKeepsNewestEntriesWithinBoundedCapacity() {
+        val first = result("AI-T01", TestCenterModule.AI_ROUTING, TestCenterOutcome.NOT_TESTED)
+        val second = result("AI-T02", TestCenterModule.AI_ROUTING, TestCenterOutcome.SKIPPED)
+        val third = result("AI-T03", TestCenterModule.AI_ROUTING, TestCenterOutcome.FAILED)
+        val encoded = TestCenterResultLedger.append(
+            TestCenterResultLedger.encode(listOf(first, second)),
+            listOf(third),
+            maxEntries = 2
+        )
+        assertEquals(listOf(second, third), TestCenterResultLedger.decode(encoded))
+    }
+
+    @Test
+    fun evidenceLedgerTreatsCorruptOrUnknownSchemaAsEmptyWithoutCrashing() {
+        assertTrue(TestCenterResultLedger.decode("not-json").isEmpty())
+        val unknownSchema = """[{"schema":99,"case_id":"AI-T01"}]"""
+        assertTrue(TestCenterResultLedger.decode(unknownSchema).isEmpty())
+    }
+
 }
