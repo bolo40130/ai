@@ -214,3 +214,5 @@
 - [x] Import/preparation work gates are released before the next stage is scheduled; failures do not advance to the next stage.
 - [ ] Actual ZONOS3 native generation and PCM validation are still a separate pending gate; the profile read-back check is not represented as a successful speech-generation test.
 - [ ] Kotlin compilation, focused tests and ROG Phone 7 end-to-end testing have not been run for this source commit. No CI/build/device pass is claimed.
+
+- Follow-up source commits: `87e2d91b20ce9013211120075b46610b3afd4ee4` removed the confirmation-dialog dependency from the automatic path; `a84820b827fe69060facdd2ba789fa1eb0bfa716` corrected the labeled early-return in the extracted preparation lambda. A delimiter/string-aware source scan found balanced Kotlin delimiters and no stale manual-action labels; this is not a Kotlin compiler result.
