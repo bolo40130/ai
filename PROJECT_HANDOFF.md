@@ -3,10 +3,10 @@
 **Verified date:** 2026-12-15 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Latest UI source checkpoint:** `0da6c826d0cc9d9a72d7329fc93a855139f71efd`
+**Latest UI source checkpoint:** `ce4ca4c809a124409822730fe666045c9ee9d387`
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
 **Latest functional-track source batch:** `d6ceea2a9951fe51831dae7f2db7bea947084250`, `c3e6adc10bcec5b0aebb8bf557c17bf6aa3de5bc`, `45d72b8d5487a1dbc03469ace78557ecb8f140dc` (speaker TTS usability outcome policy, focused test source and MainActivity runner)
-**Latest version-plan checkpoint:** `fd0058efead0b969fabd7a4b88c4d3912e1d9adf` (chat composer image-only send correction recorded; this handoff refresh follows)
+**Latest version-plan checkpoint:** `aa2a28c10a9e6cc48b13bc2990787500ffe0464e` (chat image attachment lifecycle hardening recorded; this handoff refresh follows)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current application source head `0da6c826d0cc9d9a72d7329fc93a855139f71efd`, followed by version-plan documentation commit `fd0058efead0b969fabd7a4b88c4d3912e1d9adf` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; current application source head `ce4ca4c809a124409822730fe666045c9ee9d387`, followed by version-plan documentation commit `aa2a28c10a9e6cc48b13bc2990787500ffe0464e` and this handoff refresh. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -88,6 +88,17 @@
 - Static source inspection confirmed that `sendMessage()` creates the existing image-analysis prompt for an empty text field and continues through local OCR and the Gemini authorization/routing checks. No runtime test is claimed.
 - The chat UI source batch is implemented but not accepted. No Android compile, unit test execution, screenshot review, emulator run or physical-device test has been performed. The current GitHub connection exposes no workflow-dispatch action; the repository's manual validation workflow is reserved for the approved integration checkpoint.
 - Do not move to the next screen family yet. Complete rendered Light/Dark and keyboard open/closed review, then focused interaction acceptance for send/attachment, image retry, streaming, cancellation, scroll and accessibility. After this chat module is accepted, ask the user which module to take next.
+
+
+
+## Latest chat image attachment lifecycle hardening — 2026-12-15
+
+- Added a direct **移除图片** action beside rotate/crop; all image removal entry points now share one cleanup path that clears image bytes, invalidates OCR ownership and restores edit controls.
+- Added monotonic image-operation ownership. Removing/replacing an image invalidates in-flight transforms and preparation tasks; stale success/error callbacks cannot wedge the editing state or overwrite a newer image's UI state.
+- Replacement preparation restores rotate/crop/remove controls. Attachment replacement/removal is blocked while a chat turn is actively using the selected image, preventing an in-flight request from losing its image bytes.
+- Source commits: `8b0f28fa4bbce02ddd764f12652c2067f5502399`, `59d8be767b6501751804905f55d9a5fec6848402`, `ce4ca4c809a124409822730fe666045c9ee9d387`.
+- Static source/diff review only. No Android compile, JUnit execution, screenshot review, emulator run, APK build or ROG Phone 7 acceptance has been performed. Chat module status: **source implemented; runtime and visual acceptance open**.
+- Next acceptance: build this exact branch head; exercise image-only send, remove/replace during OCR or image transform, rotate/crop then send, failed Gemini authorization and retry retention, and attachment mutation during an active image request. Review Light/Dark and keyboard open/closed chat screenshots. Keep global integration gated until evidence is recorded.
 
 
 ## Latest functional-track follow-up — speaker TTS usability
