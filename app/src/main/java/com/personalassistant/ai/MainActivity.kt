@@ -11848,6 +11848,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Read-only AI route preflight. It inspects persisted provider consent/configuration
+     * and local model residency without sending prompts, consuming provider quota,
+     * changing settings, or treating configuration readiness as an inference pass.
+     */
+    private fun showAiRoutingReadiness() {
+        val gemini = runCatching {
+            cloudProviderCredentialStore.remoteState(CloudTutorProvider.GEMINI)
+        }
+        val groq = runCatching {
+            cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ)
+        }
+        val localReady = ::localEngine.isInitialized && localEngine.isReady
+
+        fun providerLine(name: String, state: Result<RemoteProviderState>): String {
+            val value = state.getOrNull() ?: return "$name：配置读取失败，请检查本机凭据存储。"
+            val eligible = value.isEligible()
+            return buildString {
+                append(name).append("：")
+                append(if (eligible) "已授权且可用" else "暂不可用")
+                append("\n  启用：").append(if (value.enabled) "是" else "否")
+                append("；数据授权：").append(if (value.consentGranted) "是" else "否")
+                append("；免费方案确认：").append(if (value.freeTierOnlyConfirmed) "是" else "否")
+                append("；密钥配置：").append(if (value.configured) "已配置" else "未配置")
+                if (value.quotaExhausted) append("；本地限额暂停：是")
+            }
+        }
+
+        val route = if (gemini.isSuccess && groq.isSuccess) {
+            CloudAiRouterPolicy.select(
+                gemini = gemini.getOrThrow(),
+                groq = groq.getOrThrow(),
+                localQwenReady = localReady
+            )
+        } else null
+        val message = buildString {
+            append(providerLine("Gemini", gemini))
+            append("\n\n").append(providerLine("Groq", groq))
+            append("\n\n本地 Qwen：").append(if (localReady) "已加载" else "未加载")
+            append("\n\n当前路由：")
+            append(route?.provider?.name ?: "暂无可用模型")
+            route?.reason?.takeIf { it.isNotBlank() }?.let {
+                append("\n").append(it)
+            }
+            append("\n\n这是只读配置检查，不会发送任何测试提示词，也不代表 AI-T01～T05 推理测试已通过。")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI 路由配置检查")
+            .setMessage(message)
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
     private fun showTestCenterModuleDetails(module: TestCenterModule) {
         val allResults = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
@@ -11909,6 +11962,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("关闭", null)
         when (module) {
+            TestCenterModule.AI_ROUTING ->
+                dialogBuilder.setNeutralButton("检查 AI 路由配置", null)
             TestCenterModule.STORAGE ->
                 dialogBuilder.setNeutralButton("运行本地持久化检查", null)
             TestCenterModule.ASR ->
@@ -11928,6 +11983,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = dialogBuilder.create()
         dialog.setOnShowListener {
             when (module) {
+                TestCenterModule.AI_ROUTING ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        showAiRoutingReadiness()
+                    }
                 TestCenterModule.STORAGE ->
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
