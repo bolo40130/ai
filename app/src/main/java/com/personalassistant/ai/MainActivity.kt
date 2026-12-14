@@ -431,7 +431,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
     private fun ensurePreparedGenerationForExtraction(language: String): String {
-        check(!AppStorageCoordinator.restoreRecoveryInProgress && !AppStorageCoordinator.backupRecoveryFailed) {
+        check(VoiceProfileGenerationPolicy.mayUseProfile(
+            AppStorageCoordinator.restoreRecoveryInProgress,
+            AppStorageCoordinator.backupRecoveryFailed
+        )) {
             "本机数据恢复尚未完成，暂时不能提取说话人特征。"
         }
         check(!voicePrefs.getBoolean("profile_invalidated_$language", false)) {
@@ -461,7 +464,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun hasUsableVoiceEmbedding(language: String): Boolean {
-        if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) return false
+        if (!VoiceProfileGenerationPolicy.mayUseProfile(
+                AppStorageCoordinator.restoreRecoveryInProgress,
+                AppStorageCoordinator.backupRecoveryFailed
+            )
+        ) return false
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return false
         val prepared = preparedVoiceFile(language)
         val embedding = voiceEmbeddingFile(language)
@@ -9334,7 +9341,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
-        if (voiceImportInProgress || voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+        if (voiceImportInProgress || voicePrepareInProgress || backupBusy ||
+            AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再导入声音。"
             return
         }
@@ -9436,7 +9444,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun prepareVoiceReference() {
         val language = selectedVoiceLanguage
-        if (voicePrepareInProgress || voiceImportInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+        if (voicePrepareInProgress || voiceImportInProgress || backupBusy ||
+            AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再处理声音档案。"
             return
         }
@@ -9955,7 +9964,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun deleteVoiceSample(language: String) {
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress ||
+            AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
             voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
             return
         }
@@ -10146,7 +10156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engineStatus.text = "朗读任务已在等待设备资源。"
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
             queuedTtsLease?.close()
             queuedTtsLease = null
             engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
@@ -11630,11 +11640,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showPortableBackupMenu() {
-        if (AppStorageCoordinator.backupRecoveryFailed) {
-            engineStatus.text = "检测到未完成的恢复且自动回滚失败。请重启应用重试；在恢复成功前，数据操作已锁定。"
+        if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
+            engineStatus.text = "正在恢复本机数据或上次恢复未成功回滚；在恢复完成前，数据操作已锁定。"
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress ||
+            AppStorageCoordinator.backupRecoveryFailed || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
         }
