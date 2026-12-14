@@ -406,6 +406,7 @@ object VoiceAudioPreprocessor {
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
                                 val pcm = buffer.slice().order(ByteOrder.LITTLE_ENDIAN)
+                                require(sampleRate > 0 && channelCount > 0) { "解码器返回了无效的采样率或声道数。" }
                                 val bytesPerSample = pcmBytesPerSample(pcmEncoding)
                                 val frameBytes = Math.multiplyExact(channelCount, bytesPerSample)
                                 require(pcm.remaining() % frameBytes == 0) {
