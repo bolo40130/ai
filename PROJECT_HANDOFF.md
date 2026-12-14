@@ -3,7 +3,7 @@
 **Verified date:** 2026-12-14 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Application/source checkpoint:** `fbf9e3f6151346d46b356bc82881b43458ab8178`
+**Application/source checkpoint:** `2523a65d836441c7e3aa3d2dea3672a29e034e49`
 **Documentation/audit checkpoint before this handoff refresh:** `045e3e2979ca576f2227291f2952d7073178037a`
 **Active release:** 1.1.2
 **Current phase:** Stage 2 visual-first workstream (WP-A/WP-B) — first Tool Center/theme source batch committed; screen-family visual acceptance remains open. Stage 1 core runtime/test-orchestration exit gate also remains open and is being tracked separately.
@@ -46,7 +46,7 @@
 - Added `ToolCategoryIconView.kt`: six consistent custom outline icons for AI/models, Voice Center, OCR, storage, settings and Test Center.
 - Refined Tool Center landing hierarchy: editorial heading, compact responsive two-column category cards, consistent square-like card proportions, accessible labels and selectable ripple feedback; category pages now use concise divider-separated feature rows while preserving existing click destinations.
 - Added semantic light/dark color tokens, native dark app/dialog themes, persisted `light` / `dark` / `system` theme resolution and a settings selector. Theme recreation is blocked while detected AI, ASR, TTS, voice import/preparation, backup, model-install or Test Center work is active.
-- UI commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`.
+- UI commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`, `2523a65d836441c7e3aa3d2dea3672a29e034e49`.
 - Source only: no Android compile, screenshot review, automated UI test, emulator run or device acceptance has been performed for this batch. The visual system is not yet complete across the other screen families.
 
 ## Latest bounded source fix
@@ -57,7 +57,7 @@
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- CI runs and combined status checks for the recorded source checkpoint `0747115fdf622baeed85ccb59d5550a6b7b2845e`: none returned for push or pull_request events.
+- CI runs and combined status checks for the latest UI source checkpoint `2523a65d836441c7e3aa3d2dea3672a29e034e49`: none returned for push or pull_request events; combined status is empty.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
