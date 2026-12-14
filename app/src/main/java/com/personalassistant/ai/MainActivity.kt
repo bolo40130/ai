@@ -369,6 +369,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterLocalModelCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterStabilityCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterStabilityLifecycleCancelled: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
     @Volatile private var voiceProfilePcmProbeGenerationId: Long? = null
     private var memorySendInProgress = false
@@ -9941,6 +9943,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun cancelTestCenterStabilityProbe() {
+        testCenterStabilityLifecycleCancelled?.set(true)
+        testCenterStabilityCancellation?.set(true)
+        if (::localEngine.isInitialized && localEngine.isGenerating) {
+            runCatching { localEngine.cancelGeneration() }
+        }
+    }
+
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
         require(hasUsableVoiceEmbedding("it")) {
@@ -11886,6 +11896,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dialogBuilder.setNeutralButton("运行本地 OCR 图像检查", null)
             TestCenterModule.LOCAL_MODEL ->
                 dialogBuilder.setNeutralButton("运行本地模型推理检查", null)
+            TestCenterModule.STABILITY ->
+                dialogBuilder.setNeutralButton("运行取消与恢复检查", null)
             else -> Unit
         }
         val dialog = dialogBuilder.create()
@@ -11915,6 +11927,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
                         runTestCenterLocalModelInferenceCheck()
+                    }
+                TestCenterModule.STABILITY ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runTestCenterStabilityCancellationCheck()
                     }
                 else -> Unit
             }
@@ -12967,6 +12984,201 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Exercises the real LiteRT-LM cancellation and conversation-recovery path.
+     * It cancels automatically after the first generated chunk, then verifies the
+     * model remains ready and no generation/lease remains active.
+     */
+    private fun runTestCenterStabilityCancellationCheck() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "STABILITY-CANCELLATION"
+        }
+        fun recordNotTested(reason: String) {
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = reason,
+                evidence = TestCenterEvidence.NONE,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = MODEL_FILE_NAME,
+                backend = if (::localEngine.isInitialized) localEngine.backendName else null
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) appendSharedTestHistory("本地模型取消与恢复检查", "未测试", reason)
+            AlertDialog.Builder(this)
+                .setTitle("取消与恢复检查")
+                .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
+        if (!::localEngine.isInitialized || !localEngine.isReady ||
+            !modelFile.isFile || !modelIntegrityCache.isVerified()
+        ) {
+            recordNotTested("本地 Qwen 未加载或模型完整性标记不可用。请先加载并校验本地模型。")
+            return
+        }
+        if (activityDestroyed || !asrActivityForeground || localEngine.isGenerating ||
+            nativeTtsBusy || nativeTtsLoadInProgress || asrBusy ||
+            asrRecorder.isCaptureActive() || voiceImportInProgress ||
+            voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+        ) {
+            recordNotTested("当前应用状态或其他任务不适合运行取消与恢复检查。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.CHAT)
+        if (lease == null) {
+            recordNotTested("设备资源正被其他任务使用，未启动取消与恢复检查。")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val lifecycleCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val autoCancelIssued = java.util.concurrent.atomic.AtomicBoolean(false)
+        val autoCancelSucceeded = java.util.concurrent.atomic.AtomicBoolean(false)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        testCenterStabilityCancellation = cancelled
+        testCenterStabilityLifecycleCancelled = lifecycleCancelled
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("取消与恢复检查")
+            .setMessage("正在执行本地推理；系统会在首个文本片段到达后自动取消，并检查 LiteRT-LM 是否恢复可用。")
+            .setNegativeButton("关闭", null)
+            .create()
+        fun finish(outcome: TestCenterOutcome, reason: String) {
+            if (!completed.compareAndSet(false, true)) return
+            if (testCenterStabilityCancellation === cancelled) testCenterStabilityCancellation = null
+            if (testCenterStabilityLifecycleCancelled === lifecycleCancelled) {
+                testCenterStabilityLifecycleCancelled = null
+            }
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = outcome,
+                startedAtEpochMs = startedAt,
+                durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                reason = reason,
+                evidence = if (outcome == TestCenterOutcome.PASSED ||
+                    outcome == TestCenterOutcome.FAILED
+                ) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = MODEL_FILE_NAME,
+                backend = localEngine.backendName
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) {
+                appendSharedTestHistory(
+                    "本地模型取消与恢复检查",
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "通过"
+                        TestCenterOutcome.FAILED -> "失败"
+                        else -> "已取消"
+                    },
+                    reason
+                )
+            }
+            lease.close()
+            mainHandler.post {
+                if (activityDestroyed || isFinishing || isDestroyed) return@post
+                dialog.setMessage(
+                    when (outcome) {
+                        TestCenterOutcome.PASSED -> "检查通过。"
+                        TestCenterOutcome.FAILED -> "检查失败。"
+                        else -> "检查已取消。"
+                    } + "\n" + reason +
+                        if (saved) "\n用例证据已保存到统一测试历史。"
+                        else "\n证据保存失败，本次结果未写入测试历史。"
+                )
+            }
+        }
+        dialog.show()
+        try {
+            localEngine.sendStreaming(
+                text = "请用中文详细解释意大利语短语“Mi può consigliare qualcosa di tipico?”，给出两个餐厅场景例句，并说明礼貌表达的区别。",
+                memoryContext = "",
+                onChunk = {
+                    if (lifecycleCancelled.get()) {
+                        cancelled.set(true)
+                        runCatching { localEngine.cancelGeneration() }
+                    } else if (autoCancelIssued.compareAndSet(false, true)) {
+                        cancelled.set(true)
+                        autoCancelSucceeded.set(
+                            runCatching { localEngine.cancelGeneration() }.getOrDefault(false)
+                        )
+                    }
+                },
+                onDone = {
+                    if (lifecycleCancelled.get()) {
+                        finish(TestCenterOutcome.CANCELLED, "应用离开前台时取消了检查。")
+                    } else {
+                        finish(
+                            TestCenterOutcome.FAILED,
+                            if (autoCancelIssued.get()) {
+                                "已请求取消，但模型仍正常结束；未收到会话取消恢复回调。"
+                            } else {
+                                "模型在首个文本片段到达前已结束，未能验证取消路径。"
+                            }
+                        )
+                    }
+                },
+                onError = { error ->
+                    finish(
+                        if (lifecycleCancelled.get()) TestCenterOutcome.CANCELLED
+                        else TestCenterOutcome.FAILED,
+                        if (lifecycleCancelled.get()) "应用生命周期取消了检查。"
+                        else "取消与恢复检查发生错误：" + (error.message ?: error.javaClass.simpleName)
+                    )
+                },
+                onCancelled = {
+                    val recovered = localEngine.isReady && !localEngine.isGenerating
+                    val passed = autoCancelIssued.get() && autoCancelSucceeded.get() &&
+                        !lifecycleCancelled.get() && recovered
+                    finish(
+                        if (passed) TestCenterOutcome.PASSED
+                        else if (lifecycleCancelled.get()) TestCenterOutcome.CANCELLED
+                        else TestCenterOutcome.FAILED,
+                        when {
+                            passed -> "首个文本片段后已取消原生推理；LiteRT-LM 会话恢复完成，模型仍就绪且生成状态已清空。"
+                            lifecycleCancelled.get() -> "应用生命周期触发取消；本次不计为自动取消测试通过。"
+                            !recovered -> "取消回调已到达，但模型会话未恢复到可用状态。"
+                            else -> "未能确认自动取消请求与会话恢复均成功。"
+                        }
+                    )
+                }
+            )
+        } catch (error: Throwable) {
+            finish(
+                if (lifecycleCancelled.get()) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                "无法启动取消与恢复检查：" + (error.message ?: error.javaClass.simpleName)
+            )
+        }
+    }
+
     private fun showTestCenterEvidenceHistory() {
         val results = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
@@ -13905,6 +14117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
         cancelTestCenterLocalModelProbe()
+        cancelTestCenterStabilityProbe()
         voiceProfilePcmProbeGenerationId?.let { generationId ->
             if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
         }
@@ -14269,6 +14482,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
         cancelTestCenterLocalModelProbe()
+        cancelTestCenterStabilityProbe()
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
