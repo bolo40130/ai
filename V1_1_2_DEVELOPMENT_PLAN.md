@@ -111,3 +111,28 @@ Update this plan and the relevant audit checklist with exact files/commits, beha
 - LiteRT-LM 0.18.0 Kotlin API: https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Config.kt
 - Qwen3-0.6B LiteRT model card and artifact compatibility notes: https://huggingface.co/litert-community/Qwen3-0.6B
 - Pinned upstream MECT-B2 loader/free implementation: https://github.com/Zyphra/ZONOS3-Mini/blob/a50e14117d99181ba7f28047b451ba03ba1a09a9/servers/ggml/src/spk-encoder.cpp
+
+
+## Work-package checkpoint — speaker profile integrity and vault recovery (2026-12-14)
+
+### Additional correctness issue found
+- The previous `prepareVoiceReference()` wrote a newly prepared encrypted WAV over the active file and only later deleted the old embedding. A process death in that gap could leave an embedding generated from a different reference. Its failure handlers also deleted the previous prepared WAV and embedding even when analysis failed before a replacement had committed.
+- TTS paths previously checked only whether an embedding file existed; they did not prove that the embedding belonged to the active prepared reference.
+- Voice-vault decryption used `getOrCreateKey()`. If the Android Keystore alias was missing, decryption could create a replacement key and then fail authentication against old files, hiding the true missing-key condition. Key creation was synchronized per vault instance, not across multiple instances.
+- Voice-profile deletion performed file and preference I/O on the UI thread.
+
+### Changes now present
+- Prepared references use two encrypted slots (`a`/`b`) and an atomic SharedPreferences pointer/generation commit. New preparation writes the inactive slot first; until the pointer commit, the old prepared reference and matching embedding remain active. After commit, the old embedding generation is invalidated before it can be used. Startup reconciliation removes inactive/orphaned slots and legacy prepared files.
+- Each embedding stores the generation of the prepared reference from which it was extracted. All TTS entry points now go through `hasUsableVoiceEmbedding()`/`loadVoiceEmbedding()`; mismatched generations, pending invalidation, missing files, malformed 192-float payloads or non-finite values are rejected. Temporary plaintext envelope/embedding buffers and invalid float arrays are wiped.
+- Existing 1.1 profiles are migrated once. Legacy migration accepts only an embedding whose file timestamp is not older than the prepared reference, catching the old crash window where a new prepared WAV could coexist with a stale embedding. If stale, the embedding is invalidated and must be re-extracted.
+- Import/delete operations set a per-language invalidation marker before removing profile assets. If process death or deletion failure interrupts cleanup, TTS remains blocked and startup recovery retries. Profile deletion now runs on the verification worker instead of blocking the UI.
+- The portable restore rollback preference journal now understands Boolean and the new slot/generation/invalidation keys.
+- Vault decrypt paths use `getExistingKey()` and never create a key. New key creation is allowed only if no encrypted `.venc` assets exist in the guarded profile directory. A process-wide lock serializes key creation across vault instances. Instrumentation tests use a dedicated test alias, never the production voice-vault alias.
+- New tests cover generation matching/stale rejection/legacy timestamp migration; Android instrumentation covers missing-key fail-closed behavior, no ciphertext replacement, and concurrent vault instances. Existing atomic replacement, GCM tamper and AAD isolation tests remain.
+- Relevant commits: vault fail-closed `ac753a0`; vault isolated guard and global key lock `a46c2f0`; instrumentation tests `5a204e9`, `9eb5e6e`, `065417c`; generation policy/tests `6aec24a`, `2e7cc76`; MainActivity versioned slots and TTS checks `baca752`, `4039b5f`, `dbd5e3a`, `aaf5faa`, `bbb1811`, `c46a3bd`, `5561a9a`, `cf9c95d`; cleanup `4b0d1d2`; backup rollback metadata `c0d8c93`. Exact full SHAs are retained in Git history.
+- Not yet run: instrumentation tests, JVM tests, Android compile, ARM64 build, restore-rollback fault injection, or ROG Phone 7 device checks. Do not mark the new profile generation flow as passed until these gates run.
+
+### Direction review
+- This is reliability work within the requested 1.1.2 speaker-extraction audit. It does not change the cloud model strategy or 1.1.1 release scope.
+- Old encrypted voice files are preserved if a new preparation fails before its generation pointer commits. If the Keystore key is missing, old encrypted files remain untouched and the app refuses to create a replacement key over them.
+- Next: complete source review of import/delete recovery and every TTS entry point, then run the focused JVM and Android instrumentation suite at the next authorized validation checkpoint.
