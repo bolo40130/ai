@@ -184,3 +184,11 @@
 - [ ] One coherent standard + ARM64 native integration checkpoint passes.
 - [ ] APK integrity, native library architecture and checksum are verified.
 - [ ] ROG Phone 7 checks are separately reported; CI is not presented as physical-device acceptance.
+
+
+### Implementation evidence — Tool Center navigation batch 1
+- [x] Source change committed: responsive two-column category grid and category/feature page navigation.
+- [x] Existing feature controls moved into their relevant pages; OCR shortcut reuses the existing image flow.
+- [ ] Android unit/build CI for commit `e06da6b0cacdaf2515fc319e00189324b1889219` completes successfully.
+- [ ] Verify category-to-feature/back navigation and retained task state on emulator/ROG Phone 7.
+- [ ] Split any remaining multi-operation feature pages where one page still contains unrelated controls.
