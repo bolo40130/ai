@@ -419,3 +419,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Verify on emulator that a successful mic probe remains NEEDS_PHYSICAL_DEVICE_CHECK.
 - [ ] Verify on ROG Phone 7 that real microphone capture and bilingual keyword checks record PHYSICAL_DEVICE evidence.
 - Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`. Source checkbox only; runtime acceptance remains open.
+
+
+## WP-A / WP-D — Performance Center recommendation card
+
+- [x] Source: live plain-language recommendation rendered from current memory/thermal/model residency snapshot and persisted model coexistence test outcomes.
+- [ ] Review recommendation and layout in Light/Dark/Follow system on ROG Phone 7.
+- [ ] Verify refresh behavior during active model loading/testing and after process recreation.
+- [ ] Compile and include in the final ARM64 native-enabled APK.
