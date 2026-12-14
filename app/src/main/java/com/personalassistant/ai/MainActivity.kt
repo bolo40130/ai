@@ -9391,6 +9391,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "正在进行备份或恢复，请稍后再处理声音档案。"
             return
         }
+        if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+            recoverInterruptedVoiceProfileInvalidation(language)
+            if (voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+                voiceStatus.text = "旧声音档案仍在安全清理中，请稍后重试。"
+                return
+            }
+        }
         val source = importedVoiceFile(language)
         if (source == null) {
             voiceStatus.text = "请先导入${voiceLanguageLabel(language)}声音音频。"
@@ -9416,6 +9423,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     verifyExecutor.execute {
                     val decodedSource = File(voiceDirectory, "voice_source_$language.tmp")
                     val preparedPlain = File(voiceDirectory, "voice_prepared_$language.tmp.wav")
+                    val previousPrepared = preparedVoiceFile(language)
+                    val currentSlot = voicePrefs.getString("prepared_slot_$language", null)
+                    val nextSlot = if (currentSlot == "a") "b" else "a"
+                    val preparedCandidate = preparedVoiceSlotFile(language, nextSlot)
+                    var preparedCommitted = false
                     try {
                         if (voiceVault.isEncrypted(source)) {
                             voiceVault.decryptFile(source, decodedSource, language, "source")
@@ -9423,41 +9435,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             source.copyTo(decodedSource, overwrite = true)
                         }
                         val result = VoiceAudioPreprocessor.prepare(decodedSource, preparedPlain, applicationContext)
-                        voiceVault.encryptFile(preparedPlain, preparedVoiceFile(language), language, "prepared")
+                        // Prepare into the inactive slot first. The active reference and its
+                        // matching embedding remain usable until the new encrypted file is ready.
+                        voiceVault.encryptFile(preparedPlain, preparedCandidate, language, "prepared")
+                        val newGeneration = java.util.UUID.randomUUID().toString()
+                        check(
+                            voicePrefs.edit()
+                                .putString("prepared_slot_$language", nextSlot)
+                                .putString("prepared_generation_$language", newGeneration)
+                                .remove("embedding_generation_$language")
+                                .putLong("prepared_duration_ms_$language", result.outputDurationMs)
+                                .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
+                                .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
+                                .commit()
+                        ) { "新参考音频已加密，但版本记录未能安全提交；旧档案保持不变。" }
+                        preparedCommitted = true
+                        // The generation mismatch blocks stale use even if deletion is interrupted.
+                        voiceEmbeddingFile(language).delete()
+                        if (previousPrepared != preparedCandidate) previousPrepared.delete()
                         if (!voiceVault.isEncrypted(source)) {
                             val migrated = File(voiceDirectory, "imported_reference_$language.venc")
                             voiceVault.encryptFile(source, migrated, language, "source")
-                            voicePrefs.edit()
-                                .putString("imported_file_name_$language", migrated.name)
-                                .putString("imported_display_name_$language", (voicePrefs.getString("imported_display_name_$language", source.name) ?: source.name) + "（已加密）")
-                                .apply()
+                            check(
+                                voicePrefs.edit()
+                                    .putString("imported_file_name_$language", migrated.name)
+                                    .putString(
+                                        "imported_display_name_$language",
+                                        (voicePrefs.getString("imported_display_name_$language", source.name) ?: source.name) + "（已加密）"
+                                    )
+                                    .commit()
+                            ) { "参考音频已准备，但原始文件加密迁移记录未能保存。" }
                             if (source != migrated) source.delete()
                         }
-                        voiceEmbeddingFile(language).delete()
-                        voicePrefs.edit()
-                            .putLong("prepared_duration_ms_$language", result.outputDurationMs)
-                            .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
-                            .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
-                            .apply()
                         runOnUiThread {
-                            voiceStatus.text =
-                                "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
-                                    "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
-                                    "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒。"
+                            if (!activityDestroyed) {
+                                voiceStatus.text =
+                                    "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
+                                        "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
+                                        "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒；旧说话人特征已失效，需要重新提取。"
+                            }
                         }
                     } catch (_: OutOfMemoryError) {
-                        preparedVoiceFile(language).delete()
-                        voiceEmbeddingFile(language).delete()
                         runOnUiThread {
-                            voiceStatus.text = "设备内存不足，${voiceLanguageLabel(language)}音频分析已停止。请关闭其他应用后重试。"
+                            voiceStatus.text = if (preparedCommitted) {
+                                "新参考音频已保存，旧说话人特征已失效；设备内存不足，请稍后重新提取特征。"
+                            } else {
+                                "设备内存不足，${voiceLanguageLabel(language)}音频分析已停止；原有有效声音档案已保留。"
+                            }
                         }
                     } catch (error: Exception) {
-                        preparedVoiceFile(language).delete()
-                        voiceEmbeddingFile(language).delete()
                         runOnUiThread {
-                            voiceStatus.text = "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}"
+                            voiceStatus.text = if (preparedCommitted) {
+                                "新参考音频已保存，但后续步骤未完成：${error.message ?: "未知错误"}。请重新提取说话人特征。"
+                            } else {
+                                "${voiceLanguageLabel(language)}音频质量检查未通过：${error.message ?: "此音频格式暂不支持"}；原有有效声音档案已保留。"
+                            }
                         }
                     } finally {
+                        if (!preparedCommitted) preparedCandidate.delete()
                         decodedSource.delete()
                         preparedPlain.delete()
                         prepareLease.close()
