@@ -2,11 +2,15 @@
 
 ## Speaker extraction — source and automated validation
 - [ ] Foreground/background policy covers every peer-runtime eviction and the transition into encoder loading.
+- [ ] Speaker preparation re-checks foreground ownership before decrypt, checksum, native library/model load and JNI start; a background transition before JNI start pauses cleanly.
 - [ ] If Activity backgrounds before JNI starts, no additional model eviction or encoder load begins; the exclusive lease is released exactly once.
 - [ ] If Activity backgrounds after synchronous JNI extraction begins, the bounded operation completes or reports a real error, encrypted save is atomic, temporary plaintext is removed, and the lease is released exactly once.
 - [ ] Progress UI uses truthful stage milestones; native extraction remains indeterminate unless native code provides a real progress callback.
 - [ ] Model load false/exception/OOM/linkage paths always attempt safe encoder cleanup; native partial-initialization semantics are documented and tested.
+- [ ] Upstream `spk_load` exception after partial backend/tensor allocation is followed by null-safe `spk_free`; JNI unload frees partial state even when the loaded flag was never set.
 - [ ] WAV parser rejects malformed/truncated headers, unsupported formats, oversized PCM, invalid duration and non-finite/out-of-range samples.
+- [ ] MediaCodec output accepts only PCM16/PCM_FLOAT/PCM8, rejects unknown encodings and partial interleaved frames, and enforces the five-minute/128-MiB decoded PCM cap.
+- [ ] PCM conversion JVM tests cover stereo downmix for PCM16, PCM_FLOAT and PCM8, float NaN, frame alignment, unsupported bit depth and decoded-size bounds.
 - [ ] PCM16, PCM_FLOAT and PCM8 decode/downmix; resampling produces valid mono PCM16 16 kHz output and correct RIFF sizes.
 - [ ] VAD and energy fallback paths cover silence, music/noise, low voiced ratio, clipping, low/high volume, short audio and maximum-length audio.
 - [ ] Model download verifies pinned revision, exact length and SHA-256; failed/corrupt assets are rejected and retry state recovers after process death.
@@ -44,3 +48,12 @@
 - [ ] Artifact metadata, ABI, SHA-256 and included native libraries are verified.
 - [ ] Install the correct native-enabled APK on ROG Phone 7 and complete the physical-device checks above.
 - [ ] Report source review, unit tests, instrumentation, CI build, emulator and physical-device acceptance as separate statuses.
+
+
+## 1.1.2 source-review checkpoint (2026-12-14)
+- [ ] Run the new PCM unit tests and the existing cleanup/vault tests at the next authorized focused validation gate.
+- [ ] Build the JNI cleanup changes for ARM64 and verify native symbols/ELF/APK integrity at the integration gate.
+- [ ] Verify on ROG Phone 7 that backgrounding before JNI pauses, backgrounding during JNI completes safely, and no exclusive lease or plaintext file remains.
+- [ ] Compare old vs new local Qwen direct-answer mode using identical prompts; record first-chunk latency, total time, chars/s, backend, model-load time, prompt size, PSS and thermal state.
+- [ ] Do not claim a speed improvement until target-device A/B results are recorded.
+- [ ] Evaluate the newer Qwen3 dynamic-INT4 artifact only after exact revision/SHA pinning and LiteRT-LM 0.19.0+ compatibility checks; keep current INT8 as rollback until device acceptance.
