@@ -437,4 +437,5 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Compile and run focused JVM/Android checks.
 - [ ] Verify playback state, cancellation, timeout, AudioTrack error/recreation and resource release on emulator.
 - [ ] Verify on ROG Phone 7 with Chinese and Italian profiles; separately perform subjective audible-quality listening acceptance.
+- [ ] Ensure Test Center playback-state evidence covers both Chinese and Italian profiles; the current action selects only the first usable profile and cannot by itself satisfy bilingual playback coverage.
 - Source commit: `6f05cb74c4c7517691633ac6e63ddeb099fdd414`. Source checkboxes only; runtime/device acceptance remains open.
