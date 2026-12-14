@@ -13355,8 +13355,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nativeTtsBusy = true
         try {
             verifyExecutor.execute {
-                var embedding: FloatArray? = null
-                var audio: FloatArray? = null
                 var outcome = TestCenterOutcome.NOT_TESTED
                 var reason = ""
                 try {
@@ -13436,8 +13434,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED
                     reason = error.message ?: error.javaClass.simpleName
                 } finally {
-                    audio?.fill(0f)
-                    embedding?.fill(0f)
                     if (testCenterTtsCancellation === cancelled) testCenterTtsCancellation = null
                     if (testCenterTtsGenerationId == generationId) testCenterTtsGenerationId = null
                     nativeTtsBusy = false
