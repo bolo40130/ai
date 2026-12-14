@@ -9889,15 +9889,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "；尚未预处理"
             }
             val keyAvailable = voiceVault.hasExistingKey()
+            val embeddingFile = voiceEmbeddingFile(language)
+            val hasEncryptedAssets = voiceVault.isEncrypted(imported) ||
+                (preparedFile.isFile && voiceVault.isEncrypted(preparedFile)) ||
+                (embeddingFile.isFile && voiceVault.isEncrypted(embeddingFile))
             val embeddingLabel = when {
-                !keyAvailable && (voiceEmbeddingFile(language).isFile ||
-                    voicePrefs.getString("prepared_slot_$language", null) != null) ->
+                !keyAvailable && (preparedFile.isFile || embeddingFile.isFile) && hasEncryptedAssets ->
                     "；本机加密密钥不可用，旧档案未被覆盖，也不会自动创建替代密钥"
                 hasUsableVoiceEmbedding(language) -> "；192 维说话人特征已就绪"
-                voiceEmbeddingFile(language).isFile -> "；旧特征与当前参考音频不匹配，需要重新提取"
+                embeddingFile.isFile -> "；旧特征与当前参考音频不匹配，需要重新提取"
                 else -> "；尚未提取说话人特征"
             }
-            val keyLabel = if (!keyAvailable) "；声音档案加密密钥不可用，无法解密已保存音频" else ""
+            val keyLabel = if (!keyAvailable && hasEncryptedAssets) {
+                "；声音档案加密密钥不可用，无法解密已保存音频"
+            } else ""
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
             voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel$keyLabel。"
         } else if (language == "it" && isValidVoiceSample()) {
