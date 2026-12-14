@@ -5,7 +5,7 @@
 **Active work branch:** `feat/v1.1.2-speaker-perf`
 **Latest UI source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3` (chat image preparation/send ordering)
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
-**Latest functional-track source batch:** `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4` (AI cloud suite and bilingual real-microphone ASR entry points)
+**Latest functional-track source batch:** `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`, `38b5766b438f4f010d98ced3a70c0dc662e194e9` (AI cloud suite, bilingual real-microphone ASR entry points and emulator/physical evidence distinction)
 **Latest version-plan checkpoint:** `c5af9e2543fc76b105b816832d08b917718d8f90` (previously recorded; new functional batch documentation follows)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
@@ -157,3 +157,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Actual microphone language results now carry `PHYSICAL_DEVICE` evidence. A successful capture separately records `ASR-DEVICE-RECORDING` with non-sensitive sample-count/device metadata only; PCM and transcript are not persisted.
 - Source commits: `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`.
 - Static source review only. No Kotlin compile, JUnit, instrumentation, emulator, CI, APK or ROG Phone 7 acceptance is claimed. Manual microphone/recognition outcomes remain unverified until exercised on the target device.
+
+
+## ASR evidence classification follow-up — 2026-12-15
+
+- The real-microphone probe now detects common Android emulator build fingerprints and records `EMULATOR` evidence there. Only non-emulator devices are eligible to satisfy the device-only pass policy.
+- Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`.
+- Static source only; no compile, JVM test, emulator run or ROG Phone 7 acceptance is claimed.
