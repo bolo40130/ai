@@ -11849,16 +11849,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle(module.label)
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("关闭", null)
-        if (module == TestCenterModule.STORAGE) {
-            dialogBuilder.setNeutralButton("运行本地持久化检查", null)
+        when (module) {
+            TestCenterModule.STORAGE ->
+                dialogBuilder.setNeutralButton("运行本地持久化检查", null)
+            TestCenterModule.SPEAKER ->
+                dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
+            else -> Unit
         }
         val dialog = dialogBuilder.create()
         dialog.setOnShowListener {
-            if (module == TestCenterModule.STORAGE) {
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    dialog.dismiss()
-                    runStoragePersistenceCheck()
-                }
+            when (module) {
+                TestCenterModule.STORAGE ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runStoragePersistenceCheck()
+                    }
+                TestCenterModule.SPEAKER ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runSpeakerProfileReadbackCheck()
+                    }
+                else -> Unit
             }
         }
         dialog.show()
@@ -11942,6 +11953,241 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             AlertDialog.Builder(this)
                 .setTitle("无法启动存储检查")
+                .setMessage("测试任务队列当前不可用，请稍后重试。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
+    }
+
+    /**
+     * Read-only verification of the currently saved Chinese/Italian voice profiles.
+     * It decrypts each existing prepared reference and embedding into short-lived
+     * app-private memory/cache, validates generation pairing and language isolation,
+     * then removes the temporary plaintext. It never replaces or invalidates a profile.
+     */
+    private fun runSpeakerProfileReadbackCheck() {
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceImportInProgress || voicePrepareInProgress || activityDestroyed
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("暂时无法检查声音档案")
+                .setMessage("备份恢复或声音导入/分析任务正在进行。请等待任务结束后再试。")
+                .setPositiveButton("关闭", null)
+                .show()
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            AlertDialog.Builder(this)
+                .setTitle("设备正在忙碌")
+                .setMessage("当前有模型或语音任务占用设备资源。检查不会排队或打断现有任务，请稍后重试。")
+                .setPositiveButton("关闭", null)
+                .show()
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        try {
+            verifyExecutor.execute {
+                val verified = mutableListOf<String>()
+                val missing = mutableListOf<String>()
+                val unverified = mutableListOf<String>()
+                val failures = mutableListOf<String>()
+                var outcome = TestCenterOutcome.NOT_TESTED
+                var reason = ""
+                try {
+                    if (!VoiceProfileGenerationPolicy.mayUseProfile(
+                            AppStorageCoordinator.restoreRecoveryInProgress,
+                            AppStorageCoordinator.backupRecoveryFailed,
+                            AppStorageCoordinator.backupRestoreInProgress
+                        )
+                    ) {
+                        unverified += "备份恢复状态尚未稳定，未读取声音档案。"
+                    } else if (!voiceVault.hasExistingKey()) {
+                        failures += "Android Keystore 中的声音档案密钥不可用；未创建替代密钥。"
+                    } else {
+                        listOf("zh", "it").forEach { language ->
+                            val prepared = preparedVoiceFile(language)
+                            val embeddingFile = voiceEmbeddingFile(language)
+                            if (!prepared.exists() && !embeddingFile.exists()) {
+                                missing += voiceLanguageLabel(language)
+                                return@forEach
+                            }
+                            val preparedGeneration =
+                                voicePrefs.getString("prepared_generation_$language", null)
+                            val embeddingGeneration =
+                                voicePrefs.getString("embedding_generation_$language", null)
+                            val hasLegacyPair = preparedGeneration.isNullOrBlank() &&
+                                embeddingGeneration.isNullOrBlank() &&
+                                voicePrefs.getString("prepared_slot_$language", null) == null
+                            if (hasLegacyPair &&
+                                VoiceProfileGenerationPolicy.canMigrateLegacy(
+                                    prepared.lastModified(), embeddingFile.lastModified()
+                                )
+                            ) {
+                                unverified += "${voiceLanguageLabel(language)}档案属于旧版元数据格式；本次只读检查不执行迁移。"
+                                return@forEach
+                            }
+                            if (!VoiceProfileGenerationPolicy.isUsable(
+                                    preparedExists = prepared.isFile,
+                                    embeddingExists = embeddingFile.isFile,
+                                    invalidationPending = voicePrefs.getBoolean(
+                                        "profile_invalidated_$language", false
+                                    ),
+                                    preparedGeneration = preparedGeneration,
+                                    embeddingGeneration = embeddingGeneration
+                                )
+                            ) {
+                                failures += "${voiceLanguageLabel(language)}档案文件缺失、代次不匹配或处于失效保护状态。"
+                                return@forEach
+                            }
+                            check(voiceVault.isEncrypted(prepared) &&
+                                voiceVault.isEncrypted(embeddingFile)
+                            ) {
+                                "${voiceLanguageLabel(language)}档案未通过加密文件格式检查。"
+                            }
+                            val plaintextReference = File(
+                                cacheDir,
+                                "test-center-${language}-${java.util.UUID.randomUUID()}.tmp"
+                            )
+                            try {
+                                voiceVault.decryptFile(
+                                    prepared, plaintextReference, language, "prepared"
+                                )
+                                check(plaintextReference.isFile && plaintextReference.length() > 0L) {
+                                    "${voiceLanguageLabel(language)}参考音频解密后为空。"
+                                }
+                                val envelope = embeddingFile.readBytes()
+                                try {
+                                    val plaintext = voiceVault.decryptBytes(
+                                        envelope, language, "embedding"
+                                    )
+                                    try {
+                                        check(plaintext.size == 192 * 4) {
+                                            "${voiceLanguageLabel(language)}说话人特征不是 192 维。"
+                                        }
+                                        val values = FloatArray(192)
+                                        try {
+                                            ByteBuffer.wrap(plaintext)
+                                                .order(ByteOrder.LITTLE_ENDIAN)
+                                                .asFloatBuffer()
+                                                .get(values)
+                                            check(values.all { it.isFinite() }) {
+                                                "${voiceLanguageLabel(language)}说话人特征包含无效数值。"
+                                            }
+                                        } finally {
+                                            values.fill(0f)
+                                        }
+                                    } finally {
+                                        plaintext.fill(0)
+                                    }
+                                    val otherLanguage = if (language == "zh") "it" else "zh"
+                                    val crossProfilePlaintext = runCatching {
+                                        voiceVault.decryptBytes(
+                                            envelope, otherLanguage, "embedding"
+                                        )
+                                    }.getOrNull()
+                                    if (crossProfilePlaintext != null) {
+                                        crossProfilePlaintext.fill(0)
+                                        throw IllegalStateException(
+                                            "${voiceLanguageLabel(language)}档案未能阻止跨语言解密。"
+                                        )
+                                    }
+                                } finally {
+                                    envelope.fill(0)
+                                }
+                                verified += voiceLanguageLabel(language)
+                            } finally {
+                                if (plaintextReference.exists() && !plaintextReference.delete()) {
+                                    failures += "${voiceLanguageLabel(language)}临时解密文件未能清理。"
+                                }
+                            }
+                        }
+                    }
+                    outcome = when {
+                        failures.isNotEmpty() -> TestCenterOutcome.FAILED
+                        unverified.isNotEmpty() -> TestCenterOutcome.NOT_TESTED
+                        verified.isNotEmpty() -> TestCenterOutcome.PASSED
+                        else -> TestCenterOutcome.NOT_TESTED
+                    }
+                    reason = buildList {
+                        if (verified.isNotEmpty()) add("已完成只读解密回读：${verified.joinToString("、")}。")
+                        if (missing.isNotEmpty()) add("未建立档案：${missing.joinToString("、")}。")
+                        addAll(unverified)
+                        addAll(failures)
+                        if (isEmpty()) add("当前没有可验证的声音档案。")
+                        add("检查未覆盖主观语音相似度或扬声器听感。")
+                    }.joinToString("\n")
+                } catch (error: Throwable) {
+                    outcome = TestCenterOutcome.FAILED
+                    reason = error.message ?: error.javaClass.simpleName
+                } finally {
+                    lease.close()
+                }
+                val completedAt = System.currentTimeMillis()
+                val definition = TestCenterPlan.fullSystemCases.first {
+                    it.id == "SPEAKER-IMPORT-READBACK"
+                }
+                val result = TestCaseResult(
+                    caseId = definition.id,
+                    revision = definition.revision,
+                    module = definition.module,
+                    outcome = outcome,
+                    startedAtEpochMs = startedAt,
+                    durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                    reason = reason,
+                    evidence = if (outcome == TestCenterOutcome.PASSED ||
+                        outcome == TestCenterOutcome.FAILED
+                    ) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE,
+                    appVersion = runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                    }.getOrNull(),
+                    deviceModel = android.os.Build.MODEL,
+                    androidVersion = android.os.Build.VERSION.RELEASE
+                )
+                val existing = modelPerformancePrefs.getString(
+                    TestCenterResultLedger.PREFERENCES_KEY, "[]"
+                )
+                val updated = TestCenterResultLedger.append(existing, listOf(result))
+                val evidenceSaved = runCatching {
+                    modelPerformancePrefs.edit()
+                        .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                        .commit()
+                }.getOrDefault(false)
+                if (evidenceSaved) {
+                    appendSharedTestHistory(
+                        "声音档案加密回读检查",
+                        when (outcome) {
+                            TestCenterOutcome.PASSED -> "通过"
+                            TestCenterOutcome.FAILED -> "失败"
+                            else -> "未测试"
+                        },
+                        reason
+                    )
+                }
+                mainHandler.post {
+                    if (activityDestroyed || isFinishing || isDestroyed) return@post
+                    AlertDialog.Builder(this)
+                        .setTitle("声音档案回读检查")
+                        .setMessage(
+                            when (outcome) {
+                                TestCenterOutcome.PASSED -> "检查通过。"
+                                TestCenterOutcome.FAILED -> "检查失败。"
+                                else -> "本次未形成完整验证。"
+                            } + "\n" + reason + "\n" +
+                                if (evidenceSaved) "用例证据已保存到统一测试历史。"
+                                else "证据保存失败，本次结果未写入测试历史。"
+                        )
+                        .setPositiveButton("查看声音档案模块") { _, _ ->
+                            showTestCenterModuleDetails(TestCenterModule.SPEAKER)
+                        }
+                        .setNegativeButton("关闭", null)
+                        .show()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            lease.close()
+            AlertDialog.Builder(this)
+                .setTitle("无法启动声音档案检查")
                 .setMessage("测试任务队列当前不可用，请稍后重试。")
                 .setPositiveButton("关闭", null)
                 .show()
