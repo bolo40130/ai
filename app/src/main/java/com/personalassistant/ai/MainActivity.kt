@@ -367,6 +367,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelPerformanceProbeGenerationId: Long? = null
     @Volatile private var testCenterTtsCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterTtsGenerationId: Long? = null
+    @Volatile private var testCenterOcrCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
     @Volatile private var voiceProfilePcmProbeGenerationId: Long? = null
     private var memorySendInProgress = false
@@ -9925,6 +9926,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun cancelTestCenterOcrProbe() {
+        // ML Kit's current one-shot Tasks API has no cooperative cancellation hook.
+        // Mark the result cancelled, but let the task finish so its bitmap/native
+        // resources can be released before the executor lease is returned.
+        testCenterOcrCancellation?.set(true)
+    }
+
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
         require(hasUsableVoiceEmbedding("it")) {
@@ -11866,6 +11874,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
             TestCenterModule.TTS ->
                 dialogBuilder.setNeutralButton("运行原生 TTS PCM 检查", null)
+            TestCenterModule.OCR ->
+                dialogBuilder.setNeutralButton("运行本地 OCR 图像检查", null)
             else -> Unit
         }
         val dialog = dialogBuilder.create()
@@ -11885,6 +11895,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         dialog.dismiss()
                         runTestCenterTtsPcmCheck()
+                    }
+                TestCenterModule.OCR ->
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        dialog.dismiss()
+                        runTestCenterOcrCheck()
                     }
                 else -> Unit
             }
@@ -12498,6 +12513,215 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .commit()
             }.getOrDefault(false)
             dialog.setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                text = "关闭"
+                setOnClickListener { dialog.dismiss() }
+            }
+        }
+    }
+
+    /**
+     * Exercises the bundled local Latin OCR engine with a deterministic Italian
+     * text image. This validates the real bitmap -> ML Kit -> text result path,
+     * not real-world photo accuracy. OCR Tasks cannot be interrupted mid-call;
+     * cancellation discards the result after the task releases its resources.
+     */
+    private fun runTestCenterOcrCheck() {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "OCR-LOCAL-IMAGE"
+        }
+        fun recordNotTested(reason: String) {
+            val result = TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = reason,
+                evidence = TestCenterEvidence.NONE,
+                appVersion = runCatching {
+                    packageManager.getPackageInfo(packageName, 0).versionName
+                }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit()
+                    .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                    .commit()
+            }.getOrDefault(false)
+            if (saved) appendSharedTestHistory("本地 OCR 图像检查", "未测试", reason)
+            AlertDialog.Builder(this)
+                .setTitle("本地 OCR 图像检查")
+                .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
+                .setPositiveButton("关闭", null)
+                .show()
+        }
+        if (activityDestroyed || !asrActivityForeground) {
+            recordNotTested("应用不在前台，未启动 OCR 检查。")
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive()
+        ) {
+            recordNotTested("当前有模型、录音、声音档案或备份任务正在运行；本次未打断现有任务。")
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            recordNotTested("设备资源正被其他任务使用，未启动 OCR 检查。")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        testCenterOcrCancellation = cancelled
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("本地 OCR 图像检查")
+            .setMessage("正在生成本地意大利语文字图片并调用设备内 OCR。取消会丢弃结果；当前识别任务需要先结束才能释放资源。")
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (cancelled.compareAndSet(false, true)) {
+                    cancelTestCenterOcrProbe()
+                    dialog.setMessage("已请求取消；OCR 正在完成当前不可中断的识别任务，完成后会丢弃结果。")
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                }
+            }
+        }
+        dialog.show()
+        try {
+            verifyExecutor.execute {
+                var bitmap: android.graphics.Bitmap? = null
+                var imageBytes: ByteArray? = null
+                var outcome = TestCenterOutcome.NOT_TESTED
+                var reason = ""
+                try {
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "OCR 检查已取消或应用离开前台。"
+                    }
+                    bitmap = android.graphics.Bitmap.createBitmap(
+                        1200, 360, android.graphics.Bitmap.Config.ARGB_8888
+                    )
+                    val canvas = android.graphics.Canvas(bitmap!!)
+                    canvas.drawColor(android.graphics.Color.WHITE)
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.BLACK
+                        textSize = 112f
+                        typeface = android.graphics.Typeface.create(
+                            android.graphics.Typeface.SANS_SERIF,
+                            android.graphics.Typeface.BOLD
+                        )
+                    }
+                    canvas.drawText("CIAO MONDO", 64f, 220f, paint)
+                    val output = object : java.io.ByteArrayOutputStream() {
+                        fun wipe() {
+                            buf.fill(0)
+                            reset()
+                        }
+                    }
+                    try {
+                        check(bitmap!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, output)) {
+                            "无法生成 OCR 测试图片。"
+                        }
+                        imageBytes = output.toByteArray()
+                    } finally {
+                        output.wipe()
+                    }
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "OCR 检查已取消或应用离开前台。"
+                    }
+                    val recognized = TutorOfflineOcr.recognize(imageBytes!!)
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "OCR 检查已取消或应用离开前台。"
+                    }
+                    check(recognized.isNotBlank()) {
+                        "本地 OCR 未能从清晰的 CIAO MONDO 测试图片中识别出文字。"
+                    }
+                    outcome = TestCenterOutcome.PASSED
+                    reason = "程序生成的意大利语文字图片已通过本地 OCR 并返回非空文本。识别文本未保存；该检查只验证 OCR 管线，不代表真实照片准确率。"
+                } catch (error: Throwable) {
+                    outcome = if (cancelled.get() ||
+                        error is InterruptedException ||
+                        error.message?.contains("cancel", ignoreCase = true) == true
+                    ) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED
+                    reason = error.message ?: error.javaClass.simpleName
+                } finally {
+                    imageBytes?.fill(0)
+                    bitmap?.let { if (!it.isRecycled) it.recycle() }
+                    if (testCenterOcrCancellation === cancelled) testCenterOcrCancellation = null
+                    lease.close()
+                }
+                val completedAt = System.currentTimeMillis()
+                val result = TestCaseResult(
+                    caseId = definition.id,
+                    revision = definition.revision,
+                    module = definition.module,
+                    outcome = outcome,
+                    startedAtEpochMs = startedAt,
+                    durationMs = (completedAt - startedAt).coerceAtLeast(0L),
+                    reason = reason,
+                    evidence = when (outcome) {
+                        TestCenterOutcome.PASSED, TestCenterOutcome.FAILED ->
+                            TestCenterEvidence.AUTOMATED
+                        else -> TestCenterEvidence.NONE
+                    },
+                    appVersion = runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                    }.getOrNull(),
+                    deviceModel = android.os.Build.MODEL,
+                    androidVersion = android.os.Build.VERSION.RELEASE,
+                    backend = "mlkit-local-latin-ocr"
+                )
+                val updated = TestCenterResultLedger.append(
+                    modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                    listOf(result)
+                )
+                val saved = runCatching {
+                    modelPerformancePrefs.edit()
+                        .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                        .commit()
+                }.getOrDefault(false)
+                if (saved) {
+                    appendSharedTestHistory(
+                        "本地 OCR 图像检查",
+                        when (outcome) {
+                            TestCenterOutcome.PASSED -> "通过"
+                            TestCenterOutcome.FAILED -> "失败"
+                            else -> "已取消"
+                        },
+                        reason
+                    )
+                }
+                mainHandler.post {
+                    if (activityDestroyed || isFinishing || isDestroyed) return@post
+                    dialog.setMessage(
+                        when (outcome) {
+                            TestCenterOutcome.PASSED -> "检查通过。"
+                            TestCenterOutcome.FAILED -> "检查失败。"
+                            else -> "检查已取消。"
+                        } + "\n" + reason +
+                            if (saved) "\n用例证据已保存到统一测试历史。"
+                            else "\n证据保存失败，本次结果未写入测试历史。"
+                    )
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                        text = "关闭"
+                        isEnabled = true
+                        setOnClickListener { dialog.dismiss() }
+                    }
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            if (testCenterOcrCancellation === cancelled) testCenterOcrCancellation = null
+            cancelled.set(true)
+            lease.close()
+            val reason = "无法启动 OCR 检查：" + (error.message ?: "任务队列已关闭")
+            dialog.setMessage(reason)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
                 text = "关闭"
                 setOnClickListener { dialog.dismiss() }
@@ -13441,6 +13665,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // not continue heavy inference or model residency after the user leaves.
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         cancelTestCenterTtsProbe()
+        cancelTestCenterOcrProbe()
         voiceProfilePcmProbeGenerationId?.let { generationId ->
             if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
         }
@@ -13803,6 +14028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AppStorageCoordinator.removeConversationListener(conversationListener)
         activityDestroyed = true
         cancelTestCenterTtsProbe()
+        cancelTestCenterOcrProbe()
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
