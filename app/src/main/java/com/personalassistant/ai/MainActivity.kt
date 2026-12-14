@@ -12453,7 +12453,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
-    private fun runTestCenterFullSystemSuite() {
+    private fun runTestCenterSuite(
+        cases: List<TestCaseDefinition> = TestCenterPlan.fullSystemCases,
+        title: String = "统一全系统测试"
+    ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         if (activeTestCenterOrchestrator?.isRunning() == true) {
             AlertDialog.Builder(this)
@@ -12463,7 +12466,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .show()
             return
         }
-        val definitions = TestCenterPlan.fullSystemCases
+        val definitions = cases
         val progress = TextView(this).apply {
             text = "正在准备测试流程…"
             textSize = 14f
@@ -12486,7 +12489,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(details)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("统一全系统测试")
+            .setTitle(title)
             .setView(content)
             .setNegativeButton("取消", null)
             .setPositiveButton("关闭", null)
@@ -12729,75 +12732,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle(module.label)
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("关闭", null)
-        when (module) {
-            TestCenterModule.AI_ROUTING ->
-                dialogBuilder.setNeutralButton("运行 AI 推理测试", null)
-            TestCenterModule.STORAGE ->
-                dialogBuilder.setNeutralButton("运行本地持久化检查", null)
-            TestCenterModule.ASR ->
-                dialogBuilder.setNeutralButton("运行离线识别检查", null)
-            TestCenterModule.SPEAKER ->
-                dialogBuilder.setNeutralButton("运行声音档案回读检查", null)
-            TestCenterModule.TTS ->
-                dialogBuilder.setNeutralButton("运行原生 TTS PCM 检查", null)
-            TestCenterModule.OCR ->
-                dialogBuilder.setNeutralButton("运行本地 OCR 图像检查", null)
-            TestCenterModule.LOCAL_MODEL ->
-                dialogBuilder.setNeutralButton("运行本地模型推理检查", null)
-            TestCenterModule.STABILITY ->
-                dialogBuilder.setNeutralButton("运行取消与恢复检查", null)
-            else -> Unit
-        }
+        dialogBuilder.setNeutralButton("运行本模块测试", null)
         val dialog = dialogBuilder.create()
         dialog.setOnShowListener {
-            when (module) {
-                TestCenterModule.AI_ROUTING ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        showAiRoutingTestMenu()
-                    }
-                TestCenterModule.STORAGE ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runStoragePersistenceCheck()
-                    }
-                TestCenterModule.ASR ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        AlertDialog.Builder(this)
-                            .setTitle("选择 ASR 检查")
-                            .setMessage("模型加载检查不需要录音；中文/意大利语识别检查会在你点击开始后使用麦克风录制一小段语音，音频只在内存中处理，不写入文件或测试历史。")
-                            .setNegativeButton("模型加载") { _, _ -> runTestCenterAsrModelLoadCheck() }
-                            .setPositiveButton("意大利语识别") { _, _ -> runTestCenterAsrLanguageCheck("it") }
-                            .setNeutralButton("中文识别") { _, _ -> runTestCenterAsrLanguageCheck("zh") }
-                            .show()
-                    }
-                TestCenterModule.SPEAKER ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runSpeakerProfileReadbackCheck()
-                    }
-                TestCenterModule.TTS ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runTestCenterTtsPcmCheck()
-                    }
-                TestCenterModule.OCR ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runTestCenterOcrCheck()
-                    }
-                TestCenterModule.LOCAL_MODEL ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runTestCenterLocalModelInferenceCheck()
-                    }
-                TestCenterModule.STABILITY ->
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        dialog.dismiss()
-                        runTestCenterStabilityCancellationCheck()
-                    }
-                else -> Unit
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                runTestCenterSuite(
+                    TestCenterPlan.individualModuleCases(module),
+                    "模块测试 · ${module.label}"
+                )
             }
         }
         dialog.show()
@@ -15010,7 +14953,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val fullSystemButton = Button(this).apply {
             text = "运行统一测试流程"
             AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
-            setOnClickListener { runTestCenterFullSystemSuite() }
+            setOnClickListener { runTestCenterSuite() }
         }
         moduleCard.addView(fullSystemButton)
         moduleCard.addView(label(
