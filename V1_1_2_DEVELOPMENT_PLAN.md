@@ -563,3 +563,10 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - All other cases are intentionally visible in the same run but remain Not tested until their real runner adapters are connected. Cloud cases remain behind the separate provider-consent flow; physical-device-only cases remain Needs physical-device check.
 - This is the first functional UI integration, not completion of the full-system suite. Only STORAGE-PERSISTENCE is currently wired as an automatic runner. MainActivity Android compilation and runtime behavior have not been verified.
 - Source commit: `1c691146de10453b83c28a7ca1b199fb4f92601f`. Latest-source CI, APK and device tests remain absent.
+
+
+## Project continuity references
+
+- Cross-session handoff and recovery rules: `PROJECT_CONTINUITY_PROTOCOL.md`.
+- Current verified navigation snapshot: `PROJECT_HANDOFF.md`.
+- Before resuming work, verify live branch/HEAD/PR/CI and reconcile the handoff; do not rely on chat summaries as evidence.
