@@ -9890,7 +9890,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val embeddingLabel = when {
                 hasUsableVoiceEmbedding(language) -> "；192 维说话人特征已就绪"
                 voiceEmbeddingFile(language).isFile -> "；旧特征与当前参考音频不匹配，需要重新提取"
-                else -> ""
+                else -> "；尚未提取说话人特征"
+
             }
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
             voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel。"
