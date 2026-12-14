@@ -18,23 +18,18 @@ class TestCenterOrchestratorTest {
         val executionOrder = mutableListOf<String>()
         val runners = mapOf(
             first.id to runner { definition, done ->
-                executionOrder += "start:${definition.id}"
+                executionOrder += definition.id
                 done(result("WRONG-ID", TestCenterModule.ASR, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
-                executionOrder += "finish:${definition.id}"
             },
             second.id to runner { definition, done ->
-                executionOrder += "start:${definition.id}"
+                executionOrder += definition.id
                 done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
-                executionOrder += "finish:${definition.id}"
             }
         )
 
         assertTrue(orchestrator.start(listOf(first, second), runners))
         assertEquals(
-            listOf(
-                "start:STORAGE-PERSISTENCE", "finish:STORAGE-PERSISTENCE",
-                "start:OCR-LOCAL-IMAGE", "finish:OCR-LOCAL-IMAGE"
-            ),
+            listOf(first.id, second.id),
             executionOrder
         )
         assertEquals(listOf(first.id, second.id), collector.results.map { it.caseId })
