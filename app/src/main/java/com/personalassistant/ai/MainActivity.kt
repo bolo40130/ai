@@ -365,6 +365,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelPerformanceTestInProgress = false
     @Volatile private var modelPerformanceTestCancelled = false
     @Volatile private var modelPerformanceProbeGenerationId: Long? = null
+    @Volatile private var testCenterTtsCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterTtsGenerationId: Long? = null
     @Volatile private var voiceProfilePcmProbeLanguage: String? = null
     @Volatile private var voiceProfilePcmProbeGenerationId: Long? = null
     private var memorySendInProgress = false
@@ -9915,6 +9917,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun cancelTestCenterTtsProbe() {
+        testCenterTtsCancellation?.set(true)
+        val generationId = testCenterTtsGenerationId
+        if (generationId != null && nativeTtsReady) {
+            runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+        }
+    }
+
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
         require(hasUsableVoiceEmbedding("it")) {
@@ -12286,10 +12296,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("正在准备意大利语声音档案并调用 ZONOS3 原生生成。不会播放音频。")
             .setNegativeButton("取消", null)
             .create()
+        testCenterTtsCancellation = cancelled
+        testCenterTtsGenerationId = generationId
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
                 if (cancelled.compareAndSet(false, true)) {
-                    runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+                    cancelTestCenterTtsProbe()
                     dialog.setMessage("已请求取消，正在等待原生生成安全结束并清理缓冲区…")
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
                 }
@@ -12303,7 +12315,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var audio: FloatArray? = null
                 var outcome = TestCenterOutcome.NOT_TESTED
                 var reason = ""
-                var audioDurationMs: Long? = null
                 try {
                     check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
                         "TTS 检查已取消或应用离开前台。"
@@ -12325,7 +12336,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val metrics = NativeTtsPcmDiagnostics.validate(
                         audio!!, sampleRateHz = 44_100
                     )
-                    audioDurationMs = metrics.durationMs
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                        "TTS 检查已取消或应用离开前台。"
+                    }
                     val generationMs = (System.nanoTime() - generationStarted) / 1_000_000L
                     outcome = TestCenterOutcome.PASSED
                     reason = "真实 ZONOS3 JNI 生成与 PCM 校验通过；生成耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms。未播放音频。"
@@ -12338,6 +12351,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } finally {
                     audio?.fill(0f)
                     embedding?.fill(0f)
+                    if (testCenterTtsCancellation === cancelled) testCenterTtsCancellation = null
+                    if (testCenterTtsGenerationId == generationId) testCenterTtsGenerationId = null
                     nativeTtsBusy = false
                     lease.close()
                 }
@@ -13347,6 +13362,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // exclusive device lease. Cancel it on backgrounding so hidden UI work does
         // not continue heavy inference or model residency after the user leaves.
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
+        cancelTestCenterTtsProbe()
         voiceProfilePcmProbeGenerationId?.let { generationId ->
             if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
         }
@@ -13708,6 +13724,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AppStorageCoordinator.removeRestoreListener(restoreListener)
         AppStorageCoordinator.removeConversationListener(conversationListener)
         activityDestroyed = true
+        cancelTestCenterTtsProbe()
         pendingChatRequest?.cancel()
         pendingChatRequest = null
         queuedChatLease?.close()
