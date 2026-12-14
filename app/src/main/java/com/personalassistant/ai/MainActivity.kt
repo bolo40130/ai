@@ -9831,13 +9831,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val displayName = voicePrefs.getString("imported_display_name_$language", imported.name) ?: imported.name
             val duration = voicePrefs.getLong("imported_duration_ms_$language", 0L)
             val preparedDuration = voicePrefs.getLong("prepared_duration_ms_$language", 0L)
-            val preparedLabel = if (preparedVoiceFile(language).isFile && preparedDuration > 0L) {
-                "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}"
-            } else {
-                "；尚未预处理"
+            val preparedFile = preparedVoiceFile(language)
+            val preparedLabel = when {
+                voicePrefs.getBoolean("profile_invalidated_$language", false) ->
+                    "；旧声音档案正在安全清理"
+                preparedFile.isFile && preparedDuration > 0L ->
+                    "；已准备 16 kHz 参考片段 ${formatDuration(preparedDuration)}"
+                else -> "；尚未预处理"
+            }
+            val embeddingLabel = when {
+                hasUsableVoiceEmbedding(language) -> "；192 维说话人特征已就绪"
+                voiceEmbeddingFile(language).isFile -> "；旧特征与当前参考音频不匹配，需要重新提取"
+                else -> ""
             }
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
-            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel。"
+            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel。"
         } else if (language == "it" && isValidVoiceSample()) {
             voiceStatus.text = "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
         } else {
