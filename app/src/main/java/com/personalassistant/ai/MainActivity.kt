@@ -141,7 +141,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
                     voiceDirectory,
                     language,
-                    voicePrefs.getString("imported_file_name_$language", null)
+                    importedVoiceFile(language)?.name
                 )
             }
             cleanupInactivePreparedVoiceSlotsOnce()
@@ -9511,7 +9511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
                         voiceDirectory,
                         language,
-                        voicePrefs.getString("imported_file_name_$language", null)
+                        importedVoiceFile(language)?.name
                     )
                 }
                 importLease.close()
