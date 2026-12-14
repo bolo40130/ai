@@ -84,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val voicePrefs by lazy { getSharedPreferences("voice_reference", Context.MODE_PRIVATE) }
     private val voiceVault by lazy { VoiceSampleVault(applicationContext) }
     private val voiceSettingsPrefs by lazy { getSharedPreferences("voice_settings", Context.MODE_PRIVATE) }
+    private val appearancePrefs by lazy { getSharedPreferences("appearance_settings", Context.MODE_PRIVATE) }
     private var italianMode = true
     private val learningPrefs by lazy { getSharedPreferences("italian_learning", Context.MODE_PRIVATE) }
     private val lessonSessionPrefs by lazy { getSharedPreferences("italian_lesson_session", Context.MODE_PRIVATE) }
@@ -755,6 +756,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val darkTheme = AppDesignSystem.resolveTheme(this)
+        setTheme(if (darkTheme) R.style.AppThemeDark else R.style.AppTheme)
         super.onCreate(savedInstanceState)
         cleanupInterruptedVoiceWorkFilesOnce()
         streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
@@ -784,11 +787,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        // Keep system bars aligned with the light, low-contrast app canvas.
+        // Match system bars to the selected semantic palette without changing layout flags.
         window.statusBarColor = AppDesignSystem.Colors.canvas
         window.navigationBarColor = AppDesignSystem.Colors.surface
-        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val lightSystemBarFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility = if (AppDesignSystem.isDark) {
+            window.decorView.systemUiVisibility and lightSystemBarFlags.inv()
+        } else {
+            window.decorView.systemUiVisibility or lightSystemBarFlags
+        }
         // Handle Android 15 edge-to-edge and the IME explicitly. adjustResize alone
         // is not sufficient on every OEM keyboard: the composer must remain above it.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1172,6 +1180,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(TextView(this).apply { text = "应用设置"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(modeButton)
+        val appearanceModeButton = Button(this).apply {
+            fun refreshLabel() {
+                val label = when (appearancePrefs.getString("theme_mode", "light")) {
+                    "dark" -> "深色"
+                    "system" -> "跟随系统"
+                    else -> "浅色"
+                }
+                text = "界面主题：$label"
+                contentDescription = "当前界面主题：$label。点击更改浅色、深色或跟随系统。"
+            }
+            refreshLabel()
+            setOnClickListener {
+                val modes = arrayOf("浅色", "深色", "跟随系统")
+                val values = arrayOf("light", "dark", "system")
+                val selected = values.indexOf(appearancePrefs.getString("theme_mode", "light")).coerceAtLeast(0)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("选择界面主题")
+                    .setSingleChoiceItems(modes, selected) { dialog, which ->
+                        val hasActiveWork = localEngine.isGenerating ||
+                            cloudflareWorkersAiClient.isGenerating ||
+                            memorySendInProgress || backupBusy || pendingBackupRestore ||
+                            asrBusy || asrRecorder.isCaptureActive() ||
+                            voiceImportInProgress || voicePrepareInProgress ||
+                            nativeTtsBusy || nativeTtsLoadInProgress ||
+                            AppStorageCoordinator.asrModelInstallInProgress ||
+                            activeTestCenterOrchestrator?.isRunning() == true ||
+                            activeChatLease != null || offlineAsrLease != null ||
+                            clonedAudioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING ||
+                            speechQueueExecutor.activeCount > 0
+                        if (hasActiveWork) {
+                            engineStatus.text = "当前有语音、模型、AI、备份或测试任务正在运行。为避免中断，请等待任务结束后再切换主题。"
+                            dialog.dismiss()
+                            return@setSingleChoiceItems
+                        }
+                        appearancePrefs.edit().putString("theme_mode", values[which]).apply()
+                        dialog.dismiss()
+                        recreate()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+        toolsContent.addView(appearanceModeButton)
 
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
