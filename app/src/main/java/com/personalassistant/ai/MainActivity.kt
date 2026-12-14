@@ -9871,9 +9871,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val imported = importedVoiceFile(language)
         val legacySample = if (language == "it" && isValidVoiceSample()) voiceSampleFile else null
-        if (imported == null && legacySample == null &&
-            !preparedVoiceFile(language).exists() && !voiceEmbeddingFile(language).exists()
-        ) {
+        val hasPreparedAsset = listOf(
+            File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
+            preparedVoiceSlotFile(language, "a"),
+            preparedVoiceSlotFile(language, "b"),
+            voiceEmbeddingFile(language)
+        ).any { it.isFile }
+        if (imported == null && legacySample == null && !hasPreparedAsset) {
             voiceStatus.text = "当前没有保存的${voiceLanguageLabel(language)}声音档案。"
             return
         }
@@ -9888,19 +9892,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setPositiveButton
                 }
                 try {
-                    imported?.delete()
-                    legacySample?.delete()
-                    preparedVoiceFile(language).delete()
-                    voiceEmbeddingFile(language).delete()
-                    voicePrefs.edit()
-                        .remove("imported_file_name_$language")
-                        .remove("imported_display_name_$language")
-                        .remove("imported_mime_type_$language")
-                        .remove("imported_duration_ms_$language")
-                        .remove("prepared_duration_ms_$language")
-                        .remove("prepared_start_seconds_$language")
-                        .remove("prepared_voiced_ratio_$language")
-                        .apply()
+                    invalidateVoiceProfileAssets(language)
+                    imported?.takeIf { it.exists() }?.let {
+                        check(it.delete()) { "无法删除导入的声音文件。" }
+                    }
+                    legacySample?.takeIf { it.exists() }?.let {
+                        check(it.delete()) { "无法删除旧声音样本。" }
+                    }
+                    check(
+                        voicePrefs.edit()
+                            .remove("imported_file_name_$language")
+                            .remove("imported_display_name_$language")
+                            .remove("imported_mime_type_$language")
+                            .remove("imported_duration_ms_$language")
+                            .commit()
+                    ) { "声音档案删除记录未能保存。" }
                     refreshVoiceSampleStatus()
                     voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已删除。"
                 } finally {
