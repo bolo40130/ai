@@ -4,7 +4,7 @@
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
 **Application/source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
-**Documentation/audit checkpoint before this handoff refresh:** `045e3e2979ca576f2227291f2952d7073178037a`
+**Latest dual-track documentation checkpoint:** `1c1acb9ea9c20b65bf5a291265f391c88642dbb0`
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
