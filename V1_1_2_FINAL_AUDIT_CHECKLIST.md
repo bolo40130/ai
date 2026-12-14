@@ -244,7 +244,7 @@
 - Added a shared local history view in the device performance diagnostics. It retains the latest 20 records, newest first.
 - The existing full model co-residency/performance run and the silent Chinese/Italian speaker-profile PCM checks now write their outcomes into this shared history. Cancelled and failed outcomes are distinguished from completed checks.
 - The history stores only timestamp, test category, outcome and a bounded diagnostic summary. It does not store prompts, audio, speaker embeddings or learning records.
-- Evidence level: source implementation plus balanced Kotlin delimiter scan. No Kotlin compilation, test execution, APK artifact or ROG Phone 7 validation is claimed. Dedicated per-module runners and automatic model activation checks remain outstanding.
+- Evidence level for that earlier batch: source implementation plus balanced Kotlin delimiter scan. Subsequent batches add real storage and speaker-profile read-back runners, plus a native TTS PCM runner; the latest TTS runner has not yet been compiled or executed. Other per-module runners and automatic model activation checks remain outstanding. No ROG Phone 7 validation is claimed.
 
 
 ---
@@ -314,3 +314,14 @@ The controlling project objective, frozen WP-A–WP-G scope, delivery sequence a
 - [ ] Memory/thermal/resource behavior and foreground/background transitions tested.
 - [ ] Every visible in-scope control tested.
 - [ ] Physical-device-only outcomes and evidence recorded; no emulator substitution.
+
+## Implementation evidence — unified test-center runner batch (2026-12-14)
+
+This is a source-status record, not a passed acceptance gate. Keep the Stage 1 checkboxes above open until the latest source has focused validation and every frozen runner is connected.
+
+- Storage persistence runner: source-implemented; writes, reads and removes a random temporary preference without touching learning data.
+- Speaker profile read-back runner: source-implemented; read-only decrypts existing prepared references and embeddings, validates generation pairing and language-bound encryption, wipes temporary buffers and removes temporary plaintext. It never replaces or invalidates saved profiles.
+- TTS native PCM runner: source-implemented; requires the native TTS runtime to be already loaded and one eligible Chinese/Italian profile. It calls real ZONOS3 JNI, validates actual PCM, supports explicit and lifecycle cancellation, clears embedding/PCM buffers and records one case result. It does not play audio; playback and audible quality remain separate.
+- Still outstanding: ASR real-language fixtures/recording, local model load/inference runner, representative-image OCR runner, AI routing T01–T05 runner, stability/recovery runner, shared full-system coordinator and automatic model-activation triggers.
+- Standard Android CI run 49332400549 and ARM64 native CI run 49332400608 both passed for application-source checkpoint b4a792db484e3677c4d36e00766f159d47a313c1. The native artifact belongs to that earlier checkpoint and does not include the later TTS runner.
+- Current source head: 5dff770f4c68b60a2d99bc6fdc94e29b43279325. No CI run or APK build is claimed for this latest source. The workflow trigger policy now reserves Android/ARM64 builds for integration/release gates or explicit workflow dispatch.
