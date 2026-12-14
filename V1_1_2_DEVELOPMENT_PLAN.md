@@ -638,3 +638,14 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Source-level path inspection confirms image-only messages are converted by `sendMessage()` into the existing image-analysis prompt and still pass through local OCR and the existing Gemini authorization gate. This is not a runtime test.
 - The chat UI source batch is implemented, but visual/functional acceptance is still open: no Android compile, unit test execution, screenshot review, emulator run or device test is available for this batch. The manual Android build workflow is deliberately reserved for the approved integration checkpoint; there is no dispatch capability in the current GitHub connection.
 - Continue this same chat module through a rendered Light/Dark + keyboard-open/closed review and focused interaction acceptance before selecting the next screen family.
+
+
+### Chat image attachment lifecycle hardening — 2026-12-15
+
+- Added a direct **移除图片** action beside the existing rotate/crop controls, while keeping the attachment-menu removal path. All removal entry points now share `removeTutorImageAttachment()`, which clears the prepared image, invalidates OCR ownership, resets the editing gate and restores edit-control availability.
+- Fixed stale asynchronous image work with a monotonic `tutorImageOperationGeneration`. Removal, replacement and each edit/preparation operation advance ownership; stale transform/preparation success and error callbacks can no longer mutate the current attachment UI or overwrite the status of a newer image.
+- Preparing a replacement image resets stale edit UI state and restores rotate/crop/remove controls. This prevents a prior removed image's transform from leaving later attachments stuck in the "editing" state or with disabled controls.
+- Attachment replacement/removal is blocked while a chat turn is actively using the selected image, avoiding clearing image bytes while the in-flight provider request may still read them.
+- Source commits: `8b0f28fa4bbce02ddd764f12652c2067f5502399`, `59d8be767b6501751804905f55d9a5fec6848402`, `ce4ca4c809a124409822730fe666045c9ee9d387`.
+- Static source/diff review confirms the ownership guards and existing OCR/send/provider consent path remain connected. No Android compile, JUnit execution, rendered screenshot review, emulator run, APK build or ROG Phone 7 acceptance has been performed. The chat module remains **source implemented / runtime and visual acceptance open**.
+- Next acceptance gate: build the exact branch head; exercise image-only send, add/replace/remove while OCR and transform are pending, rotate/crop then send, failed Gemini authorization with retained image, retry, and attempted attachment mutation during an active image request. Also review chat Light/Dark and keyboard open/closed screenshots. Do not start global integration or claim the chat module accepted until this evidence exists.
