@@ -170,7 +170,7 @@ class CloudProviderSettingsActivity : Activity() {
             text = if (gemini) {
                 "数据说明：使用 Gemini 免费层时，你发送的提示词、对话内容和图片会传给 Google；免费层数据可能被 Google 用于改进产品，并可能由人工审核。请勿发送密码、证件号或其他敏感信息。"
             } else {
-                "数据说明：Groq 仅作为备用模型。Gemini 请求失败且尚未输出回复，或 Gemini 已被服务商限额暂停时，只有 Groq 已单独启用并获授权，文字请求才可能转发给 Groq；Gemini 未配置或未启用时不会把 Groq 当作默认主模型。Groq 可能为安全与滥用调查临时保留部分输入/输出，最长可达 30 天（具体以账户的数据保留设置和政策为准）。"
+                "数据说明：Groq 仅作为备用模型。只有 Gemini 明确报告额度/速率限制或临时服务故障，且尚未输出任何回复时，文字请求才可能转发给 Groq；API Key、权限、模型名称或其他配置错误不会触发切换。Groq 必须由你单独启用、授权并确认免费方案；Gemini 未配置或未启用时不会把 Groq 当作默认主模型。Groq 可能为安全与滥用调查临时保留部分输入/输出，最长可达 30 天（具体以账户的数据保留设置和政策为准）。"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -249,7 +249,7 @@ class CloudProviderSettingsActivity : Activity() {
             text = if (gemini) {
                 "Gemini 可处理文字和图片。图片只会发送给 Gemini，不会转发给 Groq 或本地文本模型。"
             } else {
-                "Groq 只作为备用服务。Gemini 请求失败且没有输出回复，或已达到服务商限额时，只有你单独启用并授权后才可能切换；Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
+                "Groq 只作为备用服务。仅当 Gemini 明确报告额度/速率限制或临时服务故障，且尚未输出回复时，才可能切换；API Key、权限或模型配置错误不会触发切换。Groq 仍须由你单独启用、授权并确认免费方案；Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
