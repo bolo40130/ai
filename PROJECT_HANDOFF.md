@@ -3,10 +3,10 @@
 **Verified date:** 2026-12-15 (Europe/Rome)
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
-**Latest UI source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3` (chat image preparation/send ordering)
+**Latest UI source checkpoint:** `72b6b83c94a698fdb0b506da286b171e3cee13ee` (live performance recommendation card); **latest chat source checkpoint:** `7d07872deacbe857afafb3f312192bad06f499b3`
 **Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
-**Latest functional-track source batch:** `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`, `38b5766b438f4f010d98ced3a70c0dc662e194e9` (AI cloud suite, bilingual real-microphone ASR entry points and emulator/physical evidence distinction)
-**Latest version-plan checkpoint:** `b176f6ecb1283e6e733d9f03213123b0d8ce0b54` (cloud AI/ASR entry points and physical-versus-emulator evidence recorded)
+**Latest functional-track source batch:** `54a1cbcfbfa98da904b3b8f106c93c819a4763ad`, `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` (module-suite execution), `d8e4a859a32235d72c60f435f67ee4873b2f3203`, `290c9a6d07bf598685c5fe3093f68aeae8ed86b4`, `38b5766b438f4f010d98ced3a70c0dc662e194e9` (cloud AI/ASR entry points), and `72b6b83c94a698fdb0b506da286b171e3cee13ee` (live runtime recommendation)
+**Latest version-plan checkpoint:** `a9e26610702ceedbd3536329756de87f3e2742c1` (Test Center status reconciliation; latest live recommendation and module-suite checkpoints recorded)
 **Active release:** 1.1.2
 **Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
@@ -23,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `38b5766b438f4f010d98ced3a70c0dc662e194e9`; latest version-plan checkpoint `b176f6ecb1283e6e733d9f03213123b0d8ce0b54`; handoff and audit documentation were updated after it. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; latest application source checkpoint `72b6b83c94a698fdb0b506da286b171e3cee13ee`; latest version-plan checkpoint `a9e26610702ceedbd3536329756de87f3e2742c1`; current branch/PR head `a9e26610702ceedbd3536329756de87f3e2742c1`. Base remains `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
