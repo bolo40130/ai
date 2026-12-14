@@ -132,7 +132,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var conversationRefreshQueued = false
     private var pendingConversationRefresh = false
     private val restoreListener: () -> Unit = {
-        if (!AppStorageCoordinator.restoreRecoveryInProgress && !AppStorageCoordinator.backupRecoveryFailed) {
+        if (!AppStorageCoordinator.restoreRecoveryInProgress &&
+            !AppStorageCoordinator.backupRecoveryFailed &&
+            !AppStorageCoordinator.backupRestoreInProgress) {
             cleanupInactivePreparedVoiceSlotsOnce()
         }
         refreshVoiceSampleStatus()
@@ -433,7 +435,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun ensurePreparedGenerationForExtraction(language: String): String {
         check(VoiceProfileGenerationPolicy.mayUseProfile(
             AppStorageCoordinator.restoreRecoveryInProgress,
-            AppStorageCoordinator.backupRecoveryFailed
+            AppStorageCoordinator.backupRecoveryFailed,
+            AppStorageCoordinator.backupRestoreInProgress
         )) {
             "本机数据恢复尚未完成，暂时不能提取说话人特征。"
         }
@@ -466,7 +469,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun hasUsableVoiceEmbedding(language: String): Boolean {
         if (!VoiceProfileGenerationPolicy.mayUseProfile(
                 AppStorageCoordinator.restoreRecoveryInProgress,
-                AppStorageCoordinator.backupRecoveryFailed
+                AppStorageCoordinator.backupRecoveryFailed,
+                AppStorageCoordinator.backupRestoreInProgress
             )
         ) return false
         if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return false
@@ -9898,7 +9902,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return null
     }
     private fun refreshVoiceSampleStatus() {
-        if (AppStorageCoordinator.restoreRecoveryInProgress) {
+        if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRestoreInProgress) {
             voiceStatus.text = "正在检查并恢复本机数据，声音档案暂不可用。"
             return
         }
