@@ -4576,7 +4576,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val inferenceFirst = metrics.inferenceTimeToFirstChunkMs?.let { " · 推理首段 " + it + " ms" } ?: ""
                     val backend = " · " + metrics.backendName
                     val loadTime = metrics.modelLoadMs?.let { " · 模型加载 " + it + " ms" } ?: ""
-                    val promptSize = metrics.promptCharacterCount?.let { " · 输入 " + it + " 字" } ?: ""
+                    val promptSize = metrics.promptCharacterCount?.let { " · 本轮请求文本+记忆 " + it + " 字" } ?: ""
                     engineStatus.text = "本地模型" + backend + loadTime + promptSize +
                         " · 端到端首段 " + first + memoryPrep + queueWait + inferenceFirst +
                         " · 推理总计 " + metrics.totalMs + " ms · " +
