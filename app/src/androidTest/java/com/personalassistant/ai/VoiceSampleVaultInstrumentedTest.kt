@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.security.KeyStore
+import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +113,32 @@ class VoiceSampleVaultInstrumentedTest {
         vault.decryptFile(target, restored, "zh", "source")
         assertArrayEquals(replacement, restored.readBytes())
         assertFalse(File(directory, "profile.venc.tmp").exists())
+    }
+
+    @Test
+    fun concurrentVaultInstancesShareOneCreatedKeystoreKey() {
+        val firstVault = VoiceSampleVault(context, KEY_ALIAS, directory)
+        val secondVault = VoiceSampleVault(context, KEY_ALIAS, directory)
+        val firstSource = File(directory, "first.wav").apply { writeText("first voice") }
+        val secondSource = File(directory, "second.wav").apply { writeText("second voice") }
+        val firstEncrypted = File(directory, "first.venc")
+        val secondEncrypted = File(directory, "second.venc")
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val first = executor.submit { firstVault.encryptFile(firstSource, firstEncrypted, "zh", "source") }
+            val second = executor.submit { secondVault.encryptFile(secondSource, secondEncrypted, "it", "source") }
+            first.get()
+            second.get()
+        } finally {
+            executor.shutdownNow()
+        }
+
+        val firstRestored = File(directory, "first-restored.wav")
+        val secondRestored = File(directory, "second-restored.wav")
+        firstVault.decryptFile(firstEncrypted, firstRestored, "zh", "source")
+        secondVault.decryptFile(secondEncrypted, secondRestored, "it", "source")
+        assertArrayEquals(firstSource.readBytes(), firstRestored.readBytes())
+        assertArrayEquals(secondSource.readBytes(), secondRestored.readBytes())
     }
 
     @Test
