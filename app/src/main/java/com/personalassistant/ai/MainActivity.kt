@@ -3948,6 +3948,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activeSpeechBuffer = speechBuffer
         activeSpeechFlushRequested = speechFlushRequested
         var lastUiUpdateAt = 0L
+        val firstChunkAt = AtomicLong(0L)
         currentStreamStartedAt = requestStartedAt
         firstAudioReported = false
         val responseEpoch = streamEpoch
@@ -3997,7 +3998,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     visibleText = answer.toString()
                 }
             }
-            val firstTokenMs = if (isFirstToken) now - currentStreamStartedAt else 0L
+            if (isFirstToken) firstChunkAt.compareAndSet(0L, now)
+            val firstTokenMs = firstChunkAt.get().takeIf { it > 0L }
+                ?.minus(currentStreamStartedAt)?.coerceAtLeast(0L)
             visibleText?.let { snapshot ->
                 runOnUiThread {
                     if (activityDestroyed) return@runOnUiThread
@@ -4009,9 +4012,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (wasNearBottom) {
                         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                     }
-                    engineStatus.text = if (isFirstToken) {
-                        "首字耗时：${firstTokenMs} ms · 正在生成回复…"
-                    } else "正在生成回复…"
+                    engineStatus.text = firstTokenMs?.let {
+                        "首字耗时：${it} ms · 正在生成回复…"
+                    } ?: "正在生成回复…"
                 }
             }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
@@ -4178,7 +4181,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memorySendInProgress = false
                 refreshCancelButtonState()
                 drainPendingConversationRefresh()
-                engineStatus.text = if (emptyReply) {
+                val completionStatus = if (emptyReply) {
                     if (emptyLessonReply) "教学回复为空，已保留课程草稿；重新发送即可重试。"
                     else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
                 } else when {
@@ -4189,6 +4192,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
                 }
+                val totalResponseMs = (SystemClock.elapsedRealtime() - requestStartedAt).coerceAtLeast(0L)
+                val firstResponseMs = firstChunkAt.get().takeIf { it > 0L }
+                    ?.minus(requestStartedAt)?.coerceAtLeast(0L)
+                val responseCharsPerSecond = if (totalResponseMs > 0L) {
+                    (complete.length * 1000.0 / totalResponseMs).toInt()
+                } else 0
+                val responseTiming = if (firstResponseMs != null) {
+                    " · 首字 ${firstResponseMs} ms · 端到端 ${totalResponseMs} ms · ${complete.length} 字 · ${responseCharsPerSecond} 字符/秒"
+                } else {
+                    " · 端到端 ${totalResponseMs} ms"
+                }
+                engineStatus.text = if (emptyReply) completionStatus else completionStatus + responseTiming
             }
             voiceResponseSucceeded.set(complete.isNotBlank() && responseEpoch == streamEpoch)
             speechGenerationFinished.set(true)
