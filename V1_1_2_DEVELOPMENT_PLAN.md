@@ -668,3 +668,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - `sendMessage()` now keeps the draft intact and blocks sending until image preparation completes. This is separate from the existing transform/editing guard.
 - Source commit: `7d07872deacbe857afafb3f312192bad06f499b3`.
 - Evidence boundary: static source inspection only. No Kotlin/Android compile, JUnit, screenshot, emulator, CI, APK or ROG Phone 7 acceptance. Include the pending-image send case in the existing chat acceptance set.
+
+
+## Stage 1 source checkpoint — Test Center cloud AI and bilingual ASR entry points — 2026-12-15
+
+- Added an in-center, AI-routing-module action for the existing Gemini/Groq AI-T01–T04 suite. It routes through the existing provider eligibility check, provider selection, explicit four-request confirmation, cancellation, quota handling and shared result ledger. It does not silently send cloud requests from full-system or ordinary module runs.
+- Added direct Italian and Chinese real-microphone ASR actions to the ASR module detail page. They reuse the existing permission, Whisper preparation, in-memory AudioRecord capture, recognition and cancellation flow.
+- Corrected the evidence class for actual microphone-driven language probes from AUTOMATED to PHYSICAL_DEVICE. A successful/failed language probe now carries the evidence required by the frozen physical-device-only case policy.
+- Each successful capture now also writes a separate `ASR-DEVICE-RECORDING` result using only non-sensitive sample-count/device metadata; it never stores the PCM or transcript. Capture failure/cancellation is recorded independently from language-recognition outcome.
+- Source commits: `d8e4a859a32235d72c60f435f67ee4873b2f3203` (AI cloud suite entry) and `290c9a6d07bf598685c5fe3093f68aeae8ed86b4` (bilingual ASR actions and truthful physical-device evidence).
+- Static verification confirmed the buttons call the existing consent-gated cloud suite and real microphone checks, cloud results use the shared ledger, and device-only ASR results use `PHYSICAL_DEVICE` evidence. No compile, JVM test, Android instrumentation, emulator, APK or ROG Phone 7 run has been performed. All runtime/device outcomes remain open.
