@@ -360,7 +360,15 @@ object VoiceAudioPreprocessor {
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
                 var outputDone = false
-                var idleLoops = 0
+                var lastProgressAtNanos = System.nanoTime()
+                fun markDecoderProgress() {
+                    lastProgressAtNanos = System.nanoTime()
+                }
+                fun ensureDecoderProgress() {
+                    check(System.nanoTime() - lastProgressAtNanos <= MAX_DECODER_IDLE_NANOS) {
+                        "音频解码连续 60 秒没有进展，已安全停止。请尝试转换音频格式后重试。"
+                    }
+                }
                 while (!outputDone) {
                     if (!inputDone) {
                         val inputIndex = decoder.dequeueInputBuffer(10_000)
@@ -372,26 +380,25 @@ object VoiceAudioPreprocessor {
                             if (size < 0) {
                                 decoder.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true
+                                markDecoderProgress()
                             } else {
                                 decoder.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, 0)
                                 extractor.advance()
+                                markDecoderProgress()
                             }
                         }
                     }
                     when (val outputIndex = decoder.dequeueOutputBuffer(info, 10_000)) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            markDecoderProgress()
                             val format = decoder.outputFormat
                             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                             pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING))
                                 format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                         }
-                        MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                            idleLoops++
-                            if (inputDone && idleLoops > 100) throw IllegalStateException("音频解码超时。")
-                        }
+                        MediaCodec.INFO_TRY_AGAIN_LATER -> ensureDecoderProgress()
                         else -> if (outputIndex >= 0) {
-                            idleLoops = 0
                             val buffer = decoder.getOutputBuffer(outputIndex)
                             if (buffer != null && info.size > 0 &&
                                 info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
@@ -418,8 +425,12 @@ object VoiceAudioPreprocessor {
                                     "解码后的音频超过 5 分钟或 128 MB 安全上限。"
                                 }
                                 totalFrames += writeDownmixedPcm16(pcm, channelCount, pcmEncoding, output)
+                                markDecoderProgress()
                             }
-                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                                outputDone = true
+                                markDecoderProgress()
+                            }
                             decoder.releaseOutputBuffer(outputIndex, false)
                         }
                     }
