@@ -563,3 +563,14 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - All other cases are intentionally visible in the same run but remain Not tested until their real runner adapters are connected. Cloud cases remain behind the separate provider-consent flow; physical-device-only cases remain Needs physical-device check.
 - This is the first functional UI integration, not completion of the full-system suite. Only STORAGE-PERSISTENCE is currently wired as an automatic runner. MainActivity Android compilation and runtime behavior have not been verified.
 - Source commit: `1c691146de10453b83c28a7ca1b199fb4f92601f`. Latest-source CI, APK and device tests remain absent.
+
+
+## Stage 1 source checkpoint — bilingual speaker-profile read-back truthfulness (2026-12-14)
+
+- Frozen requirement addressed: WP-C language-profile independence and WP-D truthful per-case outcomes.
+- Source changes: `TestCenterPlan.resolveProfileReadbackOutcome(candidateCount, verifiedCount)` now returns Not tested when no profile exists, Passed only when every existing candidate profile passes, and Failed for any partial or complete validation failure. Invalid counts are rejected.
+- `MainActivity.runTestCenterSpeakerProfileReadbackCheck` now uses that policy. A valid Italian profile can no longer mask a failed/corrupt Chinese profile (or vice versa); the result reason lists verified and failed languages without exposing embedding values.
+- Added focused unit test coverage for no profile, one valid profile, both valid profiles, partial success and total failure.
+- Commits: `3aef93b1e8ecfe9baac3a9c2fc2a322d78d88ef7` (policy), `084012a0f29b26b3a8dc72392c506e1cb9221202` (tests), `fbf9e3f6151346d46b356bc82881b43458ab8178` (application wiring).
+- Evidence level: source + test source only. The repository JUnit suite, Android compile, CI, APK and ROG Phone 7 behavior have not been run for this checkpoint. Keep Stage 1 exit gate open.
+- Goal-direction review: this is a correctness fix inside frozen WP-C/WP-D; no new feature, provider, model, curriculum or 1.1.3 scope was introduced.
