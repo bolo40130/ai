@@ -435,7 +435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             File(name).name != name
         ) return null
         val file = File(voiceDirectory, name)
-        return if (file.isFile && file.parentFile?.canonicalFile == voiceDirectory.canonicalFile) file else null
+        return if (file.isFile) file else null
     }
     private fun preparedVoiceSlotFile(language: String, slot: String): File =
         File(voiceDirectory, "voice_reference_${language}_prepared_${slot}.venc")
@@ -10123,7 +10123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } catch (error: Exception) {
                             mainHandler.post {
                                 if (!activityDestroyed) {
-                                    voiceStatus.text = "删除未完整完成：${error.message ?: "文件清理失败"}。档案已锁定，重新打开应用后会继续恢复清理。"
+                                    voiceStatus.text = "删除未完整完成：${error.message ?: "文件清理失败"}。没有报告删除成功；请重启应用检查状态并重试，已持久记录的清理任务会自动恢复。"
                                 }
                             }
                         } finally {
