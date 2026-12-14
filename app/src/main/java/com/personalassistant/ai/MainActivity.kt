@@ -12753,6 +12753,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bottomMargin = dp(8)
             })
         }
+        if (module == TestCenterModule.TTS) {
+            content.addView(TextView(this).apply {
+                text = "这项检查会使用已保存的声音档案生成一小段本地语音，并通过 AudioTrack 实际播放。只有点击确认后才会发声；它检查播放链路，不替代主观音质听测。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, 14, 0, 6)
+            })
+            content.addView(android.widget.Button(this).apply {
+                text = "播放原生测试语音并检查状态"
+                isAllCaps = false
+                contentDescription = "确认后生成并播放一小段本地克隆语音，检查 AudioTrack 播放状态"
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("确认播放测试语音")
+                        .setMessage("即将使用本机 ZONOS3 和已保存的中文或意大利语声音档案生成一小段合成语音，并通过手机扬声器播放。不会录音、联网或保存生成音频。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("确认播放") { _, _ ->
+                            runTestCenterTtsPcmCheck(playAudio = true)
+                        }
+                        .show()
+                }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            })
+        }
         if (module == TestCenterModule.ASR) {
             content.addView(TextView(this).apply {
                 text = "真实麦克风检查会在本机录音并由 Whisper 识别。请在安静环境中朗读指定短句；录音和识别文本不会保存或上传。"
@@ -13207,10 +13236,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * Executes a real ZONOS3 JNI synthesis against one saved language embedding.
      * This case validates native PCM only; playback and audible quality stay separate.
      */
-    private fun runTestCenterTtsPcmCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
-        val definition = TestCenterPlan.fullSystemCases.first {
-            it.id == "TTS-NATIVE-PCM"
-        }
+    private fun runTestCenterTtsPcmCheck(
+        onComplete: ((TestCaseResult) -> Unit)? = null,
+        playAudio: Boolean = false
+    ) {
+        val caseId = if (playAudio) "TTS-PLAYBACK-STATE" else "TTS-NATIVE-PCM"
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == caseId }
+        val checkTitle = if (playAudio) "原生 TTS 播放状态检查" else "原生 TTS PCM 检查"
         fun recordNotTested(reason: String) {
             val result = TestCaseResult(
                 caseId = definition.id,
@@ -13235,9 +13267,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
                     .commit()
             }.getOrDefault(false)
-            if (saved) appendSharedTestHistory("原生 TTS PCM 检查", "未测试", reason)
+            if (saved) appendSharedTestHistory(checkTitle, "未测试", reason)
             AlertDialog.Builder(this)
-                .setTitle("原生 TTS PCM 检查")
+                .setTitle(checkTitle)
                 .setMessage(reason + if (saved) "\n结果已保存为“未测试”。" else "\n结果保存失败。")
                 .setPositiveButton("关闭", null)
                 .show()
@@ -13278,10 +13310,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val startedAt = System.currentTimeMillis()
         val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+        val playbackEpoch = streamEpoch
         val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("原生 TTS PCM 检查")
-            .setMessage("正在准备意大利语声音档案并调用 ZONOS3 原生生成。不会播放音频。")
+            .setTitle(checkTitle)
+            .setMessage(
+                if (playAudio) "正在准备声音档案并生成短语音，随后将通过 AudioTrack 播放并检查播放头状态。"
+                else "正在准备声音档案并调用 ZONOS3 原生生成。不会播放音频。"
+            )
             .setNegativeButton("取消", null)
             .create()
         testCenterTtsCancellation = cancelled
@@ -13331,10 +13367,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "TTS 检查已取消或应用离开前台。"
                     }
                     val generationMs = (System.nanoTime() - generationStarted) / 1_000_000L
+                    if (playAudio) {
+                        val playbackStarted = System.nanoTime()
+                        playClonedAudio(
+                            audio!!,
+                            waitUntilPlayed = true,
+                            expectedEpoch = playbackEpoch,
+                            shouldCancel = {
+                                cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch
+                            }
+                        )
+                        check(!cancelled.get() && !activityDestroyed && playbackEpoch == streamEpoch) {
+                            "TTS 播放已取消或被其他播放任务中断。"
+                        }
+                        val playbackMs = (System.nanoTime() - playbackStarted) / 1_000_000L
+                        reason = "真实 ZONOS3 JNI 已完成${voiceLanguageLabel(profileLanguage)}语音生成，并通过 AudioTrack 写入 PCM；播放头已到达目标帧。生成 ${generationMs} ms，播放完成等待 ${playbackMs} ms，音频时长 ${metrics.durationMs} ms。"
+                    } else {
+                        reason = "真实 ZONOS3 JNI 已完成${voiceLanguageLabel(profileLanguage)}声音生成与 PCM 校验；生成耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms。未播放音频。"
+                    }
                     outcome = TestCenterOutcome.PASSED
-                    reason = "真实 ZONOS3 JNI 已完成${voiceLanguageLabel(profileLanguage)}声音生成与 PCM 校验；生成耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms。未播放音频。"
                 } catch (error: Throwable) {
-                    outcome = if (cancelled.get() ||
+                    outcome = if (cancelled.get() || playbackEpoch != streamEpoch ||
                         error is InterruptedException ||
                         error.message?.contains("cancel", ignoreCase = true) == true
                     ) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED
@@ -13348,19 +13401,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     lease.close()
                 }
                 val completedAt = System.currentTimeMillis()
+                val evidence = when {
+                    outcome != TestCenterOutcome.PASSED && outcome != TestCenterOutcome.FAILED ->
+                        TestCenterEvidence.NONE
+                    !playAudio -> TestCenterEvidence.AUTOMATED
+                    else -> {
+                        val fingerprint = android.os.Build.FINGERPRINT.lowercase(Locale.ROOT)
+                        val model = android.os.Build.MODEL.lowercase(Locale.ROOT)
+                        val hardware = android.os.Build.HARDWARE.lowercase(Locale.ROOT)
+                        val product = android.os.Build.PRODUCT.lowercase(Locale.ROOT)
+                        val emulator = fingerprint.startsWith("generic") ||
+                            fingerprint.contains("emulator") ||
+                            model.contains("google_sdk") || model.contains("emulator") ||
+                            hardware == "goldfish" || hardware == "ranchu" ||
+                            product.contains("sdk_gphone") || product.contains("emulator")
+                        if (emulator) TestCenterEvidence.EMULATOR else TestCenterEvidence.PHYSICAL_DEVICE
+                    }
+                }
+                val recordedOutcome = TestCenterPlan.resolveOutcome(definition, outcome, evidence)
                 val result = TestCaseResult(
                     caseId = definition.id,
                     revision = definition.revision,
                     module = definition.module,
-                    outcome = outcome,
+                    outcome = recordedOutcome,
                     startedAtEpochMs = startedAt,
                     durationMs = (completedAt - startedAt).coerceAtLeast(0L),
                     reason = reason,
-                    evidence = when (outcome) {
-                        TestCenterOutcome.PASSED, TestCenterOutcome.FAILED ->
-                            TestCenterEvidence.AUTOMATED
-                        else -> TestCenterEvidence.NONE
-                    },
+                    evidence = evidence,
                     appVersion = runCatching {
                         packageManager.getPackageInfo(packageName, 0).versionName
                     }.getOrNull(),
@@ -13381,11 +13448,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }.getOrDefault(false)
                 if (saved) {
                     appendSharedTestHistory(
-                        "原生 TTS PCM 检查",
-                        when (outcome) {
+                        checkTitle,
+                        when (recordedOutcome) {
                             TestCenterOutcome.PASSED -> "通过"
                             TestCenterOutcome.FAILED -> "失败"
-                            else -> "已取消"
+                            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "待真机检查"
+                            TestCenterOutcome.CANCELLED -> "已取消"
+                            else -> "未测试"
                         },
                         reason
                     )
@@ -13393,10 +13462,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     if (activityDestroyed || isFinishing || isDestroyed) return@post
                     dialog.setMessage(
-                        when (outcome) {
+                        when (recordedOutcome) {
                             TestCenterOutcome.PASSED -> "检查通过。"
                             TestCenterOutcome.FAILED -> "检查失败。"
-                            else -> "检查已取消。"
+                            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "播放链路已执行，但仍需在真实设备上确认。"
+                            TestCenterOutcome.CANCELLED -> "检查已取消。"
+                            else -> "本次未完成。"
                         } + "\n" + reason +
                             if (saved) "\n用例证据已保存到统一测试历史。"
                             else "\n证据保存失败，本次结果未写入测试历史。"
