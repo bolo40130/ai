@@ -102,7 +102,11 @@ internal class TestCenterOrchestrator(
             definition.physicalDeviceOnly -> emitImmediate(
                 definition,
                 TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK,
-                "该用例需要真机现场操作或人工听测；统一测试流程未自动触发硬件或麦克风。"
+                if (definition.id == "STORAGE-BACKUP-RECOVERY") {
+                    "需要用户手动选择备份文件并核对恢复前后数据；统一流程不会自动覆盖真实学习数据。"
+                } else {
+                    "该用例需要真机现场操作或人工听测；统一测试流程未自动触发硬件或麦克风。"
+                }
             )
             else -> {
                 val runner = runners[definition.id]
