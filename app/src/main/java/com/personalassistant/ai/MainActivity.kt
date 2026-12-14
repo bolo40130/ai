@@ -11643,6 +11643,84 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    /**
+     * Persist a truthful snapshot of the cases represented by the legacy one-tap
+     * coexistence probe. Unexecuted suites remain Not tested; synthetic ASR audio
+     * is explicitly not treated as Italian recognition-quality evidence.
+     */
+    private fun persistOneTapTestEvidence(
+        startedAtEpochMs: Long,
+        ttsGenerationPassed: Boolean?,
+        ttsGenerationNote: String?,
+        cancelled: Boolean
+    ) {
+        val completedAt = System.currentTimeMillis()
+        val appVersion = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull()
+        val results = TestCenterPlan.fullSystemCases.map { definition ->
+            val outcome = when (definition.id) {
+                "TTS-NATIVE-PCM" -> when {
+                    ttsGenerationPassed == true -> TestCenterOutcome.PASSED
+                    cancelled -> TestCenterOutcome.CANCELLED
+                    ttsGenerationNote?.startsWith("真实 PCM 生成未通过") == true ->
+                        TestCenterOutcome.FAILED
+                    ttsGenerationNote?.startsWith("未执行") == true ||
+                        ttsGenerationNote == "未执行真实语音生成。" ->
+                        TestCenterOutcome.SKIPPED
+                    else -> TestCenterOutcome.NOT_TESTED
+                }
+                "TTS-PLAYBACK-STATE", "TTS-AUDIBLE-QUALITY" ->
+                    TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK
+                else -> TestCenterOutcome.NOT_TESTED
+            }
+            val reason = when (definition.id) {
+                "TTS-NATIVE-PCM" -> ttsGenerationNote
+                "TTS-PLAYBACK-STATE" ->
+                    "自动化探针不能替代 ROG Phone 7 上的真实播放状态检查。"
+                "TTS-AUDIBLE-QUALITY" ->
+                    "语音自然度、音量和可懂度必须由实机听测确认。"
+                "ASR-IT-INFERENCE" ->
+                    "本轮使用合成信号检查推理调用，不代表真实意大利语识别或准确率。"
+                else -> "本轮尚未执行该独立测试用例。"
+            }
+            val evidence = if (
+                definition.id == "TTS-NATIVE-PCM" &&
+                ttsGenerationPassed == true
+            ) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE
+            val wasExecuted = outcome == TestCenterOutcome.PASSED ||
+                outcome == TestCenterOutcome.FAILED ||
+                outcome == TestCenterOutcome.SKIPPED ||
+                outcome == TestCenterOutcome.CANCELLED
+            TestCaseResult(
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
+                outcome = TestCenterPlan.resolveOutcome(definition, outcome, evidence),
+                startedAtEpochMs = if (wasExecuted) startedAtEpochMs else null,
+                durationMs = if (wasExecuted) (completedAt - startedAtEpochMs).coerceAtLeast(0L) else null,
+                reason = reason,
+                error = if (outcome == TestCenterOutcome.FAILED) ttsGenerationNote else null,
+                evidence = evidence,
+                appVersion = appVersion,
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = if (definition.module == TestCenterModule.TTS) "ZONOS3" else null,
+                backend = if (definition.module == TestCenterModule.TTS) "native-zonos3" else null
+            )
+        }
+        val existing = modelPerformancePrefs.getString(
+            TestCenterResultLedger.PREFERENCES_KEY, "[]"
+        )
+        val updated = TestCenterResultLedger.append(existing, results)
+        if (!modelPerformancePrefs.edit()
+                .putString(TestCenterResultLedger.PREFERENCES_KEY, updated)
+                .commit()
+        ) {
+            android.util.Log.w("TestCenter", "Unable to persist per-case test evidence")
+        }
+    }
+
     private fun persistModelPerformanceReport(
         report: String,
         asrPassed: Boolean? = null,
@@ -11650,9 +11728,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         snapshot: ModelDeviceSnapshot? = null,
         asrLoadMs: Long? = null,
         asrInferenceMs: Long? = null,
-        ttsLoadMs: Long? = null
+        ttsLoadMs: Long? = null,
+        testStartedAtEpochMs: Long? = null,
+        ttsGenerationPassed: Boolean? = null,
+        ttsGenerationNote: String? = null,
+        testCancelled: Boolean = false
     ) {
         val completedAt = System.currentTimeMillis()
+        if (testStartedAtEpochMs != null) {
+            persistOneTapTestEvidence(
+                testStartedAtEpochMs, ttsGenerationPassed, ttsGenerationNote, testCancelled
+            )
+        }
         lastModelPerformanceAt = completedAt
         lastModelPerformanceReport = report
         appendSharedTestHistory(
@@ -11991,6 +12078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         modelPerformanceTestCancelled = false
+        val testStartedAtEpochMs = System.currentTimeMillis()
         modelPerformanceTestInProgress = true
         nativeTtsBusy = true
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
@@ -12219,12 +12307,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     snapshot = afterAsr,
                     asrLoadMs = asrLoadMs,
                     asrInferenceMs = asrInferenceMs,
-                    ttsLoadMs = ttsLoadMs
+                    ttsLoadMs = ttsLoadMs,
+                    testStartedAtEpochMs = testStartedAtEpochMs,
+                    ttsGenerationPassed = ttsGenerationPassed,
+                    ttsGenerationNote = ttsGenerationNote,
+                    testCancelled = modelPerformanceTestCancelled
                 )
                     } catch (error: Throwable) {
                         persistModelPerformanceReport(
                             "性能测试中断：" + (error.message ?: error.javaClass.simpleName) +
-                                "\n建议先使用聊天模型 + 语音识别的平衡模式。"
+                                "\n建议先使用聊天模型 + 语音识别的平衡模式。",
+                            testStartedAtEpochMs = testStartedAtEpochMs,
+                            testCancelled = modelPerformanceTestCancelled
                         )
                     } finally {
                     lease.close()
