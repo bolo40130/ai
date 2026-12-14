@@ -110,7 +110,7 @@
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- At source checkpoint `758ed835b3a673336c390ce54b224379aafad452`, PR #139 was Draft/open and there were no pull-request workflow runs or combined status checks. Documentation-only commits followed; they do not alter app inputs. No compile/test evidence exists for the latest application source.
+- At latest application-source checkpoint `7d07872deacbe857afafb3f312192bad06f499b3` and current branch/PR head `f1ea0ca77644d56c4defb8175705e0c6d936126a`, the live pull-request workflow query returned 0 runs and combined commit status returned 0 entries. No standard Android compile/JUnit or ARM64 native build evidence exists for this latest source. The latest known successful native-enabled ARM64 Debug build is older commit `b4a792db484e3677c4d36e00766f159d47a313c1` (run `49332400608`); it is not the current candidate and must not be delivered as final.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
