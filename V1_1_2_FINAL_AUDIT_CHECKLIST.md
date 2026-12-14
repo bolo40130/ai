@@ -348,3 +348,18 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - MODEL-ACTIVATION-IDENTITY, MODEL-ACTIVATION-LOAD and MODEL-ACTIVATION-INFERENCE now have an automatic source path after a newly successful local-model load callback only. Inference is marked Not tested when lifecycle or resource conditions prevent safe execution.
 - Latest source: `65ae504061a67997149c49c924a199f3e9647725`. No CI run or commit status exists for this SHA. Android build and physical-device checks remain open.
 - **This is source-status documentation only. Keep the Stage 1 checkboxes above unchecked** until the latest source is compiled and focused automated evidence is available, all runners are coordinated, and physical-device-only checks are recorded separately.
+
+
+## Stage 1 source checkpoint — serial orchestration core (2026-12-14)
+
+- [x] Add a serial coordinator contract with progress, per-case result and completion callbacks.
+- [x] Normalize executor results to the frozen case identity and enforce evidence before Passed.
+- [x] Keep cloud-provider cases behind their separate explicit-consent flow.
+- [x] Keep physical-device-only cases out of automatic execution.
+- [x] Add cancellation handling and ignore duplicate runner callbacks.
+- [x] Add focused JVM test source for the coordinator's safety and sequencing rules.
+- [ ] Attach the coordinator to MainActivity with a real entry point, live progress/cancel UI and per-case ledger persistence.
+- [ ] Connect each eligible independent module runner through a completion callback adapter.
+- [ ] Execute the repository JUnit suite and validate the latest Android source/CI build.
+- [ ] Complete ROG Phone 7 physical-device checks.
+- The source-only coordinator syntax check passed against minimal Kotlin type stubs; this is not a JUnit run or Android build. Keep the Stage 1 exit gate open.
