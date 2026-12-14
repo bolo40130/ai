@@ -1,0 +1,180 @@
+package com.personalassistant.ai
+
+import java.util.concurrent.Executor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TestCenterOrchestratorTest {
+    private val directExecutor = Executor { command -> command.run() }
+
+    @Test
+    fun runnersExecuteSeriallyAndResultsAreNormalizedToThePlan() {
+        val first = definition("STORAGE-PERSISTENCE")
+        val second = definition("OCR-LOCAL-IMAGE")
+        val collector = Collector()
+        val orchestrator = TestCenterOrchestrator(directExecutor, collector)
+        val executionOrder = mutableListOf<String>()
+        val runners = mapOf(
+            first.id to runner { definition, done ->
+                executionOrder += "start:${definition.id}"
+                done(result("WRONG-ID", TestCenterModule.ASR, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
+                executionOrder += "finish:${definition.id}"
+            },
+            second.id to runner { definition, done ->
+                executionOrder += "start:${definition.id}"
+                done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
+                executionOrder += "finish:${definition.id}"
+            }
+        )
+
+        assertTrue(orchestrator.start(listOf(first, second), runners))
+        assertEquals(
+            listOf(
+                "start:STORAGE-PERSISTENCE", "finish:STORAGE-PERSISTENCE",
+                "start:OCR-LOCAL-IMAGE", "finish:OCR-LOCAL-IMAGE"
+            ),
+            executionOrder
+        )
+        assertEquals(listOf(first.id, second.id), collector.results.map { it.caseId })
+        assertTrue(collector.results.all { it.outcome == TestCenterOutcome.PASSED })
+        assertFalse(orchestrator.isRunning())
+        assertEquals(1, collector.completionCount)
+    }
+
+    @Test
+    fun cloudCasesAreNotSentWithoutTheSeparateConsentFlow() {
+        val cloudCases = listOf("AI-T01", "AI-T02", "AI-T03", "AI-T04").map(::definition)
+        val collector = Collector()
+        var invoked = false
+        val runners = cloudCases.associate { it.id to runner { _, _ -> invoked = true } }
+
+        TestCenterOrchestrator(directExecutor, collector).start(cloudCases, runners)
+
+        assertFalse(invoked)
+        assertEquals(4, collector.results.size)
+        assertTrue(collector.results.all { it.outcome == TestCenterOutcome.NOT_TESTED })
+        assertTrue(collector.results.all { it.reason.orEmpty().contains("单独选择") })
+    }
+
+    @Test
+    fun physicalDeviceCasesAreHeldForHumanVerification() {
+        val physical = definition("TTS-AUDIBLE-QUALITY")
+        val collector = Collector()
+        var invoked = false
+
+        TestCenterOrchestrator(directExecutor, collector).start(
+            listOf(physical),
+            mapOf(physical.id to runner { _, _ -> invoked = true })
+        )
+
+        assertFalse(invoked)
+        assertEquals(TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK, collector.results.single().outcome)
+    }
+
+    @Test
+    fun missingRunnerRemainsNotTestedAndCannotBeReportedAsPass() {
+        val case = definition("SPEAKER-TTS-USABILITY")
+        val collector = Collector()
+
+        TestCenterOrchestrator(directExecutor, collector).start(listOf(case), emptyMap())
+
+        assertEquals(TestCenterOutcome.NOT_TESTED, collector.results.single().outcome)
+        assertFalse(TestCenterPlan.summarize(collector.results).isCompletePass)
+    }
+
+    @Test
+    fun passWithoutEvidenceIsDowngraded() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+
+        TestCenterOrchestrator(directExecutor, collector).start(
+            listOf(case),
+            mapOf(case.id to runner { definition, done ->
+                done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.NONE))
+            })
+        )
+
+        assertEquals(TestCenterOutcome.NOT_TESTED, collector.results.single().outcome)
+    }
+
+    @Test
+    fun cancellationMarksCurrentAndRemainingCasesWithoutStartingRunner() {
+        val cases = listOf(definition("STORAGE-PERSISTENCE"), definition("OCR-LOCAL-IMAGE"))
+        lateinit var orchestrator: TestCenterOrchestrator
+        val collector = object : TestCenterOrchestrator.Listener {
+            override fun onProgress(index: Int, total: Int, definition: TestCaseDefinition) {
+                orchestrator.cancel()
+            }
+            override fun onCaseResult(index: Int, total: Int, result: TestCaseResult) {
+                results += result
+            }
+            override fun onComplete(results: List<TestCaseResult>) {
+                completionCount++
+            }
+            val results = mutableListOf<TestCaseResult>()
+            var completionCount = 0
+        }
+        var invoked = false
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        orchestrator.start(cases, cases.associate { it.id to runner { _, _ -> invoked = true } })
+
+        assertFalse(invoked)
+        assertEquals(2, collector.results.size)
+        assertTrue(collector.results.all { it.outcome == TestCenterOutcome.CANCELLED })
+        assertEquals(1, collector.completionCount)
+    }
+
+    @Test
+    fun duplicateRunnerCallbacksAreIgnored() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        TestCenterOrchestrator(directExecutor, collector).start(
+            listOf(case),
+            mapOf(case.id to runner { definition, done ->
+                done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
+                done(result(definition.id, definition.module, TestCenterOutcome.FAILED, TestCenterEvidence.AUTOMATED))
+            })
+        )
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.PASSED, collector.results.single().outcome)
+    }
+
+    private class Collector : TestCenterOrchestrator.Listener {
+        val results = mutableListOf<TestCaseResult>()
+        var completionCount = 0
+        override fun onProgress(index: Int, total: Int, definition: TestCaseDefinition) = Unit
+        override fun onCaseResult(index: Int, total: Int, result: TestCaseResult) {
+            results += result
+        }
+        override fun onComplete(results: List<TestCaseResult>) {
+            completionCount++
+        }
+    }
+
+    private fun definition(id: String): TestCaseDefinition =
+        (TestCenterPlan.fullSystemCases + TestCenterPlan.activationCases).first { it.id == id }
+
+    private fun runner(
+        action: (TestCaseDefinition, (TestCaseResult) -> Unit) -> Unit
+    ) = object : TestCenterOrchestrator.Runner {
+        override fun run(definition: TestCaseDefinition, completion: (TestCaseResult) -> Unit) {
+            action(definition, completion)
+        }
+    }
+
+    private fun result(
+        id: String,
+        module: TestCenterModule,
+        outcome: TestCenterOutcome,
+        evidence: TestCenterEvidence
+    ) = TestCaseResult(
+        caseId = id,
+        revision = 1,
+        module = module,
+        outcome = outcome,
+        evidence = evidence
+    )
+}
