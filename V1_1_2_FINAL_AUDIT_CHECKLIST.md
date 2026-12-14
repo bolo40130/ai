@@ -216,3 +216,13 @@
 - [ ] Kotlin compilation, focused tests and ROG Phone 7 end-to-end testing have not been run for this source commit. No CI/build/device pass is claimed.
 
 - Follow-up source commits: `87e2d91b20ce9013211120075b46610b3afd4ee4` removed the confirmation-dialog dependency from the automatic path; `a84820b827fe69060facdd2ba789fa1eb0bfa716` corrected the labeled early-return in the extracted preparation lambda. A delimiter/string-aware source scan found balanced Kotlin delimiters and no stale manual-action labels; this is not a Kotlin compiler result.
+
+
+## Follow-up — automatic speaker-encoder download continuation (2026-12-14)
+
+- Source commits: `2577dae08a038aad881ca2af4efc9f605f9ba6ba` and `bea1de38c15f9c3745b3796b40ec1995c6851245`.
+- When a prepared Chinese or Italian voice sample reaches the speaker-extraction stage without the pinned MECT-B2 encoder, the app now persists the pending language and starts the existing DownloadManager transfer automatically.
+- The existing fixed file-size/SHA-256 verification remains authoritative. Only after successful verification does the callback resume extraction for the pending language.
+- Download failure, insufficient storage, transfer-start failure, explicit cancellation and model deletion clear the pending continuation; the UI reports that the workflow paused and existing valid profiles are retained.
+- A pending language is stored in private voice preferences so DownloadManager completion can resume after Activity/process recreation.
+- Evidence level: source implementation only. No Kotlin compilation, unit test, CI pass, APK artifact or ROG Phone 7 validation is claimed. Native ZONOS3 PCM generation/playback is still a separate pending gate; this change does not auto-download the approximately 1.12 GB TTS runtime.
