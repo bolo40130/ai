@@ -9351,14 +9351,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val previous = importedVoiceFile(language)
                 voiceVault.encryptFile(temporary, target, language, "source")
                 temporary.delete()
-                preparedVoiceFile(language).delete()
-                voiceEmbeddingFile(language).delete()
-                voicePrefs.edit().remove("prepared_duration_ms_$language").apply()
-                voicePrefs.edit()
-                    .putString("imported_file_name_$language", targetName)
-                    .putString("imported_display_name_$language", "$displayName（已加密）")
-                    .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
-                    .putLong("imported_duration_ms_$language", durationMs).apply()
+                check(
+                    voicePrefs.edit()
+                        .putString("imported_file_name_$language", targetName)
+                        .putString("imported_display_name_$language", "$displayName（已加密）")
+                        .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
+                        .putLong("imported_duration_ms_$language", durationMs)
+                        .commit()
+                ) { "新声音文件已加密，但导入记录未能保存。" }
+                // Lock the old profile before removing any prepared or embedding files.
+                invalidateVoiceProfileAssets(language)
                 previous?.takeIf { it != target }?.delete()
                 runOnUiThread { refreshVoiceSampleStatus() }
             } catch (_: OutOfMemoryError) {
