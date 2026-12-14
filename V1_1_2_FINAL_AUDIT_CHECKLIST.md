@@ -137,3 +137,5 @@
 
 - [ ] Orphan cleanup preserves only a filename that passes the imported-source allowlist; invalid preference paths are never used as active paths.
 - [ ] Missing/invalid imported-source metadata is shown as a repair/re-import state, not as a valid empty profile.
+
+- [ ] Simulate or use malformed/stalled decoder input and confirm the worker exits after 60 seconds without progress, releases MediaCodec/MediaExtractor, deletes transient PCM and releases the exclusive work lease.
