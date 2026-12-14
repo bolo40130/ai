@@ -4976,18 +4976,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val profile = if (hasChinese) "zh" else "it"
-        val embeddingFile = voiceEmbeddingFile(profile)
         try {
-            if (nativeTtsReady && embeddingFile.isFile) {
-                val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
-                val embedding = try {
-                    require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
-                    FloatArray(192).also {
-                        ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
-                    }
-                } finally {
-                    embeddingBytes.fill(0)
-                }
+            if (nativeTtsReady && hasUsableVoiceEmbedding(profile)) {
+                val embedding = loadVoiceEmbedding(profile)
                 // Each language run uses its own speaker embedding.
                 val languageCode = if (hasChinese) "cmn" else "it"
                 val audio = try {
@@ -9521,25 +9512,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun runItalianTtsPcmProbe(): Pair<Long, Long> {
         check(!modelPerformanceTestCancelled && !activityDestroyed) { "语音生成测试已取消。" }
-        val embeddingFile = voiceEmbeddingFile("it")
-        require(embeddingFile.isFile && embeddingFile.length() in 1L..2_048L) {
-            "缺少意大利语说话人档案或档案大小异常。"
+        require(hasUsableVoiceEmbedding("it")) {
+            "缺少与当前意大利语参考音频匹配的说话人档案，请重新提取特征。"
         }
-        val encryptedEnvelope = embeddingFile.readBytes()
-        val embeddingBytes = try {
-            voiceVault.decryptBytes(encryptedEnvelope, "it", "embedding")
-        } finally {
-            encryptedEnvelope.fill(0)
-        }
-        val embedding = try {
-            require(embeddingBytes.size == 192 * 4) { "意大利语说话人特征长度异常。" }
-            FloatArray(192).also {
-                ByteBuffer.wrap(embeddingBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it)
-                require(it.all { value -> value.isFinite() }) { "意大利语说话人特征包含无效数值。" }
-            }
-        } finally {
-            embeddingBytes.fill(0)
-        }
+        val embedding = loadVoiceEmbedding("it")
         val generationId = NativeVoiceEngine.nextSpeechGenerationId()
         modelPerformanceProbeGenerationId = generationId
         val startedAt = System.nanoTime()
@@ -10065,7 +10041,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (requiresBatch) {
             val profilesReady = nativeTtsReady && segments.all {
-                voiceEmbeddingFile(it.language).isFile
+                hasUsableVoiceEmbedding(it.language)
             }
             if (profilesReady) {
                 val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
@@ -10084,22 +10060,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (playbackEpoch != streamEpoch || activityDestroyed) break
                                 val profile = segment.language
                                 try {
-                                    val embeddingBytes = voiceVault.decryptBytes(
-                                        voiceEmbeddingFile(profile).readBytes(), profile, "embedding"
-                                    )
-                                    val embedding = try {
-                                        require(embeddingBytes.size == 192 * 4) {
-                                            "加密的说话人特征长度异常。"
-                                        }
-                                        FloatArray(192).also {
-                                            ByteBuffer.wrap(embeddingBytes)
-                                                .order(ByteOrder.LITTLE_ENDIAN)
-                                                .asFloatBuffer()
-                                                .get(it)
-                                        }
-                                    } finally {
-                                        embeddingBytes.fill(0)
-                                    }
+                                    val embedding = loadVoiceEmbedding(profile)
                                     val languageCode = if (profile == "zh") "cmn" else "it"
                                     val audio = try {
                                         NativeVoiceEngine.nativeGenerateSpeech(
@@ -10175,8 +10136,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val profile = segment.language
-        val embeddingFile = voiceEmbeddingFile(profile)
-        if (nativeTtsReady && embeddingFile.isFile) {
+        if (nativeTtsReady && hasUsableVoiceEmbedding(profile)) {
             val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
                 ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
             if (ttsLease == null) {
@@ -10188,18 +10148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 verifyExecutor.execute {
                     try {
-                        val embeddingBytes = voiceVault.decryptBytes(embeddingFile.readBytes(), profile, "embedding")
-                        val embedding = try {
-                            require(embeddingBytes.size == 192 * 4) { "加密的说话人特征长度异常。" }
-                            FloatArray(192).also {
-                                ByteBuffer.wrap(embeddingBytes)
-                                    .order(ByteOrder.LITTLE_ENDIAN)
-                                    .asFloatBuffer()
-                                    .get(it)
-                            }
-                        } finally {
-                            embeddingBytes.fill(0)
-                        }
+                        val embedding = loadVoiceEmbedding(profile)
                         val languageCode = if (profile == "zh") "cmn" else "it"
                         val audio = try {
                             NativeVoiceEngine.nativeGenerateSpeech(text, embedding, languageCode, playbackGenerationId)
@@ -11447,8 +11396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                             }
                             if (ttsPassed) {
-                                val italianEmbedding = voiceEmbeddingFile("it")
-                                if (!italianEmbedding.isFile) {
+                                if (!hasUsableVoiceEmbedding("it")) {
                                     ttsGenerationNote = "未执行：尚未建立意大利语说话人档案；模型加载通过不等于语音生成通过。"
                                 } else {
                                     mainHandler.post {
