@@ -4256,10 +4256,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 finishVoiceConversationTurn()
                 return
             }
-        val cloudProviderRoute = CloudAiRouterPolicy.select(
+        val cloudTutorRoute = CloudAiRouterPolicy.select(
             gemini = cloudProviderState, groq = groqProviderState,
             localQwenReady = localEngine.isReady, imageAttached = selectedTutorImage != null
-        ).provider
+        )
+        val cloudProviderRoute = cloudTutorRoute.provider
         if (selectedTutorImage != null && cloudProviderRoute != CloudTutorProvider.GEMINI) {
             closeChatLease(chatLease)
             engineStatus.text = "图片教学需要已启用并授权的 Gemini。图片不会发送给 Groq 或本地文本模型；图片已保留，可在启用 Gemini 后重试。"
@@ -4444,7 +4445,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, selectedTutorImage,
-                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute,
+                    cloudRouteReason = cloudTutorRoute.reason
                 )
             },
             onFailure = {
@@ -4465,7 +4467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, "", replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, selectedTutorImage,
-                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute,
+                    cloudRouteReason = cloudTutorRoute.reason
                 )
             }
         )
@@ -4487,14 +4490,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudCredentials: CloudAiCredentials? = null,
         tutorImage: PreparedTutorImage? = null,
         pendingLessonStage: Pair<String, ItalianLessonStage>? = null,
-        cloudProviderRoute: CloudTutorProvider? = null
+        cloudProviderRoute: CloudTutorProvider? = null,
+        cloudRouteReason: String? = null
     ) {
-        engineStatus.text = when {
+        val routeStatus = when {
             cloudProviderRoute == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师正在生成…"
             cloudProviderRoute == CloudTutorProvider.GROQ -> "Groq 备用教师正在生成…"
             cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
         }
+        engineStatus.text = listOfNotNull(routeStatus, cloudRouteReason?.takeIf { it.isNotBlank() })
+            .joinToString(" · ")
         val answer = StringBuilder()
         val speechBuffer = StringBuilder()
         val speechFlushRequested = AtomicBoolean(false)
