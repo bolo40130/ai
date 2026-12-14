@@ -4,7 +4,7 @@
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
 **Application/source checkpoint:** `fbf9e3f6151346d46b356bc82881b43458ab8178`
-**Documentation/audit checkpoint:** `0747115fdf622baeed85ccb59d5550a6b7b2845e`
+**Documentation/audit checkpoint before this handoff refresh:** `045e3e2979ca576f2227291f2952d7073178037a`
 **Active release:** 1.1.2
 **Current phase:** Stage 1 — core runtime, test orchestration and reliability; exit gate open.
 
@@ -22,7 +22,7 @@
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
 - PR #139: https://github.com/bolo40130/ai/pull/139 — Draft; current head at last update was `0747115fdf622baeed85ccb59d5550a6b7b2845e`; base is `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
-- PR #140 was the first attempt to add continuity docs from a stale fork point. It is being superseded by putting the protocol directly on the active 1.1.2 branch; do not merge the stale PR.
+- PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
 - Speaker import → preparation → MECT-B2 extraction → encrypted persistence/read-back and download continuation have source implementations.
