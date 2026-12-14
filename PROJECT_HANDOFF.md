@@ -59,3 +59,11 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Build: no verified build for the recorded HEAD established here.
 - APK: no final verified APK established here.
 - Device acceptance: not completed.
+
+
+## Documentation PR synchronization note — 2026-12-14 21:42 Europe/Rome
+
+- Continuity documentation is proposed in PR #140: https://github.com/bolo40130/ai/pull/140.
+- PR #140 was created against `feat/v1.1.2-speaker-perf`. At PR creation GitHub reported base SHA `6860aa4f507ffc9c03054d1e543414590d317541`, while this documentation branch was forked from `76fc5165f7b34de3fb430a70a1922f459da0b487`.
+- Commit comparison reported the docs branch 5 commits ahead and 7 commits behind its base, with merge-base `76fc516...`. The base branch advanced during this work; therefore PR #140 remains Draft and must be synchronized/reconciled with the latest base before merge. Do not treat PR creation as integration.
+- The application handoff facts above describe the recorded 1.1.2 source snapshot, not a claim that the current live base still has that exact HEAD. The mandatory resume procedure requires live verification.
