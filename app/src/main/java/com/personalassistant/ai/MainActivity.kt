@@ -12733,6 +12733,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setBackgroundColor(AppDesignSystem.Colors.border.toInt())
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         }
+        if (module == TestCenterModule.AI_ROUTING) {
+            content.addView(TextView(this).apply {
+                text = "云端 AI（T01–T04）不会随全系统或普通模块测试自动联网。需要单独选择 Gemini 或 Groq，并再次确认请求与额度。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, 14, 0, 6)
+            })
+            content.addView(android.widget.Button(this).apply {
+                text = "选择服务商并运行云端 T01–T04"
+                isAllCaps = false
+                contentDescription = "单独授权并运行 Gemini 或 Groq 的四项固定云端 AI 测试"
+                setOnClickListener { showAiCloudProviderSelection() }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            })
+        }
         content.addView(TextView(this).apply {
             text = "只有已接入真实执行器并附带证据的用例才能显示通过。尚未接入的独立测试保持“未测试”，不会用页面打开或其他模块的结果代替。"
             textSize = 12f
