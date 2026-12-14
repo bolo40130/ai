@@ -13283,11 +13283,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             recordNotTested("ZONOS3 原生语音运行时尚未加载。请先在语音中心加载模型，再运行本项检查。")
             return
         }
-        val profileLanguage = listOf("it", "zh").firstOrNull {
+        val configuredProfileLanguages = listOf("it", "zh").filter { language ->
+            importedVoiceFile(language) != null ||
+                preparedVoiceFile(language).isFile ||
+                voiceEmbeddingFile(language).isFile
+        }
+        val usableProfileLanguages = configuredProfileLanguages.filter {
             isTestCenterVoiceProfileUsable(it)
         }
-        if (profileLanguage == null) {
-            recordNotTested("当前没有可用的中文或意大利语声音档案。请先完成声音档案提取。")
+        val playbackProfileLanguages = VoiceProfileGenerationPolicy.playbackLanguages(
+            configuredLanguages = configuredProfileLanguages,
+            usableLanguages = usableProfileLanguages.toSet()
+        )
+        val profileLanguagesToTest = if (playAudio) {
+            playbackProfileLanguages.orEmpty()
+        } else {
+            usableProfileLanguages.firstOrNull()?.let(::listOf).orEmpty()
+        }
+        if (profileLanguagesToTest.isEmpty()) {
+            val reason = if (configuredProfileLanguages.isEmpty()) {
+                "当前没有已导入的中文或意大利语声音档案。请先完成声音档案提取。"
+            } else {
+                "已配置的声音档案尚未全部通过完整性检查；为避免只播放其中一种语言而误报双语通过，请先修复或重新创建对应档案。"
+            }
+            recordNotTested(reason)
             return
         }
         if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
@@ -13341,50 +13360,73 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var outcome = TestCenterOutcome.NOT_TESTED
                 var reason = ""
                 try {
-                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
-                        "TTS 检查已取消或应用离开前台。"
-                    }
-                    embedding = loadTestCenterVoiceEmbedding(profileLanguage)
-                    check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
-                        "解密后的${voiceLanguageLabel(profileLanguage)}说话人特征无效。"
-                    }
-                    val generationStarted = System.nanoTime()
-                    val probeText = if (profileLanguage == "zh") {
-                        "这是中文声音档案的本地语音生成检查。"
-                    } else {
-                        "Ciao, questo è un controllo del sintetizzatore italiano."
-                    }
-                    val languageCode = if (profileLanguage == "zh") "cmn" else "it"
-                    audio = NativeVoiceEngine.nativeGenerateSpeech(
-                        probeText, embedding!!, languageCode, generationId
-                    ) ?: throw IllegalStateException("ZONOS3 未返回 PCM 音频。")
-                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
-                        "TTS 检查已取消或应用离开前台。"
-                    }
-                    val metrics = NativeTtsPcmDiagnostics.validate(
-                        audio!!, sampleRateHz = 44_100
-                    )
-                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
-                        "TTS 检查已取消或应用离开前台。"
-                    }
-                    val generationMs = (System.nanoTime() - generationStarted) / 1_000_000L
-                    if (playAudio) {
-                        val playbackStarted = System.nanoTime()
-                        playClonedAudio(
-                            audio!!,
-                            waitUntilPlayed = true,
-                            expectedEpoch = playbackEpoch,
-                            shouldCancel = {
-                                cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch
-                            }
-                        )
-                        check(!cancelled.get() && !activityDestroyed && playbackEpoch == streamEpoch) {
-                            "TTS 播放已取消或被其他播放任务中断。"
+                    val completedLanguageSummaries = mutableListOf<String>()
+                    for (profileLanguage in profileLanguagesToTest) {
+                        check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                            "TTS 检查已取消或应用离开前台。"
                         }
-                        val playbackMs = (System.nanoTime() - playbackStarted) / 1_000_000L
-                        reason = "真实 ZONOS3 JNI 已完成${voiceLanguageLabel(profileLanguage)}语音生成，并通过 AudioTrack 写入 PCM；播放头已到达目标帧。生成 ${generationMs} ms，播放完成等待 ${playbackMs} ms，音频时长 ${metrics.durationMs} ms。"
+                        var languageEmbedding: FloatArray? = null
+                        var languageAudio: FloatArray? = null
+                        try {
+                            languageEmbedding = loadTestCenterVoiceEmbedding(profileLanguage)
+                            check(languageEmbedding!!.size == 192 && languageEmbedding!!.all { it.isFinite() }) {
+                                "解密后的${voiceLanguageLabel(profileLanguage)}说话人特征无效。"
+                            }
+                            val generationStarted = System.nanoTime()
+                            val probeText = if (profileLanguage == "zh") {
+                                "这是中文声音档案的本地语音生成检查。"
+                            } else {
+                                "Ciao, questo è un controllo del sintetizzatore italiano."
+                            }
+                            val languageCode = if (profileLanguage == "zh") "cmn" else "it"
+                            languageAudio = NativeVoiceEngine.nativeGenerateSpeech(
+                                probeText, languageEmbedding!!, languageCode, generationId
+                            ) ?: throw IllegalStateException(
+                                "${voiceLanguageLabel(profileLanguage)} ZONOS3 未返回 PCM 音频。"
+                            )
+                            check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                                "TTS 检查已取消或应用离开前台。"
+                            }
+                            val metrics = NativeTtsPcmDiagnostics.validate(
+                                languageAudio!!, sampleRateHz = 44_100
+                            )
+                            check(!cancelled.get() && !activityDestroyed && asrActivityForeground) {
+                                "TTS 检查已取消或应用离开前台。"
+                            }
+                            val generationMs = (System.nanoTime() - generationStarted) / 1_000_000L
+                            if (playAudio) {
+                                val playbackStarted = System.nanoTime()
+                                playClonedAudio(
+                                    languageAudio!!,
+                                    waitUntilPlayed = true,
+                                    expectedEpoch = playbackEpoch,
+                                    shouldCancel = {
+                                        cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch
+                                    }
+                                )
+                                check(!cancelled.get() && !activityDestroyed && playbackEpoch == streamEpoch) {
+                                    "${voiceLanguageLabel(profileLanguage)} TTS 播放已取消或被其他播放任务中断。"
+                                }
+                                val playbackMs = (System.nanoTime() - playbackStarted) / 1_000_000L
+                                completedLanguageSummaries.add(
+                                    "${voiceLanguageLabel(profileLanguage)}：生成 ${generationMs} ms，播放完成等待 ${playbackMs} ms，音频时长 ${metrics.durationMs} ms，AudioTrack 播放头到达目标帧"
+                                )
+                            } else {
+                                completedLanguageSummaries.add(
+                                    "${voiceLanguageLabel(profileLanguage)}：真实 ZONOS3 JNI 生成与 PCM 校验通过，耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms"
+                                )
+                            }
+                        } finally {
+                            languageAudio?.fill(0f)
+                            languageEmbedding?.fill(0f)
+                        }
+                    }
+                    reason = if (playAudio) {
+                        "所有已配置的语言档案均已分别完成真实 ZONOS3 生成和 AudioTrack 播放状态检查：" +
+                            completedLanguageSummaries.joinToString("；") +
+                            "。自动播放状态通过不代表主观音质已验收，仍需分别听测。"
                     } else {
-                        reason = "真实 ZONOS3 JNI 已完成${voiceLanguageLabel(profileLanguage)}声音生成与 PCM 校验；生成耗时 ${generationMs} ms，音频时长 ${metrics.durationMs} ms。未播放音频。"
+                        completedLanguageSummaries.joinToString("；") + "。未播放音频。"
                     }
                     outcome = TestCenterOutcome.PASSED
                 } catch (error: Throwable) {
