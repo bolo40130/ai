@@ -13734,6 +13734,86 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun runTestCenterSpeakerProfileReadbackCheck(
+        onComplete: (TestCaseResult) -> Unit
+    ) {
+        val definition = TestCenterPlan.fullSystemCases.first {
+            it.id == "SPEAKER-IMPORT-READBACK"
+        }
+        val startedAt = System.currentTimeMillis()
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            onComplete(TestCaseResult(
+                caseId = definition.id, revision = definition.revision, module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = "设备资源正被其他任务使用，未启动声音档案回读检查。",
+                evidence = TestCenterEvidence.NONE
+            ))
+            return
+        }
+        try {
+            verifyExecutor.execute {
+                val verifiedLanguages = mutableListOf<String>()
+                val failures = mutableListOf<String>()
+                val candidates = listOf("it", "zh").filter { isTestCenterVoiceProfileUsable(it) }
+                if (candidates.isEmpty()) {
+                    failures += "没有可用的中文或意大利语声音档案"
+                } else {
+                    candidates.forEach { language ->
+                        var embedding: FloatArray? = null
+                        try {
+                            embedding = loadTestCenterVoiceEmbedding(language)
+                            check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
+                                "解密后的说话人特征维度或数值无效"
+                            }
+                            verifiedLanguages += language
+                        } catch (error: Throwable) {
+                            failures += "${voiceLanguageLabel(language)}：${error.message ?: error.javaClass.simpleName}"
+                        } finally {
+                            embedding?.fill(0f)
+                        }
+                    }
+                }
+                lease.close()
+                val outcome = when {
+                    verifiedLanguages.isNotEmpty() -> TestCenterOutcome.PASSED
+                    candidates.isEmpty() -> TestCenterOutcome.NOT_TESTED
+                    else -> TestCenterOutcome.FAILED
+                }
+                val result = TestCaseResult(
+                    caseId = definition.id,
+                    revision = definition.revision,
+                    module = definition.module,
+                    outcome = outcome,
+                    startedAtEpochMs = startedAt,
+                    durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                    reason = if (verifiedLanguages.isNotEmpty()) {
+                        "声音档案加密数据已真实解密，特征向量维度与数值检查通过：${verifiedLanguages.joinToString()}。未保存或输出特征内容。"
+                    } else {
+                        failures.joinToString("；")
+                    },
+                    error = failures.takeIf { it.isNotEmpty() }?.joinToString("；"),
+                    evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
+                        TestCenterEvidence.AUTOMATED
+                    } else TestCenterEvidence.NONE,
+                    appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+                    deviceModel = android.os.Build.MODEL,
+                    androidVersion = android.os.Build.VERSION.RELEASE,
+                    backend = "encrypted-speaker-profile-readback"
+                )
+                mainHandler.post { if (!activityDestroyed) onComplete(result) }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            lease.close()
+            onComplete(TestCaseResult(
+                caseId = definition.id, revision = definition.revision, module = definition.module,
+                outcome = TestCenterOutcome.NOT_TESTED,
+                reason = "无法启动声音档案回读检查：" + (error.message ?: "验证任务队列已关闭"),
+                evidence = TestCenterEvidence.NONE
+            ))
+        }
+    }
+
     private fun runTestCenterOcrCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "OCR-LOCAL-IMAGE"
@@ -13951,7 +14031,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * The model must already be loaded and verified; this smoke test never downloads
      * weights or sends the prompt to a cloud provider.
      */
-    private fun runTestCenterLocalModelInferenceCheck() {
+    private fun runTestCenterLocalModelInferenceCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "LOCAL-MODEL-INFERENCE"
         }
@@ -13971,6 +14051,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = if (::localEngine.isInitialized) localEngine.backendName else null
             )
+            if (onComplete != null) { onComplete(result); return }
+            if (onComplete != null) {
+                lease.close()
+                mainHandler.post { onComplete(result) }
+                return
+            }
             val aiOfflineDefinition = TestCenterPlan.fullSystemCases.first { it.id == "AI-T05" }
             val aiOfflineResult = result.copy(
                 caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
@@ -14147,7 +14233,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        dialog.show()
+        if (onComplete == null) dialog.show()
         try {
             localEngine.sendStreaming(
                 text = "请用中文解释意大利语短语“Buongiorno, vorrei un caffè”的意思，并给出一个简短的餐厅点单例句。",
@@ -14193,7 +14279,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * It cancels automatically after the first generated chunk, then verifies the
      * model remains ready and no generation/lease remains active.
      */
-    private fun runTestCenterStabilityCancellationCheck() {
+    private fun runTestCenterStabilityCancellationCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "STABILITY-CANCELLATION"
         }
@@ -14213,6 +14299,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = MODEL_FILE_NAME,
                 backend = if (::localEngine.isInitialized) localEngine.backendName else null
             )
+            if (onComplete != null) { onComplete(result); return }
+            if (onComplete != null) {
+                lease.close()
+                mainHandler.post { onComplete(result) }
+                return
+            }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
@@ -14320,7 +14412,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
         }
-        dialog.show()
+        if (onComplete == null) dialog.show()
         try {
             localEngine.sendStreaming(
                 text = "请用中文详细解释意大利语短语“Mi può consigliare qualcosa di tipico?”，给出两个餐厅场景例句，并说明礼貌表达的区别。",
