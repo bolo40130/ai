@@ -2652,8 +2652,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         reconcile(activeSpeakerEncoderDownloadId, { verifyDownloadedSpeakerEncoder() }, { message ->
             activeSpeakerEncoderDownloadId = -1L
             downloadPrefs.edit().remove("speaker_download_id").apply()
+            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
             speakerEncoderButton.isEnabled = true
-            voiceStatus.text = message
+            voiceStatus.text = message + " 声音克隆自动流程已暂停，原有有效档案保留。"
         })
     }
 
@@ -2836,7 +2837,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             verifyDownloadedSpeakerEncoder()
             return
         }
-        if (!hasStorageForModelDownload(speakerEncoderFile, SPEAKER_ENCODER_BYTES)) return
+        if (!hasStorageForModelDownload(speakerEncoderFile, SPEAKER_ENCODER_BYTES)) {
+            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+            return
+        }
         try {
             speakerEncoderIntegrityCache.invalidate()
             val request = DownloadManager.Request(Uri.parse(SPEAKER_ENCODER_URL))
@@ -2854,6 +2858,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speakerEncoderButton.text = "正在下载说话人特征模型…"
             voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
         } catch (error: Exception) {
+            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
             voiceStatus.text = "无法开始下载说话人模型：${error.message ?: "未知错误"}"
         }
     }
@@ -2896,12 +2901,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 speakerEncoderButton.isEnabled = true
                 if (valid) {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
-                    voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文和意大利语音频并提取声音特征；中意混合对话会按语言片段自动选择对应档案。"
+                    val pendingLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
+                    if (pendingLanguage == "zh" || pendingLanguage == "it") {
+                        voicePrefs.edit().remove("speaker_auto_extract_language").commit()
+                        voiceStatus.text = "MECT-B2 已校验通过，正在自动继续${voiceLanguageLabel(pendingLanguage)}声音特征提取…"
+                        extractVoiceEmbedding(pendingLanguage)
+                    } else {
+                        voiceStatus.text = "MECT-B2 说话人模型已校验通过。现在可以分别准备中文和意大利语音频并提取声音特征；中意混合对话会按语言片段自动选择对应档案。"
+                    }
                 } else {
                     speakerEncoderFile.delete()
                     speakerEncoderIntegrityCache.invalidate()
+                    voicePrefs.edit().remove("speaker_auto_extract_language").apply()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
-                    voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。"
+                    voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。声音克隆流程已暂停，原有有效档案不会被覆盖。"
                 }
             }
             }
@@ -9956,7 +9969,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         if (!speakerEncoderFile.isFile) {
-            voiceStatus.text = "请先下载并校验 MECT-B2 说话人模型。"
+            // Resume this one-step workflow after the pinned encoder download is verified.
+            voicePrefs.edit().putString("speaker_auto_extract_language", language).commit()
+            voiceStatus.text = "正在准备说话人特征模型；下载并校验完成后会自动继续提取${voiceLanguageLabel(language)}档案。"
+            installSpeakerEncoder()
+            if (activeSpeakerEncoderDownloadId < 0L && !speakerVerificationInProgress &&
+                !speakerEncoderFile.isFile
+            ) {
+                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+            }
             return
         }
         if (voicePrepareInProgress || voiceImportInProgress) {
