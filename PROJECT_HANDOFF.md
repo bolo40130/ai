@@ -4,6 +4,7 @@
 **Repository:** `bolo40130/ai`
 **Active work branch:** `feat/v1.1.2-speaker-perf`
 **Latest UI source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
+**Latest conversation-reliability source checkpoint:** `f8d86a90325fe4897a9ad573829a9ea032b80b2f`
 **Latest functional-track source batch:** `afd8abb0373732e9292903fbf56311f7bcaa8fef`, `4cef7812be0baed3434d9920ccc749618ca93203`, `1af1ccaf1c48f54bb153dbf83c53108514ead1d0`
 **Latest dual-track documentation checkpoint:** `1c1acb9ea9c20b65bf5a291265f391c88642dbb0`
 **Active release:** 1.1.2
@@ -22,7 +23,7 @@
 
 ## Dependency and PR state
 - 1.1.2 branch is stacked on `feat/v1.1.1-gemini-groq-router`; preserve PR #138 and do not retarget to an older baseline.
-- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft; current head at last update was `0747115fdf622baeed85ccb59d5550a6b7b2845e`; base is `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
+- PR #139: https://github.com/bolo40130/ai/pull/139 — Draft/open; verified head `f8d86a90325fe4897a9ad573829a9ea032b80b2f`; base remains `feat/v1.1.1-gemini-groq-router`. Preserve the stacked dependency; do not merge.
 - PR #140 (stale fork-point attempt) was closed after the protocol and handoff were incorporated directly into this active 1.1.2 branch; do not merge the stale PR.
 
 ## Implemented source areas (not equivalent to acceptance)
@@ -61,17 +62,26 @@
 - Added pure policy and unit-test source, and wired the real MainActivity runner to it.
 - Commits: policy `3aef93b1e8ecfe9baac3a9c2fc2a322d78d88ef7`; tests `084012a0f29b26b3a8dc72392c506e1cb9221202`; app wiring `fbf9e3f6151346d46b356bc82881b43458ab8178`.
 
+## Latest conversation reliability module — 2026-12-14
+- Completed a bounded source-level pass over the AI chat turn lifecycle and local conversation memory path. The current user message is excluded from both full and privacy-limited model history because it is sent separately as the active request; only the final matching user turn is removed.
+- Tightened history de-duplication: remove an exact current-turn match, or a stored 3,000-character prefix only when the persisted message is at the actual storage cap. A shorter historical message that merely prefixes the current message is retained.
+- Added six focused `ConversationHistoryPolicyTest` cases for exact exclusion, earlier duplicate preservation, nonmatching tails, short-prefix preservation, true storage truncation and blank requests. Test source is present but has not been executed.
+- Empty model completions do not count as successful cloud turns and do not release an attached teaching image; the image and draft remain available for retry. Interrupted/error partial answers are persisted with an explicit incomplete marker and that marker is now also visible in the live chat bubble.
+- Reviewed serial memory writes, pending-draft ownership, history snapshot/revision ordering, restore refresh guards and rolling-summary commit cursor checks. Newer drafts are preserved; successful completion clears only its matching draft; compaction commits only when its source message still exists and enough recent messages remain.
+- Source commits in this bounded pass: `00080192354a60953668166f2b85c663c6fd51e5` (history matching), `2389b19b4ce2dac5a3e8a9655437abadb162816e` and `3fd367cebc59116b5222972266fab82b9d20c4e9` (focused policy tests), `f8d86a90325fe4897a9ad573829a9ea032b80b2f` (incomplete-reply UI label). Earlier turn-context fixes remain in the same PR.
+- This is source review and implementation, not acceptance: JUnit, Android compilation, streaming race tests, cloud/local live calls, emulator, APK and ROG Phone 7 checks remain unperformed. The next bounded UI module is the chat/AI-teaching screen family; inspect and preserve these callbacks before visual refinement.
+
 ## Validation state at last verification
 - Repository JUnit suite for the new policy: not run.
 - Latest-source Android compile/instrumentation: not run.
-- Latest PR head `76fe5439ae03df039466c50d3bc78029dd7e3e73`: no workflow runs returned for push or pull_request events; combined status is empty. The functional source commits listed above are included in the branch, but no compile/test evidence exists for them.
+- Latest PR head `f8d86a90325fe4897a9ad573829a9ea032b80b2f`: no workflow runs or combined status have yet been verified for this head. No compile/test evidence exists for the latest source.
 - Earlier standard/native CI results belong to earlier commits and are not proof for current source.
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
 
 ## Next bounded tasks — dual-track, module-by-module
 1. Functional track: continue Stage 1 case-to-runner audit, with priority on safe `STORAGE-BACKUP-RECOVERY` behavior, TTS bilingual profile coverage and real runner/manual acceptance gaps. Never label unexecuted cases passed.
-2. UI track: continue WP-A/WP-B screen-family work beyond Tool Center/Learning home, choosing the next bounded family (chat/AI teaching, vocabulary/review, OCR, Voice Center, provider settings or Test Center) after inspecting its actual callbacks and states. Preserve existing behavior; no static-page substitutions.
+2. UI track: next bounded family is chat/AI teaching. Inspect its actual callbacks and loading/streaming/error/empty/cancel states, then refine the real screen without replacing working behavior with static placeholders.
 3. For each module, close the loop: implement/fix real behavior → refine its UI → connect the module → run focused checks and record evidence/gaps. Avoid simultaneous edits to shared files.
 4. Continue theme coverage, accessibility, dialogs, system bars, keyboard/insets, loading/error/empty/success states and task-continuity safeguards as each screen family is touched; reserve cross-app polish for final visual pass.
 5. Keep PR #139 Draft and preserve PR #138 dependency. Do not perform global integration until Stage 1 runtime/test and Stage 2 visual/navigation gates both pass; do not merge stale PR #140.
