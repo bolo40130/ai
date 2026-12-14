@@ -1,6 +1,6 @@
-# Development rules — AI Italian learning app 1.1
+# Development rules — AI Italian learning app
 
-Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM64 native-voice Debug APK; a standard non-voice APK is not a substitute.
+Applies across the integration and feature branches. Version-specific scope and acceptance gates live in the active version plan. The deliverable remains the integrated ARM64 native-voice Debug APK; a standard non-voice APK is not a substitute.
 
 ## 1. Work in small, verifiable batches
 
@@ -150,10 +150,25 @@ The purpose of final regression is to detect integration defects, not to repeat 
 
 - DEVELOPMENT_RULES.md is the canonical, durable handbook for workflow, quality, security, UI, test reuse and delivery rules. When a user confirms a new project-wide rule, update this file in the active development branch in the same work batch; do not leave the decision only in chat history.
 - Keep the product scope, phase plan, UI design system, architecture documents and final audit checklist aligned with this handbook. If a rule changes, update the relevant companion document as well; avoid contradictory duplicate instructions.
-- At each coherent milestone, and periodically during long development sessions, perform a short goal review against V1_1_1_DEVELOPMENT_PLAN.md and FINAL_AUDIT_CHECKLIST.md: current phase, completed acceptance evidence, remaining blockers, out-of-scope requests and next smallest deliverable batch.
+- At each coherent milestone, and periodically during long development sessions, perform a short goal review against the active version development plan and its final audit checklist (for 1.1.1, V1_1_1_DEVELOPMENT_PLAN.md / FINAL_AUDIT_CHECKLIST.md; for 1.1.2, V1_1_2_DEVELOPMENT_PLAN.md / V1_1_2_FINAL_AUDIT_CHECKLIST.md): current phase, completed acceptance evidence, remaining blockers, out-of-scope requests and next smallest deliverable batch.
 - **Recurring handbook checkpoint (user-requested):** before each new bounded work batch, reread the relevant handbook section(s), current phase plan and applicable audit gates. During long sessions, repeat this check at module/task boundaries and at least every 3–5 implementation commits. Before integration or any proposed scope/architecture change, perform a full handbook/plan/audit reconciliation. If work starts drifting from the frozen goal or a rule is unclear, pause implementation and realign first; do not rely on chat memory alone.
 - Goal reviews are status checks, not permission to expand scope. Do not add new features merely because a review finds unfinished work; prioritize the frozen 1.1.1 scope and delivery gates.
 - Maintain a concise execution record with date, branch, exact HEAD SHA, changed files, checks run/reused, outcomes, artifact identifiers and unresolved device-only acceptance. Separate verified facts from estimates and planned work.
 - Before continuing after a branch/window/context change, inspect the live repository branch, HEAD, PR and workflow state, then reconcile them with the handbook. A chat summary is navigation context, not repository evidence.
 - Keep the user informed at meaningful milestones: what is actually complete, what is being worked on, what remains, and whether an APK is genuinely available. Avoid repetitive progress narration and do not claim a deliverable before its artifact and source SHA are verified.
 - Preserve the frozen 1.1.1 scope: Gemini primary, independently consented Groq backup, local Qwen fallback; approved pale-blue UI; existing learning/OCR/ASR/TTS functions; privacy, cost and credential protections; integrated ARM64 native-voice Debug APK and explicit device acceptance. Any proposed scope change must be called out before implementation.
+
+
+## 13. Version 1.1.2 — speaker extraction reliability and local chat performance
+
+- Keep 1.1.2 as a bounded follow-up branch stacked on the current 1.1.1 development baseline. Do not mix its optimizations into the 1.1.1 release candidate or bypass the 1.1.1 integration dependency.
+- Speaker extraction review must cover the entire path: source import and encryption, MediaCodec decode/downmix, VAD/energy selection, 16-kHz mono PCM16 WAV, pinned model download and SHA-256, native encoder load/extract/free, 192-float validation, atomic encrypted persistence, crash cleanup, resource leases and Activity lifecycle.
+- Never display synthetic percentages for work that has no measurable progress callback. Use truthful named stages and indeterminate progress for synchronous native work unless a real native progress callback is implemented and tested.
+- Heavy speaker preparation must obey foreground/lifecycle policy before starting new model eviction or native model loading. If a non-interruptible JNI inference has already started, define its completion/cleanup behavior explicitly; never abandon an exclusive lease or plaintext temporary file.
+- Every native encoder load path, including false returns, Java exceptions, OOM and linkage failures, must have a reviewed cleanup path. Verify whether upstream model initialization can leave partial native state before calling native free on a failed initialization.
+- Keep audio and embedding data local and encrypted. Test profile/kind AAD isolation, tampering, atomic replacement, 192 finite float validation, temporary-file cleanup and failure preservation. Never log raw audio or embeddings.
+- Local chat uses LiteRT-LM with Qwen3-0.6B. Do not apply llama.cpp-only tuning flags or assume another runtime's benchmark results transfer. Verify the exact installed LiteRT-LM API and exact model artifact before changing backend/thread/speculative-decoding settings.
+- Establish a repeatable ROG Phone 7 baseline before tuning: fixed prompts, cold-load vs warm-turn separation, repeated runs, backend, first-chunk latency, total latency, output throughput, prompt/context size, PSS and thermal state.
+- Compare CPU thread counts and GPU/CPU paths only through supported LiteRT-LM configuration. Enable MTP/speculative decoding only if the exact Qwen artifact supports it; preserve answer correctness and Italian-learning quality.
+- Adopt only repeatable measured optimizations. Do not lower response length or truncate context solely to make a benchmark faster. Record negative experiments and retain the safest baseline when gains are inconclusive.
+- Update V1_1_2_DEVELOPMENT_PLAN.md and V1_1_2_FINAL_AUDIT_CHECKLIST.md at each completed work-package checkpoint, including exact commits and evidence. Device acceptance remains separate from source review and CI.
