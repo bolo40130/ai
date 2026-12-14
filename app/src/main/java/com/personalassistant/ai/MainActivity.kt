@@ -4896,7 +4896,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     input.setText(message)
                     input.setSelection(input.text.length)
                 }
-                replyBubble.text = if (partial.isBlank()) failureMessage else partial
+                replyBubble.text = if (partial.isBlank()) {
+                    failureMessage
+                } else {
+                    "【未完成的部分回复】\n$partial\n\n" + failureMessage
+                }
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 refreshCancelButtonState()
                 engineStatus.text = failureMessage
@@ -4941,7 +4945,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     input.setSelection(input.text.length)
                 }
                 replyBubble.text = if (partial.isNotBlank()) {
-                    partial
+                    "【未完成的部分回复】\n$partial"
                 } else {
                     "本次回复已停止，可以重新发送。"
                 }
