@@ -629,3 +629,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Added a compact tutor identity/header, grouped runtime status surface, sender labels outside message bubbles, a clearer assistant bubble surface for Light/Dark themes, and a visible pending text while the first streamed chunk is being prepared.
 - This is a source-level UI refinement only. No Android compile, JVM/instrumentation test, screenshot review, emulator run, APK build or physical-device acceptance has been performed for these commits. The screen-family visual gate remains open.
 - Next bounded task: review the chat screen in Light/Dark modes and keyboard open/closed; verify message alignment, scrolling, composer/attachment/microphone/send/stop controls, image retry, streaming, provider-switch/error/cancel states and TalkBack labels. Preserve existing behavior; make only focused fixes, then run the authorized focused validation gate. Do not start the global integration build yet.
+
+
+### Chat composer follow-up — image-only send path — 2026-12-15
+
+- Source review found that the composer action was derived only from text presence. With an image attached and an empty text field, the primary action still displayed the voice-chat icon and invoked continuous voice chat instead of sending the image.
+- Fixed in `0da6c826d0cc9d9a72d7329fc93a855139f71efd`: composer action now derives from text or selected-image presence; image-only taps call the existing `sendMessage()` path; preview add/remove refreshes the icon and accessibility label. Existing OCR, Gemini consent/routing, image retention and retry behavior remain the send path.
+- Source-level path inspection confirms image-only messages are converted by `sendMessage()` into the existing image-analysis prompt and still pass through local OCR and the existing Gemini authorization gate. This is not a runtime test.
+- The chat UI source batch is implemented, but visual/functional acceptance is still open: no Android compile, unit test execution, screenshot review, emulator run or device test is available for this batch. The manual Android build workflow is deliberately reserved for the approved integration checkpoint; there is no dispatch capability in the current GitHub connection.
+- Continue this same chat module through a rendered Light/Dark + keyboard-open/closed review and focused interaction acceptance before selecting the next screen family.
