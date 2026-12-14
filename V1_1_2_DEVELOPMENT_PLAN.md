@@ -267,3 +267,9 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - The imported-source cleanup now receives the active name only after it passes the same allowlist as decrypt/delete. Invalid preference values cannot cause the legacy sample to be treated as superseded.
 - The voice status page explicitly reports a missing/invalid imported-source record and asks for re-import rather than silently presenting it as an empty profile.
 - Commits: validated active-name cleanup `fe9e64e2e90932f10946480fc1e15723f6ea8a43`; invalid-source status `02111a1828ab2a9b3a389b45ae7dc414c39c20c1`.
+
+
+### Bounded audio decoder stall handling
+- The MediaCodec decode loop previously only detected timeout after input EOS. A decoder that stopped returning input buffers before EOS, or repeatedly returned empty output buffers, could keep the preprocessing worker occupied indefinitely.
+- Added a monotonic 60-second no-progress timeout checked on every loop; queued input, output format changes and decoded PCM count as progress. It does not impose a total duration limit beyond the existing five-minute/128 MiB source bounds.
+- Commits: `215017eba1ffda79f977bc938280d5c4e5229927`, loop-wide check `cd3700c5990fa227c8964455e893d14700eb97eb`, timeout constant `e2a9b42b62faa4580754ddee8ca2d7645eeb14c2`.
