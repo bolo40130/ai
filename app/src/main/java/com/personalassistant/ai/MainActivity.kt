@@ -431,11 +431,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val name = voicePrefs.getString("imported_file_name_$language", null) ?: return null
         // Preferences are private, but a damaged or restored value must never turn a
         // voice-profile delete/decrypt operation into an arbitrary path operation.
-        val legacyName = "imported_reference_$language.venc"
-        val generatedPrefix = "imported_reference_${language}_"
-        val allowedName = name == legacyName ||
-            (name.startsWith(generatedPrefix) && name.endsWith(".venc") && name.length <= 128)
-        if (!allowedName || File(name).name != name) return null
+        if (!VoiceProfileGenerationPolicy.isAllowedImportedSourceName(language, name) ||
+            File(name).name != name
+        ) return null
         val file = File(voiceDirectory, name)
         return if (file.isFile && file.parentFile?.canonicalFile == voiceDirectory.canonicalFile) file else null
     }
