@@ -1829,7 +1829,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return page
         }
         fun showFeature(category: String, feature: ToolFeature) {
-            val key = "$category/\u0024{feature.title}"
+            val key = category + "/" + feature.title
             val page = featurePages[key] ?: makeFeaturePage(category, feature).also { featurePages[key] = it }
             toolsContent.removeAllViews()
             toolsContent.addView(page)
@@ -1860,7 +1860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orientation = LinearLayout.VERTICAL
                     isClickable = true
                     isFocusable = true
-                    contentDescription = "\u0024{feature.title}。\u0024{feature.description}"
+                    contentDescription = feature.title + "。" + feature.description
                     setPadding(dp(16), dp(14), dp(16), dp(14))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
@@ -1886,18 +1886,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return page
         }
-        fun showCategory(category: String) {
-            val page = categoryPages[category] ?: return
-            toolsContent.removeAllViews()
-            toolsContent.addView(page)
-            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
-        }
-        fun showToolHome() {
-            toolsContent.removeAllViews()
-            toolsContent.addView(homePage)
-            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
-        }
-
         val homePage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(24))
@@ -1905,6 +1893,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(toolsHero, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(14) })
+        }
+        showCategoryPage = { category ->
+            val page = categoryPages[category]
+            if (page != null) {
+                toolsContent.removeAllViews()
+                toolsContent.addView(page)
+                toolsScroll.post { toolsScroll.scrollTo(0, 0) }
+            }
+        }
+        showToolHomePage = {
+            toolsContent.removeAllViews()
+            toolsContent.addView(homePage)
+            toolsScroll.post { toolsScroll.scrollTo(0, 0) }
         }
         val categoryDefinitions = listOf(
             Triple("AI 与模型", "AI 服务和本地模型", "AI"),
@@ -1969,7 +1970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         categoryDefinitions.forEach { (category, subtitle, _) ->
             categoryPages[category] = makeCategoryPage(category, subtitle, categoryFeatures[category].orEmpty())
         }
-        showToolHome()
+        showToolHomePage()
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = false
