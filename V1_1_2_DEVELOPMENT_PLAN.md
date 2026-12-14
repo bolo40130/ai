@@ -452,7 +452,7 @@ As of the current branch checkpoint:
 - Automatic speaker import/preparation/extraction and MECT-B2 download continuation have source implementations; real ROG Phone 7 end-to-end acceptance remains open.
 - Silent native PCM profile verification is implemented in source; it does not prove AudioTrack playback or audible quality.
 - Shared local test history has been added for selected test paths; independent module test suites and automatic model-activation smoke checks remain open.
-- Persisted Light/Dark/Follow system theme and product-wide screen-family redesign remain open.
+- Initial persisted Light/Dark/Follow system theme source and Tool Center visual refinement now exist; product-wide screen-family adaptation, screenshot review and runtime/build validation remain open.
 - A standard Debug APK and ARM64 native-enabled Debug APK have been built in CI for an intermediate source commit. These are development artifacts, not the final integrated 1.1.2 candidate and not device-accepted.
 - Do not mark any item complete based solely on a source commit. Update this ledger and the final audit checklist as evidence changes.
 
@@ -527,7 +527,7 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 ## Implementation checkpoint — visual-first Tool Center and theme batch (2026-12-14)
 
 - Branch: `feat/v1.1.2-speaker-perf`.
-- UI source commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`.
+- UI source commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`, `2523a65d836441c7e3aa3d2dea3672a29e034e49`.
 - Added six consistent custom outline category icons; refined the Tool Center landing header and responsive two-column card grid; changed category feature navigation to concise divider-separated rows while preserving existing actions.
 - Added semantic light/dark palette tokens, native dark application/dialog styles, persisted Light/Dark/Follow system selection and a safe theme-recreation guard for detected active work.
 - Validation: source review only. No Android compile, automated UI test, screenshot comparison, emulator run or physical-device acceptance has been completed for this batch.
