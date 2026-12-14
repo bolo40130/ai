@@ -127,3 +127,10 @@
 - [ ] PR #139 base is the 1.1.1 development branch and the review diff contains only the 1.1.2 delta.
 - [ ] Cloud validation runs `testDebugUnitTest`, `assembleDebug` and `assembleDebugAndroidTest` on PR #139.
 - [ ] Native workflow runs both preparation and ARM64 APK packaging on PR #139; skipped status does not count as validation.
+
+- [ ] Full profile deletion commits both invalidation and delete-pending markers before deleting files.
+- [ ] Process death after marker commit, after prepared-asset deletion, and during imported-source deletion resumes deletion at next startup.
+- [ ] Recovery clears metadata/markers only after all known encrypted source, prepared and embedding files are deleted.
+- [ ] Import replacement sets invalidation only (not delete-pending) and preserves the newly active source.
+- [ ] Portable restore rollback preserves/restores the delete-pending Boolean.
+- [ ] Corrupt or path-traversal imported filename values are rejected and never used as file paths.
