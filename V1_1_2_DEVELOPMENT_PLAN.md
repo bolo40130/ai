@@ -458,7 +458,7 @@ No new product capabilities beyond WP-A through WP-G. In particular, do not add 
 As of the current branch checkpoint:
 - Tool Center category/navigation foundation exists; full visual acceptance and every feature-path audit remain open.
 - Automatic speaker import/preparation/extraction and MECT-B2 download continuation have source implementations; real ROG Phone 7 end-to-end acceptance remains open.
-- Silent native PCM profile verification is implemented in source; it does not prove AudioTrack playback or audible quality.
+- Silent native PCM validation and a user-confirmed AudioTrack playback-state probe now have source paths; neither is runtime/device accepted, and neither proves subjective audible quality.
 - Shared local test history, selectable individual-module suites through the shared serial orchestrator, and automatic model-activation smoke checks after successful local-model load now have source implementations; compile/runtime and target-device validation remain open.
 - Initial persisted Light/Dark/Follow system theme source and Tool Center visual refinement now exist; product-wide screen-family adaptation, screenshot review and runtime/build validation remain open.
 - A standard Debug APK and ARM64 native-enabled Debug APK have been built in CI for an intermediate source commit. These are development artifacts, not the final integrated 1.1.2 candidate and not device-accepted.
@@ -693,3 +693,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - The copy explicitly states that advice does not automatically load or unload models. No residency policy or runtime behavior was changed.
 - Source commit: `72b6b83c94a698fdb0b506da286b171e3cee13ee`.
 - Evidence boundary: source review only. No Android/Kotlin compilation, UI screenshot review, emulator run, CI, APK or ROG Phone 7 acceptance. Visual hierarchy and recommendation correctness must be checked on the target device.
+
+
+## Stage 1 source checkpoint — explicit native TTS playback-state check — 2026-12-15
+
+- Added a Voice/TTS module-detail action that asks for confirmation before generating and playing a short local ZONOS3 utterance. It reuses the saved language-bound speaker embedding, native PCM validation and existing AudioTrack playback path; it does not record audio, upload data or persist generated PCM.
+- The check writes the frozen `TTS-PLAYBACK-STATE` case to the shared Test Center ledger only after the playback path returns with the playback head at its target frame. Timeout, early stop, AudioTrack write errors and cancellation do not become passes.
+- The case is physical-device-only. Common emulator fingerprints are recorded as `EMULATOR`, which the existing outcome policy prevents from becoming Passed. The existing silent `TTS-NATIVE-PCM` check remains unchanged and does not play audio.
+- Source commit: `6f05cb74c4c7517691633ac6e63ddeb099fdd414`.
+- Evidence boundary: static source review only. No Kotlin compile, JUnit, instrumentation, emulator, APK or ROG Phone 7 playback/listening acceptance has been performed. Subjective audible quality remains a separate manual gate.
