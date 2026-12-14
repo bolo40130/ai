@@ -545,13 +545,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun invalidateVoiceProfileAssets(language: String, markerAlreadySet: Boolean = false) {
+    private fun invalidateVoiceProfileAssets(
+        language: String,
+        markerAlreadySet: Boolean = false,
+        deleteProfile: Boolean = false
+    ) {
         if (markerAlreadySet) {
-            check(voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+            check(voicePrefs.getBoolean("profile_invalidated_${language}", false)) {
                 "旧声音档案未能锁定；为避免使用过期特征，本次操作已停止。"
             }
         } else {
-            check(voicePrefs.edit().putBoolean("profile_invalidated_$language", true).commit()) {
+            val markerEditor = voicePrefs.edit().putBoolean("profile_invalidated_${language}", true)
+            if (deleteProfile) markerEditor.putBoolean("profile_delete_pending_${language}", true)
+            check(markerEditor.commit()) {
                 "无法锁定旧声音档案；为避免使用过期特征，本次操作已停止。"
             }
         }
@@ -565,38 +571,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         check(undeleted.isEmpty()) {
             "旧声音特征文件无法完整清理；档案已锁定，重新打开应用后会再次尝试清理。"
         }
-        check(
-            voicePrefs.edit()
-                .remove("prepared_slot_$language")
-                .remove("prepared_generation_$language")
-                .remove("embedding_generation_$language")
-                .remove("prepared_duration_ms_$language")
-                .remove("prepared_start_seconds_$language")
-                .remove("prepared_voiced_ratio_$language")
-                .remove("profile_invalidated_$language")
-                .commit()
-        ) { "声音档案清理记录未能安全提交。" }
+        val editor = voicePrefs.edit()
+            .remove("prepared_slot_${language}")
+            .remove("prepared_generation_${language}")
+            .remove("embedding_generation_${language}")
+            .remove("prepared_duration_ms_${language}")
+            .remove("prepared_start_seconds_${language}")
+            .remove("prepared_voiced_ratio_${language}")
+        if (!deleteProfile) editor.remove("profile_invalidated_${language}")
+        check(editor.commit()) { "声音档案清理记录未能安全提交。" }
     }
 
     private fun recoverInterruptedVoiceProfileInvalidation(language: String) {
-        if (!voicePrefs.getBoolean("profile_invalidated_$language", false)) return
-        val assets = listOf(
+        if (!voicePrefs.getBoolean("profile_invalidated_${language}", false)) return
+        val deletePending = voicePrefs.getBoolean("profile_delete_pending_${language}", false)
+        val assets = mutableListOf(
             File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
             preparedVoiceSlotFile(language, "a"),
             preparedVoiceSlotFile(language, "b"),
             voiceEmbeddingFile(language)
         )
+        if (deletePending) {
+            importedVoiceFile(language)?.let(assets::add)
+            if (language == "it" && voiceSampleFile.isFile) assets.add(voiceSampleFile)
+        }
         val undeleted = assets.filter { it.exists() && !it.delete() }
         if (undeleted.isNotEmpty()) return
-        voicePrefs.edit()
-            .remove("prepared_slot_$language")
-            .remove("prepared_generation_$language")
-            .remove("embedding_generation_$language")
-            .remove("prepared_duration_ms_$language")
-            .remove("prepared_start_seconds_$language")
-            .remove("prepared_voiced_ratio_$language")
-            .remove("profile_invalidated_$language")
-            .commit()
+        val editor = voicePrefs.edit()
+            .remove("prepared_slot_${language}")
+            .remove("prepared_generation_${language}")
+            .remove("embedding_generation_${language}")
+            .remove("prepared_duration_ms_${language}")
+            .remove("prepared_start_seconds_${language}")
+            .remove("prepared_voiced_ratio_${language}")
+            .remove("profile_invalidated_${language}")
+        if (deletePending) {
+            editor.remove("imported_file_name_${language}")
+                .remove("imported_display_name_${language}")
+                .remove("imported_mime_type_${language}")
+                .remove("imported_duration_ms_${language}")
+                .remove("profile_delete_pending_${language}")
+        }
+        editor.commit()
     }
 
     private fun cleanupInactivePreparedVoiceSlotsOnce() {
@@ -10049,7 +10065,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         val imported = importedVoiceFile(language)
-        val legacySample = if (language == "it" && isValidVoiceSample()) voiceSampleFile else null
+        val legacySample = if (language == "it" && voiceSampleFile.isFile) voiceSampleFile else null
         val hasPreparedAsset = listOf(
             File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
             preparedVoiceSlotFile(language, "a"),
@@ -10075,7 +10091,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     verifyExecutor.execute {
                         try {
-                            invalidateVoiceProfileAssets(language)
+                            invalidateVoiceProfileAssets(language, deleteProfile = true)
                             imported?.takeIf { it.exists() }?.let {
                                 check(it.delete()) { "无法删除导入的声音文件。" }
                             }
