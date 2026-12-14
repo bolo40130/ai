@@ -41,6 +41,21 @@ class ConversationHistoryPolicyTest {
     }
 
     @Test
+    fun excludesTruncatedStoredCurrentTurn() {
+        val messages = listOf(
+            LocalMemoryStore.Message("user", "这是一条超过存储上限后保留的前缀")
+        )
+
+        assertEquals(
+            emptyList<LocalMemoryStore.Message>(),
+            conversationHistoryBeforeCurrentTurn(
+                messages,
+                "这是一条超过存储上限后保留的前缀以及未存储的后续内容"
+            )
+        )
+    }
+
+    @Test
     fun blankCurrentRequestDoesNotRemoveHistory() {
         val messages = listOf(LocalMemoryStore.Message("user", "Ciao"))
 
