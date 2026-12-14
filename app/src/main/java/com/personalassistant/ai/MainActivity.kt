@@ -438,7 +438,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AppStorageCoordinator.backupRecoveryFailed,
             AppStorageCoordinator.backupRestoreInProgress
         )) {
-            "本机数据恢复尚未完成，暂时不能提取说话人特征。"
+            "本机备份或恢复尚未完成，暂时不能提取说话人特征。"
         }
         check(!voicePrefs.getBoolean("profile_invalidated_$language", false)) {
             "声音档案正在更新或清理，请稍后重新准备参考音频。"
@@ -9903,7 +9903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private fun refreshVoiceSampleStatus() {
         if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRestoreInProgress) {
-            voiceStatus.text = "正在检查并恢复本机数据，声音档案暂不可用。"
+            voiceStatus.text = "正在备份或恢复本机数据，声音档案暂不可用。"
             return
         }
         if (AppStorageCoordinator.backupRecoveryFailed) {
@@ -11645,7 +11645,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showPortableBackupMenu() {
         if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
-            engineStatus.text = "正在恢复本机数据或上次恢复未成功回滚；在恢复完成前，数据操作已锁定。"
+            engineStatus.text = "正在进行本机备份/恢复，或上次恢复未成功回滚；数据操作暂时锁定。"
             return
         }
         if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress ||
