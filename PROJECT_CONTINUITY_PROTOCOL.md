@@ -89,3 +89,8 @@ For a branch reset, rebase, force update or PR retarget, verify the resulting HE
 ## 9. Project-specific guardrails
 
 For 1.1.2, preserve the stacked 1.1.1 dependency and frozen scope. The final deliverable remains the integrated ARM64 native-enabled APK; standard APK, source-only changes or UI presence are not substitutes. ROG Phone 7 acceptance remains a separate evidence level. Do not start 1.1.3 feature work before the 1.1.2 candidate is delivered and user feedback is assessed.
+
+
+## 10. Confirmed dual-track module execution policy (2026-12-14)
+
+UI and functional work proceed in parallel by independent module; neither must finish globally before the other starts. Each module follows: real functional implementation/fix → UI refinement against actual behavior → module-level integration → focused tests and acceptance evidence. UI remains iterative after wiring and usage feedback. Parallelize only when file ownership, runtime state and integration boundaries are independent; serialize shared-file edits, Gradle builds and physical-device tests. This policy does not bypass the separate Stage 1 runtime/test and Stage 2 visual/navigation exit gates, frozen WP-A–WP-G scope, PR #138 dependency, or Stage 3 controlled global integration gate. Never use static/demo UI as a substitute for working behavior.
