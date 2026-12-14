@@ -75,4 +75,18 @@ class VoiceProfileGenerationPolicyTest {
             VoiceProfileGenerationPolicy.isUsable(true, true, false, null, null)
         )
     }
+    @Test
+    fun importedSourceNamesAreRestrictedToKnownGenerationFormats() {
+        assertEquals(true, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", "imported_reference_zh.venc"))
+        assertEquals(true, VoiceProfileGenerationPolicy.isAllowedImportedSourceName(
+            "it", "imported_reference_it_123e4567-e89b-12d3-a456-426614174000.venc"
+        ))
+        assertEquals(false, VoiceProfileGenerationPolicy.isAllowedImportedSourceName(
+            "it", "../shared_prefs/voice.xml"
+        ))
+        assertEquals(false, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("en", "imported_reference_en.venc"))
+        assertEquals(false, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", "voice.wav"))
+        assertEquals(false, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", null))
+    }
+
 }
