@@ -88,6 +88,10 @@ internal class TestCenterOrchestrator(
         }
         val currentIndex = index
         listener.onProgress(currentIndex + 1, definitions.size, definition)
+        if (cancellationRequested) {
+            finishCancelledRemainder()
+            return
+        }
 
         when {
             isCloudConsentCase(definition.id) -> emitImmediate(
