@@ -384,3 +384,9 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Execute the repository JUnit test for `TestCenterPlanTest` on the exact candidate SHA.
 - [ ] Compile the latest Android source and complete the controlled Stage 3 build at the planned integration checkpoint.
 - [ ] Verify both language profiles and failure behavior on ROG Phone 7.
+
+## Cross-session continuity acceptance
+- [ ] Continuity protocol and current handoff are present on the active release branch.
+- [ ] Handoff records the exact application-source checkpoint and separately identifies test/build/APK/device evidence.
+- [ ] New-session startup verifies live branch, HEAD, PR dependency and CI before implementation.
+- [ ] No completion claim is based only on chat history or source presence.
