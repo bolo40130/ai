@@ -4199,7 +4199,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     (complete.length * 1000.0 / totalResponseMs).toInt()
                 } else 0
                 val responseTiming = if (firstResponseMs != null) {
-                    " · 首字 ${firstResponseMs} ms · 端到端 ${totalResponseMs} ms · ${complete.length} 字 · ${responseCharsPerSecond} 字符/秒"
+                    " · 首字 ${firstResponseMs} ms · 端到端 ${totalResponseMs} ms · ${complete.length} 字 · 端到端均速 ${responseCharsPerSecond} 字符/秒"
                 } else {
                     " · 端到端 ${totalResponseMs} ms"
                 }
@@ -4412,7 +4412,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = "本地模型" + backend + loadTime + promptSize +
                         " · 端到端首段 " + first + memoryPrep + queueWait + inferenceFirst +
                         " · 推理总计 " + metrics.totalMs + " ms · " +
-                        metrics.charactersPerSecond.toInt() + " 字符/秒" + pss + delta + peakPss
+                        metrics.charactersPerSecond.toInt() + " 推理字符/秒" + pss + delta + peakPss
                 }
             }
         }
