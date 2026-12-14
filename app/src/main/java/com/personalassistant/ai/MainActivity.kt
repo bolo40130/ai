@@ -13234,7 +13234,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /**
      * Executes a real ZONOS3 JNI synthesis against one saved language embedding.
-     * This case validates native PCM only; playback and audible quality stay separate.
+     * Default mode validates PCM silently. Explicit playback mode also verifies
+     * AudioTrack completion; it does not claim subjective audible-quality acceptance.
      */
     private fun runTestCenterTtsPcmCheck(
         onComplete: ((TestCaseResult) -> Unit)? = null,
