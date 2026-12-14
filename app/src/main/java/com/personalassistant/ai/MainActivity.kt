@@ -365,6 +365,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelPerformanceTestInProgress = false
     @Volatile private var modelPerformanceTestCancelled = false
     @Volatile private var modelPerformanceProbeGenerationId: Long? = null
+    @Volatile private var voiceProfilePcmProbeLanguage: String? = null
+    @Volatile private var voiceProfilePcmProbeGenerationId: Long? = null
     private var memorySendInProgress = false
     private var automaticSummaryInProgress = false
     @Volatile private var rollingSummaryLease: AppWorkGate.Lease? = null
@@ -3539,6 +3541,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     else -> "重新加载本地语音模型"
                                 }
                                 engineStatus.text = if (result && nativeTtsReady) {
+                                    mainHandler.post { runPendingVoiceProfilePcmValidations() }
                                     val snapshot = captureModelDeviceSnapshot()
                                     val resident = buildList {
                                         if (snapshot.chatResident) add("聊天")
@@ -9955,6 +9958,114 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Performs a real, silent ZONOS3 JNI synthesis check for a saved language profile.
+     * This deliberately validates generated PCM without opening AudioTrack or playing audio.
+     */
+    private fun runPendingVoiceProfilePcmValidations() {
+        if (activityDestroyed || !asrActivityForeground || !nativeTtsReady ||
+            backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceProfilePcmProbeLanguage != null
+        ) return
+        val language = listOf("zh", "it").firstOrNull {
+            voicePrefs.getBoolean("speaker_pcm_validation_pending_$it", false)
+        } ?: return
+        if (!hasUsableVoiceEmbedding(language)) {
+            voicePrefs.edit()
+                .putBoolean("speaker_pcm_validation_pending_$language", false)
+                .putString("speaker_pcm_validation_status_$language", "档案与当前参考音频不匹配，未执行原生语音验证。")
+                .apply()
+            runPendingVoiceProfilePcmValidations()
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS) ?: return
+        if (activityDestroyed || !asrActivityForeground || !nativeTtsReady) {
+            lease.close()
+            return
+        }
+        voiceProfilePcmProbeLanguage = language
+        nativeTtsBusy = true
+        val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+        voiceProfilePcmProbeGenerationId = generationId
+        val startedAt = System.nanoTime()
+        engineStatus.text = "正在本机静默验证${voiceLanguageLabel(language)}声音档案的原生语音生成…"
+        try {
+            verifyExecutor.execute {
+                var passed = false
+                var failure: String? = null
+                var durationMs = 0L
+                var audio: FloatArray? = null
+                var embedding: FloatArray? = null
+                try {
+                    check(!activityDestroyed && asrActivityForeground && nativeTtsReady) {
+                        "应用已离开前台或语音模型已卸载，验证已暂停。"
+                    }
+                    embedding = loadVoiceEmbedding(language)
+                    check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
+                        "解密后的说话人特征不是有效的 192 维数据。"
+                    }
+                    val text = if (language == "zh") {
+                        "这是中文声音档案的本地语音生成检查。"
+                    } else {
+                        "Questo è un controllo locale della voce italiana."
+                    }
+                    audio = NativeVoiceEngine.nativeGenerateSpeech(
+                        text, embedding!!, if (language == "zh") "cmn" else "it", generationId
+                    ) ?: throw IllegalStateException("ZONOS3 未返回 PCM 音频。")
+                    check(!activityDestroyed && asrActivityForeground && nativeTtsReady) {
+                        "验证期间应用进入后台或语音模型状态发生变化。"
+                    }
+                    val metrics = NativeTtsPcmDiagnostics.validate(audio!!)
+                    durationMs = metrics.durationMs
+                    passed = true
+                } catch (error: Throwable) {
+                    failure = error.message ?: error.javaClass.simpleName
+                } finally {
+                    audio?.fill(0f)
+                    embedding?.fill(0f)
+                    if (voiceProfilePcmProbeGenerationId == generationId) {
+                        voiceProfilePcmProbeGenerationId = null
+                    }
+                    nativeTtsBusy = false
+                    voiceProfilePcmProbeLanguage = null
+                    lease.close()
+                }
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    if (passed) {
+                        voicePrefs.edit()
+                            .putBoolean("speaker_pcm_validation_pending_$language", false)
+                            .putString(
+                                "speaker_pcm_validation_status_$language",
+                                "原生生成通过：${(System.nanoTime() - startedAt) / 1_000_000L} ms，PCM ${durationMs} ms；未播放音频。"
+                            )
+                            .apply()
+                        voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已通过真实 ZONOS3 原生 PCM 生成检查；本次没有播放音频。"
+                        engineStatus.text = "已完成${voiceLanguageLabel(language)}声音档案的静默原生生成检查（${(System.nanoTime() - startedAt) / 1_000_000L} ms）。"
+                    } else if (failure?.contains("后台") == true || activityDestroyed || !asrActivityForeground) {
+                        voicePrefs.edit()
+                            .putBoolean("speaker_pcm_validation_pending_$language", true)
+                            .putString("speaker_pcm_validation_status_$language", "等待应用回到前台后继续验证。")
+                            .apply()
+                    } else {
+                        voicePrefs.edit()
+                            .putBoolean("speaker_pcm_validation_pending_$language", false)
+                            .putString("speaker_pcm_validation_status_$language", "原生 PCM 验证失败：${failure ?: "未知错误"}")
+                            .apply()
+                        voiceStatus.text = "${voiceLanguageLabel(language)}档案已保存，但原生语音生成检查未通过：${failure ?: "未知错误"}"
+                    }
+                    runPendingVoiceProfilePcmValidations()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            voiceProfilePcmProbeGenerationId = null
+            voiceProfilePcmProbeLanguage = null
+            nativeTtsBusy = false
+            lease.close()
+            engineStatus.text = "无法启动静默语音验证：${error.message ?: "任务队列已关闭"}"
+        }
+    }
+
     private fun voiceEmbeddingFile(language: String): File =
         File(voiceDirectory, "voice_embedding_${language}.venc")
 
@@ -10204,7 +10315,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 mainHandler.post {
                                     voicePrepareInProgress = false
                                     if (activityDestroyed) return@post
-                                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已加密保存；192 维特征已解密回读并通过版本匹配检查，可作为 TTS 输入。实际语音生成与播放仍需在语音模型加载后验证。"
+                                    voicePrefs.edit()
+                                        .putBoolean("speaker_pcm_validation_pending_$language", true)
+                                        .putString("speaker_pcm_validation_status_$language", "等待 ZONOS3 模型加载后进行原生 PCM 检查。")
+                                        .apply()
+                                    voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已加密保存；192 维特征已解密回读并通过版本匹配检查。正在等待 ZONOS3 原生 PCM 验证。"
                                     if (progressDialog.isShowing) {
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
@@ -10230,6 +10345,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 wavPlain.delete()
                                 embeddingLease.close()
                                 finishProgress()
+                                if (voicePrefs.getBoolean("speaker_pcm_validation_pending_$language", false)) {
+                                    mainHandler.post { runPendingVoiceProfilePcmValidations() }
+                                }
                             }
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -12297,6 +12415,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // exclusive device lease. Cancel it on backgrounding so hidden UI work does
         // not continue heavy inference or model residency after the user leaves.
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
+        voiceProfilePcmProbeGenerationId?.let { generationId ->
+            if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+        }
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
         systemSpeechSessionId += 1
@@ -12444,6 +12565,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         asrActivityForeground = true
         pendingBackgroundTtsEvictionRequest?.cancel()
+        if (nativeTtsReady) mainHandler.post { runPendingVoiceProfilePcmValidations() }
         pendingBackgroundTtsEvictionRequest = null
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "◉ 语音聊天"
@@ -12687,6 +12809,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         queuedModelLoadLease?.close()
         queuedModelLoadLease = null
         cancelSpeechPlayback()
+        voiceProfilePcmProbeGenerationId?.let { generationId ->
+            if (nativeTtsReady) runCatching { NativeVoiceEngine.nativeCancelSpeechGeneration(generationId) }
+        }
         if (pendingBackupPassword != null) backupBusy = false
         pendingBackupPassword?.fill(0.toChar())
         pendingBackupPassword = null
