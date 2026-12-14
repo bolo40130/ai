@@ -139,3 +139,12 @@
 - [ ] Missing/invalid imported-source metadata is shown as a repair/re-import state, not as a valid empty profile.
 
 - [ ] Simulate or use malformed/stalled decoder input and confirm the worker exits after 60 seconds without progress, releases MediaCodec/MediaExtractor, deletes transient PCM and releases the exclusive work lease.
+
+
+## Exact-head CI evidence (80c8d7f)
+- [x] Android unit-test/build workflow completed successfully for exact head `80c8d7f527318b7245684b14c015d5f1845848bb` (run `49245749266`).
+- [x] ARM64 native workflow completed successfully for exact head `80c8d7f527318b7245684b14c015d5f1845848bb` (run `49245749269`); native ELF/ABI/checksum verification succeeded.
+- [x] Debug APK and ARM64 native APK artifacts were published.
+- [ ] Run Android Keystore instrumentation tests on a real Android device/emulator; current CI only assembles the instrumentation APK.
+- [ ] ROG Phone 7: import Chinese and Italian references, prepare WAV, extract 192D embeddings, relaunch and verify persistence, synthesize/play PCM, test delete/recovery and background interruptions.
+- [ ] ROG Phone 7: compare identical local Qwen prompts across at least five repetitions, warm/cold model, GPU/CPU backend, first-token latency, completion time, output length and PSS. Compare cloud provider only when user has opted in and network is stable.
