@@ -407,6 +407,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (shouldClean) {
             VoiceTemporaryFileCleanup.cleanupInterrupted(voiceDirectory)
+            listOf("zh", "it").forEach { language ->
+                recoverInterruptedVoiceProfileInvalidation(language)
+                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                    voiceDirectory,
+                    language,
+                    voicePrefs.getString("imported_file_name_$language", null)
+                )
+            }
             // Backup export/restore work directories can contain decrypted voice
             // samples if Android kills the process before the normal finally block.
             // Restore recovery is journaled in voiceDirectory and does not depend
@@ -537,9 +545,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun invalidateVoiceProfileAssets(language: String) {
-        check(voicePrefs.edit().putBoolean("profile_invalidated_$language", true).commit()) {
-            "无法锁定旧声音档案；为避免使用过期特征，本次操作已停止。"
+    private fun invalidateVoiceProfileAssets(language: String, markerAlreadySet: Boolean = false) {
+        if (markerAlreadySet) {
+            check(voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+                "旧声音档案未能锁定；为避免使用过期特征，本次操作已停止。"
+            }
+        } else {
+            check(voicePrefs.edit().putBoolean("profile_invalidated_$language", true).commit()) {
+                "无法锁定旧声音档案；为避免使用过期特征，本次操作已停止。"
+            }
         }
         val assets = listOf(
             File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
@@ -9387,8 +9401,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 voiceDirectory.mkdirs()
                 val displayName = queryDisplayName(uri) ?: "voice_reference.audio"
-                val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
-                val targetName = "imported_reference_$language.venc"
+                val targetName = "imported_reference_${language}_${java.util.UUID.randomUUID()}.venc"
                 contentResolver.openInputStream(uri)?.use { input ->
                     temporary.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024); var total = 0L
@@ -9414,17 +9427,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceVault.encryptFile(temporary, target, language, "source")
                 sourceEncrypted = true
                 temporary.delete()
-                check(
-                    voicePrefs.edit()
-                        .putString("imported_file_name_$language", targetName)
-                        .putString("imported_display_name_$language", "$displayName（已加密）")
-                        .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
-                        .putLong("imported_duration_ms_$language", durationMs)
-                        .commit()
-                ) { "新声音文件已加密，但导入记录未能保存。" }
-                // Lock the old profile before removing any prepared or embedding files.
-                profileInvalidationStarted = true
-                invalidateVoiceProfileAssets(language)
+                val metadataCommitted = voicePrefs.edit()
+                    .putString("imported_file_name_$language", targetName)
+                    .putString("imported_display_name_$language", "$displayName（已加密）")
+                    .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
+                    .putLong("imported_duration_ms_$language", durationMs)
+                    // Commit the source pointer and invalidation gate together. A process
+                    // death cannot expose a new import alongside an old usable embedding.
+                    .putBoolean("profile_invalidated_$language", true)
+                    .commit()
+                profileInvalidationStarted = voicePrefs.getBoolean("profile_invalidated_$language", false)
+                check(metadataCommitted) { "新声音文件已加密，但导入记录未能安全提交。" }
+                // The profile is already blocked by the same preference transaction that
+                // switched the active source pointer.
+                invalidateVoiceProfileAssets(language, markerAlreadySet = true)
                 previous?.takeIf { it != target }?.delete()
                 runOnUiThread { refreshVoiceSampleStatus() }
             } catch (_: OutOfMemoryError) {
@@ -9450,6 +9466,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             } finally {
+                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                    voiceDirectory,
+                    language,
+                    voicePrefs.getString("imported_file_name_$language", null)
+                )
                 importLease.close()
                 runOnUiThread { voiceImportInProgress = false }
             }
