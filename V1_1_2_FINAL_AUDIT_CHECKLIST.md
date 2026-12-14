@@ -245,3 +245,21 @@
 - The existing full model co-residency/performance run and the silent Chinese/Italian speaker-profile PCM checks now write their outcomes into this shared history. Cancelled and failed outcomes are distinguished from completed checks.
 - The history stores only timestamp, test category, outcome and a bounded diagnostic summary. It does not store prompts, audio, speaker embeddings or learning records.
 - Evidence level: source implementation plus balanced Kotlin delimiter scan. No Kotlin compilation, test execution, APK artifact or ROG Phone 7 validation is claimed. Dedicated per-module runners and automatic model activation checks remain outstanding.
+
+
+---
+
+## Project-handbook control and final 1.1.2 release gate
+
+The controlling project objective, frozen WP-A–WP-G scope, delivery sequence and completion definition are in `V1_1_2_DEVELOPMENT_PLAN.md` under **1.1.2 Project Handbook — authoritative delivery contract**. Before changing implementation or marking checklist items, re-read that section and `DEVELOPMENT_RULES.md` section 16.
+
+- [ ] WP-A Product-wide UI: actual screen-family redesign, Light/Dark/Follow system, screenshot and interaction/accessibility review.
+- [ ] WP-B Tool Center: approved Scheme B two-column grid, six categories, category/feature pages, correct back navigation and persistent background tasks.
+- [ ] WP-C Voice Center: real ASR/TTS grouping; one-step Chinese/Italian speaker-clone pipeline; MECT-B2 verified extraction; encrypted profile recovery; real JNI PCM validation; separate AudioTrack/listening acceptance.
+- [ ] WP-D Unified test center: one global full-system entry, independent module suites, automatic model activation smoke tests, shared history, truthful outcomes and cancellation/recovery.
+- [ ] WP-E AI responsiveness: T01–T05 fixed prompt suite, Gemini/Groq/local Qwen separately identified, cold/warm measurements and ROG Phone 7 A/B evidence before performance claims.
+- [ ] WP-F Privacy/reliability: local encrypted voice data, no sensitive test uploads, secure secret handling, bounded work, correct lifecycle/resource cleanup and pinned model/toolchain integrity.
+- [ ] WP-G Integration/delivery: dependency-safe integration; required focused tests; standard + ARM64 native gates on one exact commit; APK metadata/ABI/signature/integrity/SHA-256; installable native APK and honest test report.
+- [ ] Every visible control performs its advertised real operation; no placeholder/demo-only feature page or fabricated progress/result.
+- [ ] Final report includes exact source SHA, CI run/job IDs, artifact URL, APK SHA-256, test evidence, untested/device-only checks and known limitations.
+- [ ] ROG Phone 7 physical-device acceptance is completed and recorded before declaring 1.1.2 accepted.
