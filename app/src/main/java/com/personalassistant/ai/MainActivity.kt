@@ -9988,7 +9988,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val generationId = NativeVoiceEngine.nextSpeechGenerationId()
         voiceProfilePcmProbeGenerationId = generationId
         val startedAt = System.nanoTime()
-        engineStatus.text = "正在本机静默验证${voiceLanguageLabel(language)}声音档案的原生语音生成…"
+        if (::engineStatus.isInitialized) {
+            engineStatus.text = "正在本机静默验证${voiceLanguageLabel(language)}声音档案的原生语音生成…"
+        }
         try {
             verifyExecutor.execute {
                 var passed = false
@@ -10040,8 +10042,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 "原生生成通过：${(System.nanoTime() - startedAt) / 1_000_000L} ms，PCM ${durationMs} ms；未播放音频。"
                             )
                             .apply()
-                        voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已通过真实 ZONOS3 原生 PCM 生成检查；本次没有播放音频。"
-                        engineStatus.text = "已完成${voiceLanguageLabel(language)}声音档案的静默原生生成检查（${(System.nanoTime() - startedAt) / 1_000_000L} ms）。"
+                        if (::voiceStatus.isInitialized) {
+                            voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已通过真实 ZONOS3 原生 PCM 生成检查；本次没有播放音频。"
+                        }
+                        if (::engineStatus.isInitialized) {
+                            engineStatus.text = "已完成${voiceLanguageLabel(language)}声音档案的静默原生生成检查（${(System.nanoTime() - startedAt) / 1_000_000L} ms）。"
+                        }
                     } else if (failure?.contains("后台") == true || activityDestroyed || !asrActivityForeground) {
                         voicePrefs.edit()
                             .putBoolean("speaker_pcm_validation_pending_$language", true)
@@ -10052,7 +10058,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .putBoolean("speaker_pcm_validation_pending_$language", false)
                             .putString("speaker_pcm_validation_status_$language", "原生 PCM 验证失败：${failure ?: "未知错误"}")
                             .apply()
-                        voiceStatus.text = "${voiceLanguageLabel(language)}档案已保存，但原生语音生成检查未通过：${failure ?: "未知错误"}"
+                        if (::voiceStatus.isInitialized) {
+                            voiceStatus.text = "${voiceLanguageLabel(language)}档案已保存，但原生语音生成检查未通过：${failure ?: "未知错误"}"
+                        }
                     }
                     runPendingVoiceProfilePcmValidations()
                 }
@@ -10062,7 +10070,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceProfilePcmProbeLanguage = null
             nativeTtsBusy = false
             lease.close()
-            engineStatus.text = "无法启动静默语音验证：${error.message ?: "任务队列已关闭"}"
+            if (::engineStatus.isInitialized) {
+                engineStatus.text = "无法启动静默语音验证：${error.message ?: "任务队列已关闭"}"
+            }
         }
     }
 
