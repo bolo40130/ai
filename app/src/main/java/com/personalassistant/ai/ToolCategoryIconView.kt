@@ -15,7 +15,6 @@ internal class ToolCategoryIconView(
     context: Context,
     private val icon: String
 ) : View(context) {
-    private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AppDesignSystem.Colors.accentStrong
         style = Paint.Style.STROKE
