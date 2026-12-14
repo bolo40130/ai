@@ -434,6 +434,7 @@ object VoiceAudioPreprocessor {
                             decoder.releaseOutputBuffer(outputIndex, false)
                         }
                     }
+                    ensureDecoderProgress()
                 }
             }
             require(sampleRate > 0 && totalFrames > 0L) { "无法从该音频格式解码出有效声音。" }
