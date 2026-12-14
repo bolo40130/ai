@@ -9862,8 +9862,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         6,
                                         indeterminate = true
                                     )
-                                    NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
+                                    val extracted = NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
                                         ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
+                                    // JNI extraction is synchronous and cannot be interrupted. If
+                                    // the app moved to background during native inference, do not
+                                    // commit a new profile after the user has left the screen.
+                                    requireSpeakerForeground()
+                                    extracted
                                 } finally {
                                     // Also runs when nativeLoad throws OOM/linkage errors or returns false.
                                     if (encoderLoadAttempted) {
