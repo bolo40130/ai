@@ -124,3 +124,32 @@ Visual acceptance and functional acceptance are separate gates. Passing one does
 ## Versioning rule
 
 This redesign applies only to the existing 1.1.2 feature scope. New product capabilities and a new visual direction for those future capabilities belong to later version planning; do not pre-implement them in 1.1.2.
+
+
+## User-provided visual reference — dark Tool Center (2026-12-14)
+
+The user supplied a screenshot of the proposed **Scheme B two-column square-card Tool Center** and explicitly approved its appearance as a strong target. Treat that screenshot as a concrete visual benchmark for the Tool Center, especially in Dark mode. This is more specific than the general design direction above.
+
+### What to reproduce
+
+- Near-black page/background surface with a clearly separated, subtly outlined content region.
+- A responsive two-column grid of similarly sized charcoal cards; cards have consistent dimensions, internal padding and gaps.
+- Simple blue outline/line icons near the top of each card, using one consistent icon family and stroke weight.
+- A clear, bright title below the icon and one short, muted-grey helper line beneath the title.
+- Calm, high-contrast hierarchy: white primary text, subdued secondary text, restrained blue accents.
+- Comfortable card padding and grid spacing. The icon, title and helper line should have deliberate vertical rhythm.
+- Concise category labels and descriptions; do not add long explanations or extra metadata to fill space.
+- Keep the existing six approved categories and their real navigation destinations. The screenshot's categories are AI and models, Voice Center, Image and OCR, Data and storage, App appearance/settings, and Performance and Test Center.
+
+### Implementation interpretation
+
+- This is a **visual target**, not a requirement to copy the screenshot pixel-for-pixel or embed it as a background.
+- Build the grid from real Android components with working navigation and accessible touch targets.
+- Reproduce the same composition and hierarchy in Light mode using appropriately adapted surfaces and text contrast; do not force the dark palette onto Light mode.
+- Keep the overall two-column arrangement responsive to phone width and font scale. If a larger accessibility font makes the exact card proportions impractical, preserve readability and hierarchy rather than clipping.
+- Category cards should remain visually calm: no heavy shadows, glow, blur, glass effects or decorative gradients.
+- This screenshot is specifically a Tool Center reference. Do not mechanically impose the same card grid on chat, lessons, vocabulary, voice workflows or settings; design those screen families around their own tasks while maintaining the same quality level and coherent visual language.
+
+### Acceptance emphasis
+
+For the Tool Center, visual review must explicitly compare the implemented Dark-mode screen against this reference for card proportions, grid gaps, icon placement/weight, title/helper hierarchy, contrast and overall density. Verify that every card opens the correct existing category page and that back navigation works. A visually similar but nonfunctional mock screen does not pass.
