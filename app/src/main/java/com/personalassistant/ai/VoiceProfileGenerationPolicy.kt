@@ -2,6 +2,9 @@ package com.personalassistant.ai
 
 /** Prevents a speaker embedding from being used with a different prepared reference. */
 internal object VoiceProfileGenerationPolicy {
+    fun canMigrateLegacy(preparedModifiedAt: Long, embeddingModifiedAt: Long): Boolean =
+        embeddingModifiedAt >= preparedModifiedAt
+
     fun isUsable(
         preparedExists: Boolean,
         embeddingExists: Boolean,
