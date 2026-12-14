@@ -4577,10 +4577,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val backend = " · " + metrics.backendName
                     val loadTime = metrics.modelLoadMs?.let { " · 最近加载 " + it + " ms" } ?: ""
                     val promptSize = metrics.promptCharacterCount?.let { " · 本轮请求文本+记忆 " + it + " 字" } ?: ""
+                    val endToEndMs = (SystemClock.elapsedRealtime() - requestStartedAt).coerceAtLeast(0L)
+                    val endToEndCharactersPerSecond = if (endToEndMs > 0L) {
+                        (metrics.characterCount * 1000.0 / endToEndMs).toInt()
+                    } else 0
                     engineStatus.text = "本地模型" + backend + loadTime + promptSize +
-                        " · 端到端首段 " + first + memoryPrep + queueWait + inferenceFirst +
+                        " · 端到端总计 " + endToEndMs + " ms · 端到端首段 " + first +
+                        memoryPrep + queueWait + inferenceFirst +
                         " · 推理总计 " + metrics.totalMs + " ms · " +
-                        metrics.charactersPerSecond.toInt() + " 推理字符/秒" + pss + delta + peakPss
+                        metrics.charactersPerSecond.toInt() + " 推理字符/秒 · 端到端均速 " +
+                        endToEndCharactersPerSecond + " 字符/秒" + pss + delta + peakPss
                 }
             }
         }
