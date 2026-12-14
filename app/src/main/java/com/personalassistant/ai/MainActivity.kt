@@ -11976,19 +11976,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if(index>=cases.size){finishSuite("四项固定提示词均已执行；每项均按实际回复内容独立判定。");return}
             val testCase=cases[index]
             val startedAt=System.currentTimeMillis()
+            val firstChunkAt=java.util.concurrent.atomic.AtomicLong(0L)
             val output=StringBuilder()
             if(!activityDestroyed&&!isFinishing&&!isDestroyed)
                 dialog.setMessage("正在执行第 "+(index+1)+"/"+cases.size+" 项："+testCase.id+" · "+testCase.title+"\n只记录判定和性能元数据，不保存提示词或模型回复。")
             val prompt=DeepSeekTutorPolicy.build(userMessage=testCase.prompt,depth=TutorDepth.DEEP,learnerLevel="A1",focus="固定 AI 测试",memoryContext="")
             val handle=cloudTutorProviderClient.stream(provider=provider,apiKey=apiKey,prompt=prompt,cancelPrevious=false,
                 callbacks=CloudTutorProviderClient.Callbacks(
-                    onChunk={chunk->synchronized(output){output.append(chunk)}},
+                    onChunk={chunk->
+                        firstChunkAt.compareAndSet(0L,System.currentTimeMillis())
+                        synchronized(output){output.append(chunk)}
+                    },
                     onComplete = { mainHandler.post {
                         if(terminal.get())return@post
                         val response=synchronized(output){output.toString()}
                         val evaluation=AiProviderTestPolicy.evaluate(testCase.id,response)
+                        val completedAt=System.currentTimeMillis()
+                        val firstChunkMs=firstChunkAt.get().takeIf{it>0L}?.let{(it-startedAt).coerceAtLeast(0L)}
+                        val resultReason=evaluation.reason+(firstChunkMs?.let{" 首块响应 "+it+" ms。"} ?: " 未收到首块时间戳。")
                         val saved=persist(testCase,if(evaluation.passed)TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
-                            startedAt,(System.currentTimeMillis()-startedAt).coerceAtLeast(0L),evaluation.reason,
+                            startedAt,(completedAt-startedAt).coerceAtLeast(0L),resultReason,
                             if(evaluation.passed)null else "关键内容覆盖检查未通过。")
                         recorded+=if(evaluation.passed)TestCenterOutcome.PASSED else TestCenterOutcome.FAILED
                         if(!saved)android.util.Log.w("TestCenter","Unable to persist "+testCase.id)
@@ -11998,8 +12005,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if(terminal.get())return@post
                         if(failure.quotaLimited)runCatching{cloudProviderCredentialStore.markQuotaExhausted(provider)}
                         val reason="$providerName 请求失败；未自动重试或切换服务商。"
+                        val errorDetail=failure.httpStatus?.let{"HTTP "+it+"；"+failure.message} ?: failure.message
                         val saved=persist(testCase,TestCenterOutcome.FAILED,startedAt,
-                            (System.currentTimeMillis()-startedAt).coerceAtLeast(0L),reason,failure.message)
+                            (System.currentTimeMillis()-startedAt).coerceAtLeast(0L),reason,errorDetail)
                         recorded+=TestCenterOutcome.FAILED
                         if(!saved)android.util.Log.w("TestCenter","Unable to persist "+testCase.id)
                         markRemainingNotTested(index+1,"前一项 $providerName 请求失败；为避免重复消耗配额，本轮后续用例未发送。")
