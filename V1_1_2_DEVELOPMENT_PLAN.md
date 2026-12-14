@@ -261,3 +261,9 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - Added pure policy tests for paired delete markers and source filename allowlisting.
 - Commits: deletion transaction/recovery `3fe43c0f66b44f018b94c7006f3bf66afd0b2d4c`; rollback marker `b8b4fce461f3de9c41f65d3e16da882229d01827`; clear markers on successful delete `182b954a04f5f3290453483935b45d6af7a349ac`; source-path allowlist `fa1353607bb7fdf640ba6445aef1a862e2302c94`; policy/test `ff9cb95c9f76375cdc54bfe1680963b71918d170` / `6628d04117b5fb3d666210bf0b8973836d2cda2b`; recovery marker policy/test/use `505a9b01910c9d4d82155a0a7a974b7bea042907` / `226cd7a68a725e1ee68f9f7543af7df01350185e` / `516c2385452311b49b4d1139c1d84bcf51ab0b19`; final delete status/path cleanup `ddad88d0593c4c4489a4503876fde586b816ac45`.
 - Still requires CI and a real process-death fault-injection/device test; no deletion recovery pass is claimed yet.
+
+
+### Source-name validation and recovery-status follow-up
+- The imported-source cleanup now receives the active name only after it passes the same allowlist as decrypt/delete. Invalid preference values cannot cause the legacy sample to be treated as superseded.
+- The voice status page explicitly reports a missing/invalid imported-source record and asks for re-import rather than silently presenting it as an empty profile.
+- Commits: validated active-name cleanup `fe9e64e2e90932f10946480fc1e15723f6ea8a43`; invalid-source status `02111a1828ab2a9b3a389b45ae7dc414c39c20c1`.
