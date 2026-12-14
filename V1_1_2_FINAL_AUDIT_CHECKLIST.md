@@ -117,3 +117,6 @@
 
 - [ ] Startup temp cleanup does not mutate permanent voice assets before portable-restore rollback recovery completes.
 - [ ] Permanent source/slot reconciliation runs only after restore recovery succeeds and no backup restore is active.
+
+- [ ] Replacing the legacy Italian `my_voice_reference.wav` removes it only after a new Italian imported source is active; importing Chinese audio must preserve it.
+- [ ] Missing-key recovery refuses key creation if the voice directory cannot be inspected or is not a directory.
