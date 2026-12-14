@@ -366,6 +366,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var modelPerformanceTestCancelled = false
     @Volatile private var modelPerformanceProbeGenerationId: Long? = null
     @Volatile private var testCenterAsrLanguageCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    @Volatile private var testCenterAsrModelLoadCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterPendingAsrLanguage: String? = null
     @Volatile private var testCenterTtsCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     @Volatile private var testCenterTtsGenerationId: Long? = null
@@ -12956,7 +12957,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * Executes a real ZONOS3 JNI synthesis against one saved language embedding.
      * This case validates native PCM only; playback and audible quality stay separate.
      */
-    private fun runTestCenterTtsPcmCheck() {
+    private fun runTestCenterTtsPcmCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "TTS-NATIVE-PCM"
         }
@@ -12974,6 +12975,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 deviceModel = android.os.Build.MODEL,
                 androidVersion = android.os.Build.VERSION.RELEASE
             )
+            if (onComplete != null) { onComplete(result); return }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
@@ -13043,7 +13045,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        dialog.show()
+        if (onComplete == null) dialog.show()
         nativeTtsBusy = true
         try {
             verifyExecutor.execute {
@@ -13117,6 +13119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     modelArtifact = "ZONOS3",
                     backend = "native-zonos3"
                 )
+                if (onComplete != null) { mainHandler.post { onComplete(result) }; return@execute }
                 val updated = TestCenterResultLedger.append(
                     modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                     listOf(result)
@@ -13162,6 +13165,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             nativeTtsBusy = false
             lease.close()
             val reason = "无法启动 TTS 检查：" + (error.message ?: "任务队列已关闭")
+            if (onComplete != null) {
+                onComplete(TestCaseResult(caseId = definition.id, revision = definition.revision, module = definition.module,
+                    outcome = TestCenterOutcome.NOT_TESTED, reason = reason, evidence = TestCenterEvidence.NONE,
+                    deviceModel = android.os.Build.MODEL, androidVersion = android.os.Build.VERSION.RELEASE,
+                    modelArtifact = "ZONOS3", backend = "native-zonos3"))
+                return
+            }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(TestCaseResult(
@@ -13202,7 +13212,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * phrase-accuracy cases, which remain Not tested until real speech fixtures or
      * a physical recording are supplied.
      */
-    private fun runTestCenterAsrModelLoadCheck() {
+    private fun runTestCenterAsrModelLoadCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "ASR-MODEL-LOAD"
         }
@@ -13233,6 +13243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelArtifact = "Whisper tiny multilingual",
                 backend = backend
             )
+            if (onComplete != null) { onComplete(result); return }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
@@ -13299,6 +13310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         asrBusy = true
         val startedAt = System.currentTimeMillis()
         val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        testCenterAsrModelLoadCancellation = cancelled
         val dialog = AlertDialog.Builder(this)
             .setTitle("离线 ASR 模型加载检查")
             .setMessage("正在检查模型完整性并初始化真实 Whisper 识别运行时。此项不评估中文/意大利语识别准确率。")
@@ -13312,7 +13324,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.setOnCancelListener { cancelled.set(true) }
-        dialog.show()
+        if (onComplete == null) dialog.show()
 
         try {
             asrExecutor.execute {
@@ -13364,6 +13376,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         failure = cleanupError.message ?: cleanupError.javaClass.simpleName
                     }
                     asrBusy = false
+                    if (testCenterAsrModelLoadCancellation === cancelled) testCenterAsrModelLoadCancellation = null
                     lease.close()
                     refreshAsrRuntimeStatus()
                     mainHandler.post { scheduleOfflineAsrIdleEviction() }
@@ -13388,6 +13401,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (rejected: java.util.concurrent.RejectedExecutionException) {
             asrBusy = false
+            if (testCenterAsrModelLoadCancellation === cancelled) testCenterAsrModelLoadCancellation = null
             lease.close()
             refreshAsrRuntimeStatus()
             saveResult(
@@ -13720,7 +13734,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun runTestCenterOcrCheck() {
+    private fun runTestCenterOcrCheck(onComplete: ((TestCaseResult) -> Unit)? = null) {
         val definition = TestCenterPlan.fullSystemCases.first {
             it.id == "OCR-LOCAL-IMAGE"
         }
@@ -13738,6 +13752,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 deviceModel = android.os.Build.MODEL,
                 androidVersion = android.os.Build.VERSION.RELEASE
             )
+            if (onComplete != null) { onComplete(result); return }
             val updated = TestCenterResultLedger.append(
                 modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                 listOf(result)
@@ -13788,7 +13803,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        dialog.show()
+        if (onComplete == null) dialog.show()
         try {
             verifyExecutor.execute {
                 var bitmap: android.graphics.Bitmap? = null
@@ -13872,6 +13887,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     androidVersion = android.os.Build.VERSION.RELEASE,
                     backend = "mlkit-local-latin-ocr"
                 )
+                if (onComplete != null) { mainHandler.post { onComplete(result) }; return@execute }
                 val updated = TestCenterResultLedger.append(
                     modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
                     listOf(result)
@@ -13915,6 +13931,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             cancelled.set(true)
             lease.close()
             val reason = "无法启动 OCR 检查：" + (error.message ?: "任务队列已关闭")
+            if (onComplete != null) {
+                onComplete(TestCaseResult(caseId = definition.id, revision = definition.revision, module = definition.module,
+                    outcome = TestCenterOutcome.NOT_TESTED, reason = reason, evidence = TestCenterEvidence.NONE,
+                    deviceModel = android.os.Build.MODEL, androidVersion = android.os.Build.VERSION.RELEASE,
+                    backend = "mlkit-local-latin-ocr"))
+                return
+            }
             dialog.setMessage(reason)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
                 text = "关闭"
