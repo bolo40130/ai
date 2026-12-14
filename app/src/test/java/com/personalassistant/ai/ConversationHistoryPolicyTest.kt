@@ -41,6 +41,20 @@ class ConversationHistoryPolicyTest {
     }
 
     @Test
+    fun preservesShortEarlierMessageThatIsPrefixOfCurrentMessage() {
+        val messages = listOf(
+            LocalMemoryStore.Message("user", "Ciao"),
+            LocalMemoryStore.Message("assistant", "你好"),
+            LocalMemoryStore.Message("user", "Ciao, come stai?")
+        )
+
+        assertEquals(
+            messages.take(2),
+            conversationHistoryBeforeCurrentTurn(messages, "Ciao, come stai?")
+        )
+    }
+
+    @Test
     fun excludesTruncatedStoredCurrentTurn() {
         val messages = listOf(
             LocalMemoryStore.Message("user", "这是一条超过存储上限后保留的前缀")
