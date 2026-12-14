@@ -327,3 +327,16 @@ The current Tool Center source audit confirms that controls are still built into
 - Source review only: no Kotlin compilation, focused unit suite, CI build or ROG Phone 7 test has been run for this commit. Do not start a build for this isolated batch; continue the remaining planned work and validate at the coherent integration checkpoint.
 
 - Follow-up commits `87e2d91b20ce9013211120075b46610b3afd4ee4` and `a84820b827fe69060facdd2ba789fa1eb0bfa716` make the automatic path start preparation directly without flashing a confirmation dialog and fix its explicitly labeled early return. A source-level delimiter scan is clean; compilation and runtime validation remain pending.
+
+
+### 1.1.2 follow-up: silent native speaker-profile PCM check (2026-12-14)
+
+Implemented in source commits `17b472c5aced80ecdbf22120d332515012b7d123`, `744fb2392ec98daac62940b74c549b5b722946e8`, and `24856deacd7a486897ead390703960e3dfdf74b8`:
+
+- Persist a per-language pending PCM validation after a new encrypted speaker profile passes its 192D decrypt/read-back and generation checks.
+- If ZONOS3 is not loaded, wait; trigger a retry after successful native runtime load or when the app returns to foreground.
+- With ZONOS3 resident, use the shared MANUAL_TTS lease and actual JNI generation for `cmn` or `it`; validate PCM and wipe temporary buffers. Do not instantiate AudioTrack or play audio.
+- Persist and display each language's validation result; clear stale results when a new prepared reference generation replaces the old one.
+- Keep foreground, backup/recovery, runtime readiness and cancellation guards. This is not a listening/playback acceptance test.
+
+Validation status: source-level delimiter/string scan passed. Kotlin compile, unit tests, successful CI, installable APK and ROG Phone 7 checks remain unverified; see the final audit checklist for the evidence boundary.
