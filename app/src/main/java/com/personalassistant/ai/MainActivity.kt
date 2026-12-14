@@ -456,6 +456,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (preparedGeneration.isNullOrBlank() && embeddingGeneration.isNullOrBlank() &&
             voicePrefs.getString("prepared_slot_$language", null) == null
         ) {
+            if (!VoiceProfileGenerationPolicy.canMigrateLegacy(
+                    prepared.lastModified(), embedding.lastModified()
+                )
+            ) {
+                // Older 1.1 flows could replace the prepared WAV and crash before
+                // deleting the previous embedding. Never revive that stale pair.
+                embedding.delete()
+                return false
+            }
             val legacyGeneration = "legacy-${prepared.length()}-${prepared.lastModified()}"
             val migrated = voicePrefs.edit()
                 .putString("prepared_generation_$language", legacyGeneration)
@@ -485,12 +494,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } finally {
             envelope.fill(0)
         }
-        return try {
+        val values = FloatArray(192)
+        try {
             require(plaintext.size == 192 * 4) { "加密的说话人特征长度异常。" }
-            FloatArray(192).also { values ->
-                ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(values)
-                require(values.all { it.isFinite() }) { "说话人特征包含无效数值。" }
-            }
+            ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(values)
+            require(values.all { it.isFinite() }) { "说话人特征包含无效数值。" }
+            return values
+        } catch (error: Throwable) {
+            values.fill(0f)
+            throw error
         } finally {
             plaintext.fill(0)
         }
