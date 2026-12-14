@@ -55,7 +55,7 @@ These are source-review findings and test gaps, not claims that the device has r
 ## Phase gates
 1. **Audit and reproduce:** finish call-graph, native ownership, temp-file, model-integrity, lifecycle and test-coverage audit; write exact findings and classify severity.
 2. **Speaker reliability fixes:** fix confirmed issues; add pure policy/unit tests and Android instrumentation coverage; fetch back changed source and test files.
-3. **Performance instrumentation:** add missing diagnostic dimensions and deterministic benchmark prompts/results schema without changing default inference behavior.
+3. **Performance instrumentation:** record local backend/load/prompt/first-chunk/total/throughput/PSS and cloud first-chunk/end-to-end timings; compare the new local direct-answer profile against the previous thinking-on baseline before making further default tuning changes.
 4. **Measured tuning:** run controlled ROG Phone 7 A/B comparisons; apply only evidence-backed backend/thread/cache/MTP/prompt changes.
 5. **Integration and acceptance:** one coherent Android Debug + ARM64 native build; inspect reports/artifacts; install on ROG Phone 7; verify speaker profiles separately for Chinese and Italian, failure recovery, background transitions, model speed and thermal/memory stability.
 
@@ -79,6 +79,7 @@ Update this plan and the relevant audit checklist with exact files/commits, beha
 - Exact current baseline verified from source: `litertlm-android:0.18.0`; Qwen3-0.6B dynamic-INT8 artifact pinned at revision `e6687177e00897731e7716267eebd4eba0dde7c2`, 613,722,264 bytes; GPU-first then CPU fallback; `cacheDir` already enabled; CPU fallback uses LiteRT-LM default thread count.
 - The pinned Qwen3 model card says the INT8 artifact has thinking enabled unless `enable_thinking=false`. LiteRT-LM 0.18.0's Kotlin `ConversationConfig` exposes `ThinkingConfig`; the primary chat conversation and local summary conversation now explicitly disable hidden reasoning, leaving the existing 256-token output cap unchanged. This is a deliberate speed-first local fallback behavior change; answer quality and detailed Italian teaching must be checked on the target device.
 - Local chat metrics now include selected backend, model-load duration, prompt character count, end-to-end first chunk, inference first chunk, total inference time, character throughput and PSS. These are character-based diagnostics, not fabricated token/s measurements.
+- Cloud Gemini/Groq already use SSE line-by-line streaming (no full-response buffering was found). The chat UI previously showed first-token time only on the first chunk and immediately overwrote it; it now retains first-chunk latency throughout streaming and reports end-to-end completion time, output character count and end-to-end average characters/second. Local model metrics subsequently replace the generic status with backend/load/inference detail.
 - No ROG Phone 7 speed gain has been measured yet. The code instrumentation is in place; the before/after device benchmark remains required.
 
 ### High-value model candidate discovered — not adopted yet
@@ -91,3 +92,22 @@ Update this plan and the relevant audit checklist with exact files/commits, beha
 - These changes belong only to the 1.1.2 stacked branch and do not alter the 1.1.1 release candidate.
 - No new cloud service, paid endpoint, audio upload, model-residency policy expansion or UI redesign was introduced.
 - Next: finish source review of lifecycle/exception edges; inspect exact Qwen artifact compatibility and dependency upgrade path; then implement a repeatable ROG Phone 7 A/B benchmark protocol. Only after the coherent work package is reviewed should the focused JVM tests and one controlled integration build be run.
+
+
+## Exact source and documentation commits — 1.1.2 first iteration
+- `6c37e5d507c5bafab6de0e66f33694c5c336c2fb` — `RuntimeResidencyPolicy.kt`: speaker foreground policy.
+- `4b142f44296105849fb98cb112e0960edf30ffbe` — `RuntimeResidencyPolicyTest.kt`: foreground policy tests.
+- `5b12782b0094807121534a6b5447100f9fb6652c`, `d83e5a2d448fa4fa0ae2fd735d3eddfacdbe8af3`, `27ca7d0a7baf4ee844052c526745b561673ee097` — `MainActivity.kt`: speaker lifecycle guard, truthful stage milestones, stale callback handling and per-stage foreground checks.
+- `848d359c53084f08486394ab56efe3aae65f587f` — `native_voice_jni.cpp`: release partially initialized MECT-B2 state after false returns, OOM, standard and unknown exceptions; always free on explicit unload.
+- `c391b8c111e1ffd9238ccf5f8a2c173105a1bb2e`, `2708beecbceeb03409bd29f4ec20e06581ed10da` — `VoiceAudioPreprocessor.kt`: explicit PCM encoding/alignment/finite-value/sample-rate/channel validation and 5-minute/128-MiB decoded bound.
+- `407fad4b1ce230d821801cf91403a3b2b31f6eca` — `VoiceAudioPreprocessorTest.kt`: PCM downmix and bound tests.
+- `5cf81cd0033ad9d63d7c03bbde11c1c7649de468` — `LocalModelEngine.kt`: direct-answer `ThinkingConfig(false)`, model-load/backend/prompt diagnostics.
+- `9d81c4b674c600a3a191e4e9e1fa1b101c68f9ff`, `a99642bc123d74b50867efedc702df10d2e72d76` — `MainActivity.kt`: local backend/load/prompt and shared cloud first-chunk/end-to-end timing UI.
+- `1625d88faec36c499424d036db689e752791f35e` — `DEVELOPMENT_RULES.md`: version-neutral active-plan references and 1.1.2 quality gates.
+- `eb38f17423f6aab63a3b53e4af5d87491ee744a9`, `195373d9d049155f2f78878e5ec76c449ec12987` — this plan and the 1.1.2 final audit checklist.
+- The 1.1.2 branch currently includes the 1.1.1 baseline and progress UI commits through `d1c27af8a6dd62460fc85f9629d2921a8fbda780`; the 1.1.1 PR remains Draft.
+
+## Additional source references reviewed
+- LiteRT-LM 0.18.0 Kotlin API: https://github.com/google-ai-edge/LiteRT-LM/blob/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+- Qwen3-0.6B LiteRT model card and artifact compatibility notes: https://huggingface.co/litert-community/Qwen3-0.6B
+- Pinned upstream MECT-B2 loader/free implementation: https://github.com/Zyphra/ZONOS3-Mini/blob/a50e14117d99181ba7f28047b451ba03ba1a09a9/servers/ggml/src/spk-encoder.cpp
