@@ -12002,14 +12002,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         )
                     ) {
                         unverified += "备份恢复状态尚未稳定，未读取声音档案。"
-                    } else if (!voiceVault.hasExistingKey()) {
-                        failures += "Android Keystore 中的声音档案密钥不可用；未创建替代密钥。"
                     } else {
-                        listOf("zh", "it").forEach { language ->
+                        val languages = listOf("zh", "it")
+                        val existingProfiles = languages.filter { language ->
+                            preparedVoiceFile(language).exists() || voiceEmbeddingFile(language).exists()
+                        }
+                        if (existingProfiles.isEmpty()) {
+                            missing += languages.map(::voiceLanguageLabel)
+                        } else if (!voiceVault.hasExistingKey()) {
+                            failures += "Android Keystore 中的声音档案密钥不可用；未创建替代密钥。"
+                        } else languages.forEach { language ->
                             val prepared = preparedVoiceFile(language)
                             val embeddingFile = voiceEmbeddingFile(language)
                             if (!prepared.exists() && !embeddingFile.exists()) {
                                 missing += voiceLanguageLabel(language)
+                                return@forEach
+                            }
+                            if (!prepared.isFile || !embeddingFile.isFile) {
+                                failures += "${voiceLanguageLabel(language)}档案的参考音频或说话人特征文件缺失。"
                                 return@forEach
                             }
                             val preparedGeneration =
