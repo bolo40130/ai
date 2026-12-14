@@ -11,6 +11,9 @@ internal object VoiceProfileGenerationPolicy {
         return id.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
     }
 
+    fun shouldResumeProfileDeletion(invalidationPending: Boolean, deletionPending: Boolean): Boolean =
+        invalidationPending && deletionPending
+
     fun mayUseProfile(
         restoreRecoveryInProgress: Boolean,
         backupRecoveryFailed: Boolean,
