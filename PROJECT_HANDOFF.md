@@ -6,7 +6,7 @@
 **Application/source checkpoint:** `d166275489fda0691563a9f39517f93a8354df7e`
 **Documentation/audit checkpoint before this handoff refresh:** `045e3e2979ca576f2227291f2952d7073178037a`
 **Active release:** 1.1.2
-**Current phase:** Stage 2 visual-first workstream (WP-A/WP-B) — first Tool Center/theme source batch committed; screen-family visual acceptance remains open. Stage 1 core runtime/test-orchestration exit gate also remains open and is being tracked separately.
+**Current phase:** Stage 1 and Stage 2 dual-track development (WP-A–WP-D/WP-A–WP-B) — UI and functional completeness proceed in parallel by independent module; module-level integration and focused acceptance follow each implementation. Both overall exit gates remain open.
 
 > Treat this as a navigation snapshot, not live proof. On resume, verify the live branch tip, PR head/base, workflow runs and combined checks before editing. The source checkpoint above is the latest app-source fix recorded in this handoff.
 
@@ -42,7 +42,7 @@
 - ROG Phone 7 performance A/B evidence has not been produced; no speedup claim is allowed.
 
 ## Latest UI implementation batch — 2026-12-14
-- Prioritized WP-A/WP-B visual work before the first integration, per user decision. Non-conflicting Stage 1 audit work may continue in parallel; do not perform the first integration until both workstreams meet their gates.
+- Initial UI batch is now one active track, not a visual-only phase. Per the user's confirmed decision on 2026-12-14, UI refinement and functional implementation/audit proceed in parallel where file ownership and runtime dependencies are independent. For each module use: functional implementation/fix → UI refinement → module integration → focused tests/acceptance. UI may be iterated after real behavior is wired; do not wait for all UI before function work or all functions before UI work. Global integration remains gated by Stage 1 and Stage 2 exit criteria.
 - Added `ToolCategoryIconView.kt`: six consistent custom outline icons for AI/models, Voice Center, OCR, storage, settings and Test Center.
 - Refined Tool Center landing hierarchy: editorial heading, compact responsive two-column category cards, consistent square-like card proportions, accessible labels and selectable ripple feedback; category pages now use concise divider-separated feature rows while preserving existing click destinations. The learning home now uses a calmer editorial heading and divider-separated action rows instead of a wall of equal-weight cards; all existing learning actions retain their original callbacks.
 - Added semantic light/dark color tokens, native dark app/dialog themes, persisted `light` / `dark` / `system` theme resolution and a settings selector. Theme recreation is blocked while detected AI, ASR, TTS, voice import/preparation, backup, model-install or Test Center work is active.
@@ -62,12 +62,12 @@
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
 
-## Next bounded tasks — visual-first, no early integration
-1. Continue WP-A/WP-B screen-family implementation beyond Tool Center: chat, learning home/curriculum, vocabulary/review, OCR, Voice Center, provider settings, Test Center and general settings.
-2. Complete Light/Dark/Follow system adaptation for each screen family, including dialogs, status/navigation bars, keyboard/insets, accessibility and task-continuity safeguards.
-3. In parallel where file ownership permits, continue Stage 1 case-to-runner audit and close real runner/manual acceptance gaps; do not label them passed by inference.
-4. Review the current UI batch for Kotlin/resource consistency, then run focused build/UI checks when a controlled validation environment is available. Do not claim compilation or screenshots until actually produced.
-5. Perform the first coherent integration only after the visual workstream and Stage 1 runtime/test workstream both satisfy their exit gates; preserve PR #138 dependency and do not merge the stale PR #140.
+## Next bounded tasks — dual-track, module-by-module
+1. Functional track: continue Stage 1 case-to-runner audit, with priority on safe `STORAGE-BACKUP-RECOVERY` behavior, TTS bilingual profile coverage and real runner/manual acceptance gaps. Never label unexecuted cases passed.
+2. UI track: continue WP-A/WP-B screen-family work beyond Tool Center/Learning home, choosing the next bounded family (chat/AI teaching, vocabulary/review, OCR, Voice Center, provider settings or Test Center) after inspecting its actual callbacks and states. Preserve existing behavior; no static-page substitutions.
+3. For each module, close the loop: implement/fix real behavior → refine its UI → connect the module → run focused checks and record evidence/gaps. Avoid simultaneous edits to shared files.
+4. Continue theme coverage, accessibility, dialogs, system bars, keyboard/insets, loading/error/empty/success states and task-continuity safeguards as each screen family is touched; reserve cross-app polish for final visual pass.
+5. Keep PR #139 Draft and preserve PR #138 dependency. Do not perform global integration until Stage 1 runtime/test and Stage 2 visual/navigation gates both pass; do not merge stale PR #140.
 
 ## Required new-chat resume instruction
 Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test architecture, UI direction, `PROJECT_CONTINUITY_PROTOCOL.md`, this handoff and the final checklist. Verify live branch, HEAD, PR base/head and CI. Reconcile this file before editing. Continue only the next bounded task inside WP-A–WP-G; do not expand scope.
