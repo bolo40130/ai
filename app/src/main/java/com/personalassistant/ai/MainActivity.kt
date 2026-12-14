@@ -13298,7 +13298,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val profileLanguagesToTest = if (playAudio) {
             playbackProfileLanguages.orEmpty()
         } else {
-            usableProfileLanguages.firstOrNull()?.let(::listOf).orEmpty()
+            usableProfileLanguages.firstOrNull()?.let { listOf(it) } ?: emptyList()
         }
         if (profileLanguagesToTest.isEmpty()) {
             val reason = if (configuredProfileLanguages.isEmpty()) {
