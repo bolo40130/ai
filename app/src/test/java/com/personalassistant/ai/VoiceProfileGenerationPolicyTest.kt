@@ -75,6 +75,43 @@ class VoiceProfileGenerationPolicyTest {
             VoiceProfileGenerationPolicy.isUsable(true, true, false, null, null)
         )
     }
+
+    @Test
+    fun playbackChecksEveryConfiguredLanguageInDeterministicOrder() {
+        assertEquals(
+            listOf("it", "zh"),
+            VoiceProfileGenerationPolicy.playbackLanguages(
+                configuredLanguages = listOf("zh", "it"),
+                usableLanguages = setOf("zh", "it")
+            )
+        )
+        assertEquals(
+            listOf("it"),
+            VoiceProfileGenerationPolicy.playbackLanguages(
+                configuredLanguages = listOf("it"),
+                usableLanguages = setOf("it")
+            )
+        )
+    }
+
+    @Test
+    fun playbackDoesNotHideAnIncompleteConfiguredLanguageProfile() {
+        assertEquals(
+            null,
+            VoiceProfileGenerationPolicy.playbackLanguages(
+                configuredLanguages = listOf("it", "zh"),
+                usableLanguages = setOf("it")
+            )
+        )
+        assertEquals(
+            emptyList<String>(),
+            VoiceProfileGenerationPolicy.playbackLanguages(
+                configuredLanguages = emptyList(),
+                usableLanguages = emptySet()
+            )
+        )
+    }
+
     @Test
     fun importedSourceNamesAreRestrictedToKnownGenerationFormats() {
         assertEquals(true, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", "imported_reference_zh.venc"))
