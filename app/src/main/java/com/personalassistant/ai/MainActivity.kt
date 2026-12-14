@@ -11589,12 +11589,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .put("category", category.take(48))
                 .put("result", result.take(48))
                 .put("detail", detail.take(1200))
-            val updated = org.json.JSONArray().put(entry)
+            val updated = org.json.JSONArray()
             val start = (history.length() - 19).coerceAtLeast(0)
             for (index in start until history.length()) {
                 val previous = history.optJSONObject(index) ?: continue
                 updated.put(previous)
             }
+            updated.put(entry)
             if (!modelPerformancePrefs.edit().putString("shared_test_history_v1", updated.toString()).commit()) {
                 android.util.Log.w("ModelTestHistory", "Unable to persist shared test history entry")
             }
