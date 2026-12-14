@@ -12753,6 +12753,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bottomMargin = dp(8)
             })
         }
+        if (module == TestCenterModule.ASR) {
+            content.addView(TextView(this).apply {
+                text = "真实麦克风检查会在本机录音并由 Whisper 识别。请在安静环境中朗读指定短句；录音和识别文本不会保存或上传。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, 14, 0, 6)
+            })
+            content.addView(android.widget.Button(this).apply {
+                text = "运行意大利语真实录音识别"
+                isAllCaps = false
+                contentDescription = "使用本机麦克风和 Whisper 检查意大利语识别"
+                setOnClickListener { runTestCenterAsrLanguageCheck("it") }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply { topMargin = dp(4) })
+            content.addView(android.widget.Button(this).apply {
+                text = "运行中文真实录音识别"
+                isAllCaps = false
+                contentDescription = "使用本机麦克风和 Whisper 检查中文识别"
+                setOnClickListener { runTestCenterAsrLanguageCheck("zh") }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply { topMargin = dp(4) })
+        }
         content.addView(TextView(this).apply {
             text = "只有已接入真实执行器并附带证据的用例才能显示通过。尚未接入的独立测试保持“未测试”，不会用页面打开或其他模块的结果代替。"
             textSize = 12f
@@ -13732,9 +13758,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("取消", null)
             .create()
         var runtimeReady = false
+        var recordingAttempted = false
+        val recordingEvidenceSaved = java.util.concurrent.atomic.AtomicBoolean(false)
         var startButton: Button? = null
         var stopButton: Button? = null
         var cancelButton: Button? = null
+
+        fun persistRecordingEvidence(
+            outcome: TestCenterOutcome,
+            reason: String,
+            error: String? = null,
+            sampleCount: Int? = null
+        ) {
+            if (!recordingAttempted || !recordingEvidenceSaved.compareAndSet(false, true)) return
+            val recordingDefinition = TestCenterPlan.fullSystemCases.first {
+                it.id == "ASR-DEVICE-RECORDING"
+            }
+            val evidence = if (outcome == TestCenterOutcome.PASSED ||
+                outcome == TestCenterOutcome.FAILED
+            ) TestCenterEvidence.PHYSICAL_DEVICE else TestCenterEvidence.NONE
+            val result = TestCaseResult(
+                caseId = recordingDefinition.id,
+                revision = recordingDefinition.revision,
+                module = recordingDefinition.module,
+                outcome = TestCenterPlan.resolveOutcome(recordingDefinition, outcome, evidence),
+                startedAtEpochMs = startedAt,
+                durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                reason = reason,
+                error = error,
+                evidence = evidence,
+                appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
+                deviceModel = android.os.Build.MODEL,
+                androidVersion = android.os.Build.VERSION.RELEASE,
+                modelArtifact = "Android AudioRecord · 16 kHz mono",
+                backend = "android-media-audiorecord"
+            )
+            val updated = TestCenterResultLedger.append(
+                modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]"),
+                listOf(result)
+            )
+            val saved = runCatching {
+                modelPerformancePrefs.edit().putString(TestCenterResultLedger.PREFERENCES_KEY, updated).commit()
+            }.getOrDefault(false)
+            if (saved) appendSharedTestHistory(
+                "真实麦克风录音检查",
+                when (outcome) {
+                    TestCenterOutcome.PASSED -> "通过"
+                    TestCenterOutcome.FAILED -> "失败"
+                    TestCenterOutcome.CANCELLED -> "已取消"
+                    else -> "未测试"
+                },
+                reason + (sampleCount?.let { " 捕获样本数：$it。" } ?: "")
+            )
+        }
 
         fun finish(outcome: TestCenterOutcome, reason: String, error: String? = null, transcript: String? = null) {
             if (!finalized.compareAndSet(false, true)) return
@@ -13743,7 +13819,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (testCenterAsrLanguageCancellation === cancelled) testCenterAsrLanguageCancellation = null
             if (offlineAsrLease === lease) releaseOfflineAsrLease() else lease.close()
             val evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
-                TestCenterEvidence.AUTOMATED
+                TestCenterEvidence.PHYSICAL_DEVICE
             } else TestCenterEvidence.NONE
             val result = TestCaseResult(
                 caseId = definition.id,
@@ -13814,8 +13890,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dialog.setMessage("正在使用麦克风录音。请朗读：\n\n" + AsrLanguageProbePolicy.prompt(normalized) +
                     "\n\n读完后点击“停止并识别”。")
                 try {
+                    recordingAttempted = true
                     asrRecorder.start(
                         onComplete = { samples ->
+                            persistRecordingEvidence(
+                                TestCenterOutcome.PASSED,
+                                "真实设备麦克风成功交付了可供本地识别的 PCM 音频；未保存音频内容。",
+                                sampleCount = samples.size
+                            )
                             if (cancelled.get() || !AsrInferenceGate.shouldEnqueue(activityDestroyed, asrActivityForeground, asrCancelled)) {
                                 samples.fill(0.0f)
                                 finish(TestCenterOutcome.CANCELLED, "录音已取消或应用离开前台；音频已丢弃。")
@@ -13859,10 +13941,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         },
                         onError = { message ->
-                            finish(
-                                if (cancelled.get() || asrCancelled) TestCenterOutcome.CANCELLED else TestCenterOutcome.FAILED,
+                            val recordingOutcome = if (cancelled.get() || asrCancelled) {
+                                TestCenterOutcome.CANCELLED
+                            } else TestCenterOutcome.FAILED
+                            persistRecordingEvidence(
+                                recordingOutcome,
+                                if (recordingOutcome == TestCenterOutcome.CANCELLED) {
+                                    "麦克风录音检查已取消。"
+                                } else {
+                                    "真实设备麦克风录音未能完成。"
+                                },
                                 message
                             )
+                            finish(recordingOutcome, message)
                         },
                         onAutoStop = {
                             mainHandler.post {
@@ -13876,6 +13967,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     )
                 } catch (problem: Throwable) {
+                    persistRecordingEvidence(
+                        TestCenterOutcome.FAILED,
+                        "真实设备麦克风录音启动失败。",
+                        problem.message
+                    )
                     finish(TestCenterOutcome.FAILED, "无法启动 ASR 麦克风录音。", problem.message)
                 }
             }
