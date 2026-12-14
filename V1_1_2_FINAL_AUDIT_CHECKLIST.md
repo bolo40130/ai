@@ -375,3 +375,12 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Run Android compilation and the repository JUnit suite against the latest source.
 - [ ] Validate dialog lifecycle, cancellation and evidence display on an emulator and ROG Phone 7.
 - The suite is deliberately partial: one automatic runner is wired. Do not mark the unified full-system acceptance gate complete.
+
+
+## Stage 1 focused correctness fix — bilingual speaker-profile read-back
+- [x] Add an explicit policy that requires every existing language profile candidate to pass read-back before the combined case can pass.
+- [x] Add unit test source for zero candidates, one valid profile, both valid profiles, partial success and total failure.
+- [x] Wire the policy into the real unified test-center read-back runner; partial bilingual failure is reported as Failed.
+- [ ] Execute the repository JUnit test for `TestCenterPlanTest` on the exact candidate SHA.
+- [ ] Compile the latest Android source and complete the controlled Stage 3 build at the planned integration checkpoint.
+- [ ] Verify both language profiles and failure behavior on ROG Phone 7.
