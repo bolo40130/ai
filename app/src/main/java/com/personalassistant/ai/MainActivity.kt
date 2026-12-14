@@ -63,6 +63,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
+    private var refreshChatComposerAction: (() -> Unit)? = null
     private lateinit var modeButton: Button
     private lateinit var learningModeButton: Button
     private lateinit var learningFocusButton: Button
@@ -2138,12 +2139,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         lateinit var sendButton: android.widget.ImageButton
         val updateComposerAction = {
             val hasText = input.text?.toString()?.isNotBlank() == true
+            val hasImage = pendingTutorImage != null
+            val hasPayload = hasText || hasImage
             sendButton.setImageResource(
-                if (hasText) R.drawable.ic_send_arrow_minimal else R.drawable.ic_voice_chat_minimal
+                if (hasPayload) R.drawable.ic_send_arrow_minimal else R.drawable.ic_voice_chat_minimal
             )
-            sendButton.contentDescription = if (hasText) "发送当前文字给 AI" else "启动语音聊天"
+            sendButton.contentDescription = when {
+                hasText && hasImage -> "发送文字和图片给 AI"
+                hasImage -> "发送已选图片给 AI"
+                hasText -> "发送当前文字给 AI"
+                else -> "启动语音聊天"
+            }
             sendButton.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
         }
+        refreshChatComposerAction = updateComposerAction
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -2227,8 +2236,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             elevation = 0f
             imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
             setOnClickListener {
-                if (input.text?.toString()?.isNotBlank() == true) sendMessage()
-                else startVoiceConversationTurn()
+                if (input.text?.toString()?.isNotBlank() == true || pendingTutorImage != null) {
+                    sendMessage()
+                } else {
+                    startVoiceConversationTurn()
+                }
             }
         }
         updateComposerAction()
@@ -3908,6 +3920,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tutorImagePreview.visibility = View.GONE
         }
         if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.GONE
+        refreshChatComposerAction?.invoke()
     }
 
     private fun showTutorImagePreview(image: PreparedTutorImage) {
@@ -3926,6 +3939,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorImagePreview.setImageBitmap(preview)
         tutorImagePreview.visibility = View.VISIBLE
         if (::tutorImageEditRow.isInitialized) tutorImageEditRow.visibility = View.VISIBLE
+        refreshChatComposerAction?.invoke()
     }
 
     private fun rotateTutorImage() {
