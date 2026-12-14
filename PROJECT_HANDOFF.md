@@ -6,7 +6,7 @@
 **Application/source checkpoint:** `fbf9e3f6151346d46b356bc82881b43458ab8178`
 **Documentation/audit checkpoint before this handoff refresh:** `045e3e2979ca576f2227291f2952d7073178037a`
 **Active release:** 1.1.2
-**Current phase:** Stage 1 — core runtime, test orchestration and reliability; exit gate open.
+**Current phase:** Stage 2 visual-first workstream (WP-A/WP-B) — first Tool Center/theme source batch committed; screen-family visual acceptance remains open. Stage 1 core runtime/test-orchestration exit gate also remains open and is being tracked separately.
 
 > Treat this as a navigation snapshot, not live proof. On resume, verify the live branch tip, PR head/base, workflow runs and combined checks before editing. The source checkpoint above is the latest app-source fix recorded in this handoff.
 
@@ -41,6 +41,14 @@
 - Persisted Light/Dark/Follow system and product-wide screen-family redesign remain open.
 - ROG Phone 7 performance A/B evidence has not been produced; no speedup claim is allowed.
 
+## Latest UI implementation batch — 2026-12-14
+- Prioritized WP-A/WP-B visual work before the first integration, per user decision. Non-conflicting Stage 1 audit work may continue in parallel; do not perform the first integration until both workstreams meet their gates.
+- Added `ToolCategoryIconView.kt`: six consistent custom outline icons for AI/models, Voice Center, OCR, storage, settings and Test Center.
+- Refined Tool Center landing hierarchy: editorial heading, compact responsive two-column category cards, consistent square-like card proportions, accessible labels and selectable ripple feedback; category pages now use concise divider-separated feature rows while preserving existing click destinations.
+- Added semantic light/dark color tokens, native dark app/dialog themes, persisted `light` / `dark` / `system` theme resolution and a settings selector. Theme recreation is blocked while detected AI, ASR, TTS, voice import/preparation, backup, model-install or Test Center work is active.
+- UI commits: `b2063e2c1bd050cbfcf42e63c09fbf8654742332`, `6883bbec77162ab011965bb2bd084ec32a038a6a`, `ec9f16dc864d9fd8a6d725a8cebd5975127b7b6`, `ac940cdf1caa6e36480d51105eb379ce8f626556`, `9c989dbba218059a1058a84a8d562f312c383b46`, `5c240c1033af3df35edfa042508123672f74b9b1`, `a212d5f79d165d030c62034f6983e905b85fe20d`, `bea14ef2407bae04f6f6fc236d59809081e1ce13`, `54f286065d648a8a40b177f90f2a9021e440654d`.
+- Source only: no Android compile, screenshot review, automated UI test, emulator run or device acceptance has been performed for this batch. The visual system is not yet complete across the other screen families.
+
 ## Latest bounded source fix
 - Fixed bilingual speaker-profile read-back aggregation: the case now passes only if every existing Chinese/Italian profile candidate validates; no profiles means Not tested; any partial failure means Failed.
 - Added pure policy and unit-test source, and wired the real MainActivity runner to it.
@@ -54,12 +62,12 @@
 - Final ARM64 APK artifact and SHA-256: not available/verified.
 - Emulator and ROG Phone 7 acceptance: not completed.
 
-## Next bounded tasks — stay within Stage 1
-1. Verify live branch/HEAD, PR #139 base/head, PR #138 dependency and CI/check state.
-2. Audit each `TestCenterPlan` case against its actual runner and outcome; fix only genuine mismatches. Pay special attention to backup/recovery, TTS/profile case semantics and representative OCR evidence.
-3. Run focused JUnit tests for `TestCenterPlanTest`, then current-source Android/JUnit validation at the planned controlled checkpoint; do not claim tests passed before execution.
-4. Complete remaining eligible real runners or document why a case requires explicit user/device interaction; preserve Not tested/Needs physical-device check outcomes.
-5. Close Stage 1 only when every testable WP-C–WP-F requirement has a real execution path and focused automated evidence. Then proceed to Stage 2 visual/theme integration.
+## Next bounded tasks — visual-first, no early integration
+1. Continue WP-A/WP-B screen-family implementation beyond Tool Center: chat, learning home/curriculum, vocabulary/review, OCR, Voice Center, provider settings, Test Center and general settings.
+2. Complete Light/Dark/Follow system adaptation for each screen family, including dialogs, status/navigation bars, keyboard/insets, accessibility and task-continuity safeguards.
+3. In parallel where file ownership permits, continue Stage 1 case-to-runner audit and close real runner/manual acceptance gaps; do not label them passed by inference.
+4. Review the current UI batch for Kotlin/resource consistency, then run focused build/UI checks when a controlled validation environment is available. Do not claim compilation or screenshots until actually produced.
+5. Perform the first coherent integration only after the visual workstream and Stage 1 runtime/test workstream both satisfy their exit gates; preserve PR #138 dependency and do not merge the stale PR #140.
 
 ## Required new-chat resume instruction
 Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test architecture, UI direction, `PROJECT_CONTINUITY_PROTOCOL.md`, this handoff and the final checklist. Verify live branch, HEAD, PR base/head and CI. Reconcile this file before editing. Continue only the next bounded task inside WP-A–WP-G; do not expand scope.
