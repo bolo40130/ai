@@ -174,6 +174,7 @@ class PortableAppBackup(
                 is Long -> item.put("type", "long").put("value", value)
                 is Int -> item.put("type", "int").put("value", value)
                 is Float -> item.put("type", "float").put("value", value.toDouble())
+                is Boolean -> item.put("type", "boolean").put("value", value)
                 else -> throw IllegalArgumentException("声音档案偏好数据类型不受支持。")
             }
             encoded.put(key, item)
@@ -194,6 +195,7 @@ class PortableAppBackup(
                 "long" -> item.getLong("value")
                 "int" -> item.getInt("value")
                 "float" -> item.getDouble("value").toFloat()
+                "boolean" -> item.getBoolean("value")
                 else -> throw IllegalArgumentException("恢复日志中的偏好数据类型无效。")
             }
             putPreference(editor, key, value)
@@ -209,7 +211,11 @@ class PortableAppBackup(
             "imported_duration_ms_" + language,
             "prepared_duration_ms_" + language,
             "prepared_start_seconds_" + language,
-            "prepared_voiced_ratio_" + language
+            "prepared_voiced_ratio_" + language,
+            "prepared_slot_" + language,
+            "prepared_generation_" + language,
+            "embedding_generation_" + language,
+            "profile_invalidated_" + language
         )
     }
 
@@ -247,6 +253,7 @@ class PortableAppBackup(
             is Long -> editor.putLong(key, value)
             is Int -> editor.putInt(key, value)
             is Float -> editor.putFloat(key, value)
+            is Boolean -> editor.putBoolean(key, value)
         }
     }
 
