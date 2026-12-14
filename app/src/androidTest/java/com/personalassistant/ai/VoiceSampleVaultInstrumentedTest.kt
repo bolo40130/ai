@@ -8,6 +8,7 @@ import java.security.KeyStore
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -22,11 +23,11 @@ class VoiceSampleVaultInstrumentedTest {
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
-        vault = VoiceSampleVault(context)
         directory = File(context.cacheDir, "voice-vault-test").apply {
             deleteRecursively()
             mkdirs()
         }
+        vault = VoiceSampleVault(context, KEY_ALIAS, directory)
     }
 
     @After
@@ -111,6 +112,37 @@ class VoiceSampleVaultInstrumentedTest {
         vault.decryptFile(target, restored, "zh", "source")
         assertArrayEquals(replacement, restored.readBytes())
         assertFalse(File(directory, "profile.venc.tmp").exists())
+    }
+
+    @Test
+    fun missingKeyDoesNotCreateReplacementOrAlterExistingEncryptedAssets() {
+        val source = File(directory, "source.wav").apply { writeText("new voice sample") }
+        val existing = File(directory, "existing.venc")
+        vault.encryptFile(source, existing, "it", "source")
+        val encryptedBefore = existing.readBytes()
+        val envelope = vault.encryptBytes("private marker".toByteArray(), "it", "embedding")
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry(KEY_ALIAS)
+
+        val restored = File(directory, "restored.wav")
+        assertThrows(IllegalStateException::class.java) {
+            vault.decryptFile(existing, restored, "it", "source")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            vault.decryptBytes(envelope, "it", "embedding")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            vault.encryptFile(source, File(directory, "replacement.venc"), "it", "source")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            vault.encryptBytes("new marker".toByteArray(), "it", "embedding")
+        }
+
+        assertArrayEquals(encryptedBefore, existing.readBytes())
+        assertFalse(restored.exists())
+        assertFalse(File(directory, "replacement.venc").exists())
+        assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(KEY_ALIAS))
     }
 
     @Test
