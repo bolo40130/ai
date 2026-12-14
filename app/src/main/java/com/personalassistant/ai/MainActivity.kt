@@ -1911,7 +1911,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
         onReady: () -> Unit,
-        onFailure: (String) -> Unit
+        onFailure: (String) -> Unit,
+        onProgress: (String) -> Unit = {}
     ) {
         val initialSnapshot = captureModelDeviceSnapshot()
         val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
@@ -1942,6 +1943,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (activityDestroyed) {
                 onFailure("应用正在关闭")
                 return
+            }
+            if (target == RuntimeResidencyPolicy.Target.SPEAKER_ENCODER) {
+                if (index < evictions.size) {
+                    val stage = when (evictions[index]) {
+                        RuntimeResidencyPolicy.Runtime.CHAT -> "聊天模型"
+                        RuntimeResidencyPolicy.Runtime.TTS -> "ZONOS3 语音模型"
+                        RuntimeResidencyPolicy.Runtime.ASR -> "Whisper 离线识别模型"
+                    }
+                    onProgress("正在释放$stage（${index + 1}/${evictions.size}）…")
+                } else {
+                    onProgress("其他模型已释放，正在准备说话人编码器…")
+                }
             }
             if (index >= evictions.size) {
                 if (!memoryPressurePolicyApplied &&
@@ -9362,7 +9375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun extractVoiceEmbedding(language: String) {
         val wav = preparedVoiceFile(language)
         if (!wav.isFile || wav.length() <= 44L) {
-            voiceStatus.text = "请先导入并准备${voiceLanguageLabel(language)}参考音频。"
+            voiceStatus.text = "请先导入并准备\${voiceLanguageLabel(language)}参考音频。"
             return
         }
         if (!speakerEncoderFile.isFile) {
@@ -9378,22 +9391,96 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后提取特征。"
             return
         }
+
         voicePrepareInProgress = true
-        voiceStatus.text = "正在释放其他模型并提取${voiceLanguageLabel(language)}说话人特征…"
+        val startedAt = SystemClock.elapsedRealtime()
+        val progressPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24.dp(), 8.dp(), 24.dp(), 16.dp())
+        }
+        val progressStage = TextView(this).apply {
+            text = "正在检查设备模型状态…"
+            textSize = 14f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+        }
+        val progressElapsed = TextView(this).apply {
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+        }
+        progressPanel.addView(progressStage)
+        progressPanel.addView(progressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 8.dp()
+        ).apply { topMargin = 16.dp(); bottomMargin = 12.dp() })
+        progressPanel.addView(progressElapsed)
+
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle("提取\${voiceLanguageLabel(language)}说话人特征")
+            .setView(progressPanel)
+            .setPositiveButton("隐藏进度", null)
+            .create()
+        progressDialog.setCancelable(false)
+        progressDialog.setCanceledOnTouchOutside(false)
+        val elapsedTicker = object : Runnable {
+            override fun run() {
+                if (!progressDialog.isShowing || activityDestroyed) return
+                val elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
+                progressElapsed.text = "已用时 \${elapsedSeconds / 60}:\${"%02d".format(elapsedSeconds % 60)}"
+                mainHandler.postDelayed(this, 1_000L)
+            }
+        }
+        progressDialog.setOnDismissListener { mainHandler.removeCallbacks(elapsedTicker) }
+        progressDialog.show()
+        progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            progressDialog.dismiss()
+        }
+        mainHandler.post(elapsedTicker)
+
+        fun updateProgress(message: String, percent: Int? = null) {
+            mainHandler.post {
+                if (activityDestroyed) return@post
+                voiceStatus.text = message
+                if (progressDialog.isShowing) {
+                    progressStage.text = message
+                    if (percent == null) {
+                        progressBar.isIndeterminate = true
+                    } else {
+                        progressBar.isIndeterminate = false
+                        progressBar.progress = percent.coerceIn(0, 100)
+                    }
+                }
+            }
+        }
+        fun finishProgress() {
+            mainHandler.post {
+                mainHandler.removeCallbacks(elapsedTicker)
+                if (progressDialog.isShowing) progressDialog.dismiss()
+            }
+        }
+
+        updateProgress("正在检查设备模型状态…")
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.SPEAKER_ENCODER,
+            onProgress = { stage -> updateProgress(stage) },
             onReady = {
                 if (activityDestroyed) {
                     voicePrepareInProgress = false
                     embeddingLease.close()
+                    finishProgress()
                 } else {
+                    updateProgress("其他模型已释放，正在启动本地说话人编码器…", 30)
                     try {
                         verifyExecutor.execute {
-                            val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
+                            val wavPlain = File(voiceDirectory, "voice_encoder_input_\${language}.tmp.wav")
                             var extractedEmbedding: FloatArray? = null
                             var plainEmbeddingBytes: ByteArray? = null
                             try {
+                                updateProgress("正在解密并准备参考音频…", 38)
                                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
+                                updateProgress("正在校验 MECT-B2 模型文件…", 48)
                                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
                                     (speakerEncoderIntegrityCache.isVerified() || run {
                                         val actualSha = sha256(speakerEncoderFile)
@@ -9407,25 +9494,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     throw IllegalStateException("说话人模型校验失败，文件已删除，请重新下载。")
                                 }
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
-                                    throw IllegalStateException("原生语音库加载失败：${NativeVoiceEngine.errorMessage()}")
+                                    throw IllegalStateException("原生语音库加载失败：\${NativeVoiceEngine.errorMessage()}")
                                 }
+                                updateProgress("正在加载 MECT-B2 说话人编码器…", 60)
                                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
                                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                                 }
                                 val embedding = try {
+                                    updateProgress(
+                                        "正在提取说话人特征…\n原生编码器正在分析音频；此阶段暂不提供内部百分比，请勿重复点击。",
+                                        null
+                                    )
                                     NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
                                         ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
                                 } finally {
                                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                                 }
                                 extractedEmbedding = embedding
+                                updateProgress("特征已生成，正在检查 192 维数据…", 84)
                                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                                 }
                                 val output = voiceEmbeddingFile(language)
-                                val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
+                                val plainEmbedding = File(output.parentFile, "voice_embedding_\${language}.tmp")
                                 try {
+                                    updateProgress("正在加密并保存本机声音档案…", 94)
                                     val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
                                     embedding.forEach { bytes.putFloat(it) }
                                     plainEmbeddingBytes = bytes.array()
@@ -9434,36 +9528,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } finally {
                                     plainEmbedding.delete()
                                 }
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                    voiceStatus.text = "\${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                    if (progressDialog.isShowing) {
+                                        progressStage.text = "提取完成，声音档案已安全保存。"
+                                        progressBar.isIndeterminate = false
+                                        progressBar.progress = 100
+                                    }
                                 }
                             } catch (_: OutOfMemoryError) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "设备内存不足，${voiceLanguageLabel(language)}说话人特征提取已停止。请关闭其他应用后重试。"
+                                    voiceStatus.text = "设备内存不足，\${voiceLanguageLabel(language)}说话人特征提取已停止。请关闭其他应用后重试。"
                                 }
                             } catch (error: Exception) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "提取失败（其他推理模型已释放）：${error.message ?: "原生声音引擎错误"}"
+                                    voiceStatus.text = "提取失败（其他推理模型已释放）：\${error.message ?: "原生声音引擎错误"}"
+                                    if (progressDialog.isShowing) progressStage.text = voiceStatus.text
                                 }
                             } catch (error: UnsatisfiedLinkError) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
-                                    voiceStatus.text = "原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}"
+                                    voiceStatus.text = "原生引擎加载失败（其他推理模型已释放）：\${error.message ?: "JNI 不可用"}"
+                                    if (progressDialog.isShowing) progressStage.text = voiceStatus.text
                                 }
                             } finally {
                                 extractedEmbedding?.fill(0.0f)
                                 plainEmbeddingBytes?.fill(0)
                                 wavPlain.delete()
                                 embeddingLease.close()
+                                finishProgress()
                             }
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
                         embeddingLease.close()
                         voicePrepareInProgress = false
-                        voiceStatus.text = "无法启动特征提取任务：" + (error.message ?: "任务队列已关闭")
+                        voiceStatus.text = "无法启动特征提取任务：\${error.message ?: "任务队列已关闭"}"
+                        finishProgress()
                     }
                 }
             },
@@ -9471,6 +9574,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 embeddingLease.close()
                 voicePrepareInProgress = false
                 if (!activityDestroyed) voiceStatus.text = "提取说话人特征前无法释放其他模型：" + reason
+                finishProgress()
             }
         )
     }
