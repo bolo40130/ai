@@ -684,3 +684,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 
 - The bilingual microphone probe now classifies Android emulator fingerprints as `EMULATOR`, not `PHYSICAL_DEVICE`. Only a non-emulator device can satisfy the frozen device-only evidence policy.
 - Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`. This remains static-source evidence only; emulator/device runtime checks and JVM tests are still open.
+
+
+## Performance Center live recommendation — 2026-12-15
+
+- WP-A/WP-D usability refinement: the device diagnostics/Test Center screen now presents a plain-language "当前运行建议" card directly below live memory, thermal and chat-model status.
+- The card refreshes with the existing three-second live snapshot and calls `ModelPerformanceAdvisor.recommendation` using the current measured device snapshot plus the most recently persisted chat+ASR and three-runtime probe outcomes.
+- The copy explicitly states that advice does not automatically load or unload models. No residency policy or runtime behavior was changed.
+- Source commit: `72b6b83c94a698fdb0b506da286b171e3cee13ee`.
+- Evidence boundary: source review only. No Android/Kotlin compilation, UI screenshot review, emulator run, CI, APK or ROG Phone 7 acceptance. Visual hierarchy and recommendation correctness must be checked on the target device.
