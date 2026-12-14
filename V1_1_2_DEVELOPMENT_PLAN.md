@@ -459,7 +459,7 @@ As of the current branch checkpoint:
 - Tool Center category/navigation foundation exists; full visual acceptance and every feature-path audit remain open.
 - Automatic speaker import/preparation/extraction and MECT-B2 download continuation have source implementations; real ROG Phone 7 end-to-end acceptance remains open.
 - Silent native PCM profile verification is implemented in source; it does not prove AudioTrack playback or audible quality.
-- Shared local test history has been added for selected test paths; independent module test suites and automatic model-activation smoke checks remain open.
+- Shared local test history, selectable individual-module suites through the shared serial orchestrator, and automatic model-activation smoke checks after successful local-model load now have source implementations; compile/runtime and target-device validation remain open.
 - Initial persisted Light/Dark/Follow system theme source and Tool Center visual refinement now exist; product-wide screen-family adaptation, screenshot review and runtime/build validation remain open.
 - A standard Debug APK and ARM64 native-enabled Debug APK have been built in CI for an intermediate source commit. These are development artifacts, not the final integrated 1.1.2 candidate and not device-accepted.
 - Do not mark any item complete based solely on a source commit. Update this ledger and the final audit checklist as evidence changes.
@@ -496,8 +496,8 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 
 ### Stage 1 — Core runtime, test orchestration and reliability (WP-C, WP-D, WP-E, WP-F)
 - Complete the real Voice Center/ASR/TTS/speaker workflows and their failure, cancellation, retry and resource-release paths.
-- Complete one shared test-center entry and executor; implement full-system orchestration, independent module runners, per-case evidence persistence and truthful outcomes.
-- Add the three lightweight model-activation smoke checks after successful install/update/reload only; never run them repeatedly on ordinary app startup.
+- Shared test-center entry, serial full-system/module orchestration, selectable module suites, per-case evidence persistence and truthful outcome normalization have source implementations; verify all runner adapters and lifecycle behavior during focused integration.
+- Three lightweight model-activation smoke checks now run after a successful local-model load callback (including a manual reload after install/update); ordinary app startup does not trigger them. Verify exact install/update/reload coverage and runtime behavior at integration.
 - Complete provider identity, local-model and performance measurements without claiming ROG Phone 7 performance before physical A/B evidence.
 - Verify privacy, encryption, model integrity, lifecycle and storage protections.
 - Exit gate: every testable WP-C–WP-F requirement has a real execution path and focused automated evidence; non-automatable cases remain explicitly Not tested / Needs physical-device check. A registry or screen alone does not pass this gate.
