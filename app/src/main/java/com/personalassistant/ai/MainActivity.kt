@@ -4793,7 +4793,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@onError
                 }
             }
-            val fallbackEnabled = cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ || cloudAiSettingsStore.shouldFallbackToLocal()
+            // Respect the user's persisted preference for every remote provider; the selected route must not override it.
+            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
