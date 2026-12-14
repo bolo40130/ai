@@ -16,9 +16,12 @@ internal object VoiceTemporaryFileCleanup {
         val generatedPrefix = "imported_reference_${language}_"
         var deleted = 0
         directory.listFiles()?.forEach { file ->
-            val knownSource = file.isFile && file.name.endsWith(".venc") &&
+            val knownEncryptedSource = file.isFile && file.name.endsWith(".venc") &&
                 (file.name == legacyName || file.name.startsWith(generatedPrefix))
-            if (knownSource && file.name != activeFileName &&
+            val supersededLegacyPlaintext = language == "it" &&
+                activeFileName != null && activeFileName != "my_voice_reference.wav" &&
+                file.isFile && file.name == "my_voice_reference.wav"
+            if ((knownEncryptedSource || supersededLegacyPlaintext) && file.name != activeFileName &&
                 runCatching { file.delete() }.getOrDefault(false)) {
                 deleted++
             }
