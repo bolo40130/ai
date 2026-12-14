@@ -9593,6 +9593,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后提取特征。"
             return
         }
+        val preparedGeneration = try {
+            ensurePreparedGenerationForExtraction(language)
+        } catch (error: Exception) {
+            embeddingLease.close()
+            voiceStatus.text = error.message ?: "参考音频版本记录无效，请重新准备音频。"
+            return
+        }
 
         voicePrepareInProgress = true
         val startedAt = SystemClock.elapsedRealtime()
@@ -9712,7 +9719,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             try {
                                 requireSpeakerForeground()
-                                val preparedGeneration = ensurePreparedGenerationForExtraction(language)
                                 updateProgress("正在解密并准备参考音频…", 3)
                                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
                                 requireSpeakerForeground()
