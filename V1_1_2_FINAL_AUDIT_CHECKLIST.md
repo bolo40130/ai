@@ -202,3 +202,15 @@
 - The prior exact-head CI runs for `862f392a80b1488a5a6a1a299d4467f180702c56` failed at Kotlin compilation in both standard and native-enabled APK workflows. The ARM64 preparation job succeeded; native-enabled APK compilation failed at the same Kotlin errors before native packaging.
 - Validation of the repair commit is still pending. No APK artifact, compile pass, or device acceptance is claimed for `d7c56994`.
 - Remaining confirmed scope gaps: one-step speaker-clone flow; global full-system/module test runner and shared history; model activation smoke tests; persisted Light/Dark/Follow system theme; full visual redesign and screenshot review.
+
+
+## Implementation evidence — automatic speaker-clone workflow (2026-12-14)
+
+- Source commit: `fda387e62d1576ea6ff94217be9a2057b0ddb308`.
+- [x] The per-language user action is now a single import-and-create-profile entry; separate manual analysis and extraction buttons were removed.
+- [x] After a successful encrypted import and profile invalidation commit, the app automatically starts local audio analysis/preparation.
+- [x] After preparation commits the new generation and encrypted prepared asset, the app automatically starts MECT-B2 192D extraction.
+- [x] After encrypted embedding save, the app reopens/decrypts the profile and checks dimension, finite values and prepared-generation binding before reporting it as a valid TTS input.
+- [x] Import/preparation work gates are released before the next stage is scheduled; failures do not advance to the next stage.
+- [ ] Actual ZONOS3 native generation and PCM validation are still a separate pending gate; the profile read-back check is not represented as a successful speech-generation test.
+- [ ] Kotlin compilation, focused tests and ROG Phone 7 end-to-end testing have not been run for this source commit. No CI/build/device pass is claimed.
