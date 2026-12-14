@@ -1,0 +1,46 @@
+package com.personalassistant.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class VoiceProfileGenerationPolicyTest {
+    @Test
+    fun acceptsOnlyMatchingPreparedAndEmbeddingGenerations() {
+        assertEquals(
+            true,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, "g1", "g1")
+        )
+    }
+
+    @Test
+    fun rejectsStaleEmbeddingAfterPreparedReferenceChanges() {
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, "g2", "g1")
+        )
+    }
+
+    @Test
+    fun rejectsProfileWhileInvalidationIsPending() {
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, true, "g1", "g1")
+        )
+    }
+
+    @Test
+    fun rejectsMissingAssetsOrMissingGenerationMetadata() {
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(false, true, false, "g1", "g1")
+        )
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, false, false, "g1", "g1")
+        )
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(true, true, false, null, null)
+        )
+    }
+}
