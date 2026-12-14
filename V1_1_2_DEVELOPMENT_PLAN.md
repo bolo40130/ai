@@ -678,3 +678,9 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Each successful capture now also writes a separate `ASR-DEVICE-RECORDING` result using only non-sensitive sample-count/device metadata; it never stores the PCM or transcript. Capture failure/cancellation is recorded independently from language-recognition outcome.
 - Source commits: `d8e4a859a32235d72c60f435f67ee4873b2f3203` (AI cloud suite entry) and `290c9a6d07bf598685c5fe3093f68aeae8ed86b4` (bilingual ASR actions and truthful physical-device evidence).
 - Static verification confirmed the buttons call the existing consent-gated cloud suite and real microphone checks, cloud results use the shared ledger, and device-only ASR results use `PHYSICAL_DEVICE` evidence. No compile, JVM test, Android instrumentation, emulator, APK or ROG Phone 7 run has been performed. All runtime/device outcomes remain open.
+
+
+### ASR evidence classification follow-up — 2026-12-15
+
+- The bilingual microphone probe now classifies Android emulator fingerprints as `EMULATOR`, not `PHYSICAL_DEVICE`. Only a non-emulator device can satisfy the frozen device-only evidence policy.
+- Source commit: `38b5766b438f4f010d98ced3a70c0dc662e194e9`. This remains static-source evidence only; emulator/device runtime checks and JVM tests are still open.
