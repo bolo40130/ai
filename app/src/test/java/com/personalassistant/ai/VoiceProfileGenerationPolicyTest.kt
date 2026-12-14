@@ -89,4 +89,12 @@ class VoiceProfileGenerationPolicyTest {
         assertEquals(false, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", null))
     }
 
+    @Test
+    fun onlyResumesSourceDeletionWhenBothDurableMarkersArePresent() {
+        assertEquals(false, VoiceProfileGenerationPolicy.shouldResumeProfileDeletion(false, false))
+        assertEquals(false, VoiceProfileGenerationPolicy.shouldResumeProfileDeletion(true, false))
+        assertEquals(false, VoiceProfileGenerationPolicy.shouldResumeProfileDeletion(false, true))
+        assertEquals(true, VoiceProfileGenerationPolicy.shouldResumeProfileDeletion(true, true))
+    }
+
 }
