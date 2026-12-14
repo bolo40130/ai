@@ -15057,6 +15057,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         root.addView(metricsRow)
 
+        addGap(root, 10)
+        val recommendationCard = card()
+        recommendationCard.addView(label("当前运行建议", 13f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        val recommendationValue = label(
+            "正在读取设备状态…",
+            14f,
+            AppDesignSystem.Colors.textPrimary.toInt()
+        ).apply {
+            setPadding(0, dp(6), 0, 0)
+        }
+        recommendationCard.addView(recommendationValue)
+        recommendationCard.addView(label(
+            "根据实时内存、热状态和最近一次模型共存检查给出建议；不会自动加载或卸载模型。",
+            11f
+        ).apply { setPadding(0, dp(6), 0, 0) })
+        root.addView(recommendationCard)
+
         addGap(root, 16)
         root.addView(label("模型驻留", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -15211,6 +15230,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrRow.second.setTextColor(if (snapshot.asrResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
             ttsRow.second.setTextColor(if (snapshot.ttsResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
+            recommendationValue.text = ModelPerformanceAdvisor.recommendation(
+                snapshot,
+                modelPerformancePrefs.getBoolean("asr_passed", false),
+                modelPerformancePrefs.getBoolean("tts_passed", false)
+            )
             if (updateReport) {
                 report.text = lastModelPerformanceReport
                     ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
