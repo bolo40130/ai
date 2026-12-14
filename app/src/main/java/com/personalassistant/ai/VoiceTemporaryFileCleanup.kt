@@ -21,6 +21,8 @@ internal object VoiceTemporaryFileCleanup {
                 "voice_embedding_$language.tmp",
                 "imported_reference_$language.venc.tmp",
                 "voice_reference_${language}_prepared.venc.tmp",
+                "voice_reference_${language}_prepared_a.venc.tmp",
+                "voice_reference_${language}_prepared_b.venc.tmp",
                 "voice_embedding_${language}.venc.tmp",
                 "voice_source_$language.tmp.tmp",
                 "voice_prepared_$language.tmp.wav.tmp",
