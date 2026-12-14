@@ -9492,7 +9492,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         }
                     } finally {
-                        if (!preparedCommitted) preparedCandidate.delete()
+                        // Reconcile slot ownership from the committed preference pointer.
+                        // This also handles SharedPreferences.commit() returning false after
+                        // its in-memory map was updated.
+                        cleanupInactivePreparedVoiceSlotsOnce()
                         decodedSource.delete()
                         preparedPlain.delete()
                         prepareLease.close()
