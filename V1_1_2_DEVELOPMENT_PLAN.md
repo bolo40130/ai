@@ -61,3 +61,33 @@ These are source-review findings and test gaps, not claims that the device has r
 
 ## Required closeout for every work package
 Update this plan and the relevant audit checklist with exact files/commits, behavior changes, test evidence, untested conditions, unresolved risks and an explicit goal-direction review. A code commit alone does not close a work package. Re-read `DEVELOPMENT_RULES.md` before each bounded batch and at module boundaries.
+
+
+## Work-package checkpoint — source audit findings and first reliability/performance iteration (2026-12-14)
+
+### Speaker pipeline review and changes now present in the 1.1.2 branch
+- Re-read the active handbook and reviewed the source path across MainActivity import/preparation/extraction, VoiceAudioPreprocessor, VoiceSampleVault, VoiceTemporaryFileCleanup, ModelIntegrityCache, RuntimeResidencyPolicy, JNI bridge and pinned upstream ZONOS3 speaker-encoder implementation.
+- Foreground gap fixed: speaker-target peer-runtime eviction now requires a live foreground Activity. The worker re-checks before decrypt, before/after model verification, before native library/model load and after native model load. If backgrounded before JNI inference starts, the job pauses and releases the exclusive lease. Once the synchronous JNI extraction has started, it is allowed to finish, then the existing encrypted save/cleanup path runs; no unsafe mid-inference interruption is attempted.
+- Native partial-load cleanup fixed: upstream `spk_load()` can allocate backend/tensor state before an exception. The JNI catch paths now reacquire the global lock and call the null-safe upstream `spk_free()`; a false return also resets model state. JNI unload always calls the null-safe free path, even if `g_loaded` was never set. Kotlin wraps the complete native load/extract boundary in `finally`, including false return, OOM and linkage failure.
+- Progress truthfulness fixed: arbitrary 30/38/48/60/84/94 values are removed. The dialog now shows an 8-step workflow milestone bar; model release/load and JNI extraction use indeterminate motion where there is no measurable callback. Native extraction remains explicitly indeterminate. Failure/pause changes the action to Close; success remains visible as 8/8 complete. Stale success callbacks check Activity destruction.
+- PCM decode hardening: decoded PCM accepts only PCM16, PCM_FLOAT and PCM8, rejects unknown bit-depth formats rather than silently reading them as PCM16, rejects partial interleaved frames and non-finite float samples, and caps decoded output at both five minutes and 128 MiB.
+- Added focused JVM tests for PCM16/PCM_FLOAT/PCM8 downmix, alignment, unsupported formats, NaN and decoded-size bounds. Existing allowlisted temporary-file cleanup tests already cover Chinese/Italian plaintext temp files and preservation of permanent encrypted profiles. Existing Android Keystore/AES-GCM vault instrumentation tests cover atomic replacement, AAD separation and tampering.
+- Relevant commits: policy `6c37e5d`; lifecycle/progress `5b12782`, `d83e5a2`, `27ca7d0`; native partial cleanup `848d359`; PCM hardening `c391b8c`; PCM tests `407fad4`. Exact full SHAs are retained in Git history.
+- Not yet run: JVM test suite, Android instrumentation, C++ compile, ARM64 packaging, emulator or physical-device extraction. These code changes must not be labelled passed until the authorized validation checkpoint.
+
+### Local chat performance iteration
+- Exact current baseline verified from source: `litertlm-android:0.18.0`; Qwen3-0.6B dynamic-INT8 artifact pinned at revision `e6687177e00897731e7716267eebd4eba0dde7c2`, 613,722,264 bytes; GPU-first then CPU fallback; `cacheDir` already enabled; CPU fallback uses LiteRT-LM default thread count.
+- The pinned Qwen3 model card says the INT8 artifact has thinking enabled unless `enable_thinking=false`. LiteRT-LM 0.18.0's Kotlin `ConversationConfig` exposes `ThinkingConfig`; the primary chat conversation and local summary conversation now explicitly disable hidden reasoning, leaving the existing 256-token output cap unchanged. This is a deliberate speed-first local fallback behavior change; answer quality and detailed Italian teaching must be checked on the target device.
+- Local chat metrics now include selected backend, model-load duration, prompt character count, end-to-end first chunk, inference first chunk, total inference time, character throughput and PSS. These are character-based diagnostics, not fabricated token/s measurements.
+- No ROG Phone 7 speed gain has been measured yet. The code instrumentation is in place; the before/after device benchmark remains required.
+
+### High-value model candidate discovered — not adopted yet
+- The current LiteRT Community Qwen3-0.6B card lists a newer dynamic INT4 artifact (`Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`, about 328 MiB) and states that its GPU path requires LiteRT-LM 0.19.0 or newer. The existing app is on 0.18.0 and uses the older INT8 artifact, so this is not a drop-in replacement.
+- Published reference measurements report faster GPU decode on Galaxy S26 and Pixel 8a for the newer artifact, but CPU speed is similar and the newer artifact uses more peak memory on those examples. These are not ROG Phone 7 results and cannot be treated as expected user-device performance.
+- Candidate migration requires a pinned artifact revision/SHA, runtime 0.19.0 compatibility review, model download migration/rollback, GPU/CPU initialization checks, RAM/thermal headroom and A/B answer-quality evaluation. Keep current INT8 as fallback until the ROG Phone 7 test demonstrates the candidate is stable and faster.
+- LiteRT-LM's supported CPU `threadCount` is available for controlled experiments. Do not hardcode a thread count before measuring. Do not enable MTP/speculative decoding unless the exact Qwen artifact is proven to include compatible draft support.
+
+### Direction review
+- These changes belong only to the 1.1.2 stacked branch and do not alter the 1.1.1 release candidate.
+- No new cloud service, paid endpoint, audio upload, model-residency policy expansion or UI redesign was introduced.
+- Next: finish source review of lifecycle/exception edges; inspect exact Qwen artifact compatibility and dependency upgrade path; then implement a repeatable ROG Phone 7 A/B benchmark protocol. Only after the coherent work package is reviewed should the focused JVM tests and one controlled integration build be run.
