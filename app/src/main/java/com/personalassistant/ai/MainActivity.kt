@@ -13677,7 +13677,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val aiOfflineResult = result.copy(
                 caseId = aiOfflineDefinition.id, revision = aiOfflineDefinition.revision,
                 module = aiOfflineDefinition.module,
-                reason = if (outcome == TestCenterOutcome.CANCELLED) reason else offlineEvaluation.reason,
+                reason = reason,
                 backend = metrics?.backendName ?: localEngine.backendName
             )
             val updated = TestCenterResultLedger.append(
