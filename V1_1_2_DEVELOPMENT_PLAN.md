@@ -305,3 +305,13 @@ Scope freeze: no new product feature expansion beyond this list without explicit
 Implementation order: reconcile stacked PR dependency; audit screen/navigation and runtime ownership; implement bounded UI/voice/test/theme batches; run focused regressions; perform one coherent integration build; deliver a native ARM64 APK with exact source SHA, checksum and honest device-test status.
 
 The current Tool Center source audit confirms that controls are still built into one long `toolsContent` column and the speaker-clone flow still exposes separate analysis and extraction buttons. These are open implementation items, not completed features.
+
+
+## Implementation checkpoint — Tool Center navigation batch 1 (2026-12-14)
+
+- Commit: `e06da6b0cacdaf2515fc319e00189324b1889219`.
+- Updated `MainActivity.kt` to replace the single long tools column with a two-column category landing page, category pages and individual feature pages.
+- Added real navigation for AI/models, Voice Center, OCR shortcut (reuses the existing chat image/OCR flow), data/storage, app settings and performance/diagnostics.
+- Split existing content into feature sections for offline ASR, speaker profiles, voice-model management, long-term memory/summaries, conversation history, backup/restore, device diagnostics and local data management.
+- This is a navigation foundation using existing controls; it does not yet complete the global full-system/module test runner, automatic model activation tests, automatic one-step speaker-clone workflow, or theme modes.
+- Validation for this source commit: Cloud AI PR validation run #697 and ARM64 native workflow run #956 were started; final conclusions must be fetched before marking this batch passed. No device visual acceptance is claimed.
