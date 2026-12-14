@@ -530,3 +530,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - PCM samples and the temporary transcript are held only in memory and cleared after inference. The ledger stores only outcome, timing, device/model metadata and non-sensitive diagnostic reason; it never stores PCM or transcript text.
 - The model load/release check remains a separate ASR case. Microphone capture and language-phrase recognition are separate Italian/Chinese cases; accuracy remains device-dependent and must still be exercised on ROG Phone 7.
 - Source implementation only at this checkpoint. No JVM tests, Android compile, CI build, emulator run or physical-device test is claimed.
+
+
+## Stage 1 source checkpoint — AI inference and model activation (2026-12-14)
+
+- AI-T01–T04 now have a real sequential cloud executor. The user selects one eligible provider (Gemini or Groq) and explicitly confirms four fixed synthetic requests. The executor does not auto-enable, retry or fail over to another provider. Each case records provider/model identity, end-to-end duration, first-token latency, answer-marker outcome and provider failure details. Prompt and answer text are not persisted.
+- AI-T05 now uses the real local Qwen streaming inference path. One inference writes both AI-T05 and LOCAL-MODEL-INFERENCE case records; it does not run a duplicate generation.
+- Added conservative fixed-case answer checks and focused JVM test source. The policy source compiled locally with kotlinc and seven local smoke assertions passed. This is not Android application compilation or CI evidence.
+- The three MODEL-ACTIVATION checks are now triggered only after the LocalModelEngine reports a newly completed successful load. The path checks the verified artifact identity, records runtime initialization, then attempts one minimal local inference. If the app is backgrounded, the model is no longer resident, or the work gate is unavailable, inference remains Not tested. The activation path is not called on ordinary startup and does not launch the full benchmark suite.
+- Latest source checkpoint: `65ae504061a67997149c49c924a199f3e9647725`. No workflow run or combined commit status is associated with this SHA. Android build, emulator execution and ROG Phone 7 evidence remain unavailable.
+- Stage 1 remains open: the shared full-system orchestrator, complete cross-module execution sequencing and latest-source Android validation are not yet complete. Keep all Stage 1 acceptance checkboxes open.

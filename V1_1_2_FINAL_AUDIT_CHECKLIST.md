@@ -338,3 +338,13 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Focused JVM policy tests have not yet been executed.
 - [ ] Current branch has not been compiled or run through CI for this change.
 - [ ] Italian/Chinese microphone capture and recognition still require ROG Phone 7 validation.
+
+
+## Stage 1 source checkpoint — AI inference and model activation (2026-12-14)
+
+- AI-T01–T04 have a source-implemented sequential cloud executor for one explicitly selected Gemini or Groq provider. It asks for a separate confirmation before four synthetic requests, records each case independently, and does not retry or silently fail over.
+- AI-T05 uses the real local Qwen inference path and shares one generation with LOCAL-MODEL-INFERENCE. Prompt and answer content are not persisted.
+- A focused pure Kotlin policy compiled locally and seven smoke assertions passed. This does not establish Android app compilation.
+- MODEL-ACTIVATION-IDENTITY, MODEL-ACTIVATION-LOAD and MODEL-ACTIVATION-INFERENCE now have an automatic source path after a newly successful local-model load callback only. Inference is marked Not tested when lifecycle or resource conditions prevent safe execution.
+- Latest source: `65ae504061a67997149c49c924a199f3e9647725`. No CI run or commit status exists for this SHA. Android build and physical-device checks remain open.
+- **This is source-status documentation only. Keep the Stage 1 checkboxes above unchecked** until the latest source is compiled and focused automated evidence is available, all runners are coordinated, and physical-device-only checks are recorded separately.
