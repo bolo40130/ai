@@ -120,3 +120,6 @@
 
 - [ ] Replacing the legacy Italian `my_voice_reference.wav` removes it only after a new Italian imported source is active; importing Chinese audio must preserve it.
 - [ ] Missing-key recovery refuses key creation if the voice directory cannot be inspected or is not a directory.
+
+- [ ] Import staging buffer is wiped on success and all exception paths; plaintext staging deletion failure prevents source-pointer commit.
+- [ ] Validate 44.1 kHz and 48 kHz mono/stereo recordings through decode, downmix, 16 kHz resampling and MECT-B2 extraction; inspect the prepared WAV and compare embedding stability before considering a higher-quality anti-alias resampler.
