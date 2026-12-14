@@ -12274,6 +12274,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun runTestCenterFullSystemSuite() {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         if (activeTestCenterOrchestrator?.isRunning() == true) {
             AlertDialog.Builder(this)
                 .setTitle("统一测试正在运行")
@@ -12290,7 +12291,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = definitions.size
-            progress = 0
+            this.progress = 0
         }
         val details = TextView(this).apply {
             text = "固定用例：${definitions.size} 项。云端 AI 用例需要单独授权；麦克风和听感项目需要现场操作。"
