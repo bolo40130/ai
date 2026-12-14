@@ -659,3 +659,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Static source verification at branch head `126dc5a262aa099ec08c7c1c665b2d181b3cf69b` confirmed the full-system entry, selected-module case subset, shared runner and dynamic module labels are wired; no stale full-system method reference remains.
 - Evidence boundary: source-only. No Kotlin/Android compilation, JUnit execution, screenshot review, emulator run, CI build, APK or ROG Phone 7 acceptance is claimed. This closes the missing module-suite launch wiring at source level only; runner coverage and runtime behavior remain subject to the integration gate.
 - Next: continue Stage 1 functional gaps and the chat screen-family acceptance work within WP-A–WP-G. Preserve the PR #138 dependency; do not start an intermediate APK build or claim global Test Center completion.
+
+
+## Chat image preparation/send ordering — 2026-12-15
+
+- Follow-up static review found a race in the composer: while a selected image was still being decoded/compressed, a user could send accompanying text before the image became available, producing a text-only turn while the user expected the selected image to be included.
+- Added an explicit `tutorImagePreparationInProgress` state. It is set when preparation starts and cleared on current-generation success, failure, queue rejection or explicit image removal. Stale callbacks cannot clear a newer operation's state.
+- `sendMessage()` now keeps the draft intact and blocks sending until image preparation completes. This is separate from the existing transform/editing guard.
+- Source commit: `7d07872deacbe857afafb3f312192bad06f499b3`.
+- Evidence boundary: static source inspection only. No Kotlin/Android compile, JUnit, screenshot, emulator, CI, APK or ROG Phone 7 acceptance. Include the pending-image send case in the existing chat acceptance set.
