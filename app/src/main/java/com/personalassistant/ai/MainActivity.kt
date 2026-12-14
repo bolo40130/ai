@@ -9450,6 +9450,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     voiceStatus.text = if (sourceEncrypted && importMetadataCommitSucceeded && profileInvalidationStarted) {
                         "新声音文件已加密保存，但旧特征清理未完成；档案已锁定，请重新打开应用恢复清理。"
+                    } else if (sourceEncrypted && profileInvalidationStarted) {
+                        "新声音文件已加密，但导入记录提交未确认；旧档案文件均已保留，当前会话暂时锁定。请重启应用按已保存记录恢复。"
                     } else if (sourceEncrypted) {
                         "新声音文件已加密，但导入记录未能保存；原有声音档案仍保留，请重新导入。"
                     } else {
@@ -9461,6 +9463,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     voiceStatus.text = if (sourceEncrypted && importMetadataCommitSucceeded && profileInvalidationStarted) {
                         "新声音文件已加密保存，但后续步骤未完成：${error.message ?: "档案清理失败"}。旧特征已锁定，请重新打开应用恢复清理。"
+                    } else if (sourceEncrypted && profileInvalidationStarted) {
+                        "新声音文件已加密，但导入记录提交未确认：${error.message ?: "未知错误"}。旧档案文件均已保留，当前会话暂时锁定；请重启应用按已保存记录恢复。"
                     } else if (sourceEncrypted) {
                         "新声音文件已加密，但导入记录未能保存：${error.message ?: "未知错误"}。原有声音档案仍保留，请重新导入。"
                     } else {
