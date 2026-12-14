@@ -1898,8 +1898,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     contentDescription = feature.title + "。" + feature.description
                     setPadding(dp(10), dp(15), dp(8), dp(15))
                     foreground = android.util.TypedValue().let { value ->
-                        if (theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
-                            getDrawable(value.resourceId)
+                        if (this@MainActivity.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+                            this@MainActivity.getDrawable(value.resourceId)
                         } else null
                     }
                     setOnClickListener { showFeature(category, feature) }
