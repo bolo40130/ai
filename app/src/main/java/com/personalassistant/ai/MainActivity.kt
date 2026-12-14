@@ -11652,6 +11652,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startedAtEpochMs: Long,
         ttsGenerationPassed: Boolean?,
         ttsGenerationNote: String?,
+        ttsGenerationStartedAtEpochMs: Long?,
+        ttsGenerationDurationMs: Long?,
         cancelled: Boolean
     ) {
         val completedAt = System.currentTimeMillis()
@@ -11697,8 +11699,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 revision = definition.revision,
                 module = definition.module,
                 outcome = TestCenterPlan.resolveOutcome(definition, outcome, evidence),
-                startedAtEpochMs = if (wasExecuted) startedAtEpochMs else null,
-                durationMs = if (wasExecuted) (completedAt - startedAtEpochMs).coerceAtLeast(0L) else null,
+                startedAtEpochMs = if (definition.id == "TTS-NATIVE-PCM" && wasExecuted) {
+                    ttsGenerationStartedAtEpochMs ?: startedAtEpochMs
+                } else null,
+                durationMs = if (definition.id == "TTS-NATIVE-PCM" && wasExecuted) {
+                    ttsGenerationDurationMs
+                } else null,
                 reason = reason,
                 error = if (outcome == TestCenterOutcome.FAILED) ttsGenerationNote else null,
                 evidence = evidence,
@@ -11732,12 +11738,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         testStartedAtEpochMs: Long? = null,
         ttsGenerationPassed: Boolean? = null,
         ttsGenerationNote: String? = null,
+        ttsGenerationStartedAtEpochMs: Long? = null,
+        ttsGenerationDurationMs: Long? = null,
         testCancelled: Boolean = false
     ) {
         val completedAt = System.currentTimeMillis()
         if (testStartedAtEpochMs != null) {
             persistOneTapTestEvidence(
-                testStartedAtEpochMs, ttsGenerationPassed, ttsGenerationNote, testCancelled
+                testStartedAtEpochMs, ttsGenerationPassed, ttsGenerationNote,
+                ttsGenerationStartedAtEpochMs, ttsGenerationDurationMs, testCancelled
             )
         }
         lastModelPerformanceAt = completedAt
@@ -11778,6 +11787,110 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!editor.commit()) {
             lastModelPerformanceReport = report + "\n\n本次结果暂未能保存到本机；请保持页面打开并重试。"
         }
+    }
+
+    private fun showTestCenterModuleDetails(module: TestCenterModule) {
+        val allResults = TestCenterResultLedger.decode(
+            modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
+        )
+        val latestByCase = TestCenterPlan.individualModuleCases(module).mapNotNull { definition ->
+            allResults.lastOrNull { it.caseId == definition.id }?.let { definition.id to it }
+        }.toMap()
+        val moduleResults = latestByCase.values.toList()
+        val summary = TestCenterPlan.summarize(moduleResults)
+        fun outcomeLabel(outcome: TestCenterOutcome) = when (outcome) {
+            TestCenterOutcome.PASSED -> "通过"
+            TestCenterOutcome.FAILED -> "失败"
+            TestCenterOutcome.NOT_TESTED -> "未测试"
+            TestCenterOutcome.SKIPPED -> "已跳过"
+            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "需要真机检查"
+            TestCenterOutcome.CANCELLED -> "已取消"
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 16)
+        }
+        content.addView(TextView(this).apply {
+            text = "本模块：通过 ${summary.passed} · 失败 ${summary.failed} · 未测试 ${summary.notTested} · 跳过 ${summary.skipped} · 待真机 ${summary.needsPhysicalDevice}"
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            setPadding(0, 0, 0, 12)
+        })
+        TestCenterPlan.individualModuleCases(module).forEach { definition ->
+            val result = latestByCase[definition.id]
+            val status = result?.let { outcomeLabel(it.outcome) } ?: "未测试"
+            val evidence = result?.evidence?.name ?: "NONE"
+            val reason = result?.reason?.takeIf { it.isNotBlank() }
+            content.addView(TextView(this).apply {
+                text = "${definition.title}\n${definition.id} · $status · 证据：$evidence" +
+                    (reason?.let { "\n$it" } ?: "")
+                textSize = 13f
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                setPadding(0, 10, 0, 10)
+            })
+            content.addView(View(this).apply {
+                setBackgroundColor(AppDesignSystem.Colors.border.toInt())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        }
+        content.addView(TextView(this).apply {
+            text = "只有已接入真实执行器并附带证据的用例才能显示通过。尚未接入的独立测试保持“未测试”，不会用页面打开或其他模块的结果代替。"
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            setPadding(0, 12, 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle(module.label)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
+    private fun showTestCenterEvidenceHistory() {
+        val results = TestCenterResultLedger.decode(
+            modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
+        )
+        val latestRun = results.takeLast(TestCenterPlan.fullSystemCases.size)
+        val summary = TestCenterPlan.summarize(latestRun)
+        val status = when (summary.outcome) {
+            TestCenterOutcome.PASSED -> "全部通过"
+            TestCenterOutcome.FAILED -> "存在失败"
+            TestCenterOutcome.NOT_TESTED -> "尚未完成"
+            TestCenterOutcome.SKIPPED -> "全部跳过"
+            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "仍需真机检查"
+            TestCenterOutcome.CANCELLED -> "已取消"
+        }
+        val body = buildString {
+            append("最近一次记录：").append(status).append('\n')
+            append("通过 ").append(summary.passed)
+                .append(" · 失败 ").append(summary.failed)
+                .append(" · 未测试 ").append(summary.notTested)
+                .append(" · 跳过 ").append(summary.skipped)
+                .append(" · 待真机 ").append(summary.needsPhysicalDevice)
+                .append("\n\n")
+            if (results.isEmpty()) {
+                append("尚无用例级测试证据。")
+            } else {
+                results.takeLast(30).asReversed().forEach { result ->
+                    append(result.caseId).append(" · ").append(result.outcome.name)
+                    append(" · ").append(result.evidence.name).append('\n')
+                    result.reason?.takeIf { it.isNotBlank() }?.let {
+                        append(it).append('\n')
+                    }
+                    append('\n')
+                }
+            }
+        }
+        val textView = TextView(this).apply {
+            text = body
+            textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(20, 14, 20, 14)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("用例级测试证据")
+            .setView(ScrollView(this).apply { addView(textView) })
+            .setPositiveButton("关闭", null)
+            .show()
     }
 
     private fun showDevicePerformanceDiagnostics() {
@@ -11823,7 +11936,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             letterSpacing = 0.08f
         })
         hero.addView(TextView(this).apply {
-            text = "设备性能与模型管理"
+            text = "统一性能与测试中心"
             textSize = 23f
             setTextColor(AppDesignSystem.Colors.surface.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -11900,6 +12013,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(modelCard)
 
         addGap(root, 16)
+        root.addView(label("独立模块测试", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        addGap(root, 8)
+        val moduleCard = card()
+        TestCenterModule.values().toList().chunked(2).forEach { modules ->
+            val moduleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            modules.forEachIndexed { index, module ->
+                val moduleButton = Button(this).apply {
+                    text = module.label
+                    AppDesignSystem.styleToolButton(this@MainActivity, this)
+                    setOnClickListener { showTestCenterModuleDetails(module) }
+                }
+                moduleRow.addView(
+                    moduleButton,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) leftMargin = dp(8)
+                    }
+                )
+            }
+            if (modules.size == 1) {
+                moduleRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            moduleCard.addView(moduleRow)
+        }
+        moduleCard.addView(label(
+            "按模块查看固定测试用例和最近证据。未接入执行器的用例会如实显示未测试。",
+            12f
+        ))
+        root.addView(moduleCard)
+
+        addGap(root, 16)
         root.addView(label("测试结果与运行建议", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         })
@@ -11916,11 +12064,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         historyCard.addView(label("共享测试历史", 14f, AppDesignSystem.Colors.textPrimary.toInt()))
         historyCard.addView(label("系统性能与后续独立模块测试统一记录在本机，最多保留最近 20 条。", 12f))
         val historyButton = Button(this).apply {
-            text = "查看测试历史"
+            text = "查看共享运行历史"
             AppDesignSystem.styleToolButton(this@MainActivity, this)
             setOnClickListener { showSharedTestHistory() }
         }
+        val evidenceButton = Button(this).apply {
+            text = "查看用例级测试证据"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
+            setOnClickListener { showTestCenterEvidenceHistory() }
+        }
         historyCard.addView(historyButton)
+        historyCard.addView(evidenceButton)
         addGap(root, 10)
         root.addView(historyCard)
 
@@ -12094,6 +12248,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var asrInferenceMs: Long? = null
                 var ttsLoadMs: Long? = null
                 var ttsGenerationMs: Long? = null
+                var ttsGenerationStartedAtEpochMs: Long? = null
                 var ttsPcmDurationMs: Long? = null
                 var ttsGenerationPassed = false
                 var ttsGenerationNote = "未执行真实语音生成。"
@@ -12232,6 +12387,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         if (!activityDestroyed) onUpdate("测试 2/2：正在生成并播放真实意大利语 PCM…", false)
                                     }
                                     try {
+                                        ttsGenerationStartedAtEpochMs = System.currentTimeMillis()
                                         val metrics = runItalianTtsPcmProbe()
                                         ttsGenerationMs = metrics.first
                                         ttsPcmDurationMs = metrics.second
@@ -12311,6 +12467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     testStartedAtEpochMs = testStartedAtEpochMs,
                     ttsGenerationPassed = ttsGenerationPassed,
                     ttsGenerationNote = ttsGenerationNote,
+                    ttsGenerationStartedAtEpochMs = ttsGenerationStartedAtEpochMs,
+                    ttsGenerationDurationMs = ttsGenerationMs,
                     testCancelled = modelPerformanceTestCancelled
                 )
                     } catch (error: Throwable) {
