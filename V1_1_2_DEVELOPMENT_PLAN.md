@@ -553,3 +553,13 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - The coordinator core has been syntax-compiled locally with Kotlin against minimal type stubs. The repository JUnit suite, Android app build, CI, emulator and physical-device tests have not been run for this checkpoint.
 - This is not yet a user-facing one-tap suite: MainActivity adapters, persisted progress UI and wiring to the existing independent runners remain outstanding. Keep Stage 1 acceptance unchecked.
 - Source checkpoint before documentation update: `7d086273195fce59519cc21473d0b0736be012f6`.
+
+
+## Stage 1 source checkpoint — first MainActivity suite integration (2026-12-14)
+
+- Added a user-facing “运行统一测试流程” entry in the unified performance/test-center screen.
+- The screen runs the frozen full-system case list through `TestCenterOrchestrator`, displays per-case progress and a live result summary, supports cancellation and persists every case result into the existing bounded evidence ledger and shared history.
+- Connected the existing real storage persistence probe through a completion callback. The probe still writes, reads and removes only a random temporary preference; it does not touch user learning data. Its result is persisted by the coordinator listener, avoiding a duplicate ledger write.
+- All other cases are intentionally visible in the same run but remain Not tested until their real runner adapters are connected. Cloud cases remain behind the separate provider-consent flow; physical-device-only cases remain Needs physical-device check.
+- This is the first functional UI integration, not completion of the full-system suite. Only STORAGE-PERSISTENCE is currently wired as an automatic runner. MainActivity Android compilation and runtime behavior have not been verified.
+- Source commit: `1c691146de10453b83c28a7ca1b199fb4f92601f`. Latest-source CI, APK and device tests remain absent.
