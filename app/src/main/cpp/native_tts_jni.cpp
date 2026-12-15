@@ -82,6 +82,16 @@ constexpr size_t kMaxTtsInputUtf8Bytes = 4096;
 constexpr float kDefaultSpeakerCfgScale = 1.5f;
 constexpr float kBaselineSpeakerCfgScale = 1.0f;
 constexpr uint32_t kDefaultSamplingSeed = 0u;
+
+// Reaching the hard frame budget without an EOS marker means the utterance was
+// cut off by the mobile safety cap, not naturally completed.
+constexpr bool tts_generation_was_truncated(int generated_frames, int max_frames, int eos_frame) noexcept {
+    return generated_frames >= max_frames && eos_frame < 0;
+}
+static_assert(tts_generation_was_truncated(180, 180, -1));
+static_assert(!tts_generation_was_truncated(90, 180, -1));
+static_assert(!tts_generation_was_truncated(180, 180, 179));
+
 float g_speaker_cfg_scale = kDefaultSpeakerCfgScale;
 uint32_t g_sampling_seed = kDefaultSamplingSeed;
 
@@ -346,6 +356,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
     if (generated_frames <= 0) {
         TTS_LOGE("ZONOS3 text-to-audio generation failed or returned no frames");
+        return nullptr;
+    }
+    if (tts_generation_was_truncated(generated_frames, max_frames, eos_frame)) {
+        TTS_LOGE("ZONOS3 reached the %d-frame safety limit without an end-of-audio marker; refusing truncated speech",
+                 max_frames);
         return nullptr;
     }
 
