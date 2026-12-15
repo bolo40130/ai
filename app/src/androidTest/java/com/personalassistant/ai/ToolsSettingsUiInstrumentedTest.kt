@@ -58,6 +58,10 @@ class ToolsSettingsUiInstrumentedTest {
     @Test
     fun toolCategoryCardsCanGrowBeyondTheirMinimumHeight() {
         val root = activity.window.decorView
+        val toolsTab = findTextView(root) { it == "工具" }
+        assertNotNull("Tools navigation tab should be visible", toolsTab)
+        instrumentation.runOnMainSync { toolsTab!!.performClick() }
+        instrumentation.waitForIdleSync()
         val expected = listOf(
             "AI 与模型。AI 服务和本地模型",
             "语音中心。识别、合成和声音克隆",
@@ -75,6 +79,10 @@ class ToolsSettingsUiInstrumentedTest {
             assertTrue(
                 "Category card should retain the approved minimum height",
                 card.minimumHeight >= minHeight
+            )
+            assertTrue(
+                "Category card should be measured after the Tools tab is shown",
+                card.isShown && card.height > 0
             )
             assertEquals(
                 "Category card height must wrap content so larger font scales are not clipped",
