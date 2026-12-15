@@ -150,16 +150,16 @@ object VoiceAudioPreprocessor {
             val noiseDbfs = toDbfs(noiseFloor)
 
             require(voicedSeconds >= MIN_VOICED_SECONDS) {
-                "清晰人声不足：检测到约 ${"%.1f".format(voicedSeconds)} 秒有效语音。请选一段更长、连续朗读的录音（建议至少 30 秒）。"
+                "清晰人声不足：检测到约 ${"%.1f".format(voicedSeconds)} 秒有效语音。请更换为更长、连续朗读的人声音频（建议至少 30 秒）。"
             }
             require(bestVoicedRatio >= MIN_VOICED_RATIO) {
-                "人声比例偏低（${"%.0f".format(bestVoicedRatio * 100)}%）。请避免长时间静音、背景音乐或环境声。"
+                "人声比例偏低（${"%.0f".format(bestVoicedRatio * 100)}%）。请更换为人声占比更高、没有背景音乐和明显环境声的音频。"
             }
             require(bestClipping <= MAX_CLIPPING_RATIO) {
-                "录音削波/爆音过多（${"%.1f".format(bestClipping * 100)}%）。请降低录音音量后重新录制。"
+                "录音削波/爆音过多（${"%.1f".format(bestClipping * 100)}%）。请更换为音量更合适、没有明显爆音的人声音频。"
             }
             require(rmsDbfs in -45.0..-6.0) {
-                "录音音量不合适（平均音量 ${"%.1f".format(rmsDbfs)} dBFS）。请在安静环境中重新录制，避免声音过小或过载。"
+                "录音音量不合适（平均音量 ${"%.1f".format(rmsDbfs)} dBFS）。请更换为在安静环境中录制、音量合适且清晰的人声音频。"
             }
 
             val outputFrames = min(
