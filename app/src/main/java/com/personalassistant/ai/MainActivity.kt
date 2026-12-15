@@ -1730,8 +1730,10 @@ class MainActivity : Activity() {
         )
         toolsContent.setBackgroundColor(AppDesignSystem.Colors.canvas)
 
+        // Keep this list aligned with the actual legacy headings above: Tool Center feature
+        // cards resolve their content by these exact titles, not by the displayed feature name.
         val sectionTitles = setOf(
-            "应用设置", "意大利语学习", "本地模型", "联网 AI（免费额度优先）",
+            "应用设置", "意大利语学习", "本地模型", "联网 AI（免费额度优先）", "个人云端模型",
             "离线语音识别", "我的声音（仅保存在本机）", "语音模型管理",
             "长期记忆与总结", "对话历史", "备份与恢复", "设备性能诊断", "本机数据管理"
         )
@@ -1816,7 +1818,7 @@ class MainActivity : Activity() {
 
         categoryFeatures["AI 与模型"] = listOf(
             sectionFeature("本地模型", "本地 AI 模型", "下载、校验和管理本地教学模型。"),
-            sectionFeature("联网 AI（免费额度优先）", "云端 AI 服务", "管理 Gemini、Groq 授权和服务状态。")
+            sectionFeature("个人云端模型", "云端 AI 服务", "管理 Gemini、Groq 授权和服务状态。")
         )
         categoryFeatures["语音中心"] = listOf(
             sectionFeature("离线语音识别", "离线语音识别", "管理 Whisper 模型与中文、意大利语识别。"),
