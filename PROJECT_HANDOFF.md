@@ -406,3 +406,9 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Validation boundary: this workflow compiles instrumentation sources but does not execute them on an emulator. No emulator, TalkBack, screenshot or ROG Phone 7 acceptance is claimed.
 - Additional chat composer source review: edge-to-edge is enabled and root insets apply the larger of system-bar and IME bottom insets; the chat scroll view re-anchors to the latest message after layout-height changes while the input has focus. Attachment and dictation controls have 44dp layout bounds; the send ImageButton has 44dp layout bounds; the visible Stop Button receives a 44dp minimum height from the recursive button styling pass. The source review found no concrete defect requiring a code change in this pass.
 - Remaining chat gates: execute the multi-message instrumentation test on emulator; inspect keyboard open/closed and Light/Dark/Follow system states; verify TalkBack and streaming/loading/error/cancel behavior. Full Android build, native ARM64 build, APK and device acceptance remain unverified.
+
+
+## Focused CI task-level evidence clarification — 2026-12-15
+- Job log for run `49521346609` confirms the executed Gradle task set included `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (with the workflow's bounded `--tests` list), and `:app:compileDebugAndroidTestKotlin`; the log ends with `BUILD SUCCESSFUL`.
+- This upgrades the evidence from merely source compilation: main Android Kotlin compilation and the selected JVM unit-test suite both ran successfully at source SHA `557a619b0fd4b413b4127d12887343baadb15128`.
+- The instrumentation test source compiled but was not run on an emulator. This run did not build an APK or compile native ARM64 JNI. Later PR HEAD changes `12a160c` and `127cdfb` are documentation-only updates; the CI evidence remains explicitly tied to source SHA `557a619`.
