@@ -601,3 +601,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Verify on ARM64 that explicit native runtime unload/reload resets CFG to 1.5 and seed to 0, including after cancelling or interrupting the Voice Center A/B diagnostic.
 - [ ] Verify a failed native model load also leaves the diagnostic config at CFG 1.5 / seed 0 before a subsequent successful load.
 - Source guard added in `c111375607ebdaa9e90bc84ca1bd797043c337b6`; native build and device validation remain open.
+
+
+## Chat message action touch targets — 2026-12-15
+- [x] Raise assistant-message copy and read-aloud icon controls from 40dp to the frozen 44dp minimum; preserve icon-only UI and existing callbacks.
+- [x] Add an instrumentation assertion for both visible assistant-message actions' measured width and height.
+- [ ] Compile the exact-head instrumentation source and execute the new test on an emulator.
+- [ ] Complete chat screenshots in Light/Dark/Follow system with keyboard open/closed; verify TalkBack, streaming/loading/error/cancel states and task continuity.
+- Source commits: `92e9eafa57bf7e6fc59e5eb542011b5c7b95f93f` (44dp UI) and `fcbb28dae0d3f4f4295e91a401f2141decdef69e` (instrumentation test source). CI execution and emulator acceptance are pending.
