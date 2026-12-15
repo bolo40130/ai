@@ -779,3 +779,12 @@ The user requested that software-side functional completion be prioritized and t
 5. Give the user one consolidated ROG Phone 7 test package and acceptance checklist. Keep microphone, real playback/listening, CFG A/B, latency, memory, thermal and TalkBack outcomes open until actual device evidence is supplied.
 
 Do not turn this sequence into a scope reduction: cloud tests still require explicit provider consent, user-sensitive backup/restore remains manually controlled, and physical-device-only cases must never be shown as automated passes. New capabilities remain in the 1.1.3 backlog.
+
+
+## Functional closeout checkpoint — durable recovery and traceable test evidence (2026-12-15)
+
+- The process-wide storage lock now explicitly includes active restore, interrupted restore recovery and failed rollback; app operations that can touch memory, voice assets or model/test runtime are gated until storage is safe.
+- Speaker one-step workflow continuation is durable across process death. Import records the next stage; preparation atomically hands off to extraction; encoder download/verification resumes extraction; successful encrypted 192D read-back clears the continuation only after the PCM-validation pending state is committed. Resume recognizes an already committed usable embedding and finalizes it without repeating native extraction.
+- The existing immediate transition from `prepareVoiceReference(autoExtract = true)` to `extractVoiceEmbedding(language)` was confirmed by source review and retained. The final callback is already in the preparation function's completion/finally path; no duplicate callback is required.
+- Every new `TestCaseResult` now captures generated source/build SHA metadata by default, while legacy stored entries remain readable with null provenance. Focused tests cover the defaults and ledger round trip.
+- Focused validation Run `49582053349` passed on branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`. The standard app build at app-source checkpoint `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2` remains pending in Run `49582028617`; do not mark the source build complete until that exact run passes.
