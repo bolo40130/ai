@@ -285,3 +285,15 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Each retrospective must explicitly answer: (1) Are we still solving the approved 1.1.2 goal? (2) What is blocked and why? (3) Which independent work can proceed now? (4) Are file ownership and parallel branches safe? (5) Are tests proportionate and evidence-backed? (6) What belongs in 1.1.3 rather than this release? (7) What exact next actions prevent waiting and drift?
 - Record the retrospective date, branch/commit checkpoint, decisions, changed priorities and next bounded actions in `PROJECT_HANDOFF.md`; update this handbook only when a reusable rule changes. Keep the frozen scope authoritative rather than silently editing it to legitimize scope growth.
 - Every status report must distinguish implemented, source-reviewed, unit-tested, CI-built, emulator-tested and physical-device-accepted. “Waiting for CI” is not a project-wide status when independent work remains available.
+
+
+## 21. Emulator failure diagnosis before repair and rerun — user-confirmed
+
+- When any emulator/instrumentation gate fails, do not immediately patch the first failing assertion or start another expensive emulator run. First complete a bounded failure review.
+- Inspect the entire failed job log and instrumentation report, including every passed, failed, skipped or unexecuted case. Download and inspect all failure artifacts: logcat, Activity/Window state, package/service state, device/ADB state, instrumentation output and emulator diagnostics.
+- Inspect the exact application source, test source, workflow and test script at the failed run's commit SHA. Do not diagnose against a later branch head without reconciling the diff.
+- Build a timeline for the failing interaction: user/test action, launch request, Activity create/start/resume, window/display completion, assertion deadline, cleanup and any crash/ANR. Distinguish a real production behavior failure from a test observer/timeout defect and from emulator/CI infrastructure or load.
+- Review emulator health and resource symptoms when relevant: ADB disconnect/retry, boot duration, media scans, skipped frames, slow frame rendering, main-thread stalls, ANRs, memory pressure and service failures. Record concrete log evidence; do not infer a production defect from an overloaded emulator.
+- Identify all failure points and their dependencies before choosing the repair. Preserve meaningful product assertions. Do not delete, weaken or bypass an assertion merely to obtain a green run; change the test only when its observation/expectation is demonstrably wrong.
+- Make one root-cause-driven corrective batch, run the smallest affected source/unit/compile checks first, then schedule the costly emulator gate once the fix is ready. Avoid repeating a full emulator suite for unrelated or documentation-only changes when existing evidence remains reusable.
+- Record the original failure, root cause, evidence, exact fix, tests rerun and remaining uncertainty in `PROJECT_HANDOFF.md`. A focused CI pass is not an emulator pass; a successful emulator run must retain its exact source SHA and per-test result.
