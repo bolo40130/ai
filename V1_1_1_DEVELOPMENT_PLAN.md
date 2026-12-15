@@ -31,7 +31,7 @@
 - Gemini 免费层存在内容用于改进 Google 产品的条款；首次启用免费层必须单独、明确告知并征得同意。付费层虽声明内容不用于产品改进，但可能产生费用。
 - Groq 推理默认不保留客户内容，但可靠性/滥用监控可能临时保留部分输入输出；必须向用户说明，可在 Groq 账户侧启用 ZDR。
 - “自动托管云端”仅作为可扩展接口：只有在服务真实部署、隐私/费用/授权/可用性验收完成后才允许在 UI 中启用。当前不得显示虚构的托管在线状态，也不要求用户部署服务器。
-- DeepSeek、Cloudflare Workers AI、OpenRouter、OpenAI API/Realtime 不属于 1.1.1 当前模型入口。旧代码仅可在迁移期间作为兼容性参考，不能继续成为活动调用链。
+- 旧托管代理、Cloudflare Workers AI、OpenRouter、OpenAI API/Realtime 不属于 1.1.1 当前模型入口。旧代码仅可在迁移期间作为兼容性参考，不能继续成为活动调用链。
 
 ## 3. 查漏补缺清单
 
@@ -48,7 +48,7 @@
 - [ ] 设置页说明本地 Keystore 加密的保护边界：不能抵御已 root/被调试设备上的运行时提取；需要更强密钥隔离时必须另行部署受保护的服务端代理。
 - [ ] 云端模式明确告知发送内容、供应商和可能产生的费用；Gemini 免费层数据改进条款单独取得同意；Groq 默认保留策略/ZDR 状态说明；云端关闭后立即停止新请求。
 - [ ] Gemini 与 Groq 的启用、付费使用许可和数据处理同意分别记录；未同意某个供应商时，不允许 Router 自动切换到该供应商。
-- [ ] 迁移旧 Cloudflare/DeepSeek 设置时，明确忽略旧供应商偏好；不得悄悄把旧凭据转发到新供应商。
+- [ ] 迁移旧 Cloudflare/旧托管代理 设置时，明确忽略旧供应商偏好；不得悄悄把旧凭据转发到新供应商。
 
 ### B. 意大利语教学完整性
 - [ ] 审查 A1–B2 课程的教学深度、顺序、语法、词汇、固定表达、练习和真实场景；现有 32 课是课程骨架，不自动等于完整课程。
@@ -100,7 +100,7 @@
 
 ### 阶段 0 — 基线与现状审计
 - 核对分支、提交、工作流、已有代码、测试和设备验收证据。
-- 标注旧 Cloudflare/DeepSeek 调用链、设置存储和 UI 入口。
+- 标注旧 Cloudflare/旧托管代理 调用链、设置存储和 UI 入口。
 - 对每个功能标记：已实现、静态审查、单元测试、CI 构建、模拟器验证、ROG Phone 7 实机验证。
 - 不重复运行未受影响且证据完整的测试。
 
@@ -112,7 +112,7 @@
 - 定义供应商无关接口和路由状态机。
 - 完成 Gemini/Groq 适配器、Keystore 凭据存储、设置 UI、真实推理测试、限额与错误处理。
 - 接通本地 Qwen 兜底并验证真实来源标记。
-- 删除活动 UI 中旧 Cloudflare/DeepSeek 入口；保留安全的数据迁移行为。
+- 删除活动 UI 中旧 Cloudflare/旧托管代理 入口；保留安全的数据迁移行为。
 
 ### 阶段 3 — 教学闭环与 UI 完善
 - 优先完善聊天、AI 设置、学习首页、课程、词库/错题、OCR、语音和模型状态页。
@@ -137,7 +137,7 @@
 
 ## 6. 1.1.1 不做的事
 
-- 不增加第三个云端供应商；不加入 DeepSeek、OpenRouter、OpenAI API/Realtime。
+- 不增加第三个云端供应商；不加入 旧托管代理、OpenRouter、OpenAI API/Realtime。
 - 不为尚未部署的托管服务伪造自动可用状态。
 - 不做全双工实时语音、C1/C2 课程、社交/订阅/账号同步和与意大利语学习无关的大型功能。
 - 不为美术而替换已工作的核心流程，不用静态页面代替真实功能。
@@ -169,8 +169,8 @@
 
 **Completed**
 - Confirmed integration baseline c374530dc2fe503b21210369b152a070d8294643 and created the isolated 1.1.1 branch from that exact commit.
-- Reviewed the real MainActivity implementation, AppDesignSystem, Cloudflare credential/client code, managed DeepSeek client/policy, and current product/acceptance documents.
-- Confirmed the source is still on the legacy route: the Tools screen exposes DeepSeek controls; Cloudflare controls are hidden; the chat dispatcher selects managed DeepSeek or Cloudflare before local inference; image requests are currently gated to the DeepSeek route. These are implementation facts to migrate, not already-fixed behavior.
+- Reviewed the real MainActivity implementation, AppDesignSystem, Cloudflare credential/client code, managed 旧托管代理 client/policy, and current product/acceptance documents.
+- Confirmed the source is still on the legacy route: the Tools screen exposes 旧托管代理 controls; Cloudflare controls are hidden; the chat dispatcher selects managed 旧托管代理 or Cloudflare before local inference; image requests are currently gated to the 旧托管代理 route. These are implementation facts to migrate, not already-fixed behavior.
 - Added this 1.1.1 plan and the shared UI design specification.
 - Replaced the legacy Cloudflare architecture document with the local-router/Gemini/Groq/Qwen target.
 - Synchronized DEVELOPMENT_RULES.md, docs/PROJECT_V1_1_SCOPE.md and FINAL_AUDIT_CHECKLIST.md.
@@ -188,7 +188,7 @@
 **Next implementation batch**
 1. Add encrypted Gemini/Groq provider settings and independent consent state.
 2. Implement provider-neutral streaming clients and local router with bounded failover.
-3. Replace the active DeepSeek/Cloudflare chat dispatch and remove the legacy consumer controls.
+3. Replace the active 旧托管代理/Cloudflare chat dispatch and remove the legacy consumer controls.
 4. Add router/provider unit and fake-transport regression tests before the next integration build.
 5. Apply the approved UI design to the real AI settings screen, then continue by screen family.
 

@@ -79,7 +79,7 @@ Applies across the integration and feature branches. Version-specific scope and 
 
 ## 6. 1.1.1 local AI routing and provider security
 
-- The active cloud/local topology is one on-device router, Gemini primary, Groq backup and local Qwen3-0.6B offline fallback. DeepSeek, Cloudflare Workers AI, OpenRouter and OpenAI API/Realtime are not active 1.1.1 providers.
+- The active cloud/local topology is one on-device router, Gemini primary, Groq backup and local Qwen3-0.6B offline fallback. No legacy proxy provider is part of the active product architecture.
 - Tutor screens call only the provider-neutral local router; provider-specific clients must remain behind adapters.
 - Cloud use is opt-in. Never initiate potentially billable requests before explicit user enablement.
 - Store BYOK secrets using Android Keystore-backed authenticated encryption. Never log, export, back up, hardcode or expose secrets in UI status text.
