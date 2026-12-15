@@ -594,3 +594,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The one-step workflow is software-wired; actual ROG Phone 7 microphone, encoder download, bilingual extraction, native ZONOS3 PCM, audible playback/listening, background interruption and reload remain physical acceptance gates. No emulator run was launched for this batch.
 - PR #139 remains Draft/open and unmerged. No 1.1.3 capability or unrelated project was introduced.
 - Next: inspect Run `49582028617` to confirm app compile/unit/build/APK integrity at the exact source checkpoint. Then continue the remaining WP-C–WP-F software audit before WP-A/WP-B visual/navigation closeout; preserve one consolidated final ROG Phone 7 acceptance pass.
+
+
+## Intermediate source-build validation and provenance rebuild — 2026-12-15
+
+- Android build Run `49581918131` completed successfully at source SHA `7cf9093e7c895ac931cfe2f452ea5dd085275f25`: `testDebugUnitTest`, `assembleDebug`, `compileDebugAndroidTestKotlin` and `assembleDebugAndroidTest` passed. Standard APK metadata, package/version, min/target SDK, ZIP integrity and APK v2 signature checks passed. Artifact `16900286672` (standard Debug APK ZIP) and instrumentation APK artifact `16900331678` were uploaded. This checkpoint includes the storage lock, speaker recovery and TTS candidate corrections, but predates the BuildConfig source/build SHA fields; it is an intermediate validation artifact, not the current provenance-enabled candidate.
+- Focused validation Run `49582053349` passed on branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`, including `VoiceProfileGenerationPolicyTest`, `TestCenterPlanTest`, `TestCenterOrchestratorTest`, `TutorOcrRequestPolicyTest`, voice cleanup tests and Android instrumentation-source compilation.
+- Current app-source checkpoint with generated source/build provenance fields: `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`. The current branch HEAD after a test-only commit and documentation updates is newer; the app source is unchanged after this checkpoint.
+- Build Run `49582028617` is currently validating that provenance-enabled app-source checkpoint. Its final app compile, JVM tests, APK metadata/signature/integrity and artifact upload must be inspected before this candidate is marked built.
+- No emulator or physical-device test was run in these validations. The previous successful 5/5 emulator result remains tied to its older exact SHA; no new emulator pass is claimed.
