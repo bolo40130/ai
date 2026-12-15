@@ -710,3 +710,14 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Restored the continuous voice-chat TalkBack/content description to describe the user action only (recognize/send, read AI reply, continue listening). The speech engine remains clone-only; this is a copy/accessibility-label change, not a change to speech routing or fallback behavior.
 - Source commit: `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`.
 - Evidence boundary: source update only. Kotlin compilation, accessibility/TalkBack review, screenshots, APK and device acceptance remain open.
+
+
+## User priority reaffirmation — cloned voice fidelity and concise chat UI (2026-12-15)
+
+- User reaffirmed that the remaining voice priority is not merely completing clone generation/playback, but improving and verifying actual similarity to the imported speaker and the audible quality/accuracy of generated speech.
+- Keep this within the frozen 1.1.2 speaker/TTS acceptance scope: assess source-audio quality and preparation, 16-kHz conversion (the current implementation uses streaming linear interpolation; verify its impact on real 44.1/48-kHz samples before considering a higher-quality resampler), MECT-B2 embedding extraction/read-back, ZONOS3 synthesis, and actual playback. Change synthesis/preprocessing parameters only after source review and repeatable Chinese/Italian listening comparisons; do not claim a similarity score unless a validated metric and reference protocol exist.
+- Required listening comparison on ROG Phone 7: use the same short and long Chinese/Italian scripts for the imported reference and generated clone; assess identity/timbre similarity, pronunciation, prosody, pauses, intelligibility, long-text consistency and bilingual profile separation. Record subjective listening separately from PCM validity and AudioTrack completion.
+- No new voice features are authorized: no in-app recording, ordinary/system TTS, voice switching or automatic upload of source audio/embeddings.
+- Chat and read-aloud UI remains concise: message-level speaker icon/action only; no visible clone-technology label or explanatory copy in the everyday chat flow. Technical profile/runtime diagnostics remain in Voice Center/settings.
+- Next bounded voice batch: inspect the actual ZONOS3 generation defaults and audio-preparation path, identify only evidence-backed quality changes, add focused tests where possible, then perform the target-device listening comparison. Do not start a build until the coherent integration checkpoint.
+- Evidence boundary: this is a priority/acceptance clarification, not proof that voice similarity has improved. No new compile, test, APK or device acceptance is claimed.
