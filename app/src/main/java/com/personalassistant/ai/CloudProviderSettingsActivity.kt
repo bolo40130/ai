@@ -18,7 +18,6 @@ import android.widget.TextView
 /** Minimal real BYOK settings. No cloud provider is enabled by default. */
 class CloudProviderSettingsActivity : Activity() {
     private lateinit var store: CloudProviderCredentialStore
-    private lateinit var aiSettings: CloudAiSettingsStore
     private lateinit var status: TextView
     private val statusViews = mutableMapOf<CloudTutorProvider, TextView>()
     private val keyInputs = mutableMapOf<CloudTutorProvider, EditText>()
@@ -30,7 +29,6 @@ class CloudProviderSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = CloudProviderCredentialStore(this)
-        aiSettings = CloudAiSettingsStore(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -71,9 +69,9 @@ class CloudProviderSettingsActivity : Activity() {
             addView(CheckBox(this@CloudProviderSettingsActivity).apply {
                 text = "云端文字请求失败后，自动改用本地 Qwen"
                 setTextColor(AppDesignSystem.Colors.textPrimary)
-                isChecked = aiSettings.shouldFallbackToLocal()
+                isChecked = store.shouldFallbackToLocal()
                 setOnCheckedChangeListener { _, checked ->
-                    aiSettings.setFallbackToLocal(checked)
+                    store.setFallbackToLocal(checked)
                     status.text = if (checked) {
                         "已允许云端文字请求失败后回退到本地 Qwen。"
                     } else {
