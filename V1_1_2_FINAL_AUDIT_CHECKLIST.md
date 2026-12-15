@@ -560,3 +560,13 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 
 - [x] Chat playback button accessibility text is `朗读 AI 回复`; chat playback status/errors do not expose clone-engine terminology.
 - [ ] Verify the icon-only control and TalkBack announcement on the target device; confirm no technical voice-engine labels appear in chat while Voice Center retains diagnostics.
+
+## Bilingual speech segmentation and CFG acceptance — 2026-12-15
+- [x] Confirmed all native synthesis callers use the shared JNI `zonos3_generate` path and the current speaker-CFG candidate is 1.5.
+- [x] Confirmed manual and streaming paths apply language-aware segmentation before cloned-profile synthesis.
+- [x] Added Italian abbreviation and long-text segmentation regression test source (`e8574d252955099bb0299f908107b84a38be1601`).
+- [ ] Execute `SpeechSegmenterTest` and the other affected voice JVM tests.
+- [ ] Verify actual speech duration and chunk transitions with long Chinese, Italian and mixed-language scripts; character limits alone do not prove the generated audio fits the native frame budget.
+- [ ] Run same-seed CFG 1.0 vs 1.5 A/B on ROG Phone 7; compare similarity/listening rubric, latency and peak memory before retaining 1.5 as the release default.
+- [ ] Build JNI for ARM64 and complete device playback/listening acceptance.
+- Source-only audit and test additions; no test execution, build, APK or device acceptance is claimed.
