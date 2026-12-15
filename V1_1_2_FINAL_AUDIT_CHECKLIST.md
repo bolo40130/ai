@@ -44,8 +44,8 @@
 
 ## Integration and delivery
 - [ ] Re-read development handbook, 1.1.1 dependency status and this plan before integration.
-- [ ] Android Debug CI, JVM tests and ARM64 native build pass on the same integration commit.
-- [ ] Artifact metadata, ABI, SHA-256 and included native libraries are verified.
+- [x] Android Debug CI, JVM tests and ARM64 native build pass on the same integration commit `e0a2b0fc8631d827d58f8d888782128b728b71d4` (standard Run `49555423184`; native Run `49555423304`).
+- [x] Artifact metadata, ARM64 ABI, SHA-256 and included native libraries are verified (native APK SHA-256 `4fc15dbdae61f65716a15a067f92b966c62e09d8d7969787fcfcb569ae90295b`).
 - [ ] Install the correct native-enabled APK on ROG Phone 7 and complete the physical-device checks above.
 - [ ] Report source review, unit tests, instrumentation, CI build, emulator and physical-device acceptance as separate statuses.
 
@@ -677,3 +677,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Execute the focused instrumentation filter on Android Emulator. Explicit `[run-emulator]` gate added; build Run `49531487764` and focused source validation Run `49531501276` were in progress at the time of this update.
 - [ ] ROG Phone 7 installation/runtime acceptance, voice profile import/extract/save/reload, Chinese/Italian cloned playback, performance/thermal benchmark and subjective CFG A/B remain open.
 - These are Debug APK build gates, not final Release APK or physical-device acceptance.
+
+
+## Current integrated validation evidence — 2026-12-15
+
+- [x] Standard Debug APK and bounded JVM tests passed on integration checkpoint `e0a2b0fc8631d827d58f8d888782128b728b71d4` (Run `49555423184`); package `com.personalassistant.ai`, version `0.10.0 (11)`, minSdk 26, targetSdk 35, ZIP integrity, APK v2 signature and instrumentation-runner packaging verified. Standard APK SHA-256: `ec9e85aec3193cf9bbe876f746a5b100d9c300256c601bc8336a7c51176866dd`.
+- [x] Native ARM64 APK passed on the same exact integration checkpoint `e0a2b0fc8631d827d58f8d888782128b728b71d4` (Run `49555423304`): pinned ZONOS3 native preparation, AArch64 ELF, required JNI exports, no `libomp.so` dependency, APK metadata, ZIP integrity and v2 signature. Native APK SHA-256: `4fc15dbdae61f65716a15a067f92b966c62e09d8d7969787fcfcb569ae90295b`.
+- [x] Focused Android emulator gate passed 5/5 in Run `49552574819` at source checkpoint `3a34d6a015abe61296b1af090de94aed232fc415`. It covered Tools/Gemini/Groq navigation, chat composer and message action touch targets, vocabulary rescheduling persistence and lesson-stage persistence/prerequisites. The Test Center cancellation fix from PR #143 was merged later and passed its focused JVM regression; it was not one of the five emulator tests.
+- [x] Full emulator success diagnostics inspected. No app crash/ANR was found; system services and emulator UI were heavily loaded. Settings Activity displayed in ~6.5s and the lifecycle-aware test passed. The diagnostics collector was corrected to use supported Activity/process dumps and package-targeted meminfo; shell syntax validation is running on the latest workflow checkpoint.
+- [ ] Install the native-enabled APK on ROG Phone 7 and complete voice import/extraction, bilingual cloned playback, interruption/recovery, subjective listening and performance/thermal acceptance.
+- [ ] Complete remaining Light/Dark/Follow system screenshots, TalkBack and real-device interaction review.
+- This is Debug CI/emulator evidence, not a signed release APK or physical-device acceptance.
