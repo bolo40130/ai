@@ -13,6 +13,7 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/v112-focused-tests.yml"
+      - ".github/scripts/run-android-instrumentation.sh"
 
 permissions:
   contents: read
@@ -41,6 +42,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Validate emulator instrumentation script syntax
+        run: bash -n .github/scripts/run-android-instrumentation.sh
 
       - name: Run bounded JVM regressions and compile instrumentation sources
         uses: gradle/gradle-build-action@v3
