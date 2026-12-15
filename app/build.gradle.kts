@@ -12,6 +12,8 @@ plugins {
 
 val zonos3Source = providers.gradleProperty("zonos3Source").orNull
 val textnormAndroidLib = providers.gradleProperty("textnormAndroidLib").orNull
+val buildSourceSha = providers.environmentVariable("GITHUB_SHA").orElse("local-unknown").get()
+val escapedBuildSourceSha = buildSourceSha.replace("\\", "\\\\").replace("\"", "\\\"")
 
 val sherpaOnnxAar = layout.buildDirectory.file("third_party/sherpa-onnx-2.0.3.aar")
 val downloadSherpaOnnxAar by tasks.registering {
@@ -104,6 +106,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 11
         versionName = "0.10.0"
+        buildConfigField("String", "SOURCE_SHA", "\"$escapedBuildSourceSha\"")
+        buildConfigField("String", "BUILD_SHA", "\"$escapedBuildSourceSha\"")
 
         if (zonos3Source != null) {
             ndk {
