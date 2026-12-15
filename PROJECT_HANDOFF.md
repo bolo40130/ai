@@ -243,3 +243,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Added `VoiceProfileGenerationPolicy.canUseClonedOutput` and unit-test cases requiring the native runtime plus every matching language profile.
 - Renamed the former system-voice language setting to speech-recognition default language; cloned reading chooses its language profile from the text and does not rely on that setting.
 - Source changes are committed, but Kotlin/JUnit/Android/native builds and device listening have not yet been run. Verify actual clone voice accuracy and playback on ROG Phone 7 before claiming acceptance.
+
+
+## Latest clone-only voice checkpoint — 2026-12-15
+- Current source checkpoint: `ac53377226b1bc37104dfddfa5175c0811d32814`.
+- `MainActivity` no longer imports, initializes, speaks through, or shuts down Android `TextToSpeech`; manual AI-message read-aloud and streaming chat auto-speech are clone-only.
+- Missing model/profile and native synthesis/playback errors stop the clone path with an explicit reason. Chinese and Italian text require the matching cloned profile; mixed-language read-aloud stops when a required profile is missing or fails.
+- Voice settings now explicitly explain clone-only output and that missing language profiles do not fall back to a system voice. The speech-language preference is labeled as an ASR default only.
+- Imported-sample quality errors now guide the user to select a better existing audio file; no in-app voice recorder has been added. Offline ASR microphone capture remains unchanged.
+- `VoiceProfileGenerationPolicy.canUseClonedOutput` and its JVM test source enforce native-runtime availability plus all required language profiles.
+- No Kotlin compilation, JUnit execution, Android instrumentation, native ARM64 build, APK artifact or ROG Phone 7 subjective listening acceptance is verified. Current-head GitHub Actions push/PR run lists were empty.
