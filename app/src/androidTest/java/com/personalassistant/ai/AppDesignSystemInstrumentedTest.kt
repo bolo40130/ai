@@ -59,6 +59,10 @@ class AppDesignSystemInstrumentedTest {
                 contrastRatio(AppDesignSystem.Colors.accentStrong, AppDesignSystem.Colors.surface) >= 4.5
             )
             assertTrue(
+                "Light standard accent must meet WCAG AA on selected cards",
+                contrastRatio(AppDesignSystem.Colors.accent, AppDesignSystem.Colors.surfaceSelected) >= 4.5
+            )
+            assertTrue(
                 "Light hero secondary text must remain readable across the gradient",
                 contrastRatio(AppDesignSystem.Colors.heroTextSecondary, AppDesignSystem.Colors.heroStart) >= 4.5 &&
                     contrastRatio(AppDesignSystem.Colors.heroTextSecondary, AppDesignSystem.Colors.heroEnd) >= 4.5
@@ -77,6 +81,10 @@ class AppDesignSystemInstrumentedTest {
             assertTrue(
                 "Dark secondary text must meet WCAG AA on cards",
                 contrastRatio(AppDesignSystem.Colors.textSecondary, AppDesignSystem.Colors.surface) >= 4.5
+            )
+            assertTrue(
+                "Dark accent must meet WCAG AA on selected cards",
+                contrastRatio(AppDesignSystem.Colors.accent, AppDesignSystem.Colors.surfaceSelected) >= 4.5
             )
             assertTrue(
                 "Dark muted text must meet WCAG AA on cards",
