@@ -16256,6 +16256,31 @@ class MainActivity : Activity() {
         if (pendingExtractionLanguage != "zh" && pendingExtractionLanguage != "it") return
         if (activeSpeakerEncoderDownloadId >= 0L || speakerVerificationInProgress) return
 
+        // Process death may happen after the encrypted profile and generation pointer
+        // are committed but before the continuation marker is cleared. Validate the
+        // saved 192D payload and finish that commit instead of running native extraction twice.
+        val savedProfileVerified = runCatching {
+            val values = loadVoiceEmbedding(pendingExtractionLanguage)
+            try {
+                values.size == 192 && values.all { it.isFinite() }
+            } finally {
+                values.fill(0f)
+            }
+        }.getOrDefault(false)
+        if (savedProfileVerified) {
+            val committed = voicePrefs.edit()
+                .putBoolean("speaker_pcm_validation_pending_$pendingExtractionLanguage", true)
+                .putString(
+                    "speaker_pcm_validation_status_$pendingExtractionLanguage",
+                    "声音档案已恢复回读；等待 ZONOS3 原生 PCM 检查。"
+                )
+                .remove("speaker_auto_extract_language")
+                .remove("speaker_auto_prepare_language")
+                .commit()
+            if (committed) mainHandler.post { runPendingVoiceProfilePcmValidations() }
+            return
+        }
+
         if (speakerEncoderFile.isFile && ::speakerEncoderButton.isInitialized) {
             verifyDownloadedSpeakerEncoder()
         } else {
