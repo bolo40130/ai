@@ -5441,11 +5441,11 @@ class MainActivity : Activity() {
                     setOnClickListener { callback() }
                 }
             actions.addView(action(R.drawable.ic_copy_outline, "复制 AI 回复") { copyMessage() },
-                LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(4) })
+                LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
             actions.addView(action(R.drawable.ic_volume_up_outline, "朗读 AI 回复") {
                 val reply = bubble.text?.toString().orEmpty()
                 if (reply.isNotBlank()) speakText(reply)
-            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
             conversation.addView(actions, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
