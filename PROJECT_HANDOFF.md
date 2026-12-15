@@ -346,3 +346,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The Test Center retains only its separate PCM / AudioTrack playback-state diagnostic. This keeps subjective voice-parameter comparison beside the user's speaker profiles and model setup.
 - UI placement source commit: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
 - No build or device acceptance is implied. Branch head before this handoff refresh: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
+
+
+## CFG A/B runtime-config recovery hardening — 2026-12-15
+- Source review found that the diagnostic CFG/seed are process-global. The A/B flow restores CFG 1.5 / seed 0 in its normal finally path, but a process interruption or failed restore could leave a temporary configuration in memory until the process exits.
+- `unload_locked()` now always resets the native diagnostic configuration to CFG 1.5 / seed 0. This covers explicit runtime unload, reload preflight and failed-load rollback, so reloading the native runtime cannot inherit an interrupted A/B seed/configuration.
+- Commit: `c111375607ebdaa9e90bc84ca1bd797043c337b6`.
+- Source-only correction. No native compile, Android build, JUnit, APK or ROG Phone 7 verification has been run for this commit.
