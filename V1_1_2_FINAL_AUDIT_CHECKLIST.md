@@ -33,7 +33,7 @@
 ## Local chat performance — baseline and tuning
 - [ ] Fixed short/medium/long benchmark prompts and a scoring rubric are versioned with the plan.
 - [ ] Cold model-load time and warm-turn latency are measured separately.
-- [ ] At least three repetitions per prompt/backend/configuration under comparable thermal and battery conditions.
+- [ ] At least five warm repetitions per prompt/backend/configuration after a separate cold-load sample, under comparable thermal and battery conditions; report median and slowest run.
 - [ ] Record backend, CPU thread count, prompt/context size, end-to-end first chunk, inference first chunk, total response time, characters/second, PSS/peak PSS and thermal state.
 - [ ] GPU and CPU configurations are compared; CPU threadCount sweep uses only supported LiteRT-LM API.
 - [ ] MTP/speculative decoding is tested only if exact model artifact/runtime supports it; default remains unchanged otherwise.
