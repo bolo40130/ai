@@ -721,3 +721,12 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Chat and read-aloud UI remains concise: message-level speaker icon/action only; no visible clone-technology label or explanatory copy in the everyday chat flow. Technical profile/runtime diagnostics remain in Voice Center/settings.
 - Next bounded voice batch: inspect the actual ZONOS3 generation defaults and audio-preparation path, identify only evidence-backed quality changes, add focused tests where possible, then perform the target-device listening comparison. Do not start a build until the coherent integration checkpoint.
 - Evidence boundary: this is a priority/acceptance clarification, not proof that voice similarity has improved. No new compile, test, APK or device acceptance is claimed.
+
+
+## Speaker-reference resampling quality refinement — 2026-12-15
+
+- Replaced the two-point linear interpolation used to create the final 16 kHz mono PCM16 reference WAV with a streaming 64-tap Blackman-windowed sinc low-pass resampler (1024 fractional phases, fixed ring buffer). The filter attenuates content above the destination Nyquist frequency before decimation; same-rate conversion remains sample-exact.
+- The same streaming resampler is currently used for the TEN VAD analysis input, so reference selection and encoder input share the same 16 kHz conversion behavior. No full-minute PCM array is allocated; the resampler keeps a bounded input ring and a fixed output scratch buffer.
+- Added focused JVM test source for in-band tone preservation, suppression of a tone just above destination Nyquist, same-rate sample preservation and single-sample input handling.
+- Reviewed the pinned ZONOS3 registry: the native bridge currently inherits upstream v2 sampling defaults (temperature 0.75, top-k 80, top-p 0.69, min-p 0, repetition penalty 2.4/window 96/codebooks 6). Speaker-conditioned prompt construction supplies the MECT-B2 embedding; loudness/fmax/speaking-rate condition buckets remain unspecified (unknown), and silence prefill inherits the upstream default. These defaults are not changed in this batch.
+- This is a source-level signal-path improvement, not evidence of improved perceived voice similarity. The new JVM tests have not been executed; Kotlin compilation, native build, CI, APK, and ROG Phone 7 listening remain unverified. Next: run the focused test suite and inspect generated/reference audio on-device before considering further synthesis-condition changes.
