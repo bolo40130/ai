@@ -254,7 +254,7 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - `VoiceProfileGenerationPolicy.canUseClonedOutput` and its JVM test source enforce native-runtime availability plus all required language profiles.
 - No Kotlin compilation, JUnit execution, Android instrumentation, native ARM64 build, APK artifact or ROG Phone 7 subjective listening acceptance is verified. Current-head GitHub Actions push/PR run lists were empty.
 
-- Follow-up UI copy checkpoint: continuous voice-chat accessibility text now explicitly says AI replies are read using the cloned voice (`94dde1e035dddc60fb2b639c5aceeac95ab1393c`).
+- Earlier UI-copy commit `94dde1e035dddc60fb2b639c5aceeac95ab1393c` added clone-specific wording to the continuous voice-chat accessibility description; this was superseded by source commit `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`, which restores concise action-only wording per the user's preference.
 
 
 ## Chat read-aloud interface copy decision — 2026-12-15
