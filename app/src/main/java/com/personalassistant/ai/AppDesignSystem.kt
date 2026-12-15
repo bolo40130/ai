@@ -38,9 +38,9 @@ internal object AppDesignSystem {
         val surfaceSelected get() = if (isDark) 0xFF20344B.toInt() else 0xFFE2EFFB.toInt()
         val border get() = if (isDark) 0xFF2C3948.toInt() else 0xFFDFE9F3.toInt()
         val textPrimary get() = if (isDark) 0xFFF2F5F8.toInt() else 0xFF26394D.toInt()
-        val textSecondary get() = if (isDark) 0xFFA6B4C3.toInt() else 0xFF718397.toInt()
+        val textSecondary get() = if (isDark) 0xFFA6B4C3.toInt() else 0xFF59697A.toInt()
         val accent get() = if (isDark) 0xFF79B4F1.toInt() else 0xFF5B91C9.toInt()
-        val accentStrong get() = if (isDark) 0xFF8BC2FF.toInt() else 0xFF3F7DBB.toInt()
+        val accentStrong get() = if (isDark) 0xFF8BC2FF.toInt() else 0xFF3670AA.toInt()
         val chatSendBlue get() = 0xFF4D8FE8.toInt()
         val accentSoft get() = if (isDark) 0xFF1D3045.toInt() else 0xFFEAF3FC.toInt()
         val progressTrack get() = if (isDark) 0x6679B4F1.toInt() else 0x668EBBE6.toInt()
@@ -54,7 +54,9 @@ internal object AppDesignSystem {
         val dangerBorder get() = if (isDark) 0xFF5A3636.toInt() else 0xFFF0D7D1.toInt()
         val stopSoft get() = if (isDark) 0xFF1C2632.toInt() else 0xFFF0F5FA.toInt()
         val stopBorder get() = if (isDark) 0xFF344355.toInt() else 0xFFE0EAF3.toInt()
-        val textMuted get() = if (isDark) 0xFF8291A3.toInt() else 0xFF8799AD.toInt()
+        val textMuted get() = if (isDark) 0xFF8291A3.toInt() else 0xFF5F7184.toInt()
+        val heroTextPrimary get() = if (isDark) 0xFFF2F5F8.toInt() else 0xFF0A2238.toInt()
+        val heroTextSecondary get() = if (isDark) 0xFFA6B4C3.toInt() else 0xFF0B243B.toInt()
         val heroStart get() = if (isDark) 0xFF18334D.toInt() else 0xFF5E91C5.toInt()
         val heroEnd get() = if (isDark) 0xFF1D4264.toInt() else 0xFF7BAEDB.toInt()
     }
@@ -120,7 +122,7 @@ internal object AppDesignSystem {
         val density = context.resources.displayMetrics.density
         val backgroundColor = when {
             destructive -> Colors.dangerSoft
-            primary -> Colors.accent
+            primary -> Colors.accentStrong
             else -> Colors.surfaceSoft
         }
         val strokeColor = when {
