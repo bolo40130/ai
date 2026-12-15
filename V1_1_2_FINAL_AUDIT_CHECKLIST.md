@@ -551,3 +551,9 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - The existing 12-second frame budget, language-specific embeddings, no-system-TTS-fallback behavior and chat UI remain unchanged. No numeric similarity score or subjective quality pass is claimed.
 - Required validation: native ARM64 compile; compare 1.0 vs 1.5 on identical Chinese and Italian short/long scripts with the same seed on ROG Phone 7; record timbre similarity, pronunciation, prosody, pauses, intelligibility, latency and peak memory. If CFG causes instability or no audible identity benefit, revert to 1.0.
 - Upstream basis: pinned ZONOS3 `zonos3_generate` builds a speaker-CFG twin when scale differs from 1.0; upstream web harness compares embedding mode at 1.0 and 1.5. App candidate source commit: `15333d4a9f4b61d3b8f05b27978df43610004668`.
+
+
+### Chat speech controls — 2026-12-15
+- The assistant-message speaker button is icon-only and its accessibility label is now `朗读 AI 回复`; chat playback progress, success and failure messages use ordinary wording such as `正在生成语音…` / `朗读完成` / `语音暂不可用`, without exposing clone-engine terminology.
+- Voice Center remains the place for speaker-profile import, model setup and technical diagnostics. No ordinary/system TTS fallback was added; clone-only routing remains enforced internally.
+- Source commits: chat action/status copy `431a95b8e5bf3c8f3894225368415fe07215e43a`, remaining error copy `90fae77058b53797dec4b2d400ec314ef0006e72`.
