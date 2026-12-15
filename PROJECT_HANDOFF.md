@@ -623,3 +623,25 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - No repeated emulator run is justified for this specific path because all relevant UI/test files remain unchanged after its successful run. Reuse is narrowly scoped; it does not certify the rest of the app.
 - Current native C++ fix must be validated by the next ARM64 build; standard Debug and focused JVM evidence are separate.
 - Keep one integration/release PR, serialize native/Gradle packaging, avoid artificial builds, and continue independent source/test audits while the device gate remains pending.
+
+
+## Superseding continuation checkpoint — 2026-12-15 (Europe/Rome)
+
+- Current branch HEAD: e7cb4959042e21ba7ea33b0923c6326def1d0404. PR #139 remains Open/Draft, base feat/v1.1.1-gemini-groq-router; PR #138 dependency remains intact.
+- Additional WP-D truthfulness fixes: model activation records no longer report an invented 0-ms load duration; the identity-check timestamp is captured before the check. Main Test Center completion now reports skipped count and explicitly distinguishes an all-skipped result from not-tested. Latest exact-head focused validation Run 49610700632 is still in progress; do not call the e7cb change passed until it completes.
+- Standard build Run 49609754561 succeeded at 167c81307cdce243357edffd853b86126f7fd2f6. Full JVM suite, standard APK build, Android instrumentation APK build, package/version metadata, ZIP integrity, v2 signature and checksum passed. Standard APK SHA-256: d05ba68a902c3397db2242794554a1cb245a6660d2256d51c5943fc64fbb3f2f; artifact 16912804379. It is intermediate standard APK evidence, not the current exact-head final APK and not the ARM64 native-voice deliverable.
+- One earlier build Run 49609697441 failed at f6233af due a Kotlin syntax typo in the first activation-timing edit. The exact compile log points to MainActivity.kt line 11936; corrected in commit 167c813, whose standard build passed. Do not confuse that transient source-edit error with a product/runtime regression.
+- CI workflow correction: android-build.yml and android-native-jni.yml now limit push builds to integration/v1.1-final and CI/workflow paths only. Ordinary feature source pushes are build-free. The native workflow skip on the workflow-policy commit was expected via [skip-native]. This prevents repeated packaging during functional closeout.
+- Current source includes native JNI guard bcf9a50: if ZONOS3 reaches max_frames without EOS, partial speech is rejected before decode/playback. This has source review and compile-time boundary assertions only; no ARM64 compile/package evidence yet. Latest native build 49556211584 predates this guard.
+- Latest completed focused source validation Run 49609964769 passed at eade965258bfaf70df5e6cde772fb895c858e94f, including voice resampling/segmentation, Test Center orchestration/policy, cloud client and instrumentation-source compilation. Run 49610700632 is the newer exact-head validation for e7cb.
+- The earlier Tool Center navigation emulator pass 49552574819 remains reusable only for the unchanged five-case path; it is not a full app emulator pass.
+- Next: wait for Run 49610700632; if successful, continue WP-C/WP-D source audit and functional closure. Then complete WP-A/WP-B visual/navigation work. Only after coherent source closure should the controlled standard + ARM64 native candidate build run. Keep one consolidated ROG Phone 7 manual acceptance pass; no 1.1.3 scope added.
+
+### Retrospective — 2026-12-15
+
+- Confirmed current work remains within frozen 1.1.2 WP-C/WP-D: speech completeness, truthful test evidence and workflow policy.
+- A real long-speech truncation path was found in the pinned upstream frame-cap behavior and guarded at JNI; native verification remains explicitly open.
+- Reuse of the 5/5 Tool Center emulator result is narrow and evidence-based because its relevant source/test files are unchanged. No redundant emulator rerun was launched.
+- The build workflow was over-triggering on feature-branch source changes. The trigger policy is now corrected; the one already-started standard build was allowed to finish and produced an intermediate artifact, not a release claim.
+- The first activation timing edit caused a transient compile failure, fully diagnosed from logs and corrected; the corrected standard build passed. Continue to treat failed evidence honestly and avoid repeat build triggers.
+- Current exact-head focused validation remains pending. No new code edits should be made to the same MainActivity area until that run completes unless a critical defect is found.
