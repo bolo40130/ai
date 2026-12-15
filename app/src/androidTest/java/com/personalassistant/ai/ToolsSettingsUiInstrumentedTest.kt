@@ -1,17 +1,14 @@
 package com.personalassistant.ai
 
 import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.CheckBox
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -22,16 +19,12 @@ import org.junit.runner.RunWith
 class ToolsSettingsUiInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: Activity
-    private lateinit var cloudStore: CloudAiSettingsStore
-    private lateinit var deepSeekStore: DeepSeekTutorSettingsStore
+    private var settingsActivity: Activity? = null
+    private var settingsMonitor: Instrumentation.ActivityMonitor? = null
 
     @Before
     fun setUp() {
         val context = instrumentation.targetContext
-        cloudStore = CloudAiSettingsStore(context)
-        deepSeekStore = DeepSeekTutorSettingsStore(context)
-        cloudStore.clear()
-        deepSeekStore.clear()
         activity = instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
@@ -40,67 +33,60 @@ class ToolsSettingsUiInstrumentedTest {
 
     @After
     fun tearDown() {
+        settingsActivity?.let { opened ->
+            instrumentation.runOnMainSync { opened.finish() }
+        }
         instrumentation.runOnMainSync { activity.finish() }
+        settingsMonitor?.let(instrumentation::removeMonitor)
         instrumentation.waitForIdleSync()
-        cloudStore.clear()
-        deepSeekStore.clear()
     }
 
     @Test
-    fun toolsSettingsControlsPersistChangesThroughVisibleUi() {
+    fun toolsCenterOpensCurrentGeminiGroqSettings() {
         val root = activity.window.decorView
         val toolsTab = findTextView(root) { it == "工具" }
         assertNotNull("Tools navigation tab should be visible", toolsTab)
         instrumentation.runOnMainSync { toolsTab!!.performClick() }
         instrumentation.waitForIdleSync()
 
-        val shareMemory = findTextView(root) {
-            it.startsWith("允许发送筛选后的长期记忆")
-        } as? CheckBox
-        assertNotNull("Memory-sharing checkbox should be present", shareMemory)
-        assertFalse(shareMemory!!.isChecked)
-        instrumentation.runOnMainSync { shareMemory.performClick() }
-        instrumentation.waitForIdleSync()
-        assertTrue("Toggling the visible checkbox must persist the preference", cloudStore.shouldShareMemory())
-        instrumentation.runOnMainSync { shareMemory.performClick() }
-        instrumentation.waitForIdleSync()
-        assertFalse(cloudStore.shouldShareMemory())
-
-        val fallback = findTextView(root) {
-            it.startsWith("Cloudflare / DeepSeek 联网教学失败时")
-        } as? CheckBox
-        assertNotNull("Local-fallback checkbox should be present", fallback)
-        assertTrue(fallback!!.isChecked)
-        instrumentation.runOnMainSync { fallback.performClick() }
-        instrumentation.waitForIdleSync()
-        assertFalse(cloudStore.shouldFallbackToLocal())
-        instrumentation.runOnMainSync { fallback.performClick() }
-        instrumentation.waitForIdleSync()
-        assertTrue(cloudStore.shouldFallbackToLocal())
-
-        val deepSeekToggle = findButton(root) {
-            it == "启用 DeepSeek 意大利语教师" || it == "DeepSeek 教师：已启用"
+        val aiCategory = findView(root) {
+            it.contentDescription?.toString() == "AI 与模型。AI 服务和本地模型"
         }
-        assertNotNull("DeepSeek mode button should be present", deepSeekToggle)
-        val minTouchTargetPx = (44 * activity.resources.displayMetrics.density).toInt()
-        assertFalse("Tools action labels should not be forced to all caps", deepSeekToggle!!.isAllCaps)
-        assertTrue("Tools action buttons should provide a 44dp touch target", deepSeekToggle.minimumHeight >= minTouchTargetPx)
-        instrumentation.runOnMainSync { deepSeekToggle!!.performClick() }
+        assertNotNull("AI and model category should be visible in Tool Center", aiCategory)
+        instrumentation.runOnMainSync { aiCategory!!.performClick() }
         instrumentation.waitForIdleSync()
-        assertTrue("DeepSeek toggle must persist the enabled state", deepSeekStore.isPreferred())
-        instrumentation.runOnMainSync { deepSeekToggle!!.performClick() }
-        instrumentation.waitForIdleSync()
-        assertFalse(deepSeekStore.isPreferred())
 
-        val depthButton = findButton(root) { it.startsWith("讲解深度：") }
-        assertNotNull("Explanation-depth button should be present", depthButton)
-        val originalDepth = deepSeekStore.depth()
-        instrumentation.runOnMainSync { depthButton!!.performClick() }
+        val cloudFeature = findView(root) {
+            it.contentDescription?.toString() == "云端 AI 服务。管理 Gemini、Groq 授权和服务状态。"
+        }
+        assertNotNull("Cloud AI feature should be listed under AI and models", cloudFeature)
+        instrumentation.runOnMainSync { cloudFeature!!.performClick() }
         instrumentation.waitForIdleSync()
-        assertTrue("Explanation-depth button must change the stored value", deepSeekStore.depth() != originalDepth)
-        instrumentation.runOnMainSync { depthButton!!.performClick() }
+
+        val openSettings = findTextView(root) { it == "管理 Gemini / Groq 设置" }
+        assertNotNull("Current Gemini/Groq settings entry should be visible", openSettings)
+        val minTouchTargetPx = (44 * activity.resources.displayMetrics.density).toInt()
+        assertTrue(
+            "Cloud settings action should provide a 44dp touch target",
+            (openSettings as? android.widget.Button)?.minimumHeight ?: 0 >= minTouchTargetPx
+        )
+
+        settingsMonitor = instrumentation.addMonitor(
+            CloudProviderSettingsActivity::class.java.name, null, false
+        )
+        instrumentation.runOnMainSync { openSettings!!.performClick() }
+        settingsActivity = instrumentation.waitForMonitorWithTimeout(settingsMonitor, 5_000)
+        assertNotNull("CloudProviderSettingsActivity should open from the Tool Center", settingsActivity)
         instrumentation.waitForIdleSync()
-        assertEquals(originalDepth, deepSeekStore.depth())
+
+        val settingsRoot = settingsActivity!!.window.decorView
+        assertNotNull("Cloud AI settings title should be visible", findTextView(settingsRoot) { it == "云端 AI" })
+        assertNotNull("Gemini provider card should be visible", findTextView(settingsRoot) { it.contains("Gemini") })
+        assertNotNull("Groq provider card should be visible", findTextView(settingsRoot) { it.contains("Groq") })
+        assertTrue(
+            "Settings screen should not expose the retired provider",
+            findTextView(settingsRoot) { it.contains("DeepSeek", ignoreCase = true) } == null
+        )
     }
 
     private fun findTextView(root: View, predicate: (String) -> Boolean): TextView? {
@@ -113,11 +99,11 @@ class ToolsSettingsUiInstrumentedTest {
         return null
     }
 
-    private fun findButton(root: View, predicate: (String) -> Boolean): Button? {
-        if (root is Button && predicate(root.text?.toString().orEmpty())) return root
+    private fun findView(root: View, predicate: (View) -> Boolean): View? {
+        if (predicate(root)) return root
         if (root is ViewGroup) {
             for (index in 0 until root.childCount) {
-                findButton(root.getChildAt(index), predicate)?.let { return it }
+                findView(root.getChildAt(index), predicate)?.let { return it }
             }
         }
         return null
