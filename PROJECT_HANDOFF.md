@@ -235,3 +235,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Source commits: `b46363d4ee838283181ad86deb95a0184007bbbc`, `34547f68fb706b01bb2f496df7d5480392520dee`, `49ceda649eb2442c2edab2d76417e8bc03c07670`.
 - The Android `TextToSpeech` object/lifecycle scaffolding still exists in MainActivity, but the inspected playback paths no longer invoke `TextToSpeech.speak`; removing all unused initialization/stop scaffolding is a separate cleanup, not required for the fail-closed output behavior.
 - Source-only checkpoint: no Kotlin compile, JUnit, Android instrumentation, native build, APK or ROG Phone 7 playback/listening verification has been run for these commits. Verify exact branch head and run focused checks before claiming runtime behavior.
+
+
+## Clone-only implementation progress (2026-12-15)
+- Removed Android `TextToSpeech` engine initialization, listener, utterance callbacks, lifecycle shutdown and every direct system-TTS `speak()` call from `MainActivity`.
+- Chat message read-aloud and streaming auto-speech now use the native cloned-voice path only. Missing language profile/runtime or native synthesis/playback errors report an unavailable state; no default voice is substituted.
+- Added `VoiceProfileGenerationPolicy.canUseClonedOutput` and unit-test cases requiring the native runtime plus every matching language profile.
+- Renamed the former system-voice language setting to speech-recognition default language; cloned reading chooses its language profile from the text and does not rely on that setting.
+- Source changes are committed, but Kotlin/JUnit/Android/native builds and device listening have not yet been run. Verify actual clone voice accuracy and playback on ROG Phone 7 before claiming acceptance.
