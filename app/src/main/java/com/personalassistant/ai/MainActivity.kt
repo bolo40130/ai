@@ -3750,7 +3750,14 @@ class MainActivity : Activity() {
         // Remove only the retired Cloudflare credential artifact, preferences and its
         // dedicated Keystore alias. Gemini/Groq data and all learning/chat data are separate.
         java.io.File(filesDir, "cloud_ai_credentials.enc").delete()
-        getSharedPreferences("cloud_ai_settings", MODE_PRIVATE).edit().clear().apply()
+        val retiredPreferences = getSharedPreferences("cloud_ai_settings", MODE_PRIVATE)
+        val currentProviderPreferences = getSharedPreferences("cloud_provider_preferences", MODE_PRIVATE)
+        if (retiredPreferences.contains("fallback_to_local") && !currentProviderPreferences.contains("fallback_to_local")) {
+            currentProviderPreferences.edit()
+                .putBoolean("fallback_to_local", retiredPreferences.getBoolean("fallback_to_local", false))
+                .apply()
+        }
+        retiredPreferences.edit().clear().apply()
         runCatching {
             java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.let { keyStore ->
                 val alias = "personal_ai_cloud_ai_credentials_v1"
@@ -4838,7 +4845,7 @@ class MainActivity : Activity() {
                 }
             }
             // Permit the configured remote-to-local fallback when the router policy allows it.
-            val fallbackEnabled = true // Gemini/Groq may fall back to local Qwen when policy permits.
+            val fallbackEnabled = cloudProviderCredentialStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
@@ -5065,7 +5072,7 @@ class MainActivity : Activity() {
         val providerCancelled = ::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating
         if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled || cloudCancelled || providerCancelled) {
+        if (modelCancelled || providerCancelled) {
             engineStatus.text = when {
                 providerCancelled -> "正在停止 Gemini/Groq 云端请求…"
                 else -> "正在取消本地模型推理并恢复对话会话…"
