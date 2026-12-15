@@ -581,3 +581,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Use the control on ROG Phone 7 for both Chinese and Italian profiles; compare subjective timbre, pronunciation, prosody, pauses, intelligibility, latency and thermal/memory behavior.
 - [ ] Compare generated output with the original imported reference audio; decide whether CFG 1.5 should remain default or revert to 1.0.
 - The diagnostic is a source implementation only. It does not create an objective similarity score and has not been built or run on device.
+
+## Voice Center CFG A/B source implementation — 2026-12-15
+- [x] Add an explicit Voice Center comparison action for a selected usable Chinese or Italian profile.
+- [x] Generate CFG 1.0 then CFG 1.5 with identical profile, language, text and fixed seed `20261215`.
+- [x] Serialize native configuration changes with the inference mutex and hold the app's exclusive work lease across the comparison.
+- [x] Restore normal generation defaults (CFG 1.5 / seed 0) in all completion, error and cancellation paths.
+- [x] Release and zero each PCM buffer before generating the next variant.
+- [ ] Compile Kotlin and native JNI and run focused voice JVM tests at the approved integration/manual-dispatch checkpoint.
+- [ ] Use the control on ROG Phone 7 for Chinese and Italian; listen for identity/timbre, pronunciation, prosody, pauses and intelligibility, and compare with the original imported sample.
+- [ ] Measure both generation latency and peak memory/thermal behavior; retain CFG 1.5 only if audible quality justifies its extra cost.
+- Source implementation only. Exact-head feature-branch push/PR workflow runs and commit statuses are empty; no APK or device acceptance is claimed.
