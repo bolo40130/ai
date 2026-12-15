@@ -5161,8 +5161,7 @@ class MainActivity : Activity() {
         val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
             engineGenerating || chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress)
-        val speechActive = pendingTtsRequest != null || nativeTtsBusy ||
-            pendingManualTtsCompletions.isNotEmpty()
+        val speechActive = pendingTtsRequest != null || nativeTtsBusy
         cancelButton.isEnabled = chatActive || speechActive
         cancelButton.visibility = if (chatActive || speechActive) View.VISIBLE else View.GONE
     }
