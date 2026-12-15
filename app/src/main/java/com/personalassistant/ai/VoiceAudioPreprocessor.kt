@@ -27,7 +27,9 @@ import kotlin.math.roundToInt
 
 /**
  * Decodes audio locally, scores 20 ms PCM frames, and writes only the best
- * continuous <=60 s reference segment as mono signed PCM16 at 16 kHz.
+ * continuous <=60 s reference segment as mono signed PCM16 at 16 kHz or 44.1 kHz.
+ * TEN VAD uses a separate 16-kHz stream; MECT-B2 uses its model-resident 44.1-kHz
+ * resampler unless the imported source is already 16 kHz.
  *
  * This is lightweight energy/VAD-style screening, not neural speech recognition
  * or source separation. It cannot reliably distinguish speech from music.
