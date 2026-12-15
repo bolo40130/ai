@@ -3058,7 +3058,9 @@ class MainActivity : Activity() {
                     speakerEncoderButton.text = "说话人模型已安装并校验"
                     val pendingLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
                     if (pendingLanguage == "zh" || pendingLanguage == "it") {
-                        voicePrefs.edit().remove("speaker_auto_extract_language").commit()
+                        // Keep the durable continuation marker until extraction has
+                        // encrypted, read back and committed the matching 192D profile.
+                        // If foreground/resource checks pause the work, onResume can retry.
                         voiceStatus.text = "MECT-B2 已校验通过，正在自动继续${voiceLanguageLabel(pendingLanguage)}声音特征提取…"
                         extractVoiceEmbedding(pendingLanguage)
                     } else {
@@ -10438,13 +10440,18 @@ class MainActivity : Activity() {
                                 } finally {
                                     plainEmbedding.delete()
                                 }
-                                mainHandler.post {
-                                    voicePrepareInProgress = false
-                                    if (activityDestroyed) return@post
+                                check(
                                     voicePrefs.edit()
                                         .putBoolean("speaker_pcm_validation_pending_$language", true)
                                         .putString("speaker_pcm_validation_status_$language", "等待 ZONOS3 模型加载后进行原生 PCM 检查。")
-                                        .apply()
+                                        .remove("speaker_auto_extract_language")
+                                        .commit()
+                                ) {
+                                    "声音档案已加密保存，但自动续接状态未能安全提交；请重新打开应用检查后再继续。"
+                                }
+                                mainHandler.post {
+                                    voicePrepareInProgress = false
+                                    if (activityDestroyed) return@post
                                     voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已加密保存；192 维特征已解密回读并通过版本匹配检查。正在等待 ZONOS3 原生 PCM 验证。"
                                     if (progressDialog.isShowing) {
                                         progressBar.isIndeterminate = false
