@@ -500,3 +500,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Execute focused JVM tests and Kotlin compilation.
 - [ ] Verify native ARM64 build and real-device cloned playback.
 - [ ] Subjectively assess Mandarin and Italian voice similarity, pronunciation, prosody, pauses and long-text consistency on ROG Phone 7.
+
+
+## Chat read-aloud copy — 2026-12-15
+- [x] Continuous voice-chat accessibility copy describes the action without exposing the cloned-voice implementation detail.
+- [x] Clone-only speech routing is unchanged; no ordinary/system TTS fallback or voice switch was introduced.
+- [ ] Review the control with TalkBack and verify the concise label on-device.
+- [ ] Run Kotlin compilation and the focused affected tests at the next authorized validation checkpoint.
+- Source commit: `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`. This copy refinement is source-only and is not runtime/device acceptance.
