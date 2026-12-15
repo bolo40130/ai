@@ -1270,7 +1270,7 @@ class MainActivity : Activity() {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.storageOperationsBlocked) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -1295,7 +1295,7 @@ class MainActivity : Activity() {
             text = "主题：$learningFocus"
             isEnabled = learningModeEnabled
             setOnClickListener {
-                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.storageOperationsBlocked) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再更换学习主题。"
                     return@setOnClickListener
                 }
@@ -1340,7 +1340,7 @@ class MainActivity : Activity() {
             text = "等级：$learningLevel"
             contentDescription = "选择本地和云端意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
-                if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.storageOperationsBlocked
                 ) {
                     engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
                     return@setOnClickListener
@@ -1689,7 +1689,7 @@ class MainActivity : Activity() {
                     .setMessage("这会删除本机对话历史、长期记忆和阶段总结；保留词汇本及复习记录、课程进度与阶段记录、课程测验错题、学习计划、语法纠错、声音档案和已下载模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                        if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.storageOperationsBlocked
                         ) {
                             engineStatus.text = "请等待当前 AI 回复、备份恢复或记忆操作完成后，再清除记忆。"
                             return@setPositiveButton
@@ -4165,7 +4165,7 @@ class MainActivity : Activity() {
                 engineStatus.text = "收到新消息，正在让自动摘要让位给聊天…"
                 return
             }
-            engineStatus.text = if (backupBusy || AppStorageCoordinator.backupRecoveryFailed)
+            engineStatus.text = if (backupBusy || AppStorageCoordinator.storageOperationsBlocked)
                 "加密备份或恢复检查尚未完成，暂时无法发送消息。"
             else "上一条回复或记忆操作仍在处理中，请稍候。"
             finishVoiceConversationTurn()
@@ -8758,7 +8758,7 @@ class MainActivity : Activity() {
         onSuccess: (T) -> Unit,
         onFailure: ((Exception) -> Unit)? = null
     ) {
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked) {
             val error = IllegalStateException(
                 if (AppStorageCoordinator.backupRecoveryFailed) "上次恢复尚未成功回滚，数据操作已锁定。请重启应用重试恢复。"
                 else "加密备份或恢复正在进行，请稍后重试。"
@@ -9187,7 +9187,7 @@ class MainActivity : Activity() {
             scheduleOfflineAsrIdleEviction()
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             voiceImportInProgress || voicePrepareInProgress ||
             AppStorageCoordinator.asrModelInstallInProgress
         ) {
@@ -10095,7 +10095,7 @@ class MainActivity : Activity() {
      */
     private fun runPendingVoiceProfilePcmValidations() {
         if (activityDestroyed || !asrActivityForeground || !nativeTtsReady ||
-            backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             voiceProfilePcmProbeLanguage != null
         ) return
         val language = listOf("zh", "it").firstOrNull {
@@ -12760,7 +12760,7 @@ class MainActivity : Activity() {
      * then removes the temporary plaintext. It never replaces or invalidates a profile.
      */
     private fun runSpeakerProfileReadbackCheck() {
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             voiceImportInProgress || voicePrepareInProgress || activityDestroyed
         ) {
             AlertDialog.Builder(this)
@@ -13076,7 +13076,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("关闭", null).show()
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
             asrBusy || asrRecorder.isCaptureActive() ||
             voiceImportInProgress || voicePrepareInProgress ||
@@ -13353,7 +13353,7 @@ class MainActivity : Activity() {
             recordNotTested(reason)
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
             asrBusy || asrRecorder.isCaptureActive() ||
             voiceImportInProgress || voicePrepareInProgress ||
@@ -13692,7 +13692,7 @@ class MainActivity : Activity() {
             saveResult(TestCenterOutcome.NOT_TESTED, "应用不在前台，未启动离线 ASR 模型检查。")
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             AppStorageCoordinator.asrModelInstallInProgress ||
             voiceImportInProgress || voicePrepareInProgress ||
             nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
@@ -13875,7 +13875,7 @@ class MainActivity : Activity() {
             recordTestCenterAsrLanguageNotTested(normalized, "未找到已安装且通过完整性标记验证的 Whisper 模型。请先安装离线识别模型。")
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             AppStorageCoordinator.asrModelInstallInProgress ||
             voiceImportInProgress || voicePrepareInProgress ||
             nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
@@ -14280,7 +14280,7 @@ class MainActivity : Activity() {
             modelArtifact = "ZONOS3",
             backend = "speaker-profile-generation-gate"
         )
-        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             voiceImportInProgress || voicePrepareInProgress
         ) {
             onComplete(notTested("声音档案导入/准备或备份恢复正在运行；本项未读取可能正在变化的档案。"))
@@ -14517,7 +14517,7 @@ class MainActivity : Activity() {
             recordNotTested("应用不在前台，未启动 OCR 检查。")
             return
         }
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked ||
             voiceImportInProgress || voicePrepareInProgress ||
             nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
             asrBusy || asrRecorder.isCaptureActive()
@@ -14989,7 +14989,7 @@ class MainActivity : Activity() {
         if (activityDestroyed || !asrActivityForeground || localEngine.isGenerating ||
             nativeTtsBusy || nativeTtsLoadInProgress || asrBusy ||
             asrRecorder.isCaptureActive() || voiceImportInProgress ||
-            voicePrepareInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+            voicePrepareInProgress || backupBusy || AppStorageCoordinator.storageOperationsBlocked
         ) {
             recordNotTested("当前应用状态或其他任务不适合运行取消与恢复检查。")
             return
@@ -16336,7 +16336,7 @@ class MainActivity : Activity() {
     }
 
     private fun refreshRestoredConversationIfNeeded() {
-        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized) return
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked || !::memoryStore.isInitialized) return
         if (!initialMemoryLoaded) {
             loadInitialMemoryContext()
             return
@@ -16356,7 +16356,7 @@ class MainActivity : Activity() {
     }
 
     private fun onConversationHistoryChanged() {
-        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed) return
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.storageOperationsBlocked) return
         if (!initialMemoryLoaded) {
             loadInitialMemoryContext()
             return
@@ -16368,7 +16368,7 @@ class MainActivity : Activity() {
 
     private fun refreshConversationHistoryIfNeeded() {
         if (!pendingConversationRefresh || conversationRefreshQueued || !initialMemoryLoaded ||
-            backupBusy || AppStorageCoordinator.backupRecoveryFailed || activityDestroyed
+            backupBusy || AppStorageCoordinator.storageOperationsBlocked || activityDestroyed
         ) return
         if (memorySendInProgress || chatContextPreparationInProgress) return
         conversationRefreshQueued = true
