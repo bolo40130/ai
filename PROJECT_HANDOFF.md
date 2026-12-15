@@ -322,3 +322,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Added focused `SpeechSegmenterTest` coverage for Italian `dott.` abbreviation handling and long Italian text chunk bounds/content continuity. Test source commit: `e8574d252955099bb0299f908107b84a38be1601`.
 - Next acceptance remains a matched-seed 1.0-vs-1.5 comparison on ROG Phone 7, with fixed Chinese/Italian short and long scripts and measured latency/peak memory plus subjective timbre, pronunciation, prosody, pauses and intelligibility.
 - No Kotlin/JUnit execution, Android compile, ARM64 native build, APK or physical-device listening is claimed. Exact-head workflow/status evidence is still absent for the previously tracked candidate SHA; refresh the live PR head before any delivery claim.
+
+## Voice Center matched-seed CFG A/B control — 2026-12-15
+- Added a Voice Center / Test Center TTS-only comparison action. The user selects an existing usable Chinese or Italian speaker profile and explicitly confirms playback.
+- The diagnostic generates and plays two samples in sequence using the exact same profile embedding, language, text and fixed sampling seed `20261215`: CFG 1.0 first, CFG 1.5 second. The pinned upstream `zonos3_sampling.seed` field is explicitly set for both calls.
+- The native config setter accepts only CFG 1.0 or 1.5 and serializes changes with the native inference mutex. The app acquires the exclusive process work lease for the complete comparison and restores production defaults (CFG 1.5, seed 0) in `finally`, including cancellation/error paths.
+- PCM buffers are released after each sample's playback rather than retaining both outputs simultaneously. No recording, network transfer or generated-audio persistence is involved.
+- The test reports generation latency and PCM duration, but does not calculate or claim a voice-similarity score. Subjective listening is still required; run Chinese and Italian comparisons separately on ROG Phone 7, then compare reference audio.
+- Source commits: native config `967d8552d8f4b51a232dfe246f04323f0d2bc985`, Kotlin bridge `108822eb8ec56ed2f5c28f3e5a50f8867ee6c5e1`, Voice Center action `228843d7c0d73d250af18813d382921464557ded`, lower-peak sequential buffer handling `8c98e5ec311f2e7c76252388ae389c62a3510ff4`, cancellation ordering `2d1c219a89a7b20715d50dc546934b19dd38b9f6`.
+- No Kotlin/JVM tests, Android compile, native ARM64 build, APK or device listening is claimed.
