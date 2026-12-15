@@ -12120,7 +12120,7 @@ class MainActivity : Activity() {
         }
         if(activityDestroyed||!asrActivityForeground||cloudTutorProviderClient.isGenerating||localEngine.isGenerating||
             nativeTtsBusy||nativeTtsLoadInProgress||asrBusy||asrRecorder.isCaptureActive()||
-            voiceImportInProgress||voicePrepareInProgress||backupBusy||AppStorageCoordinator.backupRecoveryFailed){
+            voiceImportInProgress||voicePrepareInProgress||backupBusy||AppStorageCoordinator.storageOperationsBlocked){
             val reason="应用当前正在执行其他任务或不适合发起云端测试；没有打断现有任务。"
             val saved=cases.map{persist(it,TestCenterOutcome.NOT_TESTED,reason=reason)}.all{it}
             AlertDialog.Builder(this).setTitle("$providerName 云端测试暂不可用")
@@ -14763,7 +14763,7 @@ class MainActivity : Activity() {
             localEngine.isGenerating || nativeTtsBusy || nativeTtsLoadInProgress ||
             asrBusy || asrRecorder.isCaptureActive() ||
             voiceImportInProgress || voicePrepareInProgress || backupBusy ||
-            AppStorageCoordinator.backupRecoveryFailed
+            AppStorageCoordinator.storageOperationsBlocked
         ) {
             recordNotTested("应用状态或其他设备任务不适合启动本地推理；未打断现有任务。")
             return
@@ -16442,7 +16442,7 @@ class MainActivity : Activity() {
 
     private fun loadInitialMemoryContext() {
         if (initialMemoryLoaded || initialMemoryLoadQueued || backupBusy ||
-            AppStorageCoordinator.backupRecoveryFailed || !::memoryStore.isInitialized
+            AppStorageCoordinator.storageOperationsBlocked || !::memoryStore.isInitialized
         ) return
         initialMemoryLoadQueued = true
         runMemoryTask(
