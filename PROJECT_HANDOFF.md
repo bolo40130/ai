@@ -308,3 +308,9 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The assistant-message speaker button is icon-only and its accessibility label is now `朗读 AI 回复`; chat playback progress, success and failure messages use ordinary wording such as `正在生成语音…` / `朗读完成` / `语音暂不可用`, without exposing clone-engine terminology.
 - Voice Center remains the place for speaker-profile import, model setup and technical diagnostics. No ordinary/system TTS fallback was added; clone-only routing remains enforced internally.
 - Source commits: chat action/status copy `431a95b8e5bf3c8f3894225368415fe07215e43a`, remaining error copy `90fae77058b53797dec4b2d400ec314ef0006e72`.
+
+
+## Latest branch checkpoint — 2026-12-15 09:xx CET
+- Current branch head after speaker CFG candidate and chat-copy cleanup: `d0211c166481e01ea4ac121ca4879fa47c2ffe60` (PR #139 head matches; base remains `d1c27af8a6dd62460fc85f9629d2921a8fbda780`).
+- Current source changes include MECT-B2 model-resident 44.1-kHz resampling alignment, native speaker CFG candidate scale 1.5, and chat speaker-button/status wording cleanup. Chat-area source scan found no clone terminology between the chat playback handlers; Voice Center keeps technical setup/diagnostics.
+- Exact-head push runs: 0; pull-request runs: 0; combined commit statuses: 0. No Kotlin/JVM tests, Android compile, native ARM64 compile, APK packaging, or ROG Phone 7 listening has been verified. CFG 1.5 remains an unvalidated quality candidate and may increase inference time/memory.
