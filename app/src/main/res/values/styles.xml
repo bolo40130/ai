@@ -2,8 +2,8 @@
 <resources>
     <!-- Shared native widget and dialog accents aligned with the approved pale-blue chat reference. -->
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#5B91C9</item>
-        <item name="android:colorControlActivated">#5B91C9</item>
+        <item name="android:colorAccent">#3670AA</item>
+        <item name="android:colorControlActivated">#3670AA</item>
         <item name="android:colorControlHighlight">#265B91C9</item>
         <item name="android:windowBackground">#F4F8FC</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -15,11 +15,11 @@
 
     <!-- Keep platform dialogs aligned with the shared pale-blue palette. -->
     <style name="AppAlertDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#5B91C9</item>
-        <item name="android:colorControlActivated">#5B91C9</item>
+        <item name="android:colorAccent">#3670AA</item>
+        <item name="android:colorControlActivated">#3670AA</item>
         <item name="android:colorControlHighlight">#265B91C9</item>
         <item name="android:textColorPrimary">#26394D</item>
-        <item name="android:textColorSecondary">#718397</item>
+        <item name="android:textColorSecondary">#59697A</item>
         <item name="android:windowBackground">#FFFFFF</item>
     </style>
     <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
