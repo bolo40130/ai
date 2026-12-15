@@ -61,23 +61,27 @@ class MainActivityNavigationInstrumentedTest {
             "addViewMessage", String::class.java, java.lang.Boolean.TYPE
         ).apply { isAccessible = true }
         instrumentation.runOnMainSync {
-            addMessage.invoke(activity, "Chat action touch-target fixture.", false)
+            addMessage.invoke(activity, "First assistant fixture.", false)
+            addMessage.invoke(activity, "A user message must not expose assistant actions.", true)
+            addMessage.invoke(activity, "Second assistant fixture.", false)
         }
         instrumentation.waitForIdleSync()
 
         val minimum = (44f * context.resources.displayMetrics.density).toInt()
-        val copyAction = findView {
+        val copyActions = findViews {
             it.isShown && it.contentDescription?.toString() == "复制 AI 回复"
         }
-        val readAction = findView {
+        val readActions = findViews {
             it.isShown && it.contentDescription?.toString() == "朗读 AI 回复"
         }
-        assertNotNull("Assistant copy action must be present", copyAction)
-        assertNotNull("Assistant read-aloud action must be present", readAction)
-        assertTrue("Copy action width must be at least 44dp", copyAction!!.width >= minimum)
-        assertTrue("Copy action height must be at least 44dp", copyAction.height >= minimum)
-        assertTrue("Read-aloud action width must be at least 44dp", readAction!!.width >= minimum)
-        assertTrue("Read-aloud action height must be at least 44dp", readAction.height >= minimum)
+        assertTrue("Each assistant message must expose a copy action", copyActions.size >= 2)
+        assertTrue("Each assistant message must expose a read-aloud action", readActions.size >= 2)
+        (copyActions + readActions).forEach { action ->
+            assertTrue("Chat action width must be at least 44dp", action.width >= minimum)
+            assertTrue("Chat action height must be at least 44dp", action.height >= minimum)
+            assertTrue("Chat action must be clickable", action.isClickable)
+            assertTrue("Chat action must be keyboard/TalkBack focusable", action.isFocusable)
+        }
     }
 
     @Test
@@ -198,6 +202,19 @@ class MainActivityNavigationInstrumentedTest {
         return findView {
             it is TextView && it.text?.toString() == value && it.isShown
         } != null
+    }
+
+    private fun findViews(predicate: (View) -> Boolean): List<View> {
+        val matches = mutableListOf<View>()
+        val root = activity.window.decorView
+        fun visit(view: View) {
+            if (predicate(view)) matches += view
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) visit(view.getChildAt(index))
+            }
+        }
+        visit(root)
+        return matches
     }
 
     private fun findView(predicate: (View) -> Boolean): View? {
