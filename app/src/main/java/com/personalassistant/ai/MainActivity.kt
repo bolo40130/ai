@@ -6043,7 +6043,7 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.pillDp,
-                        if (state?.mastered == true) AppDesignSystem.Colors.heroTextSecondary.toInt()
+                        if (state?.mastered == true) AppDesignSystem.Colors.accentSoft.toInt()
                         else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -6119,7 +6119,7 @@ class MainActivity : Activity() {
             }
         fun cardSurface() = AppDesignSystem.roundedSurface(
             this, AppDesignSystem.Radius.cardDp,
-            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
         )
         val stages = ItalianLessonStage.values()
         val doneCount = stages.count { it in completed }
@@ -7097,7 +7097,7 @@ class MainActivity : Activity() {
                         setPadding(dp(12), dp(13), dp(8), dp(13))
                         background = AppDesignSystem.roundedSurface(
                             this@MainActivity, AppDesignSystem.Radius.cardDp,
-                            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
+                            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
                         )
                     }
                     card.addView(TextView(this).apply {
@@ -7128,7 +7128,7 @@ class MainActivity : Activity() {
                     setPadding(dp(16), dp(14), dp(16), dp(14))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
-                        AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
+                        AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
                     )
                 }
                 val detailLines = listOf(
@@ -7189,7 +7189,7 @@ class MainActivity : Activity() {
                         setPadding(dp(15), dp(13), dp(14), dp(13))
                         background = AppDesignSystem.roundedSurface(
                             this@MainActivity, AppDesignSystem.Radius.controlDp,
-                            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
+                            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
                         )
                         isClickable = true
                         isFocusable = true
@@ -7235,7 +7235,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val corrected = EditText(this).apply {
@@ -7246,7 +7246,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val explanation = EditText(this).apply {
@@ -7257,7 +7257,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val layout = LinearLayout(this).apply {
@@ -7365,7 +7365,7 @@ class MainActivity : Activity() {
                     (value * resources.displayMetrics.density).toInt()
                 fun cardBackground(): android.graphics.drawable.GradientDrawable = AppDesignSystem.roundedSurface(
                     this, AppDesignSystem.Radius.cardDp,
-                    AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
+                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
                 )
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
