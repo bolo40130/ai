@@ -40,6 +40,19 @@ internal object VoiceProfileGenerationPolicy {
         return supportedOrder.filter { it in configured }
     }
 
+    /** Clone-only gate: every language segment must have its matching cloned profile and native runtime. */
+    fun canUseClonedOutput(
+        nativeRuntimeReady: Boolean,
+        requiredLanguages: List<String>,
+        usableLanguages: Set<String>
+    ): Boolean {
+        if (!nativeRuntimeReady || requiredLanguages.isEmpty()) return false
+        val required = requiredLanguages.toSet()
+        if (required.any { it != "zh" && it != "it" }) return false
+        if (usableLanguages.any { it != "zh" && it != "it" }) return false
+        return usableLanguages.containsAll(required)
+    }
+
     fun isUsable(
         preparedExists: Boolean,
         embeddingExists: Boolean,
