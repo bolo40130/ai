@@ -44,4 +44,31 @@ class TutorOcrRequestPolicyTest {
         val requested = image()
         assertFalse(TutorOcrRequestPolicy.mayPublish(requested, requested, requested, true))
     }
+
+    @Test
+    fun supersededActiveRequestCannotPublishEvenWhileImageRemainsSelected() {
+        val requested = image()
+        val newerRequest = image()
+        assertFalse(
+            TutorOcrRequestPolicy.ownsRequest(
+                requestedImage = requested,
+                activeRequestImage = newerRequest,
+                pendingImage = requested,
+                activityDestroyed = false
+            )
+        )
+    }
+
+    @Test
+    fun requestCannotPublishWhenItsActiveRequestSlotWasCleared() {
+        val requested = image()
+        assertFalse(
+            TutorOcrRequestPolicy.ownsRequest(
+                requestedImage = requested,
+                activeRequestImage = null,
+                pendingImage = requested,
+                activityDestroyed = false
+            )
+        )
+    }
 }
