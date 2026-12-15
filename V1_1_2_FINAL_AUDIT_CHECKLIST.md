@@ -655,3 +655,13 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [x] Added CI shell syntax validation (`bash -n`) for `.github/scripts/run-android-instrumentation.sh`.
 - [ ] Await focused CI run `49523825733` for Gradle/JVM/instrumentation-source validation.
 - [ ] Execute the updated filter on an Android emulator; current focused source-validation workflow does not run instrumentation.
+
+
+## Focused validation evidence — 2026-12-15
+- [x] Run `49523975060` passed on source HEAD `99c0d8f`.
+- [x] `bash -n` instrumentation script syntax check passed.
+- [x] Bounded JVM unit tests passed.
+- [x] `:app:compileDebugAndroidTestKotlin` passed.
+- [ ] Emulator instrumentation tests have not run; current workflow only validates source and shell syntax.
+- [ ] APK/native ARM64 build and device acceptance remain open.
+- [ ] Track CI maintenance warnings: deprecated Gradle action, setup-java v4, Node 20 runtime, Gradle 8.9 and Android API deprecations, cache restore 400.
