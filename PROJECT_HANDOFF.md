@@ -262,3 +262,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Updated the continuous voice-chat contentDescription to describe only the action. The actual speech implementation remains clone-only, with no ordinary/system voice fallback or switching.
 - Source commit: `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`; plan/checklist documentation commits: `60dd0851f4032123ac26e2a40ecc170145c5c0fc`, `4203b34eca9554b4ce0d3ecb6a793fdb89324232`.
 - No Kotlin compile, TalkBack/device review, CI, APK or ROG Phone 7 acceptance has been run for this copy change.
+
+
+## Cloned voice fidelity priority reaffirmed — 2026-12-15
+- User clarified that the remaining focus is actual voice similarity and audible quality/accuracy, not merely a working clone pipeline. Follow the updated 1.1.2 plan/checklist: review audio preparation/resampling, MECT-B2 features, ZONOS3 synthesis defaults and real AudioTrack output; then compare imported reference vs generated Chinese/Italian speech on ROG Phone 7 with fixed short/long scripts.
+- Keep subjective listening separate from PCM validation and playback-head completion; do not invent a numeric similarity percentage.
+- Chat UI remains minimal: message speaker icon/action only, no visible "clone voice" labels; keep diagnostics in Voice Center/settings. Clone-only routing and no ordinary/system TTS fallback remain unchanged.
+- No in-app recorder, voice switching or upload of source audio/embeddings. No quality improvement, build, APK or device acceptance is claimed by this documentation update.
+- Plan commit: `a5767ee7c0f2578e745b42e924eb972750ab83da`; audit commit: `b6db767d95a1fbc40abafa93355b227fea9fbba5`.
