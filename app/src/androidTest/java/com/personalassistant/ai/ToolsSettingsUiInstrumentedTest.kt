@@ -68,7 +68,7 @@ class ToolsSettingsUiInstrumentedTest {
         val minTouchTargetPx = (44 * activity.resources.displayMetrics.density).toInt()
         assertTrue(
             "Cloud settings action should provide a 44dp touch target",
-            (openSettings as? android.widget.Button)?.minimumHeight ?: 0 >= minTouchTargetPx
+            ((openSettings as? android.widget.Button)?.minimumHeight ?: 0) >= minTouchTargetPx
         )
 
         settingsMonitor = instrumentation.addMonitor(
