@@ -609,3 +609,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Compile the exact-head instrumentation source and execute the new test on an emulator.
 - [ ] Complete chat screenshots in Light/Dark/Follow system with keyboard open/closed; verify TalkBack, streaming/loading/error/cancel states and task continuity.
 - Source commits: `92e9eafa57bf7e6fc59e5eb542011b5c7b95f93f` (44dp UI) and `fcbb28dae0d3f4f4295e91a401f2141decdef69e` (instrumentation test source). CI execution and emulator acceptance are pending.
+
+
+## Chat read-aloud status copy refinement — 2026-12-15
+- [x] Use implementation-neutral progress/completion text in the single-language chat read-aloud path (`正在生成语音…`, `朗读完成。`).
+- [x] Preserve the icon-only `朗读 AI 回复` action, Voice Center diagnostics, clone-only routing and fail-closed error behavior.
+- [ ] Verify the current exact-head focused CI, including JVM regressions and Android instrumentation source compilation.
+- [ ] Execute the chat touch-target test on emulator and complete Light/Dark/Follow system screenshots, keyboard/IME and TalkBack review.
+- Source commit: `c61b06cb46fcdf25ff66da1a285bf73126dcca09`; source-level change only until CI/runtime evidence is available.
