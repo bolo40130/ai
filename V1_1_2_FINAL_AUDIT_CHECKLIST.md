@@ -647,3 +647,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Execute composer and message-action instrumentation tests on emulator; the focused CI workflow compiles instrumentation sources but does not run them.
 - [ ] Complete chat visual/TalkBack/IME review and remaining full Android/native/APK/ROG Phone 7 gates.
 - Handbook retrospective decision: do not claim active parallel implementation based on proposed tracks or historical branch inventory. PR #139 remains the verified integration line; isolate workstreams only after file ownership and integration boundaries are explicit. See `DEVELOPMENT_RULES.md` section 18 and `PROJECT_HANDOFF.md` dated retrospective.
+
+
+## Focused emulator test filter repair — 2026-12-15
+- [x] Removed stale references to retired DeepSeek instrumentation test and outdated Tools Settings test method from the focused emulator filter.
+- [x] Added the chat message action and composer touch-target tests to the focused emulator filter.
+- [x] Added CI shell syntax validation (`bash -n`) for `.github/scripts/run-android-instrumentation.sh`.
+- [ ] Await focused CI run `49523825733` for Gradle/JVM/instrumentation-source validation.
+- [ ] Execute the updated filter on an Android emulator; current focused source-validation workflow does not run instrumentation.
