@@ -49,4 +49,21 @@ class SpeechSegmenterTest {
         assertNull(SpeechSegmenter.nextSafeBoundary("Ciao", flush = false))
         assertEquals(4, SpeechSegmenter.nextSafeBoundary("Ciao", flush = true))
     }
+
+    @Test
+    fun italianAbbreviationDoesNotCreateAnEarlySpeechBoundary() {
+        assertEquals(
+            listOf("Il dott. Rossi lavora a Padova.", "Poi torna."),
+            SpeechSegmenter.splitAll("Il dott. Rossi lavora a Padova. Poi torna.")
+        )
+    }
+
+    @Test
+    fun longItalianTextIsBoundedWithoutDroppingTheFinalSentence() {
+        val text = "Questa è una frase italiana senza punteggiatura. ".repeat(5)
+        val chunks = SpeechSegmenter.splitAll(text)
+        assertEquals(text.trim(), chunks.joinToString(" ").replace(Regex("\\s+"), " ").trim())
+        assertEquals(true, chunks.all { it.length <= 90 })
+    }
+
 }
