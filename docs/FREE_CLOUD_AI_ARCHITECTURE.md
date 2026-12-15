@@ -8,7 +8,7 @@ The app uses one on-device router to coordinate exactly three inference paths:
 2. Groq — backup cloud provider.
 3. Local Qwen3-0.6B — offline fallback.
 
-No other provider is part of the 1.1.1 active path. DeepSeek, Cloudflare Workers AI, OpenRouter and OpenAI API/Realtime are excluded.
+These are the only three inference paths in the active product architecture.
 
 ## Runtime topology
 
