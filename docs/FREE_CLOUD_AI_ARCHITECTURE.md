@@ -54,14 +54,7 @@ Map authentication/permission errors, quota/rate limits, timeout/network loss, s
 
 ## Migration from the 1.1 baseline
 
-The current 1.1 code contains Cloudflare Workers AI settings/client code and a managed DeepSeek tutor client/settings path. These are legacy implementation paths, not the 1.1.1 target.
-
-- Reuse the proven Keystore encryption pattern and bounded HTTP/SSE transport tests where appropriate.
-- Extract the reusable teaching prompt policy from the old DeepSeek-specific naming into provider-neutral tutor policy.
-- Replace provider-specific settings with Gemini/Groq credential and preference storage.
-- Remove old Cloudflare/DeepSeek consumer-facing controls and prevent old preferences from selecting an excluded provider.
-- Do not silently transmit or convert legacy credentials. Legacy credentials may be deleted through an explicit migration/cleanup path.
-- Keep a compatibility migration test so app upgrade does not crash or corrupt unrelated local learning/chat data.
+The obsolete Cloudflare Workers AI and DeepSeek runtime paths were removed from the 1.1.2 personal-app source. There is no legacy-provider compatibility layer or credential migration. The active application uses only Gemini, Groq and local Qwen3; removal of those obsolete paths does not alter local learning data or the current Gemini/Groq credential stores.
 
 ## Security and test requirements
 
