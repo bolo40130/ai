@@ -6,6 +6,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TestCenterPlanTest {
+
+    @Test
+    fun moduleSummaryIgnoresEvidenceFromOlderCaseRevisions() {
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == "TTS-PLAYBACK-STATE" }
+        assertEquals(2, definition.revision)
+        val stale = result(
+            definition.id,
+            definition.module,
+            TestCenterOutcome.PASSED
+        ).copy(revision = 1)
+        val latest = TestCenterPlan.latestCompatibleResults(
+            listOf(definition),
+            listOf(stale)
+        )
+        assertFalse(latest.containsKey(definition.id))
+    }
+
+    @Test
+    fun moduleSummaryUsesNewestEvidenceMatchingCurrentRevisionAndModule() {
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == "TTS-PLAYBACK-STATE" }
+        val compatible = result(
+            definition.id,
+            definition.module,
+            TestCenterOutcome.FAILED
+        ).copy(revision = definition.revision)
+        val newerButStale = result(
+            definition.id,
+            definition.module,
+            TestCenterOutcome.PASSED
+        ).copy(revision = definition.revision - 1)
+        val wrongModule = compatible.copy(module = TestCenterModule.ASR)
+        val latest = TestCenterPlan.latestCompatibleResults(
+            listOf(definition),
+            listOf(compatible, newerButStale, wrongModule)
+        )
+        assertEquals(TestCenterOutcome.FAILED, latest[definition.id]?.outcome)
+        assertEquals(definition.revision, latest[definition.id]?.revision)
+    }
+
     @Test
     fun fullSystemPlanCoversEveryFrozenModuleWithoutActivationCases() {
         val modules = TestCenterPlan.fullSystemCases.map { it.module }.toSet()
