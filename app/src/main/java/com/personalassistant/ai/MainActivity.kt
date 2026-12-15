@@ -2807,7 +2807,7 @@ class MainActivity : Activity() {
         reconcile(activeSpeakerEncoderDownloadId, { verifyDownloadedSpeakerEncoder() }, { message ->
             activeSpeakerEncoderDownloadId = -1L
             downloadPrefs.edit().remove("speaker_download_id").apply()
-            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+            voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
             speakerEncoderButton.isEnabled = true
             voiceStatus.text = message + " 声音克隆自动流程已暂停，原有有效档案保留。"
         })
@@ -2993,7 +2993,7 @@ class MainActivity : Activity() {
             return
         }
         if (!hasStorageForModelDownload(speakerEncoderFile, SPEAKER_ENCODER_BYTES)) {
-            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+            voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
             return
         }
         try {
@@ -3013,7 +3013,7 @@ class MainActivity : Activity() {
             speakerEncoderButton.text = "正在下载说话人特征模型…"
             voiceStatus.text = "正在下载约 45 MB 的说话人编码模型。下载并校验后即可提取声音特征。"
         } catch (error: Exception) {
-            voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+            voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
             voiceStatus.text = "无法开始下载说话人模型：${error.message ?: "未知错误"}"
         }
     }
@@ -3069,7 +3069,7 @@ class MainActivity : Activity() {
                 } else {
                     speakerEncoderFile.delete()
                     speakerEncoderIntegrityCache.invalidate()
-                    voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+                    voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
                     speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
                     voiceStatus.text = "说话人模型校验失败，文件已删除，请重新下载。声音克隆流程已暂停，原有有效档案不会被覆盖。"
                 }
@@ -9762,6 +9762,9 @@ class MainActivity : Activity() {
                     .putString("imported_display_name_$language", "$displayName（已加密）")
                     .putString("imported_mime_type_$language", contentResolver.getType(uri) ?: "audio/*")
                     .putLong("imported_duration_ms_$language", durationMs)
+                    // Persist the next automatic stage in the same transaction as the
+                    // source pointer. A process death after import can resume preparation.
+                    .putString("speaker_auto_prepare_language", language)
                     // Commit the source pointer and invalidation gate together. A process
                     // death cannot expose a new import alongside an old usable embedding.
                     .putBoolean("profile_invalidated_$language", true)
@@ -9817,7 +9820,7 @@ class MainActivity : Activity() {
                     voiceImportInProgress = false
                     if (importSucceeded && !activityDestroyed) {
                         voiceStatus.text = "音频已安全导入，开始自动分析并创建声音档案…"
-                        prepareVoiceReference(autoExtract = true)
+                        prepareVoiceReference(autoExtract = true, languageOverride = language)
                     }
                 }
             }
@@ -9829,8 +9832,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun prepareVoiceReference(autoExtract: Boolean = false) {
-        val language = selectedVoiceLanguage
+    private fun prepareVoiceReference(
+        autoExtract: Boolean = false,
+        languageOverride: String? = null
+    ) {
+        val language = languageOverride ?: selectedVoiceLanguage
         if (voicePrepareInProgress || voiceImportInProgress || backupBusy ||
             AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
             voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再处理声音档案。"
@@ -9878,7 +9884,7 @@ class MainActivity : Activity() {
                         // matching embedding remain usable until the new encrypted file is ready.
                         voiceVault.encryptFile(preparedPlain, preparedCandidate, language, "prepared")
                         val newGeneration = java.util.UUID.randomUUID().toString()
-                        preparedPointerCommitSucceeded = voicePrefs.edit()
+                        val preparedEditor = voicePrefs.edit()
                             .putString("prepared_slot_$language", nextSlot)
                             .putString("prepared_generation_$language", newGeneration)
                             .remove("embedding_generation_$language")
@@ -9887,7 +9893,13 @@ class MainActivity : Activity() {
                             .putLong("prepared_duration_ms_$language", result.outputDurationMs)
                             .putInt("prepared_start_seconds_$language", result.selectedStartSeconds)
                             .putFloat("prepared_voiced_ratio_$language", result.voicedRatio.toFloat())
-                            .commit()
+                        if (autoExtract) {
+                            // Atomically hand off from durable preparation to durable
+                            // extraction continuation before the next stage is scheduled.
+                            preparedEditor.remove("speaker_auto_prepare_language")
+                                .putString("speaker_auto_extract_language", language)
+                        }
+                        preparedPointerCommitSucceeded = preparedEditor.commit()
                         check(preparedPointerCommitSucceeded) {
                             "新参考音频已加密，但版本记录未能安全提交；新旧加密槽均已保留，重启后会按已保存记录恢复。"
                         }
@@ -10215,7 +10227,7 @@ class MainActivity : Activity() {
             if (activeSpeakerEncoderDownloadId < 0L && !speakerVerificationInProgress &&
                 !speakerEncoderFile.isFile
             ) {
-                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+                voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
             }
             return
         }
@@ -10444,7 +10456,7 @@ class MainActivity : Activity() {
                                     voicePrefs.edit()
                                         .putBoolean("speaker_pcm_validation_pending_$language", true)
                                         .putString("speaker_pcm_validation_status_$language", "等待 ZONOS3 模型加载后进行原生 PCM 检查。")
-                                        .remove("speaker_auto_extract_language")
+                                        .remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language")
                                         .commit()
                                 ) {
                                     "声音档案已加密保存，但自动续接状态未能安全提交；请重新打开应用检查后再继续。"
@@ -11366,7 +11378,7 @@ class MainActivity : Activity() {
                 }
                 activeSpeakerEncoderDownloadId = -1L
                 downloadPrefs.edit().remove("speaker_download_id").apply()
-                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+                voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
                 speakerEncoderButton.isEnabled = true
                 speakerEncoderButton.text = "重新下载说话人特征模型（约 45 MB）"
             }
@@ -11539,7 +11551,7 @@ class MainActivity : Activity() {
                     activeSpeakerEncoderDownloadId = -1L
                 }
                 downloadPrefs.edit().remove("speaker_download_id").apply()
-                voicePrefs.edit().remove("speaker_auto_extract_language").apply()
+                voicePrefs.edit().remove("speaker_auto_extract_language").remove("speaker_auto_prepare_language").apply()
                 deleteOnWorker()
             }
             3, 4 -> {
@@ -16158,6 +16170,24 @@ class MainActivity : Activity() {
         if (initialMemoryLoaded && AppStorageCoordinator.conversationGeneration > lastSeenConversationRevision) {
             pendingConversationRefresh = true
             refreshConversationHistoryIfNeeded()
+        }
+        val pendingPreparationLanguage = voicePrefs.getString("speaker_auto_prepare_language", null)
+        if ((pendingPreparationLanguage == "zh" || pendingPreparationLanguage == "it") &&
+            !voicePrepareInProgress && !voiceImportInProgress && !backupBusy &&
+            !AppStorageCoordinator.restoreRecoveryInProgress &&
+            !AppStorageCoordinator.backupRecoveryFailed
+        ) {
+            prepareVoiceReference(autoExtract = true, languageOverride = pendingPreparationLanguage)
+        }
+        val pendingExtractionLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
+        if (pendingPreparationLanguage !in setOf("zh", "it") &&
+            (pendingExtractionLanguage == "zh" || pendingExtractionLanguage == "it") &&
+            activeSpeakerEncoderDownloadId < 0L && !speakerVerificationInProgress &&
+            !voicePrepareInProgress && !voiceImportInProgress && !speakerEncoderFile.isFile
+        ) {
+            // If the process died after preparation but before the encoder download
+            // was enqueued, resume the extraction stage from its durable language marker.
+            extractVoiceEmbedding(pendingExtractionLanguage)
         }
         if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
             verifyDownloadedSpeakerEncoder()
