@@ -665,3 +665,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Emulator instrumentation tests have not run; current workflow only validates source and shell syntax.
 - [ ] APK/native ARM64 build and device acceptance remain open.
 - [ ] Track CI maintenance warnings: deprecated Gradle action, setup-java v4, Node 20 runtime, Gradle 8.9 and Android API deprecations, cache restore 400.
+
+
+## Standard and native APK verification — 2026-12-15
+
+- [x] Standard Debug APK Run `49529997428` passed: package/version/SDK metadata, ZIP integrity, APK v2 signature, AndroidX instrumentation-runner packaging and SHA-256.
+- [x] Standard APK SHA-256: `497198ee7f02b3e4d2f8f00060b9635718f0bcbc92762a227ec922bffbb7007a`; artifact `16872947729`.
+- [x] Native ARM64 Run `49529997440` passed: ZONOS3 Rust preparation, native-enabled APK packaging, AArch64 ELF, required JNI exports, packaged dependency scan (no `libomp.so`), metadata, ZIP integrity, APK v2 signature and SHA-256.
+- [x] Native APK SHA-256: `455414abf5eed11af6ee82d27de08fb6ea3455cf07cd6b7337b2084d17369df9`; artifact `16873263218`.
+- [x] Both APK artifacts were built from app-source checkpoint `63bc5889cacf9683e08df66b47c864d4732cf061`; later `77ef0fb` changes workflow gating only.
+- [ ] Execute the focused instrumentation filter on Android Emulator. Explicit `[run-emulator]` gate added; build Run `49531487764` and focused source validation Run `49531501276` were in progress at the time of this update.
+- [ ] ROG Phone 7 installation/runtime acceptance, voice profile import/extract/save/reload, Chinese/Italian cloned playback, performance/thermal benchmark and subjective CFG A/B remain open.
+- These are Debug APK build gates, not final Release APK or physical-device acceptance.
