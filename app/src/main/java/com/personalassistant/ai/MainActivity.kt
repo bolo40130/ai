@@ -13295,11 +13295,10 @@ class MainActivity : Activity() {
             configuredLanguages = configuredProfileLanguages,
             usableLanguages = usableProfileLanguages.toSet()
         )
-        val profileLanguagesToTest = if (playAudio) {
-            playbackProfileLanguages.orEmpty()
-        } else {
-            usableProfileLanguages.firstOrNull()?.let { listOf(it) } ?: emptyList()
-        }
+        // Both silent PCM validation and audible playback must cover every
+        // configured language. Never let a valid Italian profile mask a broken
+        // Chinese profile (or vice versa) in the native synthesis gate.
+        val profileLanguagesToTest = playbackProfileLanguages.orEmpty()
         if (profileLanguagesToTest.isEmpty()) {
             val reason = if (configuredProfileLanguages.isEmpty()) {
                 "当前没有已导入的中文或意大利语声音档案。请先完成声音档案提取。"
