@@ -274,7 +274,7 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 
 ## Speaker-reference resampling implementation — 2026-12-15
 
-- Source commit: `0eb34e5c0ab76a29c7457241a28f48c3eeea57a8`. `VoiceAudioPreprocessor` now uses `StreamingPcm16Resampler`, a 64-tap Blackman-windowed sinc low-pass converter with 1024 fractional phases and a fixed ring buffer, for the prepared 16 kHz WAV and TEN VAD input. This removes the prior two-point linear interpolation from both conversion paths without allocating a full selected-reference PCM array.
+- Source commit: `0eb34e5c0ab76a29c7457241a28f48c3eeea57a8`. `VoiceAudioPreprocessor` uses `StreamingPcm16Resampler`, a 64-tap Blackman-windowed sinc low-pass converter with 1024 fractional phases and a fixed ring buffer, for TEN VAD's 16-kHz stream and for source-rate conversion where needed. MECT-B2 reference WAVs now preserve already-16-kHz input or use 44.1 kHz to activate the encoder GGUF's embedded canonical resampling kernel.
 - Test source commits: `976019f9461bd97ef24c3d6e0fe2d415ab18c489`, `47246f6933a1f7dc8c4fa13f3f5a8636505c5000`. Added passband, near-Nyquist anti-alias, same-rate identity and single-sample boundary tests. These tests are written but not executed.
 - Upstream pinned ZONOS3 registry reviewed: sampling defaults are temperature 0.75, top-k 80, top-p 0.69, min-p 0, repetition penalty 2.4, window 96, codebooks 6. Current JNI bridge uses these defaults and leaves loudness/fmax/speaking-rate condition buckets unknown; no unverified tuning was applied.
 - The resampler change is not proof of improved speaker similarity or audible quality. Still required: run focused JVM tests and Kotlin compile, measure import/preparation performance on device, build native ARM64 APK, and complete fixed-script Chinese/Italian reference-vs-clone listening on ROG Phone 7. No APK or device pass is claimed.
@@ -286,3 +286,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The resampler implementation and focused test-source changes are included in this head, followed by plan/audit/handoff documentation reconciliation. No branch retarget, merge or APK packaging occurred.
 - Exact-head GitHub Actions push runs: 0; pull-request runs: 0; combined commit status entries: 0. No Kotlin/JVM test execution, Android compile, native ARM64 build, APK or ROG Phone 7 acceptance is verified.
 - Next bounded action: run `VoiceAudioPreprocessorTest` plus Kotlin compile at this exact source head, then evaluate import processing time and listen to matched reference/generated Chinese and Italian samples. Keep synthesis defaults unchanged until those comparisons provide evidence.
+
+
+## MECT-B2 model-resident reference resampling — 2026-12-15
+- Upstream pinned `spk_embed` accepts 16 kHz or 44.1 kHz input. At 44.1 kHz it uses the exact torchaudio-derived polyphase kernel stored in the speaker-encoder GGUF; at 16 kHz it bypasses resampling.
+- App preparation now keeps already-16-kHz sources at 16 kHz and writes all other selected source rates as 44.1-kHz mono PCM16. TEN VAD continues to consume its separate 16-kHz stream. JNI validates both supported sample rates and passes the actual sample rate into `spk_embed`.
+- This supersedes the previous handoff statement that the prepared encoder WAV was always 16 kHz and the earlier assumption that the generic FIR was used for the final encoder resampling. The FIR now handles TEN VAD and source-to-44.1 conversion; the model-resident kernel performs canonical 44.1-to-16 conversion.
+- Source commits: `4433a86311f55d5e68abd74832c83893dd485ef8`, `05d9d43fcd0414cf899bc5e39d7b11925fe2d546`, `002a7c1c920df665f5c549bcc19eb4c07b672c25`, `92622f0a1677429c0a17b3e4c9e6dfe4a96f6a5a`, `7cef18c1e6a03d60f9850cf238b5c374d5265c3d`.
+- No Kotlin/JVM test execution, Android compile, native build, APK or target-device listening is verified. Next validation is focused tests + Kotlin/native compile, then target-device bilingual listening.
