@@ -638,3 +638,12 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Review Light/Dark/Follow system screenshots with keyboard open/closed; verify TalkBack and streaming/loading/error/cancel states.
 - [ ] Complete ROG Phone 7 acceptance and remaining Android/native build, APK and release gates.
 - No screenshot, emulator, TalkBack, APK or physical-device pass is claimed by this source audit.
+
+
+## Composer touch-target CI and handbook retrospective — 2026-12-15
+- [x] Focused CI run `49522168383` succeeded at exact PR HEAD `e8d5ae561cfe05e637544bc7e1533784591f14b8`.
+- [x] Job log confirms `:app:compileDebugKotlin`, bounded `:app:testDebugUnitTest`, and `:app:compileDebugAndroidTestKotlin`; final Gradle status: `BUILD SUCCESSFUL`.
+- [x] New composer test source checks attachment, dictation and voice-chat controls for >=44dp dimensions, clickable and focusable.
+- [ ] Execute composer and message-action instrumentation tests on emulator; the focused CI workflow compiles instrumentation sources but does not run them.
+- [ ] Complete chat visual/TalkBack/IME review and remaining full Android/native/APK/ROG Phone 7 gates.
+- Handbook retrospective decision: do not claim active parallel implementation based on proposed tracks or historical branch inventory. PR #139 remains the verified integration line; isolate workstreams only after file ownership and integration boundaries are explicit. See `DEVELOPMENT_RULES.md` section 18 and `PROJECT_HANDOFF.md` dated retrospective.
