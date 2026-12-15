@@ -191,6 +191,28 @@ class MainActivityNavigationInstrumentedTest {
     }
 
     @Test
+    fun tappingUnlockedCourseOpensLessonWorkspaceDirectly() {
+        clickText("学习")
+        assertTrue(waitUntil { isVisibleText("循序渐进课程") })
+        clickText("循序渐进课程")
+        assertTrue(waitUntil { isVisibleText("A1 — B2 课程地图") })
+
+        val firstLesson = ItalianCurriculum.lessons.first()
+        val title = findView {
+            it.isShown && it is TextView && it.text?.toString() == firstLesson.title
+        }
+        assertNotNull("First unlocked lesson must be visible in the curriculum map", title)
+        val courseTile = title!!.parent as? View
+        assertNotNull("Lesson title must belong to a clickable course tile", courseTile)
+        assertTrue("Unlocked course tile must be clickable", courseTile!!.isClickable)
+        click(courseTile)
+
+        assertTrue(waitUntil { isVisibleText("本课学习目标") })
+        assertTrue(isVisibleText("学习环节"))
+        assertTrue(isVisibleText(firstLesson.title))
+    }
+
+    @Test
     fun modelManagementEntryOpensTheInventoryDialog() {
         clickText("工具")
         assertTrue(waitUntil { isVisibleText("模型与工具中心") })
