@@ -46,7 +46,7 @@ internal object RuntimeResidencyPolicy {
                 // Preserve the interactive chat runtime; release Whisper first.
                 // If chat + TTS still lack the required load headroom, the TTS
                 // preflight fails without unloading chat.
-                listOf(Runtime.ASR)
+                if (snapshot.asrResident) listOf(Runtime.ASR) else emptyList()
             }
         }
         Target.SPEAKER_ENCODER -> listOf(Runtime.CHAT, Runtime.TTS, Runtime.ASR)
