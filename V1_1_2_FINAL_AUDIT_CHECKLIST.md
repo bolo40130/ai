@@ -627,3 +627,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - Cloudflare upgrade cleanup intentionally retains the old preference namespace/key and dedicated Keystore alias solely to remove retired local state and migrate the prior `fallback_to_local` preference. It does not remove Gemini/Groq keys or learning/chat data. The remote Cloudflare Worker is not inspected or disabled by this Android-source change.
 - Latest PR head is `2b714ca73da76ea7dfb7e1b0d288032fe5d2d2d7`; no workflow run is configured for this docs-only commit. PR #139 remains Open / Draft, base unchanged.
 - Remaining gates: full current-head Kotlin/Android build, native ARM64 build, runtime/instrumentation execution, APK inspection and ROG Phone 7 acceptance. Do not treat the focused CI pass as full release validation.
+
+
+## Chat multi-message action CI and composer source audit — 2026-12-15
+- [x] Focused CI run `49521346609` succeeded at exact source HEAD `557a619b0fd4b413b4127d12887343baadb15128`: bounded JVM regressions passed and instrumentation Kotlin sources compiled.
+- [x] Multi-message test source covers two assistant messages and one user message; checks all assistant copy/read-aloud controls are >=44dp, clickable and focusable; checks user messages have no assistant-only action row.
+- [x] Source-review chat IME/insets path: edge-to-edge root applies system-bar/IME insets, and the chat scroll view re-anchors after height changes while the input has focus.
+- [x] Source-review composer controls: attachment/dictation/send have 44dp layout bounds; visible Stop Button is styled with >=44dp minimum height.
+- [ ] Execute the instrumentation test on an emulator; CI only compiles instrumentation sources and does not run the test.
+- [ ] Review Light/Dark/Follow system screenshots with keyboard open/closed; verify TalkBack and streaming/loading/error/cancel states.
+- [ ] Complete ROG Phone 7 acceptance and remaining Android/native build, APK and release gates.
+- No screenshot, emulator, TalkBack, APK or physical-device pass is claimed by this source audit.
