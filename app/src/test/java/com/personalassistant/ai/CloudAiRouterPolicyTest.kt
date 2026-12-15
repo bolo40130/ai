@@ -101,4 +101,39 @@ class CloudAiRouterPolicyTest {
         assertNull(route.provider)
         assertTrue(route.reason.contains("没有已授权且可用"))
     }
+
+    @Test
+    fun imageRequestNeverFailsOverToGroqEvenWhenGeminiIsQuotaBlocked() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(quotaExhausted = true),
+            groq = ready(),
+            localQwenReady = true,
+            imageAttached = true
+        )
+        assertNull(route.provider)
+        assertTrue(route.reason.contains("图片不会发送给 Groq"))
+    }
+
+    @Test
+    fun unavailableGroqFallsBackLocallyInsteadOfBeingSelectedAgain() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(temporarilyUnavailable = true),
+            groq = ready().copy(temporarilyUnavailable = true),
+            localQwenReady = true
+        )
+        assertEquals(CloudTutorProvider.LOCAL_QWEN, route.provider)
+    }
+
+
+    @Test
+    fun temporaryGeminiOutageUsesGroqOnlyWhenGroqIsEligible() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(temporarilyUnavailable = true),
+            groq = ready(),
+            localQwenReady = true
+        )
+        assertEquals(CloudTutorProvider.GROQ, route.provider)
+        assertTrue(route.reason.contains("Gemini 暂时不可用"))
+    }
+
 }
