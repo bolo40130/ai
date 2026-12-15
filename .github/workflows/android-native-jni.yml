@@ -1,4 +1,5 @@
 name: Android native voice and TTS build
+# 2026-12-15: final ARM64 rebuild after PR #143 Test Center cancellation fix was integrated.
 
 on:
   # Controlled integration checkpoint: CI/workflow files only, never application-source pushes.
