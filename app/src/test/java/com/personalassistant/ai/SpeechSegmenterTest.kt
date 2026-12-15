@@ -59,6 +59,21 @@ class SpeechSegmenterTest {
     }
 
     @Test
+    fun failedSpeechSegmentPreventsLaterQueuedSegments() {
+        val gate = SpeechSequenceGate()
+        val attempted = mutableListOf<Int>()
+
+        for (segment in listOf(1, 2, 3)) {
+            if (!gate.canContinue()) break
+            attempted += segment
+            if (segment == 2) gate.abort()
+        }
+
+        assertEquals(listOf(1, 2), attempted)
+        assertEquals(false, gate.canContinue())
+    }
+
+    @Test
     fun longItalianTextIsBoundedWithoutDroppingTheFinalSentence() {
         val text = "Questa è una frase italiana senza punteggiatura. ".repeat(5)
         val chunks = SpeechSegmenter.splitAll(text)
