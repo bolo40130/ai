@@ -455,5 +455,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [x] User confirmed voice-clone samples should be imported from existing audio files; in-app voice recording is explicitly out of scope.
 - [x] Keep Android document-picker import as the sole voice-clone sample acquisition path.
 - [ ] Improve import validation and user-readable failure feedback; do not add recorder UI.
-- [ ] Verify extraction, bilingual synthesis/playback, ordinary TTS fallback and chat auto-speak on the supported device.
+- [ ] Verify extraction, cloned-voice bilingual synthesis/playback and chat auto-speak on the supported device; ordinary TTS fallback is explicitly out of scope.
 - Note: the separate microphone capture used for offline ASR is unaffected.
+
+
+## Voice output scope decision — clone-only (2026-12-15)
+- [x] User confirmed ordinary AI reading is unnecessary; focus exclusively on cloned-voice accuracy and reading.
+- [x] No ordinary/system TTS fallback and no switching between ordinary and cloned voices.
+- [ ] Audit all speech entry points: only generate/play when the matching cloned voice profile and native runtime are available.
+- [ ] Missing profile/model/runtime must produce a clear unavailable/error state, never silently play a default voice.
+- [ ] Validate voice similarity, Mandarin/Italian pronunciation, prosody, pauses, long-text consistency, interruption/recovery and chat auto-speak.
+- [ ] ROG Phone 7 subjective listening acceptance for each configured language.
+- Offline ASR microphone capture remains in scope; voice-clone samples remain document-picker import only.
