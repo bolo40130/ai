@@ -2079,9 +2079,9 @@ class MainActivity : Activity() {
             homePage.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) })
-            // Keep the two cards in a row visually aligned while allowing either
-            // card to grow when Android font scaling wraps its title or description.
-            row.post {
+            // Re-align the row after every layout pass. This also runs when the Tools
+            // tab first becomes visible, so hidden startup views are not measured as zero.
+            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 var rowCardHeight = 0
                 for (index in 0 until row.childCount) {
                     rowCardHeight = maxOf(rowCardHeight, row.getChildAt(index).measuredHeight)
