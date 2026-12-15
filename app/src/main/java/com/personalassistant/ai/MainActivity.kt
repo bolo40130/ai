@@ -29,8 +29,6 @@ import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -59,7 +57,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity() {
     private lateinit var conversation: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var input: EditText
@@ -114,9 +112,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var nativeTtsLoadInProgress: Boolean
         get() = AppStorageCoordinator.nativeTtsLoadInProgress
         set(value) { AppStorageCoordinator.nativeTtsLoadInProgress = value }
-    private var tts: TextToSpeech? = null
-    private val pendingTtsUtterances = ConcurrentHashMap<String, CountDownLatch>()
-    private val pendingManualTtsCompletions = ConcurrentHashMap<String, () -> Unit>()
     private val pendingTtsAssetVerificationIds = ConcurrentHashMap.newKeySet<Long>()
     private val verifiedTtsAssetIds = ConcurrentHashMap.newKeySet<String>()
     private var activeRecognizer: SpeechRecognizer? = null
@@ -777,7 +772,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Load encrypted memory asynchronously after the UI is ready; never block startup.
         localEngine.configureLearningMode(learningModeEnabled, learningFocus, "", level = learningLevel) { }
         downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-        tts = TextToSpeech(this, this)
 
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
@@ -1213,13 +1207,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         toolsTabButton.setOnClickListener { showMainTab("tools") }
 
         modeButton = Button(this).apply {
-            text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
-            contentDescription = "切换系统语音默认语言：影响系统语音识别的默认语言及系统 TTS 默认语言；离线 Whisper 识别语言请在离线语音识别设置中单独选择"
+            text = if (italianMode) "语音识别默认语言：意大利语" else "语音识别默认语言：中文"
+            contentDescription = "切换系统语音识别默认语言；克隆朗读会自动按文本选择对应语言的声音档案，离线 Whisper 识别语言请在离线语音识别设置中单独选择"
             setOnClickListener {
                 italianMode = !italianMode
                 voiceSettingsPrefs.edit().putBoolean("italian_mode", italianMode).apply()
-                text = if (italianMode) "系统语音默认语言：意大利语" else "系统语音默认语言：中文"
-                tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
+                text = if (italianMode) "语音识别默认语言：意大利语" else "语音识别默认语言：中文"
             }
         }
         toolsContent.addView(TextView(this).apply { text = "应用设置"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
@@ -1252,7 +1245,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             activeTestCenterOrchestrator?.isRunning() == true ||
                             activeChatLease != null || offlineAsrLease != null ||
                             activeBackboneDownloadId >= 0L || activeDecoderDownloadId >= 0L ||
-                            tts?.isSpeaking == true ||
                             clonedAudioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING ||
                             speechQueueExecutor.activeCount > 0
                         if (hasActiveWork) {
@@ -5242,11 +5234,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: IllegalStateException) {
             // The track may already be stopped or released.
         }
-        try { tts?.stop() } catch (_: Throwable) {}
-        pendingTtsUtterances.values.forEach { it.countDown() }
-        pendingTtsUtterances.clear()
-        pendingManualTtsCompletions.values.forEach { it() }
-        pendingManualTtsCompletions.clear()
     }
 
     private fun cancelSpeechPlayback() {
@@ -5300,11 +5287,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: IllegalStateException) {
             // Track may already be stopped or released.
         }
-        try { tts?.stop() } catch (_: Throwable) {}
-        pendingTtsUtterances.values.forEach { it.countDown() }
-        pendingTtsUtterances.clear()
-        pendingManualTtsCompletions.values.forEach { it() }
-        pendingManualTtsCompletions.clear()
         refreshCancelButtonState()
     }
 
@@ -15822,50 +15804,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            // Keep system TTS and the native AudioTrack speech path on the same
-            // media/speech routing semantics (Bluetooth, wired and device output).
-            val speechAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            val audioAttributesResult = tts?.setAudioAttributes(speechAttributes)
-                ?: TextToSpeech.ERROR
-            if (audioAttributesResult == TextToSpeech.ERROR) {
-                if (::engineStatus.isInitialized) {
-                    engineStatus.text = "系统语音音频路由配置失败，将使用系统默认音频属性。"
-                }
-            }
-            tts?.language = if (italianMode) Locale.ITALIAN else Locale.SIMPLIFIED_CHINESE
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId != null) {
-                        pendingTtsUtterances.remove(utteranceId)?.countDown()
-                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
-                    }
-                }
-                override fun onError(utteranceId: String?) {
-                    if (utteranceId != null) {
-                        pendingTtsUtterances.remove(utteranceId)?.countDown()
-                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
-                    }
-                }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    if (utteranceId != null) {
-                        pendingTtsUtterances.remove(utteranceId)?.countDown()
-                        pendingManualTtsCompletions.remove(utteranceId)?.invoke()
-                    }
-                }
-            })
-        } else {
-            if (::engineStatus.isInitialized) {
-                engineStatus.text = "Android 系统语音初始化失败。请检查系统文字转语音引擎及已安装的中文/意大利语语音数据。"
-            }
-        }
-    }
-
     override fun onStop() {
         if (chatDraftWritePending && ::input.isInitialized && ::memoryStore.isInitialized) {
             mainHandler.removeCallbacks(chatDraftPersistRunnable)
@@ -16383,15 +16321,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         verifyExecutor.shutdown()
         activeRecognizer?.destroy()
         activeRecognizer = null
-        tts?.stop()
-        pendingManualTtsCompletions.values.forEach { it() }
-        pendingManualTtsCompletions.clear()
         synchronized(audioTrackLock) {
             try { clonedAudioTrack?.pause(); clonedAudioTrack?.flush(); clonedAudioTrack?.release() } catch (_: Exception) {}
             clonedAudioTrack = null
         }
-        tts?.shutdown()
-        tts = null
         super.onDestroy()
     }
 
