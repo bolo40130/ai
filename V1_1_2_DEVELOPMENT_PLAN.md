@@ -702,3 +702,11 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - The case is physical-device-only. Common emulator fingerprints are recorded as `EMULATOR`, which the existing outcome policy prevents from becoming Passed. The existing silent `TTS-NATIVE-PCM` check remains unchanged and does not play audio.
 - Source commit: `6f05cb74c4c7517691633ac6e63ddeb099fdd414`.
 - Evidence boundary: static source review only. No Kotlin compile, JUnit, instrumentation, emulator, APK or ROG Phone 7 playback/listening acceptance has been performed. Subjective audible quality remains a separate manual gate.
+
+
+## Chat read-aloud UI copy refinement — 2026-12-15
+
+- User confirmed that the everyday chat/read-aloud interface should stay concise and should not label the output as a "cloned voice" or expose implementation details.
+- Restored the continuous voice-chat TalkBack/content description to describe the user action only (recognize/send, read AI reply, continue listening). The speech engine remains clone-only; this is a copy/accessibility-label change, not a change to speech routing or fallback behavior.
+- Source commit: `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`.
+- Evidence boundary: source update only. Kotlin compilation, accessibility/TalkBack review, screenshots, APK and device acceptance remain open.
