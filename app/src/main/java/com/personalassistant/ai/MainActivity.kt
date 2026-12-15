@@ -5517,32 +5517,32 @@ class MainActivity : Activity() {
                     if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
                 } catch (error: Throwable) {
                     if (error is OutOfMemoryError) throw error
-                    if (epoch == streamEpoch) reportCloneSpeechUnavailable(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
+                    if (epoch == streamEpoch) reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "克隆音频播放失败")
                 } finally {
                     audio.fill(0f)
                 }
             } else if (epoch == streamEpoch) {
-                reportCloneSpeechUnavailable(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_segment")
+                reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, "对应语言的克隆声音档案或本地模型未就绪")
             }
         } catch (error: OutOfMemoryError) {
-            // A system-TTS fallback can allocate more buffers and worsen memory
-            // pressure; stop this utterance and let the caller release its lease.
+            // Avoid allocating any alternate speech pipeline under memory pressure;
+            // stop this cloned utterance and let the caller release its lease.
             if (epoch == streamEpoch) runOnUiThread {
                 engineStatus.text = "设备内存不足，已停止本段克隆语音。请稍后重试。"
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
             if (epoch == streamEpoch) reportCloneSpeechUnavailable(
-                text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_fallback"
+                if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "克隆语音生成失败"
             )
         }
     }
 
     /** Clone-only policy: never substitute Android's default voice for failed native speech. */
-    private fun reportCloneSpeechUnavailable(text: String, languageTag: String, epoch: Long, utteranceId: String) {
+    private fun reportCloneSpeechUnavailable(language: String, epoch: Long, reason: String) {
         if (epoch != streamEpoch || activityDestroyed) return
         runOnUiThread {
             if (epoch == streamEpoch && !activityDestroyed) {
-                engineStatus.text = "克隆语音暂不可用，已停止朗读；不会切换普通系统声音。请检查对应语言的声音档案和本地语音模型。"
+                engineStatus.text = "${language}克隆声音暂不可用：${reason}。已停止朗读，不会切换普通系统声音。"
             }
         }
     }
@@ -10805,7 +10805,7 @@ class MainActivity : Activity() {
         queuedTtsLease?.close()
         queuedTtsLease = null
         val languages = segments.map { it.second }.distinct().joinToString("、")
-        engineStatus.text = "克隆语音暂不可用（" + languages.ifBlank { "当前语言" } + "）；不会切换普通系统声音。请先导入并完成对应语言的声音档案，再检查本地克隆语音模型。"
+        engineStatus.text = "克隆语音暂不可用（" + languages.ifBlank { "当前语言" } + "）；" + status + "不会切换普通系统声音。"
     }
 
     private fun speakText(text: String) {
@@ -10878,10 +10878,9 @@ class MainActivity : Activity() {
                                     if (playbackEpoch != streamEpoch || activityDestroyed) break
                                     cloneFailureCount++
                                     reportCloneSpeechUnavailable(
-                                        segment.text,
-                                        if (profile == "zh") "zh-CN" else "it-IT",
+                                        if (profile == "zh") "中文" else "意大利语",
                                         playbackEpoch,
-                                        "manual_native_fallback"
+                                        error.message ?: "克隆语音生成或播放失败"
                                     )
                                     break
                                 }
@@ -10979,8 +10978,7 @@ class MainActivity : Activity() {
                                 } else {
                                     reportCloneSpeechUnavailable(
                                         listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
-                                        "克隆语音暂不可用，已停止朗读；不会切换普通系统声音：" +
-                                            (error.message ?: "原生合成错误")
+                                        "克隆语音生成失败：" + (error.message ?: "原生合成错误") + "。已停止朗读；"
                                     )
                                 }
                             }
