@@ -2089,10 +2089,8 @@ class MainActivity : Activity() {
                 if (rowCardHeight > 0) {
                     for (index in 0 until row.childCount) {
                         val card = row.getChildAt(index)
-                        val params = card.layoutParams as? LinearLayout.LayoutParams ?: continue
-                        if (params.height != rowCardHeight) {
-                            params.height = rowCardHeight
-                            card.layoutParams = params
+                        if (card.minimumHeight < rowCardHeight) {
+                            card.minimumHeight = rowCardHeight
                         }
                     }
                 }
