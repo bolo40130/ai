@@ -106,12 +106,23 @@ class RuntimeResidencyPolicyTest {
     }
 
     @Test
-    fun loadingTtsReleasesChatAndWhisperWhenPreflightFails() {
+    fun loadingTtsReleasesWhisperButPreservesChatWhenThreeRuntimePreflightFails() {
         assertEquals(
-            listOf(RuntimeResidencyPolicy.Runtime.CHAT, RuntimeResidencyPolicy.Runtime.ASR),
+            listOf(RuntimeResidencyPolicy.Runtime.ASR),
             RuntimeResidencyPolicy.evictionsFor(
                 RuntimeResidencyPolicy.Target.TTS,
                 snapshot(available = 5_999, ttsResident = false)
+            )
+        )
+    }
+
+    @Test
+    fun loadingTtsDoesNotEvictChatWhenWhisperIsNotResident() {
+        assertEquals(
+            emptyList<RuntimeResidencyPolicy.Runtime>(),
+            RuntimeResidencyPolicy.evictionsFor(
+                RuntimeResidencyPolicy.Target.TTS,
+                snapshot(available = 2_500, asrResident = false, ttsResident = false)
             )
         )
     }
