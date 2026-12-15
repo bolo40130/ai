@@ -12667,6 +12667,44 @@ class MainActivity : Activity() {
                 topMargin = dp(4)
                 bottomMargin = dp(8)
             })
+
+            content.addView(android.widget.Button(this).apply {
+                text = "对比 CFG 1.0 / 1.5 音色"
+                isAllCaps = false
+                contentDescription = "使用同一声音档案、文本和随机种子，先后播放两种音色引导参数供主观比较"
+                setOnClickListener {
+                    val languages = listOf("zh", "it").filter { hasUsableVoiceEmbedding(it) }
+                    if (languages.isEmpty()) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setMessage("没有可用于对照试听的中文或意大利语声音档案。")
+                            .setPositiveButton("关闭", null).show()
+                    } else {
+                        val labels = languages.map { voiceLanguageLabel(it) }.toTypedArray()
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("选择声音档案")
+                            .setItems(labels) { _, index ->
+                                val language = languages[index]
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("确认进行参数对照试听")
+                                    .setMessage("将使用同一段" + labels[index] +
+                                        "文本和固定随机种子，依次生成并播放 CFG 1.0 与 CFG 1.5 两段声音。不会录音、联网或保存生成音频。请在安静环境中试听。")
+                                    .setNegativeButton("取消", null)
+                                    .setPositiveButton("开始试听") { _, _ ->
+                                        runSpeakerCfgAbComparison(language)
+                                    }
+                                    .show()
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            })
         }
         if (module == TestCenterModule.ASR) {
             content.addView(TextView(this).apply {
@@ -13115,6 +13153,226 @@ class MainActivity : Activity() {
             throw error
         } finally {
             plaintext.fill(0)
+        }
+    }
+
+    /**
+     * Plays a matched-seed CFG 1.0 / 1.5 pair from the same saved speaker profile.
+     * This is a subjective listening aid, not an automatic voice-similarity score.
+     */
+    private fun runSpeakerCfgAbComparison(language: String) {
+        require(language == "zh" || language == "it")
+        val languageLabel = voiceLanguageLabel(language)
+        if (activityDestroyed || !asrActivityForeground || !nativeTtsReady) {
+            AlertDialog.Builder(this).setMessage("应用或 ZONOS3 运行时尚未就绪，无法执行对照试听。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+        if (!hasUsableVoiceEmbedding(language)) {
+            AlertDialog.Builder(this).setMessage("尚未建立可用的" + languageLabel + "声音档案，请先完成音频导入和特征提取。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+        if (backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            nativeTtsBusy || nativeTtsLoadInProgress || modelLoadInProgress ||
+            asrBusy || asrRecorder.isCaptureActive() ||
+            voiceImportInProgress || voicePrepareInProgress ||
+            AppStorageCoordinator.asrModelInstallInProgress
+        ) {
+            AlertDialog.Builder(this).setMessage("当前有模型、录音、声音档案或备份任务正在运行；本次没有打断现有任务。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+        if (!ModelPerformanceAdvisor.canProbeTts(captureModelDeviceSnapshot())) {
+            AlertDialog.Builder(this).setMessage("当前内存余量或设备热状态不适合额外推理，请释放资源或等待设备冷却后重试。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            AlertDialog.Builder(this).setMessage("设备资源正被其他任务使用，暂时无法执行对照试听。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+
+        val fixedSeed = 20_261_215
+        val probeText = if (language == "zh") {
+            "你好。今天我们测试声音的清晰度、自然停顿和语气变化。"
+        } else {
+            "Ciao. Oggi confrontiamo la chiarezza della voce, le pause naturali e l'intonazione."
+        }
+        val languageCode = if (language == "zh") "cmn" else "it"
+        val playbackEpoch = streamEpoch
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle(languageLabel + "声音对照试听")
+            .setMessage("正在准备同一声音档案和固定文本…")
+            .setNegativeButton("取消", null)
+            .create()
+        testCenterTtsCancellation = cancelled
+        testCenterTtsGenerationId = null
+        progressDialog.setOnShowListener {
+            progressDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (cancelled.compareAndSet(false, true)) {
+                    cancelTestCenterTtsProbe()
+                    progressDialog.setMessage("已请求取消，正在停止当前生成或播放并恢复默认参数…")
+                    progressDialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                }
+            }
+        }
+        progressDialog.show()
+        nativeTtsBusy = true
+
+        try {
+            verifyExecutor.execute {
+                var embedding: FloatArray? = null
+                var baselineAudio: FloatArray? = null
+                var guidedAudio: FloatArray? = null
+                var baselineGenerationMs = 0L
+                var guidedGenerationMs = 0L
+                var baselineDurationMs = 0L
+                var guidedDurationMs = 0L
+                var failure: String? = null
+                var completed = false
+                var restoreFailure: String? = null
+
+                fun updateProgress(message: String) {
+                    mainHandler.post {
+                        if (!activityDestroyed && progressDialog.isShowing) {
+                            progressDialog.setMessage(message)
+                        }
+                    }
+                }
+
+                fun generate(cfgScale: Float): Pair<FloatArray, Pair<Long, Long>> {
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
+                    check(NativeVoiceEngine.nativeSetTtsGenerationConfig(cfgScale, fixedSeed)) {
+                        "无法设置本次对照试听参数。"
+                    }
+                    val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+                    testCenterTtsGenerationId = generationId
+                    val started = System.nanoTime()
+                    val audio = NativeVoiceEngine.nativeGenerateSpeech(
+                        probeText, embedding!!, languageCode, generationId
+                    ) ?: throw IllegalStateException(
+                        "CFG " + String.format(Locale.ROOT, "%.1f", cfgScale) + " 未返回有效 PCM。"
+                    )
+                    val elapsed = (System.nanoTime() - started) / 1_000_000L
+                    try {
+                        check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                            playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
+                        val metrics = NativeTtsPcmDiagnostics.validate(audio, sampleRateHz = 44_100)
+                        return audio to (elapsed to metrics.durationMs)
+                    } catch (error: Throwable) {
+                        audio.fill(0f)
+                        throw error
+                    } finally {
+                        if (testCenterTtsGenerationId == generationId) {
+                            testCenterTtsGenerationId = null
+                        }
+                    }
+                }
+
+                try {
+                    embedding = loadTestCenterVoiceEmbedding(language)
+                    check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
+                        "解密后的" + languageLabel + "说话人特征无效。"
+                    }
+                    updateProgress("第一段：CFG 1.0（基准），正在生成…")
+                    val baseline = generate(1.0f)
+                    baselineAudio = baseline.first
+                    baselineGenerationMs = baseline.second.first
+                    baselineDurationMs = baseline.second.second
+
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
+                    updateProgress("第二段：CFG 1.5（增强引导），正在生成…")
+                    val guided = generate(1.5f)
+                    guidedAudio = guided.first
+                    guidedGenerationMs = guided.second.first
+                    guidedDurationMs = guided.second.second
+
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
+                    updateProgress("现在播放第一段：CFG 1.0。请留意音色、发音和语气…")
+                    playClonedAudio(
+                        baselineAudio!!,
+                        waitUntilPlayed = true,
+                        expectedEpoch = playbackEpoch,
+                        shouldCancel = { cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch }
+                    )
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "第一段播放已取消或中断。" }
+
+                    updateProgress("现在播放第二段：CFG 1.5。文本和随机种子相同…")
+                    playClonedAudio(
+                        guidedAudio!!,
+                        waitUntilPlayed = true,
+                        expectedEpoch = playbackEpoch,
+                        shouldCancel = { cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch }
+                    )
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "第二段播放已取消或中断。" }
+                    completed = true
+                } catch (error: Throwable) {
+                    failure = error.message ?: error.javaClass.simpleName
+                } finally {
+                    baselineAudio?.fill(0f)
+                    guidedAudio?.fill(0f)
+                    embedding?.fill(0f)
+                    testCenterTtsGenerationId = null
+                    restoreFailure = runCatching {
+                        check(NativeVoiceEngine.nativeSetTtsGenerationConfig(1.5f, 0)) {
+                            "无法恢复默认 TTS 参数。"
+                        }
+                    }.exceptionOrNull()?.message
+                    if (testCenterTtsCancellation === cancelled) testCenterTtsCancellation = null
+                    nativeTtsBusy = false
+                    lease.close()
+                }
+
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    if (progressDialog.isShowing) progressDialog.dismiss()
+                    val message = when {
+                        restoreFailure != null ->
+                            "对照试听结束，但恢复默认参数失败：" + restoreFailure +
+                                "。请重新加载语音模型后再使用朗读功能。"
+                        completed ->
+                            "已按顺序播放两段相同文本：第一段 CFG 1.0，第二段 CFG 1.5。\n" +
+                                "固定随机种子：" + fixedSeed + "\n" +
+                                "CFG 1.0：生成 " + baselineGenerationMs + " ms，音频 " + baselineDurationMs + " ms。\n" +
+                                "CFG 1.5：生成 " + guidedGenerationMs + " ms，音频 " + guidedDurationMs + " ms。\n" +
+                                "请主观比较音色贴合度、发音、语调、停顿和清晰度；本测试不自动判定哪段更像本人。"
+                        cancelled.get() -> "对照试听已取消；默认参数已恢复。"
+                        else -> "对照试听未完成：" + (failure ?: "未知错误") + "。默认参数已恢复。"
+                    }
+                    if (completed) {
+                        appendSharedTestHistory(
+                            languageLabel + "声音 CFG A/B 试听",
+                            "已完成",
+                            "固定随机种子 " + fixedSeed +
+                                "；CFG 1.0 生成 " + baselineGenerationMs + " ms / PCM " + baselineDurationMs +
+                                " ms；CFG 1.5 生成 " + guidedGenerationMs + " ms / PCM " + guidedDurationMs +
+                                " ms。已按 1.0、1.5 顺序播放；主观听感待用户评估。"
+                        )
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(languageLabel + "声音对照试听")
+                        .setMessage(message)
+                        .setPositiveButton("关闭", null)
+                        .show()
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            testCenterTtsCancellation = null
+            testCenterTtsGenerationId = null
+            nativeTtsBusy = false
+            lease.close()
+            progressDialog.dismiss()
+            AlertDialog.Builder(this).setMessage("无法启动声音对照试听：" + (error.message ?: "任务队列已关闭"))
+                .setPositiveButton("关闭", null).show()
         }
     }
 
