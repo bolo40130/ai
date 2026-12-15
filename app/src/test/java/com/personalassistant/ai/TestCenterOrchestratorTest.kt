@@ -190,4 +190,41 @@ class TestCenterOrchestratorTest {
         outcome = outcome,
         evidence = evidence
     )
+
+    @Test
+    fun runnerStartupExceptionIsRecordedAsFailureAndFollowingCaseStillRuns() {
+        val first = definition("STORAGE-PERSISTENCE")
+        val second = definition("OCR-LOCAL-IMAGE")
+        val collector = Collector()
+        val secondInvoked = mutableListOf<String>()
+        val orchestrator = TestCenterOrchestrator(directExecutor, collector)
+        val runners = mapOf(
+            first.id to object : TestCenterOrchestrator.Runner {
+                override fun run(
+                    definition: TestCaseDefinition,
+                    completion: (TestCaseResult) -> Unit
+                ) {
+                    throw IllegalStateException("runner unavailable")
+                }
+            },
+            second.id to runner { definition, done ->
+                secondInvoked += definition.id
+                done(result(
+                    definition.id,
+                    definition.module,
+                    TestCenterOutcome.PASSED,
+                    TestCenterEvidence.AUTOMATED
+                ))
+            }
+        )
+
+        assertTrue(orchestrator.start(listOf(first, second), runners))
+
+        assertEquals(TestCenterOutcome.FAILED, collector.results[0].outcome)
+        assertEquals("runner unavailable", collector.results[0].error)
+        assertEquals(listOf(second.id), secondInvoked)
+        assertEquals(TestCenterOutcome.PASSED, collector.results[1].outcome)
+        assertEquals(1, collector.completionCount)
+    }
+
 }
