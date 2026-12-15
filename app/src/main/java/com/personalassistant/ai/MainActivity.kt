@@ -323,12 +323,8 @@ class MainActivity : Activity() {
         }
     }
     private lateinit var localEngine: LocalModelEngine
-    private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
-    private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
     private lateinit var cloudProviderCredentialStore: CloudProviderCredentialStore
     private lateinit var cloudTutorProviderClient: CloudTutorProviderClient
-    private lateinit var cloudAiStatus: TextView
-    private lateinit var cloudModeButton: Button
     private lateinit var memoryStore: LocalMemoryStore
     private lateinit var downloadManager: DownloadManager
     private var activeDownloadId = -1L
@@ -757,8 +753,6 @@ class MainActivity : Activity() {
         streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
         italianMode = voiceSettingsPrefs.getBoolean("italian_mode", true)
         localEngine = LocalModelEngine(this)
-        cloudAiSettingsStore = CloudAiSettingsStore(this)
-        cloudflareWorkersAiClient = CloudflareWorkersAiClient()
         cloudProviderCredentialStore = CloudProviderCredentialStore(this)
         cloudTutorProviderClient = CloudTutorProviderClient()
         memoryStore = LocalMemoryStore(this)
@@ -1236,7 +1230,6 @@ class MainActivity : Activity() {
                     .setTitle("选择界面主题")
                     .setSingleChoiceItems(modes, selected) { dialog, which ->
                         val hasActiveWork = localEngine.isGenerating ||
-                            cloudflareWorkersAiClient.isGenerating ||
                             memorySendInProgress || backupBusy || pendingBackupRestore ||
                             asrBusy || asrRecorder.isCaptureActive() ||
                             voiceImportInProgress || voicePrepareInProgress ||
@@ -1265,7 +1258,7 @@ class MainActivity : Activity() {
         learningModeButton = Button(this).apply {
             text = if (learningModeEnabled) "学习模式：开启" else "学习模式：关闭"
             setOnClickListener {
-                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
+                if (localEngine.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed) {
                     engineStatus.text = "请等待当前回复或记忆操作完成后再切换学习模式。"
                     return@setOnClickListener
                 }
@@ -1335,8 +1328,7 @@ class MainActivity : Activity() {
             text = "等级：$learningLevel"
             contentDescription = "选择本地和云端意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
-                if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-                    cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
                 ) {
                     engineStatus.text = "请等待当前教学或记忆操作完成后再调整学习等级。"
                     return@setOnClickListener
@@ -1392,22 +1384,6 @@ class MainActivity : Activity() {
             setOnClickListener { installModel() }
         }
         toolsContent.addView(downloadButton)
-
-        // Cloudflare Workers AI remains an internal/advanced provider integration.
-        // Ordinary users should not need to create an account or paste API credentials.
-        // Keep status holders initialized for existing usage callbacks and older saved
-        // preferences, but remove the manual API setup controls from the consumer UI.
-        cloudAiStatus = TextView(this).apply {
-            visibility = View.GONE
-            text = cloudAiSettingsStore.usageSnapshot().displayText()
-        }
-        toolsContent.addView(cloudAiStatus)
-        cloudModeButton = Button(this).apply {
-            visibility = View.GONE
-            text = if (cloudAiSettingsStore.isCloudPreferred()) "聊天模式：联网 AI 优先" else "聊天模式：仅本地 AI"
-        }
-        toolsContent.addView(cloudModeButton)
-
 
         // New BYOK settings are isolated from the retired managed/legacy provider UI.
         toolsContent.addView(TextView(this).apply {
@@ -1701,8 +1677,7 @@ class MainActivity : Activity() {
                     .setMessage("这会删除本机对话历史、长期记忆和阶段总结；保留词汇本及复习记录、课程进度与阶段记录、课程测验错题、学习计划、语法纠错、声音档案和已下载模型。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清除") { _, _ ->
-                        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-                            cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
+                        if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || backupBusy || AppStorageCoordinator.backupRecoveryFailed
                         ) {
                             engineStatus.text = "请等待当前 AI 回复、备份恢复或记忆操作完成后，再清除记忆。"
                             return@setPositiveButton
@@ -3770,89 +3745,9 @@ class MainActivity : Activity() {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun refreshCloudAiUsageStatus(prefix: String? = null) {
-        if (!::cloudAiStatus.isInitialized || activityDestroyed) return
-        val usage = cloudAiSettingsStore.usageSnapshot().displayText()
-        runOnUiThread {
-            if (!activityDestroyed && ::cloudAiStatus.isInitialized) {
-                cloudAiStatus.text = listOfNotNull(prefix?.takeIf { it.isNotBlank() }, usage)
-                    .joinToString(" · ")
-            }
-        }
-    }
-
-    private fun showCloudAiSetupDialog() {
-        val accountInput = EditText(this).apply {
-            hint = "Cloudflare Account ID（32 位）"
-            setSingleLine(true)
-            setText(runCatching { cloudAiSettingsStore.load()?.accountId.orEmpty() }.getOrDefault(""))
-        }
-        val tokenInput = EditText(this).apply {
-            hint = "Cloudflare API Token"
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val modelInput = EditText(this).apply {
-            hint = "v1.0 已核验免费模型（固定）"
-            setSingleLine(true)
-            isEnabled = false
-            setText(CloudflareWorkersAiClient.DEFAULT_MODEL)
-        }
-        val density = resources.displayMetrics.density
-        fun dp(value: Int): Int = (value * density).toInt()
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(TextView(this@MainActivity).apply {
-                text = "请先在 Cloudflare Workers AI 的 Free 方案中创建 API Token，并只授予所需的 Workers AI Read 权限。不要升级付费方案或添加付款方式。Token 将使用 Android Keystore 加密保存在本机。"
-                textSize = 13f
-            })
-            addView(accountInput)
-            addView(tokenInput)
-            addView(modelInput)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("配置免费联网 AI")
-            .setView(content)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("加密保存", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val accountId = accountInput.text.toString().trim()
-                val token = tokenInput.text.toString().trim()
-                val model = modelInput.text.toString().trim().ifBlank {
-                    CloudflareWorkersAiClient.DEFAULT_MODEL
-                }
-                try {
-                    require(token.isNotBlank()) { "请输入 API Token。" }
-                    cloudAiSettingsStore.save(CloudAiCredentials(accountId, token, model))
-                    cloudAiStatus.text = "Cloudflare 凭据已使用 Android Keystore 加密保存。联网模式仍需单独启用。"
-                    dialog.dismiss()
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("是否启用联网 AI？")
-                        .setMessage("启用后，当前消息、教学指令和近期对话上下文会发送到 Cloudflare。长期记忆与阶段总结默认不发送；可在设置中单独允许发送筛选后的相关长期记忆。")
-                        .setPositiveButton("启用联网 AI") { _, _ ->
-                            // Provider preferences are mutually exclusive. Keep the setup
-                            // dialog path consistent with the existing Cloudflare mode toggle.
-                            cloudAiSettingsStore.setCloudPreferred(true)
-                            cloudModeButton.text = "聊天模式：联网 AI 优先"
-                            cloudAiStatus.text = "联网 AI 已启用。请确认 Cloudflare 账户保持在 Free 方案。"
-                        }
-                        .setNegativeButton("暂不启用", null)
-                        .show()
-                } catch (error: Exception) {
-                    accountInput.error = error.message ?: "配置无效"
-                }
-            }
-        }
-        dialog.show()
-    }
-
     private fun showTutorAttachmentMenu() {
         if (activeChatLease != null || localEngine.isGenerating ||
-            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating ||
+            cloudTutorProviderClient.isGenerating ||
             memorySendInProgress
         ) {
             engineStatus.text = "当前消息仍在处理中，完成后再更换或移除图片。"
@@ -3941,7 +3836,7 @@ class MainActivity : Activity() {
      */
     private fun removeTutorImageAttachment() {
         if (activeChatLease != null || localEngine.isGenerating ||
-            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating ||
+            cloudTutorProviderClient.isGenerating ||
             memorySendInProgress
         ) {
             engineStatus.text = "图片正在随消息处理，完成后才能移除。"
@@ -4223,8 +4118,7 @@ class MainActivity : Activity() {
             finishVoiceConversationTurn()
             return
         }
-        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-            cloudTutorProviderClient.isGenerating || memorySendInProgress) {
+        if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress) {
             queuedChatLease?.close()
             queuedChatLease = null
             refreshCancelButtonState()
@@ -4376,7 +4270,6 @@ class MainActivity : Activity() {
             return
         }
         // All tutor requests use the provider-neutral Gemini/Groq/Qwen router.
-        val cloudCredentials: CloudAiCredentials? = null
         val cloudProviderState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GEMINI) }
             .getOrElse { error ->
                 closeChatLease(chatLease)
@@ -4545,7 +4438,8 @@ class MainActivity : Activity() {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if (cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ) {
+                    // Cloud requests receive only bounded recent context; long-term memory stays local.
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -4581,7 +4475,7 @@ class MainActivity : Activity() {
                 replyBubble.text = "正在生成回复…"
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, selectedTutorImage,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, selectedTutorImage,
                     pendingLessonStage, cloudProviderRoute = cloudProviderRoute,
                     cloudRouteReason = cloudTutorRoute.reason
                 )
@@ -4603,7 +4497,7 @@ class MainActivity : Activity() {
                 replyBubble.text = "本机记忆暂不可用，正在不使用历史记忆继续对话。"
                 startStreamingMessage(
                     messageWithOcr, "", replyBubble, requestStartedAt,
-                    memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, selectedTutorImage,
+                    memoryPreparationStartedAt, contextReadyAt, chatLease, selectedTutorImage,
                     pendingLessonStage, cloudProviderRoute = cloudProviderRoute,
                     cloudRouteReason = cloudTutorRoute.reason
                 )
@@ -4624,7 +4518,6 @@ class MainActivity : Activity() {
         memoryPreparationStartedAt: Long,
         contextReadyAt: Long,
         chatLease: AppWorkGate.Lease,
-        cloudCredentials: CloudAiCredentials? = null,
         tutorImage: PreparedTutorImage? = null,
         pendingLessonStage: Pair<String, ItalianLessonStage>? = null,
         cloudProviderRoute: CloudTutorProvider? = null,
@@ -4633,7 +4526,6 @@ class MainActivity : Activity() {
         val routeStatus = when {
             cloudProviderRoute == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师正在生成…"
             cloudProviderRoute == CloudTutorProvider.GROQ -> "Groq 备用教师正在生成…"
-            cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
         }
         engineStatus.text = listOfNotNull(routeStatus, cloudRouteReason?.takeIf { it.isNotBlank() })
@@ -4724,8 +4616,7 @@ class MainActivity : Activity() {
             }
         }
 
-        val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
+        val remoteProvider = cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
         val geminiFailoverAllowed = AtomicBoolean(false)
         val imageAttached = tutorImage != null
@@ -4765,15 +4656,6 @@ class MainActivity : Activity() {
         val localFallbackStarted = AtomicBoolean(false)
 
         val onDone: () -> Unit = {
-            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
-                cloudAiSettingsStore.recordCloudRequestFinished(
-                    outputCharacters = synchronized(answer) { answer.length },
-                    // HTTP/SSE completion is not sufficient: an empty model result is not a successful tutor turn.
-                    succeeded = synchronized(answer) { answer.isNotBlank() },
-                    quotaLimited = false
-                )
-                refreshCloudAiUsageStatus()
-            }
             val complete = synchronized(answer) { answer.toString().trim() }
             val displayComplete = complete
             // A transport-level completion can still contain no usable model answer.
@@ -4886,7 +4768,6 @@ class MainActivity : Activity() {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
                     activeCloudProvider.get() == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师回复完成"
                     activeCloudProvider.get() == CloudTutorProvider.GROQ -> "Groq 备用模型回复完成"
-                    cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
                 }
                 val totalResponseMs = (SystemClock.elapsedRealtime() - requestStartedAt).coerceAtLeast(0L)
@@ -4943,7 +4824,7 @@ class MainActivity : Activity() {
                 }
             }
             // Respect the user's persisted preference for every remote provider; the selected route must not override it.
-            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            val fallbackEnabled = true // Gemini/Groq may fall back to local Qwen when policy permits.
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
@@ -4953,16 +4834,6 @@ class MainActivity : Activity() {
                     alreadyAttempted = localFallbackStarted.get()
                 ) && localFallbackStarted.compareAndSet(false, true)
             ) {
-                if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
-                    val detail = error.message.orEmpty().lowercase()
-                    cloudAiSettingsStore.recordCloudRequestFinished(
-                        outputCharacters = 0,
-                        succeeded = false,
-                        quotaLimited = detail.contains("429") || detail.contains("quota") ||
-                            detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
-                    )
-                    refreshCloudAiUsageStatus("云端请求失败，正在回退本地模型。")
-                }
                 runOnUiThread {
                     if (!activityDestroyed) engineStatus.text = "云端不可用，正在使用本地模型继续回复…"
                 }
@@ -4979,16 +4850,6 @@ class MainActivity : Activity() {
                     onMetrics = {}
                 )
                 return@onError
-            }
-            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
-                val detail = error.message.orEmpty().lowercase()
-                cloudAiSettingsStore.recordCloudRequestFinished(
-                    outputCharacters = cloudPartial.length,
-                    succeeded = false,
-                    quotaLimited = detail.contains("429") || detail.contains("quota") ||
-                        detail.contains("limit") || detail.contains("额度") || detail.contains("限制")
-                )
-                refreshCloudAiUsageStatus()
             }
             val partial = synchronized(answer) { answer.toString().trim() }
             if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
@@ -5046,14 +4907,6 @@ class MainActivity : Activity() {
 
         onCancelled = {
             if (imageAttached) retainTutorImageForRetry()
-            if (cloudCredentials != null && cloudUsageRecorded.compareAndSet(false, true)) {
-                cloudAiSettingsStore.recordCloudRequestFinished(
-                    outputCharacters = synchronized(answer) { answer.length },
-                    succeeded = false,
-                    quotaLimited = false
-                )
-                refreshCloudAiUsageStatus()
-            }
             synchronized(speechBuffer) { speechBuffer.clear() }
             speechGenerationFinished.set(true)
             releaseChatLeaseWhenSpeechIdle()
@@ -5153,14 +5006,6 @@ class MainActivity : Activity() {
                     onSettled = { mainHandler.post { refreshCancelButtonState() } }
                 )
             )
-        } else if (cloudCredentials != null) {
-            cloudAiSettingsStore.recordCloudRequestStarted(message.length + memoryContext.length)
-            refreshCloudAiUsageStatus()
-            cloudflareWorkersAiClient.sendStreaming(
-                credentials = cloudCredentials, text = message, memoryContext = memoryContext,
-                learningModeEnabled = learningModeEnabled, learningFocus = learningFocus,
-                onChunk = onChunk, onDone = onDone, onError = onError, onCancelled = onCancelled
-            )
         } else {
             localEngine.sendStreaming(
                 message,
@@ -5184,7 +5029,6 @@ class MainActivity : Activity() {
         }
         if (activityDestroyed) return
         val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
-            (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating) ||
             (::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating)
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
@@ -5204,15 +5048,12 @@ class MainActivity : Activity() {
             pendingUserSendAfterModelLoad || chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress)
         val modelCancelled = localEngine.cancelGeneration()
-        val cloudCancelled = cloudflareWorkersAiClient.isGenerating
-        cloudflareWorkersAiClient.cancelActive()
         val providerCancelled = ::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating
         if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.cancelActive()
         cancelSpeechPlayback()
         if (modelCancelled || cloudCancelled || providerCancelled) {
             engineStatus.text = when {
                 providerCancelled -> "正在停止 Gemini/Groq 云端请求…"
-                cloudCancelled -> "正在停止联网 AI 请求…"
                 else -> "正在取消本地模型推理并恢复对话会话…"
             }
         } else if (hadQueuedRequest) {
@@ -9138,8 +8979,7 @@ class MainActivity : Activity() {
             toggleOfflineAsrRecording()
             return
         }
-        if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
-            cloudTutorProviderClient.isGenerating || memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
+        if (localEngine.isGenerating || cloudTutorProviderClient.isGenerating || memorySendInProgress || pendingChatRequest != null || pendingUserSendAfterModelLoad
         ) {
             engineStatus.text = "请先结束当前回复或等待中的消息，再开始新的语音对话。"
             return
@@ -9210,7 +9050,7 @@ class MainActivity : Activity() {
         queuedAsrLease?.close()
         queuedAsrLease = null
         val responseInProgress = memorySendInProgress || pendingChatRequest != null ||
-            localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating
+            localEngine.isGenerating || cloudTutorProviderClient.isGenerating
         if (responseInProgress) {
             cancelCurrentResponse()
         } else {
@@ -16131,7 +15971,7 @@ class MainActivity : Activity() {
             chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress) ||
             (localEngine.isGenerating && !automaticSummaryInProgress) ||
-            cloudflareWorkersAiClient.isGenerating || cloudTutorProviderClient.isGenerating
+            cloudTutorProviderClient.isGenerating
         if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
@@ -16507,7 +16347,6 @@ class MainActivity : Activity() {
         // A configuration recreation must not destroy a valid in-flight model transfer.
         // shutdown() lets the current install finish; only an explicit Activity finish cancels it.
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
-        cloudflareWorkersAiClient.close()
         if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
