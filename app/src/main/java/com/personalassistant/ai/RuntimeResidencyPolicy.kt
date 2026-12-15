@@ -3,9 +3,10 @@ package com.personalassistant.ai
 /**
  * Selects model residency from a live memory/thermal snapshot.
  *
- * TTS may coexist with chat and Whisper only when the device has demonstrated
- * sufficient headroom. Otherwise the scheduler releases the largest peer first
- * and re-checks memory before deciding whether chat and ASR can coexist.
+ * Chat and TTS are the preferred foreground pair. When there is not enough
+ * headroom for all three inference runtimes, Whisper is evicted first; chat is
+ * not sacrificed merely to load TTS. Starting ASR may still evict TTS under
+ * measured memory or thermal pressure.
  */
 internal object RuntimeResidencyPolicy {
     enum class Runtime { CHAT, TTS, ASR }
@@ -42,7 +43,10 @@ internal object RuntimeResidencyPolicy {
             if (ModelPerformanceAdvisor.canProbeTts(snapshot)) {
                 emptyList()
             } else {
-                listOf(Runtime.CHAT, Runtime.ASR)
+                // Preserve the interactive chat runtime; release Whisper first.
+                // If chat + TTS still lack the required load headroom, the TTS
+                // preflight fails without unloading chat.
+                listOf(Runtime.ASR)
             }
         }
         Target.SPEAKER_ENCODER -> listOf(Runtime.CHAT, Runtime.TTS, Runtime.ASR)
