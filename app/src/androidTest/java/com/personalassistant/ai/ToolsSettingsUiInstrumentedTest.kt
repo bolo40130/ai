@@ -1,13 +1,14 @@
 package com.personalassistant.ai
 
 import android.app.Activity
-import android.app.Instrumentation
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -20,7 +21,6 @@ class ToolsSettingsUiInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: Activity
     private var settingsActivity: Activity? = null
-    private var settingsMonitor: Instrumentation.ActivityMonitor? = null
 
     @Before
     fun setUp() {
@@ -37,7 +37,6 @@ class ToolsSettingsUiInstrumentedTest {
             instrumentation.runOnMainSync { opened.finish() }
         }
         instrumentation.runOnMainSync { activity.finish() }
-        settingsMonitor?.let { instrumentation.removeMonitor(it) }
         instrumentation.waitForIdleSync()
     }
 
@@ -71,12 +70,16 @@ class ToolsSettingsUiInstrumentedTest {
             ((openSettings as? android.widget.Button)?.minimumHeight ?: 0) >= minTouchTargetPx
         )
 
-        val monitor = instrumentation.addMonitor(
-            CloudProviderSettingsActivity::class.java.name, null, false
-        )
-        settingsMonitor = monitor
         instrumentation.runOnMainSync { openSettings!!.performClick() }
-        settingsActivity = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
+        val launchDeadline = android.os.SystemClock.uptimeMillis() + 5_000L
+        while (settingsActivity == null && android.os.SystemClock.uptimeMillis() < launchDeadline) {
+            instrumentation.waitForIdleSync()
+            settingsActivity = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<CloudProviderSettingsActivity>()
+                .firstOrNull()
+            if (settingsActivity == null) android.os.SystemClock.sleep(50L)
+        }
         assertNotNull("CloudProviderSettingsActivity should open from the Tool Center", settingsActivity)
         instrumentation.waitForIdleSync()
 
