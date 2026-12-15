@@ -33,7 +33,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -46,25 +46,28 @@ jobs:
       - name: Validate emulator instrumentation script syntax
         run: bash -n .github/scripts/run-android-instrumentation.sh
 
-      - name: Run bounded JVM regressions and compile instrumentation sources
-        uses: gradle/gradle-build-action@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
-          arguments: >-
-            :app:testDebugUnitTest
-            --tests com.personalassistant.ai.VoiceAudioPreprocessorTest
-            --tests com.personalassistant.ai.SpeechSegmenterTest
-            --tests com.personalassistant.ai.VoiceProfileGenerationPolicyTest
-            --tests com.personalassistant.ai.TestCenterPlanTest
-            --tests com.personalassistant.ai.TutorPromptPolicyTest
-            --tests com.personalassistant.ai.CloudTutorProviderClientTest
-            --tests com.personalassistant.ai.AiProviderTestPolicyTest
-            --tests com.personalassistant.ai.AsrLanguageProbePolicyTest
-            --tests com.personalassistant.ai.CloudProviderFailoverPolicyTest
-            --tests com.personalassistant.ai.ConversationHistoryPolicyTest
-            --tests com.personalassistant.ai.RuntimeResidencyPolicyTest
-            --tests com.personalassistant.ai.TestCenterOrchestratorTest
-            --tests com.personalassistant.ai.VoiceTemporaryFileCleanupTest
-            :app:compileDebugAndroidTestKotlin
-            --no-daemon
-            --stacktrace
+
+      - name: Run bounded JVM regressions and compile instrumentation sources
+        run: >-
+          gradle
+          :app:testDebugUnitTest
+          --tests com.personalassistant.ai.VoiceAudioPreprocessorTest
+          --tests com.personalassistant.ai.SpeechSegmenterTest
+          --tests com.personalassistant.ai.VoiceProfileGenerationPolicyTest
+          --tests com.personalassistant.ai.TestCenterPlanTest
+          --tests com.personalassistant.ai.TutorPromptPolicyTest
+          --tests com.personalassistant.ai.CloudTutorProviderClientTest
+          --tests com.personalassistant.ai.AiProviderTestPolicyTest
+          --tests com.personalassistant.ai.AsrLanguageProbePolicyTest
+          --tests com.personalassistant.ai.CloudProviderFailoverPolicyTest
+          --tests com.personalassistant.ai.ConversationHistoryPolicyTest
+          --tests com.personalassistant.ai.RuntimeResidencyPolicyTest
+          --tests com.personalassistant.ai.TestCenterOrchestratorTest
+          --tests com.personalassistant.ai.VoiceTemporaryFileCleanupTest
+          :app:compileDebugAndroidTestKotlin
+          --no-daemon
+          --stacktrace
