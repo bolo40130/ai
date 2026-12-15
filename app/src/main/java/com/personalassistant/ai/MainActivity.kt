@@ -12153,6 +12153,14 @@ class MainActivity : Activity() {
             .show()
     }
     private fun runAiCloudProviderTestSuite(provider: CloudTutorProvider) {
+        if (activeTestCenterOrchestrator?.isRunning() == true) {
+            AlertDialog.Builder(this)
+                .setTitle("统一测试正在运行")
+                .setMessage("请等待当前测试流程结束，或先取消当前测试；本轮云端请求没有启动。")
+                .setPositiveButton("关闭", null)
+                .show()
+            return
+        }
         val providerName = if (provider == CloudTutorProvider.GEMINI) "Gemini" else "Groq"
         val cases = AiProviderTestPolicy.cloudCases
         val definitions = cases.map { testCase ->
@@ -12164,8 +12172,6 @@ class MainActivity : Activity() {
         when {
             initialState?.isEligible() != true || initialKey.isNullOrBlank() ->
                 preflightReason = "启动前复核发现 $providerName 未满足授权或凭据条件；没有发送任何请求。"
-            activeTestCenterOrchestrator?.isRunning() == true ->
-                preflightReason = "另一个统一测试流程正在运行；本轮云端请求未启动。"
             activityDestroyed || !asrActivityForeground ||
                 cloudTutorProviderClient.isGenerating ||
                 (::localEngine.isInitialized && localEngine.isGenerating) ||
