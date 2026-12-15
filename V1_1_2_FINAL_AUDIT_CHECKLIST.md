@@ -541,5 +541,5 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [x] Voice Center status reports the prepared WAV rate; tests cover rate selection and invalid rates.
 - [ ] Run JVM tests, Kotlin compilation and native ARM64 compilation; no exact-head build/CI run is available yet.
 - [ ] Measure reference preparation on the ROG Phone 7 and complete Chinese/Italian reference-vs-clone listening.
-- Source commits: `4433a86311f55d5e68abd74832c83893dd485ef8`, `05d9d43fcd0414cf899bc5e39d7b11925fe2d546`, `002a7c1c920df665f5c549bcc19eb4c07b672c25`, `92622f0a1677429c0a17b3e4c9e6dfe4a96f6a5a`, `7cef18c1e6a03d60f9850cf238b5c374d5265c3d`.
+- Source commits: `4433a86311f55d5e68abd74832c83893dd485ef8`, `05d9d43fcd0414cf899bc5e39d7b11925fe2d546`, `793094165f2751c3a3827a6441060381894bb0e7`, `002a7c1c920df665f5c549bcc19eb4c07b672c25`, `92622f0a1677429c0a17b3e4c9e6dfe4a96f6a5a`, `48de4da8f24891f474a015e12bcbaac7535d418d`, `7cef18c1e6a03d60f9850cf238b5c374d5265c3d`.
 - No test execution, build, APK or device acceptance is claimed.
