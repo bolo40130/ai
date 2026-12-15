@@ -565,3 +565,16 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Remaining non-software acceptance: ROG Phone 7 microphone/ASR, cloned audio playback/listening, bilingual profile end-to-end import/extract/save/reload, interruption/recovery, CFG 1.0/1.5 A/B, local/cloud latency and memory/thermal measurements; visual theme/screenshot/TalkBack review. These will be consolidated for the user's one final manual test pass.
 - A reusable workflow rule was added to `DEVELOPMENT_RULES.md` section 22 in commit `210a201fd53493ae39b81bc6874eb48fa091c2cb`: functional closeout first, one consolidated final user-led device acceptance, while retaining focused engineering checks and all device-only release gates.
 - Scope-direction review: still 1.1.2 WP-A–WP-G only; no 1.1.3 capability or unrelated project work was introduced.
+
+
+## Functional-closeout retrospective — 2026-12-15
+
+- Reviewed `DEVELOPMENT_RULES.md` sections 16, 18, 20, 21 and 22; the authoritative 1.1.2 Project Handbook, frozen WP-A–WP-G scope, test architecture, final checklist and current handoff.
+- Scope direction remains correct: all source changes are defect/correctness/reliability fixes for already-frozen WP-C/WP-D criteria. No 1.1.3 capability or unrelated project was touched.
+- The previous four bounded implementation tasks exposed concrete correctness gaps: stale test evidence could be reused across case revisions; silent native TTS PCM validated only the first available language; profile read-back could omit an invalid existing profile; and the MECT-B2 download continuation marker was cleared before extraction completion. These have been corrected in application source.
+- The user-requested sequencing is now durable in `DEVELOPMENT_RULES.md` section 22, this handoff, the development plan and final checklist: software functional closeout first, remaining visual/navigation work second, one controlled candidate build, then one consolidated user-led ROG Phone 7 acceptance pass.
+- Current application-source SHA: `36541998a977df9f37e76d74148d98f747dd2790`. Latest branch HEAD after documentation-only updates: `615d17e221ae174330c6a53ebf3b0dd493784ed7`.
+- Android workflow Run `49572406666` passed at source SHA `3c09d45ed1ff2fb67f93ffbf633e6ae298d06d04`, covering the stale-evidence, bilingual PCM and speaker-readback fixes. Run `49573167125` is still running against the latest application-source SHA and includes the MECT-B2 continuation correction. No new emulator run has been launched.
+- PR #139 remains Draft/open and stacked on PR #138; PR #138 remains Draft/open. Do not merge either as part of this source-only closeout batch.
+- No need to weaken any test or trigger another emulator gate at this point. Once Run `49573167125` finishes, inspect the full Gradle/unit-test log. If it passes, continue with the next bounded WP-C/WP-D functional audit; if it fails, follow rule 21 before repair.
+- Remaining work is not being redefined as “only device testing”: finish software-side WP-C–WP-F gaps and then WP-A/WP-B visual/navigation work. Hardware, listening, performance/thermal and accessibility outcomes remain separate final acceptance evidence.
