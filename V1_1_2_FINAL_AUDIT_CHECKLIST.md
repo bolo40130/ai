@@ -557,3 +557,6 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - The assistant-message speaker button is icon-only and its accessibility label is now `朗读 AI 回复`; chat playback progress, success and failure messages use ordinary wording such as `正在生成语音…` / `朗读完成` / `语音暂不可用`, without exposing clone-engine terminology.
 - Voice Center remains the place for speaker-profile import, model setup and technical diagnostics. No ordinary/system TTS fallback was added; clone-only routing remains enforced internally.
 - Source commits: chat action/status copy `431a95b8e5bf3c8f3894225368415fe07215e43a`, remaining error copy `90fae77058b53797dec4b2d400ec314ef0006e72`.
+
+- [x] Chat playback button accessibility text is `朗读 AI 回复`; chat playback status/errors do not expose clone-engine terminology.
+- [ ] Verify the icon-only control and TalkBack announcement on the target device; confirm no technical voice-engine labels appear in chat while Voice Center retains diagnostics.
