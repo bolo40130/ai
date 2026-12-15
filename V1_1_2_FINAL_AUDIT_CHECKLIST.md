@@ -716,3 +716,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Continue WP-C–WP-F functional closeout; keep cloud provider tests consent-gated and physical-device/manual checks explicitly open.
 - [ ] Complete remaining WP-A/WP-B visual/navigation work after the software functional closeout, then run one final standard + ARM64 native candidate build on the same exact source SHA.
 - [ ] Consolidate the ROG Phone 7 microphone/ASR, cloned playback/listening, bilingual profile import/extract/save/reload, interruption/recovery, CFG A/B, latency/memory/thermal, UI theme and TalkBack checks for the user's single final manual acceptance pass.
+
+
+## Functional closeout — recovery lock, speaker continuation and evidence provenance — 2026-12-15
+
+- [x] Unified storage-operation lock now covers active backup/restore, interrupted recovery and failed rollback across memory, voice, cloud/local probes and Test Center actions.
+- [x] Speaker profile continuation survives process death through import, preparation, encoder verification and extraction. A committed encrypted 192D profile is read back and finalized instead of being extracted again if the process died before the continuation marker cleared.
+- [x] TTS usability/read-back candidate discovery includes invalid, interrupted and deletion-pending profiles; invalid candidates cannot be hidden by a valid profile in the other language.
+- [x] Test result defaults record the exact build/source SHA through BuildConfig; a focused unit test verifies provenance defaults and ledger round-trip coverage remains.
+- [x] Focused PR validation Run `49582053349` passed on branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`: bounded JVM regressions, Android instrumentation-source compilation and shell syntax.
+- [ ] Push app build Run `49582028617` completes for app-source checkpoint `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`; inspect unit tests, Kotlin/Android compile, APK metadata, archive/signature and SHA-256 before marking built.
+- [ ] Continue remaining WP-C–WP-F software functional closeout; hardware-only voice, microphone, audible playback, latency, memory and thermal checks remain for one final user-led ROG Phone 7 pass.
