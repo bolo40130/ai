@@ -255,3 +255,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - No Kotlin compilation, JUnit execution, Android instrumentation, native ARM64 build, APK artifact or ROG Phone 7 subjective listening acceptance is verified. Current-head GitHub Actions push/PR run lists were empty.
 
 - Follow-up UI copy checkpoint: continuous voice-chat accessibility text now explicitly says AI replies are read using the cloned voice (`94dde1e035dddc60fb2b639c5aceeac95ab1393c`).
+
+
+## Chat read-aloud interface copy decision — 2026-12-15
+- User preference: keep everyday chat/read-aloud UI concise; do not label the playback button or continuous-chat accessibility description with "cloned voice" or other implementation detail.
+- Updated the continuous voice-chat contentDescription to describe only the action. The actual speech implementation remains clone-only, with no ordinary/system voice fallback or switching.
+- Source commit: `4123aca4ca81366f12af8d2ae763a9e1a8f53ed3`; plan/checklist documentation commits: `60dd0851f4032123ac26e2a40ecc170145c5c0fc`, `4203b34eca9554b4ce0d3ecb6a793fdb89324232`.
+- No Kotlin compile, TalkBack/device review, CI, APK or ROG Phone 7 acceptance has been run for this copy change.
