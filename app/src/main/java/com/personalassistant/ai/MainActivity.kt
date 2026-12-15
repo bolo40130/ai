@@ -11956,7 +11956,7 @@ class MainActivity : Activity() {
             localEngine.isGenerating || nativeTtsBusy || nativeTtsLoadInProgress ||
             asrBusy || asrRecorder.isCaptureActive() || voiceImportInProgress ||
             voicePrepareInProgress || backupBusy || pendingUserSendAfterModelLoad ||
-            AppStorageCoordinator.backupRecoveryFailed
+            AppStorageCoordinator.storageOperationsBlocked
         ) {
             finishNotTested("模型加载完成后设备任务或应用前台状态发生变化；未打断现有工作。")
             return
