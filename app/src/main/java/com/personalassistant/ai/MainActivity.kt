@@ -12451,10 +12451,10 @@ class MainActivity : Activity() {
                 if (cached != null) {
                     completion(cached)
                 } else {
-                    runTestCenterTtsPcmCheck { result ->
+                    runTestCenterTtsPcmCheck(onComplete = { result ->
                         ttsResultCache.compareAndSet(null, result)
                         completion(ttsResultCache.get() ?: result)
-                    }
+                    })
                 }
             }
             override fun cancel() = cancelTestCenterTtsProbe()
