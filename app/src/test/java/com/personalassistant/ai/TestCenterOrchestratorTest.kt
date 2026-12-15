@@ -54,6 +54,54 @@ class TestCenterOrchestratorTest {
     }
 
     @Test
+    fun cloudCasesRunThroughTheSharedOrchestratorOnlyAfterExplicitAuthorization() {
+        val cloudCases = listOf("AI-T01", "AI-T02", "AI-T03", "AI-T04").map(::definition)
+        val collector = Collector()
+        val invoked = mutableListOf<String>()
+        val runners = cloudCases.associate { case ->
+            case.id to runner { definition, done ->
+                invoked += definition.id
+                done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
+            }
+        }
+
+        TestCenterOrchestrator(directExecutor, collector).start(
+            cloudCases,
+            runners,
+            authorizedCloudCaseIds = cloudCases.map { it.id }.toSet()
+        )
+
+        assertEquals(cloudCases.map { it.id }, invoked)
+        assertEquals(cloudCases.map { it.id }, collector.results.map { it.caseId })
+        assertTrue(collector.results.all { it.outcome == TestCenterOutcome.PASSED })
+        assertEquals(1, collector.completionCount)
+    }
+
+    @Test
+    fun partialCloudAuthorizationDoesNotAuthorizeOtherProviderCases() {
+        val cloudCases = listOf("AI-T01", "AI-T02", "AI-T03", "AI-T04").map(::definition)
+        val collector = Collector()
+        val invoked = mutableListOf<String>()
+        val runners = cloudCases.associate { case ->
+            case.id to runner { definition, done ->
+                invoked += definition.id
+                done(result(definition.id, definition.module, TestCenterOutcome.PASSED, TestCenterEvidence.AUTOMATED))
+            }
+        }
+
+        TestCenterOrchestrator(directExecutor, collector).start(
+            cloudCases,
+            runners,
+            authorizedCloudCaseIds = setOf("AI-T02")
+        )
+
+        assertEquals(listOf("AI-T02"), invoked)
+        assertEquals(TestCenterOutcome.NOT_TESTED, collector.results.first().outcome)
+        assertEquals(TestCenterOutcome.PASSED, collector.results[1].outcome)
+        assertTrue(collector.results.drop(2).all { it.outcome == TestCenterOutcome.NOT_TESTED })
+    }
+
+    @Test
     fun physicalDeviceCasesAreHeldForHumanVerification() {
         val physical = definition("TTS-AUDIBLE-QUALITY")
         val collector = Collector()
