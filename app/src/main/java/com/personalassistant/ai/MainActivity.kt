@@ -12432,7 +12432,7 @@ class MainActivity : Activity() {
             override fun cancel() = cancelAction()
         }
 
-        val storageRunner = callbackRunner { done -> runStoragePersistenceCheck(done) }
+        val storageRunner = callbackRunner(action = { done -> runStoragePersistenceCheck(done) })
         val asrModelRunner = callbackRunner(
             action = { done -> runTestCenterAsrModelLoadCheck(done) },
             cancelAction = { testCenterAsrModelLoadCancellation?.set(true) }
@@ -12441,9 +12441,9 @@ class MainActivity : Activity() {
             action = { done -> runTestCenterOcrCheck(done) },
             cancelAction = { cancelTestCenterOcrProbe() }
         )
-        val speakerReadbackRunner = callbackRunner { done ->
+        val speakerReadbackRunner = callbackRunner(action = { done ->
             runTestCenterSpeakerProfileReadbackCheck(done)
-        }
+        })
         val ttsResultCache = java.util.concurrent.atomic.AtomicReference<TestCaseResult?>(null)
         val ttsRunner = object : TestCenterOrchestrator.Runner {
             override fun run(definition: TestCaseDefinition, completion: (TestCaseResult) -> Unit) {
@@ -12482,12 +12482,12 @@ class MainActivity : Activity() {
                 if (::localEngine.isInitialized) runCatching { localEngine.cancelGeneration() }
             }
         )
-        val localModelLoadRunner = callbackRunner { done ->
+        val localModelLoadRunner = callbackRunner(action = { done ->
             runTestCenterLocalModelLoadReadinessCheck(done)
-        }
-        val speakerTtsRunner = callbackRunner { done ->
+        })
+        val speakerTtsRunner = callbackRunner(action = { done ->
             runTestCenterSpeakerTtsUsabilityCheck(done)
-        }
+        })
         val runners = mapOf(
             "STORAGE-PERSISTENCE" to storageRunner,
             "ASR-MODEL-LOAD" to asrModelRunner,
@@ -12600,6 +12600,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTestCenterModuleDetails(module: TestCenterModule) {
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
         val allResults = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
         )
@@ -13994,7 +13995,7 @@ class MainActivity : Activity() {
         asrBusy = true
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("$languageTitle真实语音识别检查")
+            .setTitle("${languageTitle}真实语音识别检查")
             .setMessage("正在准备本机 Whisper。准备完成后，点击“开始录音”，清晰朗读下面的短句，再点击“停止并识别”。\n\n" +
                 AsrLanguageProbePolicy.prompt(normalized) +
                 "\n\n录音最长 90 秒；音频仅在内存中处理，不保存录音或识别文本。")
@@ -14102,7 +14103,7 @@ class MainActivity : Activity() {
                 modelPerformancePrefs.edit().putString(TestCenterResultLedger.PREFERENCES_KEY, updated).commit()
             }.getOrDefault(false)
             if (saved) appendSharedTestHistory(
-                "$languageTitle真实识别检查",
+                "${languageTitle}真实识别检查",
                 when (outcome) {
                     TestCenterOutcome.PASSED -> "通过"
                     TestCenterOutcome.FAILED -> "失败"
