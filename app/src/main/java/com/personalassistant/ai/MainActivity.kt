@@ -1561,7 +1561,7 @@ class MainActivity : Activity() {
         }
         toolsContent.addView(voiceStatus)
         toolsContent.addView(TextView(this).apply {
-            text = "如需使用克隆声音，可导入你本人或已获明确授权的样本。意大利语档案用于意大利语朗读；中文档案仅在希望中文辅助解释也使用克隆声音时才需要。未准备的语言会回退系统语音。建议单人说话、无背景音乐、无明显噪声；无需在应用内录制。"
+            text = "朗读只使用克隆声音，不会切换普通系统声音。请导入你本人或已获明确授权的清晰人声音频：意大利语档案用于意大利语朗读；中文档案用于中文朗读及中文辅助解释。缺少对应语言档案时会明确提示并停止朗读。建议选择单人连续说话、无背景音乐和明显噪声的音频；无需在应用内录制。"
             textSize = 12f
             setPadding(0, 2, 0, 6)
         })
@@ -5412,7 +5412,7 @@ class MainActivity : Activity() {
                 }
             actions.addView(action(R.drawable.ic_copy_outline, "复制 AI 回复") { copyMessage() },
                 LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(4) })
-            actions.addView(action(R.drawable.ic_volume_up_outline, "朗读 AI 回复") {
+            actions.addView(action(R.drawable.ic_volume_up_outline, "使用克隆声音朗读 AI 回复") {
                 val reply = bubble.text?.toString().orEmpty()
                 if (reply.isNotBlank()) speakText(reply)
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
