@@ -5532,7 +5532,7 @@ class MainActivity : Activity() {
             }
         } catch (error: Throwable) {
             if (epoch == streamEpoch) reportCloneSpeechUnavailable(
-                if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "克隆语音生成失败"
+                if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "语音生成失败"
             )
         }
     }
@@ -10883,7 +10883,7 @@ class MainActivity : Activity() {
                                     reportCloneSpeechUnavailable(
                                         if (profile == "zh") "中文" else "意大利语",
                                         playbackEpoch,
-                                        error.message ?: "克隆语音生成或播放失败"
+                                        error.message ?: "语音生成或播放失败"
                                     )
                                     break
                                 }
@@ -10998,7 +10998,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 nativeTtsBusy = false
                 ttsLease.close()
-                engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
+                engineStatus.text = "无法启动朗读任务：" + (error.message ?: "未知错误")
             }
             return
         }
