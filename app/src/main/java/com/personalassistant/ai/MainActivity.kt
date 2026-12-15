@@ -12256,7 +12256,6 @@ class MainActivity : Activity() {
                         return
                     }
                     if (activityDestroyed || !asrActivityForeground ||
-                        cloudTutorProviderClient.isGenerating ||
                         (::localEngine.isInitialized && localEngine.isGenerating) ||
                         nativeTtsBusy || nativeTtsLoadInProgress || asrBusy ||
                         asrRecorder.isCaptureActive() || voiceImportInProgress ||
