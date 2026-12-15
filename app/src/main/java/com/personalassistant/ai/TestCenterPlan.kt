@@ -143,6 +143,22 @@ internal object TestCenterPlan {
     fun individualModuleCases(module: TestCenterModule): List<TestCaseDefinition> =
         fullSystemCases.filter { it.module == module }
 
+
+    /**
+     * A stored result is reusable only for the exact registered case revision and
+     * module. Older evidence remains in history, but must not satisfy a newer case.
+     */
+    fun latestCompatibleResults(
+        definitions: List<TestCaseDefinition>,
+        results: List<TestCaseResult>
+    ): Map<String, TestCaseResult> = definitions.mapNotNull { definition ->
+        results.lastOrNull {
+            it.caseId == definition.id &&
+                it.revision == definition.revision &&
+                it.module == definition.module
+        }?.let { definition.id to it }
+    }.toMap()
+
     fun estimatedDurationMs(cases: List<TestCaseDefinition>): Long =
         cases.sumOf { it.expectedDurationMs }
 
