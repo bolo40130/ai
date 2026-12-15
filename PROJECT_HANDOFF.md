@@ -225,3 +225,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - [ ] When clone profile/model/runtime is unavailable, show a clear actionable unavailable/error state; do not play an unrelated default voice.
 - [ ] Prioritize voice similarity, Chinese/Italian pronunciation, prosody, pauses, long-text stability, interruption and chat auto-speak quality.
 - Offline ASR microphone capture is unaffected. Voice-clone samples remain import-only; no in-app recording UI.
+
+
+## Clone-only playback implementation checkpoint — 2026-12-15
+- User confirmed ordinary AI/system TTS reading is unnecessary. Cloned voice is the only supported speech output; do not switch between ordinary and cloned voices.
+- MainActivity's system-TTS playback fallback helpers are now fail-closed adapters: they release any queued lease and report that clone playback is unavailable; they do not call `TextToSpeech.speak`.
+- Streaming/chat auto-speak fallback and manual read-aloud fallback no longer invoke Android system speech. Missing language profile/model or native generation/playback failure stops speech and reports an unavailable/error state.
+- Mixed-language manual reading now stops on the first failed clone segment rather than continuing via a substitute voice. Successful segments use the corresponding `zh` or `it` cloned profile.
+- Source commits: `b46363d4ee838283181ad86deb95a0184007bbbc`, `34547f68fb706b01bb2f496df7d5480392520dee`, `49ceda649eb2442c2edab2d76417e8bc03c07670`.
+- The Android `TextToSpeech` object/lifecycle scaffolding still exists in MainActivity, but the inspected playback paths no longer invoke `TextToSpeech.speak`; removing all unused initialization/stop scaffolding is a separate cleanup, not required for the fail-closed output behavior.
+- Source-only checkpoint: no Kotlin compile, JUnit, Android instrumentation, native build, APK or ROG Phone 7 playback/listening verification has been run for these commits. Verify exact branch head and run focused checks before claiming runtime behavior.
