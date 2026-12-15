@@ -279,3 +279,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Upstream pinned ZONOS3 registry reviewed: sampling defaults are temperature 0.75, top-k 80, top-p 0.69, min-p 0, repetition penalty 2.4, window 96, codebooks 6. Current JNI bridge uses these defaults and leaves loudness/fmax/speaking-rate condition buckets unknown; no unverified tuning was applied.
 - The resampler change is not proof of improved speaker similarity or audible quality. Still required: run focused JVM tests and Kotlin compile, measure import/preparation performance on device, build native ARM64 APK, and complete fixed-script Chinese/Italian reference-vs-clone listening on ROG Phone 7. No APK or device pass is claimed.
 - Chat UI, clone-only output, import-only samples and no-system-TTS-fallback decisions remain unchanged.
+
+
+## Exact candidate-head reconciliation after resampler work — 2026-12-15
+- Live PR #139 remains Open / Draft; base `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`; branch/PR head at this reconciliation: `7775ae1340c0cd3b06a5acee372036d4bddc8e77`.
+- The resampler implementation and focused test-source changes are included in this head, followed by plan/audit/handoff documentation reconciliation. No branch retarget, merge or APK packaging occurred.
+- Exact-head GitHub Actions push runs: 0; pull-request runs: 0; combined commit status entries: 0. No Kotlin/JVM test execution, Android compile, native ARM64 build, APK or ROG Phone 7 acceptance is verified.
+- Next bounded action: run `VoiceAudioPreprocessorTest` plus Kotlin compile at this exact source head, then evaluate import processing time and listen to matched reference/generated Chinese and Italian samples. Keep synthesis defaults unchanged until those comparisons provide evidence.
