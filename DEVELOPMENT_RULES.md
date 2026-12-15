@@ -297,3 +297,13 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Identify all failure points and their dependencies before choosing the repair. Preserve meaningful product assertions. Do not delete, weaken or bypass an assertion merely to obtain a green run; change the test only when its observation/expectation is demonstrably wrong.
 - Make one root-cause-driven corrective batch, run the smallest affected source/unit/compile checks first, then schedule the costly emulator gate once the fix is ready. Avoid repeating a full emulator suite for unrelated or documentation-only changes when existing evidence remains reusable.
 - Record the original failure, root cause, evidence, exact fix, tests rerun and remaining uncertainty in `PROJECT_HANDOFF.md`. A focused CI pass is not an emulator pass; a successful emulator run must retain its exact source SHA and per-test result.
+
+
+## 22. User-requested functional closeout before one final acceptance pass — 2026-12-15
+
+- The user requested that software-side functional completion and closeout happen first, with their manual ROG Phone 7 testing consolidated into one final acceptance pass. Do not repeatedly ask the user to install intermediate APKs or perform fragmented manual tests during ordinary implementation batches.
+- Prioritize real in-scope behavior, control wiring, failure/retry/cancellation/recovery paths, persistence, lifecycle/resource ownership, privacy and the unified test architecture before requesting the final user test.
+- Continue proportionate source review, focused JVM/unit tests and necessary CI validation during development. This rule does not prohibit engineering checks; it avoids repeated user-led device sessions and redundant expensive emulator/build runs.
+- Keep genuinely device-only checks explicitly open and prepare one consolidated acceptance checklist for the final candidate APK: microphone/ASR in Chinese and Italian, cloned voice playback/listening, speaker-profile import/extract/save/reload, interruption/recovery, model behavior, latency/memory/thermal measurements, CFG A/B listening, UI themes/interactions and accessibility.
+- Do not silently convert device-only checks into automated passes or remove them from the release gate. Once the software-side scope is closed and the candidate APK is built from the final source SHA, give the user one coherent test package and one consolidated test sequence.
+- Continue to follow the frozen WP-A–WP-G boundary. New features remain in 1.1.3; defects and work required by existing 1.1.2 acceptance criteria remain in scope.
