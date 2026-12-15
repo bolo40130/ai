@@ -5926,25 +5926,25 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = AppDesignSystem.heroSurface(this@MainActivity)
         }
-        hero.addView(text("PERCORSO CEFR  ·  ITALIANO", 10f, AppDesignSystem.Colors.accentSoft.toInt(), true))
-        hero.addView(text("A1 — B2 课程地图", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("PERCORSO CEFR  ·  ITALIANO", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("A1 — B2 课程地图", 22f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(6), 0, dp(5))
         })
         hero.addView(text(
             "已掌握 ${dashboard.masteredLessons} / ${dashboard.totalLessons} 课",
-            13f, AppDesignSystem.Colors.accentSoft.toInt()
+            13f, AppDesignSystem.Colors.heroTextSecondary.toInt()
         ))
         hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             this.progress = dashboard.progressPercent.coerceIn(0, 100)
-            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.heroTextPrimary.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
             topMargin = dp(11)
         })
         hero.addView(text(
             "${dashboard.progressPercent}% 完成  ·  ${dashboard.completedStages}/${dashboard.totalStages} 个教学环节",
-            11f, AppDesignSystem.Colors.accentSoft.toInt()
+            11f, AppDesignSystem.Colors.heroTextSecondary.toInt()
         ).apply { setPadding(0, dp(7), 0, 0) })
         content.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -6043,7 +6043,7 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.pillDp,
-                        if (state?.mastered == true) AppDesignSystem.Colors.accentSoft.toInt()
+                        if (state?.mastered == true) AppDesignSystem.Colors.heroTextSecondary.toInt()
                         else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -6119,7 +6119,7 @@ class MainActivity : Activity() {
             }
         fun cardSurface() = AppDesignSystem.roundedSurface(
             this, AppDesignSystem.Radius.cardDp,
-            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
         )
         val stages = ItalianLessonStage.values()
         val doneCount = stages.count { it in completed }
@@ -6136,21 +6136,21 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity)
         }
         hero.addView(text("PERCORSO CEFR  ·  ${lesson.level}", 10f,
-            AppDesignSystem.Colors.accentSoft.toInt(), true))
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
         hero.addView(text("第 ${lesson.unit} 单元", 12f,
-            AppDesignSystem.Colors.accentSoft.toInt()).apply { setPadding(0, dp(7), 0, dp(2)) })
-        hero.addView(text(lesson.title, 21f, AppDesignSystem.Colors.surface.toInt(), true))
-        hero.addView(text(lesson.theme, 12f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+            AppDesignSystem.Colors.heroTextSecondary.toInt()).apply { setPadding(0, dp(7), 0, dp(2)) })
+        hero.addView(text(lesson.title, 21f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true))
+        hero.addView(text(lesson.theme, 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()).apply {
             setPadding(0, dp(5), 0, dp(12))
         })
         hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = stages.size
             progress = doneCount
-            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.heroTextPrimary.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
         hero.addView(text("$doneCount / ${stages.size} 个教学环节已完成", 11f,
-            AppDesignSystem.Colors.accentSoft.toInt(), true).apply { setPadding(0, dp(8), 0, 0) })
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true).apply { setPadding(0, dp(8), 0, 0) })
         content.addView(hero)
 
         val objectiveCard = LinearLayout(this).apply {
@@ -6404,16 +6404,16 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity, 22)
         }
         hero.addView(label("UNIT QUIZ  ·  ${lesson.level}", 10f,
-            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(label(lesson.title, 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(label(lesson.title, 20f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(6), 0, dp(5))
         })
         hero.addView(label("第 ${questionIndex + 1} / ${lesson.questions.size} 题", 12f,
-            AppDesignSystem.Colors.accentSoft.toInt()))
+            AppDesignSystem.Colors.heroTextSecondary.toInt()))
         hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             this.progress = progress
-            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.heroTextPrimary.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
             topMargin = dp(12)
@@ -6596,15 +6596,15 @@ class MainActivity : Activity() {
                     background = AppDesignSystem.heroSurface(this@MainActivity, 22)
                 }
                 hero.addView(label("REVIEW NOTEBOOK  ·  ITALIANO", 10f,
-                    AppDesignSystem.Colors.surfaceSelected.toInt(), true))
+                    AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
                 hero.addView(label("课程测验错题", 22f,
-                    AppDesignSystem.Colors.surface.toInt(), true).apply {
+                    AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
                     setPadding(0, dp(6), 0, dp(4))
                 })
                 hero.addView(label(
                     if (mistakes.isEmpty()) "目前没有待复习的课程错题。继续保持！"
                     else "还有 ${mistakes.size} 道题需要巩固，逐题复习并确认掌握。",
-                    12f, AppDesignSystem.Colors.accentSoft.toInt()
+                    12f, AppDesignSystem.Colors.heroTextSecondary.toInt()
                 ))
                 content.addView(hero)
 
@@ -6769,14 +6769,14 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
             elevation = 0f
         }
-        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text("今日学习计划", 23f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("PIANO DI STUDIO  ·  ITALIANO", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("今日学习计划", 23f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(6), 0, dp(5))
         })
-        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text("每天稳步练习，不需要一次完成所有内容。", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         hero.addView(text(
             currentLesson?.let { "当前课程：${it.level} 第${it.unit}单元 · ${it.title}" } ?: "全部课程已掌握，继续复习和拓展表达。",
-            12f, AppDesignSystem.Colors.accentSoft.toInt()
+            12f, AppDesignSystem.Colors.heroTextSecondary.toInt()
         ).apply { setPadding(0, dp(9), 0, 0) })
         content.addView(hero)
 
@@ -6897,12 +6897,12 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity, 22)
         }
         hero.addView(label("DAILY PRACTICE  ·  ITALIANO", 10f,
-            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(label(task.title, 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(label(task.title, 21f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(6))
         })
         hero.addView(label("${task.minutes} 分钟 · ${if (done) "已完成" else "今日待完成"}",
-            12f, AppDesignSystem.Colors.accentSoft.toInt()))
+            12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         content.addView(hero)
 
         val detail = LinearLayout(this).apply {
@@ -7054,24 +7054,24 @@ class MainActivity : Activity() {
                     text = "IL TUO PERCORSO  ·  学习概览"
                     textSize = 10f
                     letterSpacing = 0.08f
-                    setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+                    setTextColor(AppDesignSystem.Colors.heroTextSecondary.toInt())
                 })
                 hero.addView(TextView(this).apply {
                     text = "稳步积累，持续进步"
                     textSize = 21f
                     typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-                    setTextColor(AppDesignSystem.Colors.surface.toInt())
+                    setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
                     setPadding(0, dp(7), 0, dp(5))
                 })
                 hero.addView(TextView(this).apply {
                     text = "课程掌握  ${course.masteredLessons} / ${course.totalLessons} 课"
                     textSize = 13f
-                    setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+                    setTextColor(AppDesignSystem.Colors.heroTextSecondary.toInt())
                 })
                 hero.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100
                     progress = course.progressPercent.coerceIn(0, 100)
-                    progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
+                    progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.heroTextPrimary.toInt())
                     progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
                     setPadding(0, dp(8), 0, dp(4))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9)).apply {
@@ -7080,7 +7080,7 @@ class MainActivity : Activity() {
                 hero.addView(TextView(this).apply {
                     text = "${course.progressPercent}% 完成  ·  ${course.completedStages}/${course.totalStages} 个教学环节已完成"
                     textSize = 11f
-                    setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+                    setTextColor(AppDesignSystem.Colors.heroTextSecondary.toInt())
                     setPadding(0, dp(5), 0, 0)
                 })
                 panel.addView(hero, LinearLayout.LayoutParams(
@@ -7097,7 +7097,7 @@ class MainActivity : Activity() {
                         setPadding(dp(12), dp(13), dp(8), dp(13))
                         background = AppDesignSystem.roundedSurface(
                             this@MainActivity, AppDesignSystem.Radius.cardDp,
-                            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
                         )
                     }
                     card.addView(TextView(this).apply {
@@ -7128,7 +7128,7 @@ class MainActivity : Activity() {
                     setPadding(dp(16), dp(14), dp(16), dp(14))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.cardDp,
-                        AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                        AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
                     )
                 }
                 val detailLines = listOf(
@@ -7189,7 +7189,7 @@ class MainActivity : Activity() {
                         setPadding(dp(15), dp(13), dp(14), dp(13))
                         background = AppDesignSystem.roundedSurface(
                             this@MainActivity, AppDesignSystem.Radius.controlDp,
-                            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                            AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
                         )
                         isClickable = true
                         isFocusable = true
@@ -7235,7 +7235,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val corrected = EditText(this).apply {
@@ -7246,7 +7246,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val explanation = EditText(this).apply {
@@ -7257,7 +7257,7 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = AppDesignSystem.roundedSurface(this@MainActivity,
-                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.surface.toInt(),
+                AppDesignSystem.Radius.controlDp, AppDesignSystem.Colors.heroTextPrimary.toInt(),
                 AppDesignSystem.Colors.border.toInt())
         }
         val layout = LinearLayout(this).apply {
@@ -7365,7 +7365,7 @@ class MainActivity : Activity() {
                     (value * resources.displayMetrics.density).toInt()
                 fun cardBackground(): android.graphics.drawable.GradientDrawable = AppDesignSystem.roundedSurface(
                     this, AppDesignSystem.Radius.cardDp,
-                    AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+                    AppDesignSystem.Colors.heroTextPrimary.toInt(), AppDesignSystem.Colors.border.toInt()
                 )
                 fun makeText(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
@@ -7386,13 +7386,13 @@ class MainActivity : Activity() {
                     background = AppDesignSystem.heroSurface(this@MainActivity, 23)
                     elevation = 0f
                 }
-                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-                hero.addView(makeText("意大利语词汇库", AppDesignSystem.Typography.pageTitleSp + 2f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+                hero.addView(makeText("ITALIANO  ·  VOCABOLARIO", AppDesignSystem.Typography.captionSp, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+                hero.addView(makeText("意大利语词汇库", AppDesignSystem.Typography.pageTitleSp + 2f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
                     setPadding(0, dp(7), 0, dp(5))
                 })
                 hero.addView(makeText(
                     "从 A1 到 B2，循序渐进积累真正常用的意大利语。",
-                    AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.accentSoft.toInt()
+                    AppDesignSystem.Typography.bodySmallSp, AppDesignSystem.Colors.heroTextSecondary.toInt()
                 ))
                 content.addView(hero)
                 content.addView(makeText(
@@ -7581,11 +7581,11 @@ class MainActivity : Activity() {
             setPadding(dp(17), dp(15), dp(17), dp(15))
             background = AppDesignSystem.heroSurface(this@MainActivity, 19)
         }
-        hero.addView(text("VOCABULARY  ·  SEARCH", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text("查找你的意大利语词汇", 20f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("VOCABULARY  ·  SEARCH", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("查找你的意大利语词汇", 20f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(3))
         })
-        hero.addView(text("支持意大利语和中文释义搜索", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text("支持意大利语和中文释义搜索", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         content.addView(hero)
         val query = EditText(this).apply {
             hint = "输入单词或中文释义"
@@ -7728,11 +7728,11 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
-        hero.addView(text("VOCABULARY  ·  $level", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("VOCABULARY  ·  $level", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label}", 22f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text("${levelCards.size} 个高频词 · 选择主题开始学习", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         content.addView(hero)
         content.addView(text("按主题练习", 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
             setPadding(dp(2), dp(17), 0, dp(9))
@@ -7807,11 +7807,11 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(16), dp(18), dp(16))
             background = AppDesignSystem.heroSurface(this@MainActivity, 20)
         }
-        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("VOCABULARY  ·  BROWSE", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("${VocabularyLevel.valueOf(level).label} 词汇表", 21f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(3))
         })
-        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text("${cards.size} 个词 · 点按任意单词查看详情", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         content.addView(hero)
         cards.forEachIndexed { index, card ->
             val item = LinearLayout(this).apply {
@@ -7893,11 +7893,11 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
         hero.addView(text("ITALIANO  ·  ${card.level}  ·  ${index + 1}/${cards.size}", 10f,
-            AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text(card.italian, 27f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text(card.italian, 27f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(7), 0, dp(4))
         })
-        hero.addView(text(card.chinese, 16f, AppDesignSystem.Colors.accentSoft.toInt(), true))
+        hero.addView(text(card.chinese, 16f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
         content.addView(hero)
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -7962,11 +7962,11 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
-        hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text(title, 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("ITALIANO  ·  LEARNING", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text(title, 22f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text(subtitle, 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text(subtitle, 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         if (orderedCards.isNotEmpty()) {
             val dueNow = orderedCards.count { VocabularyReview.isDueForReview(it, now) }
             val heroStats = LinearLayout(this).apply {
@@ -7974,12 +7974,12 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(13), 0, 0)
             }
-            heroStats.addView(text("$dueNow", 20f, AppDesignSystem.Colors.surface.toInt(), true))
-            heroStats.addView(text("  到期可复习", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+            heroStats.addView(text("$dueNow", 20f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true))
+            heroStats.addView(text("  到期可复习", 11f, AppDesignSystem.Colors.heroTextSecondary.toInt()).apply {
                 setPadding(0, dp(4), dp(12), 0)
             })
-            heroStats.addView(text("${orderedCards.size - dueNow}", 20f, AppDesignSystem.Colors.surface.toInt(), true))
-            heroStats.addView(text("  尚未到期", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+            heroStats.addView(text("${orderedCards.size - dueNow}", 20f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true))
+            heroStats.addView(text("  尚未到期", 11f, AppDesignSystem.Colors.heroTextSecondary.toInt()).apply {
                 setPadding(0, dp(4), 0, 0)
             })
             hero.addView(heroStats)
@@ -8129,11 +8129,11 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = AppDesignSystem.heroSurface(this@MainActivity, 21)
         }
-        hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.surfaceSelected.toInt(), true))
-        hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.surface.toInt(), true).apply {
+        hero.addView(text("MY VOCABULARY", 10f, AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(text("我的词汇本", 22f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(text("${personal.size} 个自定义词条 · 保存生活和工作中遇到的新词", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         content.addView(hero)
         if (personal.isEmpty()) {
             content.addView(text("还没有自定义词条。点击下方按钮，添加课堂或日常遇到的新词。",
@@ -11230,19 +11230,19 @@ class MainActivity : Activity() {
             text = "MODEL LIBRARY  ·  离线模型"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            setTextColor(AppDesignSystem.Colors.heroTextSecondary.toInt())
         })
         header.addView(TextView(this).apply {
             text = "模型管理"
             textSize = 22f
-            setTextColor(AppDesignSystem.Colors.surface.toInt())
+            setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
             setPadding(0, dp(6), 0, dp(4))
         })
         header.addView(TextView(this).apply {
             text = "可用空间  ${available} MB  ·  点击模型查看下载或删除操作"
             textSize = 12f
-            setTextColor(AppDesignSystem.Colors.accentSoft.toInt())
+            setTextColor(AppDesignSystem.Colors.heroTextSecondary.toInt())
         })
         panel.addView(header)
         var modelManagementDialog: AlertDialog? = null
@@ -15284,18 +15284,18 @@ class MainActivity : Activity() {
             background = AppDesignSystem.heroSurface(this@MainActivity, 23)
             elevation = 0f
         }
-        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.accentSoft.toInt()).apply {
+        hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.heroTextSecondary.toInt()).apply {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             letterSpacing = 0.08f
         })
         hero.addView(TextView(this).apply {
             text = "统一性能与测试中心"
             textSize = 23f
-            setTextColor(AppDesignSystem.Colors.surface.toInt())
+            setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setPadding(0, dp(7), 0, dp(5))
         })
-        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, AppDesignSystem.Colors.accentSoft.toInt()))
+        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         root.addView(hero)
         addGap(root, 16)
 
