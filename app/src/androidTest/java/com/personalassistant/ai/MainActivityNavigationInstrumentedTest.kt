@@ -101,6 +101,31 @@ class MainActivityNavigationInstrumentedTest {
     }
 
     @Test
+    fun chatComposerActionsMeetMinimumTouchTarget() {
+        val expectedActions = setOf(
+            "添加图片或拍摄学习内容",
+            "语音听写：点按开始或结束录音，识别文字填入输入框",
+            "启动语音聊天"
+        )
+        val actions = findViews {
+            it.isShown && it.contentDescription?.toString() in expectedActions
+        }
+        assertEquals("All three primary composer actions must be present", 3, actions.size)
+
+        val minimum = (44f * context.resources.displayMetrics.density).toInt()
+        actions.forEach { action ->
+            assertTrue("Composer action width must be at least 44dp: ${action.contentDescription}",
+                action.width >= minimum)
+            assertTrue("Composer action height must be at least 44dp: ${action.contentDescription}",
+                action.height >= minimum)
+            assertTrue("Composer action must be clickable: ${action.contentDescription}",
+                action.isClickable)
+            assertTrue("Composer action must be keyboard/TalkBack focusable: ${action.contentDescription}",
+                action.isFocusable)
+        }
+    }
+
+    @Test
     fun navigationAndSettingsControlsRespondAndPersistChanges() {
         clickText("工具")
         assertTrue(waitUntil { isVisibleText("模型与工具中心") })
