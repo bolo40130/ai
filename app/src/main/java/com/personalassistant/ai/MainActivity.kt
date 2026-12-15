@@ -1730,6 +1730,8 @@ class MainActivity : Activity() {
         )
         toolsContent.setBackgroundColor(AppDesignSystem.Colors.canvas)
 
+        // Keep this list aligned with the actual legacy headings above: Tool Center feature
+        // cards resolve their content by these exact titles, not by the displayed feature name.
         val sectionTitles = setOf(
             "应用设置", "意大利语学习", "本地模型", "联网 AI（免费额度优先）", "个人云端模型",
             "离线语音识别", "我的声音（仅保存在本机）", "语音模型管理",
