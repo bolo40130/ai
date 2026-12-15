@@ -133,9 +133,9 @@ class VoiceAudioPreprocessorTest {
     }
 
     @Test
-    fun resamplingSuppressesToneAboveDestinationNyquist() {
+    fun resamplingSuppressesToneJustAboveDestinationNyquist() {
         val input = ShortArray(48_000) { index ->
-            (12_000.0 * sin(2.0 * PI * 12_000.0 * index / 48_000.0)).toInt().toShort()
+            (12_000.0 * sin(2.0 * PI * 8_500.0 * index / 48_000.0)).toInt().toShort()
         }
 
         val output = resample(input, 48_000, 16_000)
