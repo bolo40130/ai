@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     )
     @Volatile private var activeSpeechBuffer: StringBuilder? = null
     @Volatile private var activeSpeechFlushRequested: AtomicBoolean? = null
+    @Volatile private var activeSpeechSequenceGate: SpeechSequenceGate? = null
     private val audioTrackLock = Any()
     @Volatile private var clonedAudioTrack: AudioTrack? = null
     private var nativeTtsReady: Boolean
@@ -4576,6 +4577,8 @@ class MainActivity : Activity() {
         currentStreamStartedAt = requestStartedAt
         firstAudioReported = false
         val responseEpoch = streamEpoch
+        val speechSequenceGate = SpeechSequenceGate()
+        activeSpeechSequenceGate = speechSequenceGate
         val pendingSpeechTasks = java.util.concurrent.atomic.AtomicInteger(0)
         val speechGenerationFinished = AtomicBoolean(false)
         val chatLeaseReleased = AtomicBoolean(false)
@@ -4586,6 +4589,11 @@ class MainActivity : Activity() {
             if (!activityDestroyed && speechGenerationFinished.get() && pendingSpeechTasks.get() == 0 &&
                 chatLeaseReleased.compareAndSet(false, true)
             ) {
+                if (activeSpeechSequenceGate === speechSequenceGate) {
+                    activeSpeechSequenceGate = null
+                    activeSpeechBuffer = null
+                    activeSpeechFlushRequested = null
+                }
                 mainHandler.post {
                     memorySendInProgress = false
                     closeChatLease(chatLease)
@@ -4641,11 +4649,12 @@ class MainActivity : Activity() {
                     } ?: "正在生成回复…"
                 }
             }
-            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch && speechSequenceGate.canContinue()) {
                 synchronized(speechBuffer) { speechBuffer.append(chunk) }
                 drainSpeechSegments(
                     speechBuffer, flush = false, epoch = responseEpoch,
                     flushRequested = speechFlushRequested,
+                    sequenceGate = speechSequenceGate,
                     pendingTasks = pendingSpeechTasks,
                     onIdle = releaseChatLeaseWhenSpeechIdle
                 )
@@ -4700,10 +4709,11 @@ class MainActivity : Activity() {
             if (imageAttached) {
                 if (complete.isNotBlank()) releaseTutorImage() else retainTutorImageForRetry()
             }
-            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch && speechSequenceGate.canContinue()) {
                 drainSpeechSegments(
                     speechBuffer, flush = true, epoch = responseEpoch,
                     flushRequested = speechFlushRequested,
+                    sequenceGate = speechSequenceGate,
                     pendingTasks = pendingSpeechTasks,
                     onIdle = releaseChatLeaseWhenSpeechIdle
                 )
@@ -4888,10 +4898,11 @@ class MainActivity : Activity() {
                 return@onError
             }
             val partial = synchronized(answer) { answer.toString().trim() }
-            if (streamingVoiceEnabled && responseEpoch == streamEpoch) {
+            if (streamingVoiceEnabled && responseEpoch == streamEpoch && speechSequenceGate.canContinue()) {
                 drainSpeechSegments(
                     speechBuffer, flush = true, epoch = responseEpoch,
                     flushRequested = speechFlushRequested,
+                    sequenceGate = speechSequenceGate,
                     pendingTasks = pendingSpeechTasks,
                     onIdle = releaseChatLeaseWhenSpeechIdle
                 )
@@ -5130,6 +5141,8 @@ class MainActivity : Activity() {
         queuedTtsLease?.close()
         queuedTtsLease = null
         invalidateNativeSpeechGeneration()
+        activeSpeechSequenceGate?.abort()
+        activeSpeechSequenceGate = null
         activeSpeechBuffer = null
         activeSpeechFlushRequested = null
         val track = clonedAudioTrack
@@ -5177,6 +5190,8 @@ class MainActivity : Activity() {
         queuedTtsLease?.close()
         queuedTtsLease = null
         invalidateNativeSpeechGeneration()
+        activeSpeechSequenceGate?.abort()
+        activeSpeechSequenceGate = null
         // Keep queued Runnables until they observe the new epoch and exit. Their
         // finally blocks release the stream's task counter, preventing a cancelled
         // response from leaking its CHAT lease or racing a new inference task.
@@ -5349,14 +5364,15 @@ class MainActivity : Activity() {
         flush: Boolean,
         epoch: Long = streamEpoch,
         flushRequested: AtomicBoolean,
+        sequenceGate: SpeechSequenceGate,
         pendingTasks: java.util.concurrent.atomic.AtomicInteger? = null,
         onIdle: (() -> Unit)? = null
     ) {
         if (flush) flushRequested.set(true)
-        if (epoch != streamEpoch) return
+        if (epoch != streamEpoch || !sequenceGate.canContinue()) return
         synchronized(buffer) {
             while (buffer.isNotEmpty() && speechQueueExecutor.queue.remainingCapacity() > 0) {
-                if (epoch != streamEpoch) return
+                if (epoch != streamEpoch || !sequenceGate.canContinue()) return
                 val splitAt = SpeechSegmenter.nextSafeBoundary(buffer, flushRequested.get()) ?: 0
                 if (splitAt <= 0) break
                 val segment = buffer.substring(0, splitAt).trim()
@@ -5366,16 +5382,21 @@ class MainActivity : Activity() {
                 try {
                     speechQueueExecutor.execute {
                         try {
-                            if (epoch == streamEpoch) speakStreamingSegment(segment, epoch)
+                            if (epoch == streamEpoch && sequenceGate.canContinue()) {
+                                if (!speakStreamingSegment(segment, epoch, sequenceGate)) {
+                                    sequenceGate.abort()
+                                }
+                            }
                         } finally {
                             // A previous response may have occupied the worker when a
                             // new response began. Always wake the currently active buffer.
                             val currentBuffer = activeSpeechBuffer
                             val currentFlush = activeSpeechFlushRequested
-                            if (currentBuffer != null && currentFlush != null) {
+                            val currentGate = activeSpeechSequenceGate
+                            if (currentBuffer != null && currentFlush != null && currentGate?.canContinue() == true) {
                                 drainSpeechSegments(
                                     currentBuffer, currentFlush.get(), streamEpoch, currentFlush,
-                                    pendingTasks, onIdle
+                                    currentGate, pendingTasks, onIdle
                                 )
                             }
                             if (pendingTasks != null && pendingTasks.decrementAndGet() == 0) onIdle?.invoke()
@@ -5389,15 +5410,23 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun speakStreamingSegment(text: String, epoch: Long) {
+    private fun speakStreamingSegment(
+        text: String,
+        epoch: Long,
+        sequenceGate: SpeechSequenceGate
+    ): Boolean {
         val generationId = nativeSpeechGenerationId
-        if (epoch != streamEpoch) return
+        if (epoch != streamEpoch || !sequenceGate.canContinue()) return false
         val segments = VoiceLanguageSegmenter.split(text)
         if (segments.size > 1) {
-            segments.forEach { segment ->
-                if (epoch == streamEpoch) speakStreamingSegment(segment.text, epoch)
+            for (segment in segments) {
+                if (epoch != streamEpoch || !sequenceGate.canContinue()) return false
+                if (!speakStreamingSegment(segment.text, epoch, sequenceGate)) {
+                    sequenceGate.abort()
+                    return false
+                }
             }
-            return
+            return true
         }
         val hasChinese = text.any { it.code in 0x4e00..0x9fff }
         val profile = if (hasChinese) "zh" else "it"
@@ -5412,35 +5441,63 @@ class MainActivity : Activity() {
                 } finally {
                     embedding.fill(0f)
                 }
-                if (epoch != streamEpoch) { audio.fill(0f); return }
+                if (epoch != streamEpoch || !sequenceGate.canContinue()) {
+                    audio.fill(0f)
+                    return false
+                }
                 if (!firstAudioReported) {
                     firstAudioReported = true
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
                     runOnUiThread { engineStatus.text = "首段语音生成耗时：${firstAudioMs} ms" }
                 }
-                // AudioTrack's blocking writes pace the next synthesis segment.
+                var playbackSucceeded = true
                 try {
                     NativeTtsPcmDiagnostics.validate(audio)
-                    if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
+                    if (epoch == streamEpoch && sequenceGate.canContinue()) {
+                        playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
+                    } else {
+                        playbackSucceeded = false
+                    }
                 } catch (error: Throwable) {
                     if (error is OutOfMemoryError) throw error
-                    if (epoch == streamEpoch) reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "克隆音频播放失败")
+                    playbackSucceeded = false
+                    if (epoch == streamEpoch) {
+                        reportCloneSpeechUnavailable(
+                            if (hasChinese) "中文" else "意大利语",
+                            epoch,
+                            error.message ?: "克隆音频播放失败"
+                        )
+                    }
                 } finally {
                     audio.fill(0f)
                 }
-            } else if (epoch == streamEpoch) {
-                reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, "对应语言的声音档案或语音模型未就绪")
+                return playbackSucceeded && epoch == streamEpoch && sequenceGate.canContinue()
+            } else {
+                if (epoch == streamEpoch) {
+                    reportCloneSpeechUnavailable(
+                        if (hasChinese) "中文" else "意大利语",
+                        epoch,
+                        "对应语言的声音档案或语音模型未就绪"
+                    )
+                }
+                return false
             }
         } catch (error: OutOfMemoryError) {
             // Avoid allocating any alternate speech pipeline under memory pressure;
-            // stop this cloned utterance and let the caller release its lease.
+            // abort this response's speech queue without cancelling its text reply.
             if (epoch == streamEpoch) runOnUiThread {
                 engineStatus.text = "设备内存不足，已停止本段朗读。请稍后重试。"
             }
+            return false
         } catch (error: Throwable) {
-            if (epoch == streamEpoch) reportCloneSpeechUnavailable(
-                if (hasChinese) "中文" else "意大利语", epoch, error.message ?: "语音生成失败"
-            )
+            if (epoch == streamEpoch) {
+                reportCloneSpeechUnavailable(
+                    if (hasChinese) "中文" else "意大利语",
+                    epoch,
+                    error.message ?: "语音生成失败"
+                )
+            }
+            return false
         }
     }
 
