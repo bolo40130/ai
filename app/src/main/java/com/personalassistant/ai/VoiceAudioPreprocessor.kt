@@ -151,7 +151,8 @@ internal class StreamingPcm16Resampler(
 }
 
 object VoiceAudioPreprocessor {
-    const val TARGET_SAMPLE_RATE = 16_000
+    const val TARGET_SAMPLE_RATE = 16_000 // TEN VAD input rate
+    const val SPEAKER_ENCODER_SAMPLE_RATE = 44_100 // MECT-B2's model-matched resampling input
     const val MAX_REFERENCE_SECONDS = 60
     private const val FRAME_MILLIS = 20
     private const val MIN_VOICED_SECONDS = 15.0
@@ -163,6 +164,7 @@ object VoiceAudioPreprocessor {
 
     data class AnalysisResult(
         val outputDurationMs: Long,
+        val preparedSampleRate: Int,
         val selectedStartSeconds: Int,
         val selectedDurationSeconds: Int,
         val voicedRatio: Double,
@@ -284,30 +286,33 @@ object VoiceAudioPreprocessor {
                 "录音音量不合适（平均音量 ${"%.1f".format(rmsDbfs)} dBFS）。请更换为在安静环境中录制、音量合适且清晰的人声音频。"
             }
 
+            val preparedSampleRate = speakerEncoderInputSampleRate(sampleRate)
             val outputFrames = min(
-                MAX_REFERENCE_SECONDS * TARGET_SAMPLE_RATE,
-                ceil(selectedSamples.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt()
+                MAX_REFERENCE_SECONDS * preparedSampleRate,
+                ceil(selectedSamples.toDouble() * preparedSampleRate / sampleRate).toInt()
             )
-            require(outputFrames >= TARGET_SAMPLE_RATE) { "筛选后的音频不足 1 秒。" }
+            require(outputFrames >= preparedSampleRate) { "筛选后的音频不足 1 秒。" }
             Pcm16StreamReader(FileInputStream(rawMono)).use { input ->
                 require(rawMono.length() % 2L == 0L && rawMono.length() / 2L == sampleCount) {
                     "临时音频数据不完整。"
                 }
                 input.skipSamples(selectedSampleStart)
                 BufferedOutputStream(FileOutputStream(target)).use { output ->
-                    writeWavHeader(output, outputFrames)
+                    writeWavHeader(output, outputFrames, preparedSampleRate)
                     writeResampledPcm16(
                         input = input,
                         output = output,
                         sourceSampleCount = selectedSamples,
                         outputFrames = outputFrames,
-                        sourceSampleRate = sampleRate
+                        sourceSampleRate = sampleRate,
+                        targetSampleRate = preparedSampleRate
                     )
                 }
             }
-            val durationMs = outputFrames.toLong() * 1000L / TARGET_SAMPLE_RATE
+            val durationMs = outputFrames.toLong() * 1000L / preparedSampleRate
             return AnalysisResult(
                 outputDurationMs = durationMs,
+                preparedSampleRate = preparedSampleRate,
                 selectedStartSeconds = (selectedSampleStart / sampleRate.toLong().coerceAtLeast(1L)).toInt(),
                 selectedDurationSeconds = (durationMs / 1000L).toInt(),
                 voicedRatio = bestVoicedRatio,
@@ -380,13 +385,14 @@ object VoiceAudioPreprocessor {
         output: BufferedOutputStream,
         sourceSampleCount: Long,
         outputFrames: Int,
-        sourceSampleRate: Int
+        sourceSampleRate: Int,
+        targetSampleRate: Int
     ) {
         require(sourceSampleCount > 0L && outputFrames > 0)
         val resampler = StreamingPcm16Resampler(
             sourceSampleCount = sourceSampleCount,
             sourceSampleRate = sourceSampleRate,
-            targetSampleRate = TARGET_SAMPLE_RATE,
+            targetSampleRate = targetSampleRate,
             readSourceSample = { input.readShort() }
         )
         require(resampler.outputSampleCount == outputFrames.toLong()) {
@@ -597,7 +603,12 @@ object VoiceAudioPreprocessor {
         return frames.toLong()
     }
 
-    private fun writeWavHeader(output: BufferedOutputStream, frames: Int) {
+    internal fun speakerEncoderInputSampleRate(sourceSampleRate: Int): Int {
+        require(sourceSampleRate > 0) { "音频采样率无效。" }
+        return if (sourceSampleRate == TARGET_SAMPLE_RATE) TARGET_SAMPLE_RATE else SPEAKER_ENCODER_SAMPLE_RATE
+    }
+
+    private fun writeWavHeader(output: BufferedOutputStream, frames: Int, sampleRate: Int) {
         val dataBytes = frames * 2
         output.write("RIFF".toByteArray(Charsets.US_ASCII))
         output.writeIntLE(36 + dataBytes)
@@ -605,8 +616,8 @@ object VoiceAudioPreprocessor {
         output.writeIntLE(16)
         output.writeShortLE(1)
         output.writeShortLE(1)
-        output.writeIntLE(TARGET_SAMPLE_RATE)
-        output.writeIntLE(TARGET_SAMPLE_RATE * 2)
+        output.writeIntLE(sampleRate)
+        output.writeIntLE(sampleRate * 2)
         output.writeShortLE(2)
         output.writeShortLE(16)
         output.write("data".toByteArray(Charsets.US_ASCII))
