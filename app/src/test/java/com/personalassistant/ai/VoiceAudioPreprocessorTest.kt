@@ -6,6 +6,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import kotlin.math.PI
+import kotlin.math.sin
 import org.junit.Test
 
 class VoiceAudioPreprocessorTest {
@@ -93,4 +96,70 @@ class VoiceAudioPreprocessorTest {
         assertEquals(4_800_000L, VoiceAudioPreprocessor.maximumDecodedFrames(16_000))
         assertEquals(67_108_864L, VoiceAudioPreprocessor.maximumDecodedFrames(384_000))
     }
+
+    private fun resample(input: ShortArray, sourceRate: Int, targetRate: Int): ShortArray {
+        var inputIndex = 0
+        val resampler = StreamingPcm16Resampler(
+            sourceSampleCount = input.size.toLong(),
+            sourceSampleRate = sourceRate,
+            targetSampleRate = targetRate,
+            readSourceSample = { input[inputIndex++].toInt() }
+        )
+        val output = ShortArray(resampler.outputSampleCount.toInt())
+        var offset = 0
+        while (offset < output.size) {
+            val count = resampler.read(output, offset, output.size - offset)
+            if (count == 0) break
+            offset += count
+        }
+        assertEquals(output.size, offset)
+        return output
+    }
+
+    @Test
+    fun resamplingPreservesAnInBandTone() {
+        val input = ShortArray(48_000) { index ->
+            (12_000.0 * sin(2.0 * PI * 1_000.0 * index / 48_000.0)).toInt().toShort()
+        }
+
+        val output = resample(input, 48_000, 16_000)
+        val rms = output.drop(100).dropLast(100)
+            .map { it.toDouble() * it.toDouble() }
+            .average()
+            .let { kotlin.math.sqrt(it) }
+        val expectedRms = 12_000.0 / kotlin.math.sqrt(2.0)
+
+        assertTrue("In-band tone should retain its level: rms=$rms", rms / expectedRms in 0.97..1.03)
+    }
+
+    @Test
+    fun resamplingSuppressesToneAboveDestinationNyquist() {
+        val input = ShortArray(48_000) { index ->
+            (12_000.0 * sin(2.0 * PI * 12_000.0 * index / 48_000.0)).toInt().toShort()
+        }
+
+        val output = resample(input, 48_000, 16_000)
+        val rms = output.drop(100).dropLast(100)
+            .map { it.toDouble() * it.toDouble() }
+            .average()
+            .let { kotlin.math.sqrt(it) }
+
+        assertTrue("Out-of-band tone should be attenuated before decimation: rms=$rms", rms < 1_200.0)
+    }
+
+    @Test
+    fun sameRateConversionPreservesEveryPcmSample() {
+        val input = ShortArray(257) { index -> ((index * 251) % 60_000 - 30_000).toShort() }
+
+        assertEquals(input.toList(), resample(input, 16_000, 16_000).toList())
+    }
+
+    @Test
+    fun resamplerHandlesSingleSampleInputWithoutReadingPastEnd() {
+        val output = resample(shortArrayOf(12_345), 44_100, 16_000)
+
+        assertEquals(1, output.size)
+        assertEquals(12_345, output[0].toInt())
+    }
+
 }
