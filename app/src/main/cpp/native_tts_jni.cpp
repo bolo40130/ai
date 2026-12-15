@@ -145,6 +145,11 @@ void unload_locked() {
         zonos3_model_free(g_backbone);
         g_backbone_loaded = false;
     }
+    // A/B settings are process-global. Reset them whenever the runtime is
+    // unloaded or reloaded so an interrupted diagnostic cannot leak its
+    // temporary seed/configuration into the next normal synthesis session.
+    g_speaker_cfg_scale = kDefaultSpeakerCfgScale;
+    g_sampling_seed = kDefaultSamplingSeed;
 }
 
 // Loading can throw after one runtime has already been initialized. Roll back
