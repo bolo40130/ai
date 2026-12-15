@@ -153,3 +153,9 @@ The user supplied a screenshot of the proposed **Scheme B two-column square-card
 ### Acceptance emphasis
 
 For the Tool Center, visual review must explicitly compare the implemented Dark-mode screen against this reference for card proportions, grid gaps, icon placement/weight, title/helper hierarchy, contrast and overall density. Verify that every card opens the correct existing category page and that back navigation works. A visually similar but nonfunctional mock screen does not pass.
+
+
+### Chat speech controls — 2026-12-15
+- The assistant-message speaker button is icon-only and its accessibility label is now `朗读 AI 回复`; chat playback progress, success and failure messages use ordinary wording such as `正在生成语音…` / `朗读完成` / `语音暂不可用`, without exposing clone-engine terminology.
+- Voice Center remains the place for speaker-profile import, model setup and technical diagnostics. No ordinary/system TTS fallback was added; clone-only routing remains enforced internally.
+- Source commits: chat action/status copy `431a95b8e5bf3c8f3894225368415fe07215e43a`, remaining error copy `90fae77058b53797dec4b2d400ec314ef0006e72`.
