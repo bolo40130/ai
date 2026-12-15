@@ -253,3 +253,5 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Imported-sample quality errors now guide the user to select a better existing audio file; no in-app voice recorder has been added. Offline ASR microphone capture remains unchanged.
 - `VoiceProfileGenerationPolicy.canUseClonedOutput` and its JVM test source enforce native-runtime availability plus all required language profiles.
 - No Kotlin compilation, JUnit execution, Android instrumentation, native ARM64 build, APK artifact or ROG Phone 7 subjective listening acceptance is verified. Current-head GitHub Actions push/PR run lists were empty.
+
+- Follow-up UI copy checkpoint: continuous voice-chat accessibility text now explicitly says AI replies are read using the cloned voice (`94dde1e035dddc60fb2b639c5aceeac95ab1393c`).
