@@ -46,13 +46,6 @@ class AppDesignSystemInstrumentedTest {
             assertFalse(AppDesignSystem.resolveTheme(context))
             assertEquals(0xFFF4F8FC.toInt(), AppDesignSystem.Colors.canvas)
             assertEquals(0xFFFFFFFF.toInt(), AppDesignSystem.Colors.surface)
-
-            preferences.edit().putString("theme_mode", "dark").commit()
-            assertTrue(AppDesignSystem.resolveTheme(context))
-            assertEquals(0xFF0D1117.toInt(), AppDesignSystem.Colors.canvas)
-            assertEquals(0xFF151B23.toInt(), AppDesignSystem.Colors.surface)
-            assertEquals(0xFFF2F5F8.toInt(), AppDesignSystem.Colors.textPrimary)
-
             assertTrue(
                 "Light secondary text must meet WCAG AA on the canvas",
                 contrastRatio(AppDesignSystem.Colors.textSecondary, AppDesignSystem.Colors.canvas) >= 4.5
@@ -77,10 +70,17 @@ class AppDesignSystemInstrumentedTest {
             )
 
             preferences.edit().putString("theme_mode", "dark").commit()
-            AppDesignSystem.resolveTheme(context)
+            assertTrue(AppDesignSystem.resolveTheme(context))
+            assertEquals(0xFF0D1117.toInt(), AppDesignSystem.Colors.canvas)
+            assertEquals(0xFF151B23.toInt(), AppDesignSystem.Colors.surface)
+            assertEquals(0xFFF2F5F8.toInt(), AppDesignSystem.Colors.textPrimary)
             assertTrue(
                 "Dark secondary text must meet WCAG AA on cards",
                 contrastRatio(AppDesignSystem.Colors.textSecondary, AppDesignSystem.Colors.surface) >= 4.5
+            )
+            assertTrue(
+                "Dark muted text must meet WCAG AA on cards",
+                contrastRatio(AppDesignSystem.Colors.textMuted, AppDesignSystem.Colors.surface) >= 4.5
             )
             assertTrue(
                 "Dark hero secondary text must remain readable across the gradient",
