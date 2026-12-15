@@ -188,7 +188,7 @@ data: [DONE]
         val settledCount = AtomicInteger(0)
         val settled = CountDownLatch(1)
         val handle = client.stream(
-            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            TutorPromptPolicy.build("Spiegami ciao", TutorDepth.FAST),
             callbacks = DeepSeekTutorClient.Callbacks(
                 onChunk = {},
                 onComplete = {},
@@ -255,12 +255,12 @@ data: [DONE]
         )
 
         client.stream(
-            DeepSeekTutorPolicy.build("Prima richiesta", TutorDepth.FAST),
+            TutorPromptPolicy.build("Prima richiesta", TutorDepth.FAST),
             callbacks = callbacks(firstCancelled, firstSettledCount, firstSettled)
         )
         assertTrue(factoryEntered.await(3, TimeUnit.SECONDS))
         client.stream(
-            DeepSeekTutorPolicy.build("Seconda richiesta", TutorDepth.FAST),
+            TutorPromptPolicy.build("Seconda richiesta", TutorDepth.FAST),
             callbacks = callbacks(secondCancelled, secondSettledCount, secondSettled)
         )
 
@@ -288,7 +288,7 @@ data: [DONE]
         val settledCount = AtomicInteger(0)
         val settled = CountDownLatch(1)
         val handle = client.stream(
-            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            TutorPromptPolicy.build("Spiegami ciao", TutorDepth.FAST),
             callbacks = DeepSeekTutorClient.Callbacks(
                 onChunk = {},
                 onComplete = {},
@@ -325,7 +325,7 @@ data: [DONE]
         val settledCount = AtomicInteger(0)
         val client = newClient(connection)
         client.stream(
-            DeepSeekTutorPolicy.build("Spiegami ciao", TutorDepth.FAST),
+            TutorPromptPolicy.build("Spiegami ciao", TutorDepth.FAST),
             image,
             DeepSeekTutorClient.Callbacks(
                 onChunk = { chunks += it },
