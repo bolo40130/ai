@@ -156,23 +156,33 @@ internal class TestCenterOrchestrator(
             }
         } catch (failure: Throwable) {
             if (once.compareAndSet(false, true)) {
-                synchronized(lock) {
-                    activeRunner = null
-                    activeCompletion = null
+                // A runner can request cancellation and then throw while unwinding.
+                // Only record startup failure if this runner still owns the active
+                // generation; otherwise cancellation has already accounted for it.
+                val shouldRecordFailure = synchronized(lock) {
+                    val isCurrent = running && !cancellationRequested &&
+                        generation == token && index == caseIndex
+                    if (isCurrent) {
+                        activeRunner = null
+                        activeCompletion = null
+                        index = caseIndex + 1
+                    }
+                    isCurrent
                 }
-                index = caseIndex + 1
-                record(
-                    TestCaseResult(
-                        caseId = definition.id,
-                        revision = definition.revision,
-                        module = definition.module,
-                        outcome = TestCenterOutcome.FAILED,
-                        reason = "执行器启动失败。",
-                        error = failure.message ?: failure.javaClass.simpleName,
-                        evidence = TestCenterEvidence.NONE
+                if (shouldRecordFailure) {
+                    record(
+                        TestCaseResult(
+                            caseId = definition.id,
+                            revision = definition.revision,
+                            module = definition.module,
+                            outcome = TestCenterOutcome.FAILED,
+                            reason = "执行器启动失败。",
+                            error = failure.message ?: failure.javaClass.simpleName,
+                            evidence = TestCenterEvidence.NONE
+                        )
                     )
-                )
-                advance()
+                    advance()
+                }
             }
         }
     }

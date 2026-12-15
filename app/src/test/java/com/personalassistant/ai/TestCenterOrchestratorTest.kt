@@ -190,4 +190,102 @@ class TestCenterOrchestratorTest {
         outcome = outcome,
         evidence = evidence
     )
+
+    @Test
+    fun runnerStartupExceptionIsRecordedAsFailureAndFollowingCaseStillRuns() {
+        val first = definition("STORAGE-PERSISTENCE")
+        val second = definition("OCR-LOCAL-IMAGE")
+        val collector = Collector()
+        val secondInvoked = mutableListOf<String>()
+        val orchestrator = TestCenterOrchestrator(directExecutor, collector)
+        val runners = mapOf(
+            first.id to object : TestCenterOrchestrator.Runner {
+                override fun run(
+                    definition: TestCaseDefinition,
+                    completion: (TestCaseResult) -> Unit
+                ) {
+                    throw IllegalStateException("runner unavailable")
+                }
+            },
+            second.id to runner { definition, done ->
+                secondInvoked += definition.id
+                done(result(
+                    definition.id,
+                    definition.module,
+                    TestCenterOutcome.PASSED,
+                    TestCenterEvidence.AUTOMATED
+                ))
+            }
+        )
+
+        assertTrue(orchestrator.start(listOf(first, second), runners))
+
+        assertEquals(TestCenterOutcome.FAILED, collector.results[0].outcome)
+        assertEquals("runner unavailable", collector.results[0].error)
+        assertEquals(listOf(second.id), secondInvoked)
+        assertEquals(TestCenterOutcome.PASSED, collector.results[1].outcome)
+        assertEquals(1, collector.completionCount)
+    }
+
+
+    @Test
+    fun cancellationDuringRunnerInvalidatesLateCompletionAndCancelsRunner() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        lateinit var orchestrator: TestCenterOrchestrator
+        var cancelCalls = 0
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                orchestrator.cancel()
+                completion(result(
+                    definition.id,
+                    definition.module,
+                    TestCenterOutcome.PASSED,
+                    TestCenterEvidence.AUTOMATED
+                ))
+            }
+
+            override fun cancel() {
+                cancelCalls++
+            }
+        }
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        assertTrue(orchestrator.start(listOf(case), mapOf(case.id to runner)))
+
+        assertEquals(1, cancelCalls)
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.CANCELLED, collector.results.single().outcome)
+        assertEquals(1, collector.completionCount)
+    }
+
+
+    @Test
+    fun cancellationFollowedByRunnerStartupExceptionDoesNotAppendLateFailure() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        lateinit var orchestrator: TestCenterOrchestrator
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                orchestrator.cancel()
+                throw IllegalStateException("runner stopped during cancellation")
+            }
+        }
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        assertTrue(orchestrator.start(listOf(case), mapOf(case.id to runner)))
+
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.CANCELLED, collector.results.single().outcome)
+        assertEquals(1, collector.completionCount)
+        assertFalse(orchestrator.isRunning())
+    }
+
+
 }
