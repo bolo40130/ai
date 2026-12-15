@@ -208,4 +208,11 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Bumped `TTS-PLAYBACK-STATE` to revision 2 and estimated duration 30 seconds. Human listening acceptance remains a separate requirement; AudioTrack completion is not proof of voice naturalness or intelligibility.
 - Implementation commits: `3137de7782e68e97d87c26f96c30659846cc9565`, `1c51ed7634e6032c85f2640c31bc3c5aff3967d8`, `8a93e0a26c407ef167b5bca7257ef66e5339a014`, `f6f808eda5e65355a427fd8afef90b21a2356739`, `67b32f4e43541c06d1049daa47da4abf401c82e3`, `cca7fc7f2488fcd0cfcb4876d6b57c81abe55c96`.
 - Static source review only. Latest source commit has no GitHub Actions push run. No Kotlin compile, JVM tests, instrumentation, native build, APK or ROG Phone 7 playback/listening acceptance has been run or verified.
-- Next bounded voice work: close the in-app voice capture/profile UX gap (optional guided local recording in addition to import), then audit the end-to-end ordinary system-TTS fallback and chat auto-speak controls. Keep the 1.1.2 frozen scope; do not claim device-ready cloned speech until native ARM64 build and real-device bilingual playback/listening gates pass.
+- User decision (2026-12-15): do NOT add in-app recording. Existing Android document-picker import is sufficient for voice-clone samples; retain import-only profile creation. Do not spend scope on microphone recording UX. Next bounded voice work: audit and improve the import-to-profile validation/error feedback, ordinary system-TTS fallback and chat auto-speak controls. Keep the 1.1.2 frozen scope; do not claim device-ready cloned speech until native ARM64 build and real-device bilingual playback/listening gates pass.
+
+
+## Voice profile input decision — 2026-12-15
+- User explicitly confirmed that in-app recording is not needed; importing an existing audio file is sufficient.
+- Keep Android system document-picker import as the only voice-clone sample acquisition flow. Do not implement an in-app recorder or additional recording UI.
+- Preserve the existing separate microphone capture for offline ASR; this decision applies only to voice-clone profile creation.
+- Focus remaining work on imported-audio validation, speaker extraction reliability, bilingual ZONOS3 synthesis/playback, normal TTS fallback and chat auto-speak.
