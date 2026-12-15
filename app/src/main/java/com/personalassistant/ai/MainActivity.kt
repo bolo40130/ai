@@ -16180,7 +16180,7 @@ class MainActivity : Activity() {
             prepareVoiceReference(autoExtract = true, languageOverride = pendingPreparationLanguage)
         }
         val pendingExtractionLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
-        if (pendingPreparationLanguage !in setOf("zh", "it") &&
+        if (pendingPreparationLanguage != "zh" && pendingPreparationLanguage != "it" &&
             (pendingExtractionLanguage == "zh" || pendingExtractionLanguage == "it") &&
             activeSpeakerEncoderDownloadId < 0L && !speakerVerificationInProgress &&
             !voicePrepareInProgress && !voiceImportInProgress && !speakerEncoderFile.isFile
