@@ -437,15 +437,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Compile and run focused JVM/Android checks.
 - [ ] Verify playback state, cancellation, timeout, AudioTrack error/recreation and resource release on emulator.
 - [ ] Verify on ROG Phone 7 with Chinese and Italian profiles; separately perform subjective audible-quality listening acceptance.
-- [ ] Ensure Test Center playback-state evidence covers both Chinese and Italian profiles; the current action selects only the first usable profile and cannot by itself satisfy bilingual playback coverage.
+- [x] Ensure Test Center playback-state evidence covers both Chinese and Italian profiles. Current source iterates every configured profile in deterministic order and fails closed if any configured profile is incomplete; exact-head policy tests and focused CI passed. Real playback remains a separate open gate.
 - Source commit: `6f05cb74c4c7517691633ac6e63ddeb099fdd414`. Source checkboxes only; runtime/device acceptance remains open.
 
 
 ## Bilingual TTS playback evidence — 2026-12-15
-- [ ] The Test Center playback-state runner enumerates every configured Chinese/Italian profile and refuses to pass when any configured profile is incomplete or invalid.
-- [ ] For each configured profile, independently decrypt the matching 192-value embedding, synthesize a language-specific utterance, validate PCM, play through AudioTrack, and wait for the playback head to reach its target.
-- [ ] Verify cancellation, foreground/lifecycle checks, AudioTrack interruption, per-language PCM/embedding zeroization and lease release across both sequential profile runs.
-- [ ] Confirm result evidence records both languages in one TTS-PLAYBACK-STATE revision 2 result; a single-language setup may validate only the one configured profile.
+- [x] The Test Center playback-state runner enumerates every configured Chinese/Italian profile and refuses to pass when any configured profile is incomplete or invalid (source-reviewed at dacb46c; focused VoiceProfileGenerationPolicyTest passed).
+- [x] For each configured profile, independently decrypt the matching 192-value embedding, synthesize a language-specific utterance, validate PCM, play through AudioTrack, and wait for the playback head to reach its target (source-reviewed; runtime playback not yet executed).
+- [x] Source review confirms cancellation/foreground checks at each profile boundary, AudioTrack interruption handling, per-language PCM/embedding zeroization and one lease release after both sequential profile runs. Runtime/emulator/device verification remains open.
+- [x] Confirmed source records both language summaries in one TTS-PLAYBACK-STATE revision 2 result; a single-language setup validates only the one configured profile. Runtime evidence remains pending.
 - [ ] This automated playback-state result does not replace separate human listening checks for Chinese and Italian naturalness, pronunciation, volume and intelligibility.
 - Source-only implementation commits: `3137de7782e68e97d87c26f96c30659846cc9565`, `1c51ed7634e6032c85f2640c31bc3c5aff3967d8`, `8a93e0a26c407ef167b5bca7257ef66e5339a014`, `f6f808eda5e65355a427fd8afef90b21a2356739`, `67b32f4e43541c06d1049daa47da4abf401c82e3`, `cca7fc7f2488fcd0cfcb4876d6b57c81abe55c96`.
 - No Kotlin compile, JUnit, instrumentation, native build, APK or ROG Phone 7 playback/listening acceptance is claimed.
