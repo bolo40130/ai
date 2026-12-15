@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +77,21 @@ class MainActivityNavigationInstrumentedTest {
         }
         assertTrue("Each assistant message must expose a copy action", copyActions.size >= 2)
         assertTrue("Each assistant message must expose a read-aloud action", readActions.size >= 2)
+
+        val userBubble = requireNotNull(findView {
+            it is TextView && it.text?.toString() == "A user message must not expose assistant actions."
+        }) { "User-message fixture must be present" }
+        val userMessageRow = requireNotNull(userBubble.parent?.parent as? View) {
+            "User-message row must be present"
+        }
+        val userMessageGroup = userMessageRow.tag
+        assertNotNull("User-message group tag must be present", userMessageGroup)
+        assertEquals(
+            "User messages must not create an assistant action row",
+            1,
+            findViews { it.tag === userMessageGroup }.size
+        )
+
         (copyActions + readActions).forEach { action ->
             assertTrue("Chat action width must be at least 44dp", action.width >= minimum)
             assertTrue("Chat action height must be at least 44dp", action.height >= minimum)
