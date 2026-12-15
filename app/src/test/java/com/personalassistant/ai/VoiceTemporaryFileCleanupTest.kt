@@ -141,4 +141,18 @@ class VoiceTemporaryFileCleanupTest {
         }
     }
 
+
+    @Test
+    fun interruptedCleanupIgnoresAPathThatIsNotADirectory() {
+        val root = Files.createTempDirectory("voice-cleanup-file-path-").toFile()
+        try {
+            val notDirectory = File(root, "voice-data").apply { writeText("preserve") }
+            assertEquals(0, VoiceTemporaryFileCleanup.cleanupInterrupted(notDirectory))
+            assertTrue(notDirectory.isFile)
+            assertEquals("preserve", notDirectory.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
