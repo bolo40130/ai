@@ -10479,8 +10479,22 @@ class MainActivity : Activity() {
                                     if (progressDialog.isShowing) {
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
-                                        progressStage.text = "步骤 8/8 · 提取完成，声音档案已安全保存。"
+                                        progressStage.text = "步骤 8/8 · 参考音频准备完成。"
                                         progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "完成"
+                                    }
+                                    if (autoExtract &&
+                                        voicePrefs.getString("speaker_auto_extract_language", null) == language
+                                    ) {
+                                        // Continue immediately while the Activity is already
+                                        // foregrounded; the durable marker still covers process death.
+                                        mainHandler.post {
+                                            if (!activityDestroyed && asrActivityForeground &&
+                                                !AppStorageCoordinator.storageOperationsBlocked &&
+                                                !voiceImportInProgress && !voicePrepareInProgress
+                                            ) {
+                                                extractVoiceEmbedding(language)
+                                            }
+                                        }
                                     }
                                 }
                             } catch (_: OutOfMemoryError) {
