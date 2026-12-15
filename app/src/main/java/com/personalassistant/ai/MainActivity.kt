@@ -10831,9 +10831,13 @@ class MainActivity : Activity() {
         val playbackGenerationId = nativeSpeechGenerationId
 
         if (requiresBatch) {
-            val profilesReady = nativeTtsReady && segments.all {
-                hasUsableVoiceEmbedding(it.language)
-            }
+            val usableLanguages = segments.map { it.language }.distinct()
+                .filter { hasUsableVoiceEmbedding(it) }.toSet()
+            val profilesReady = VoiceProfileGenerationPolicy.canUseClonedOutput(
+                nativeRuntimeReady = nativeTtsReady,
+                requiredLanguages = segments.map { it.language },
+                usableLanguages = usableLanguages
+            )
             if (profilesReady) {
                 val ttsLease = queuedTtsLease.also { queuedTtsLease = null }
                     ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
