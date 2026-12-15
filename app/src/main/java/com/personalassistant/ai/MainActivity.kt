@@ -16215,7 +16215,12 @@ class MainActivity : Activity() {
     }
 
     private fun resumePendingSpeakerWorkflow() {
-        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+        if (activityDestroyed || backupBusy ||
+            !VoiceProfileGenerationPolicy.mayUseProfile(
+                restoreRecoveryInProgress = AppStorageCoordinator.restoreRecoveryInProgress,
+                backupRecoveryFailed = AppStorageCoordinator.backupRecoveryFailed,
+                backupRestoreInProgress = AppStorageCoordinator.backupRestoreInProgress
+            ) ||
             voiceImportInProgress || voicePrepareInProgress
         ) return
 
