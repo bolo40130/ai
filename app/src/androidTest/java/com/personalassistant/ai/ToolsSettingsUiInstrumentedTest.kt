@@ -55,6 +55,35 @@ class ToolsSettingsUiInstrumentedTest {
     }
 
     @Test
+    fun toolCategoryCardsCanGrowBeyondTheirMinimumHeight() {
+        val root = activity.window.decorView
+        val expected = listOf(
+            "AI 与模型。AI 服务和本地模型",
+            "语音中心。识别、合成和声音克隆",
+            "图片与 OCR。图片文字识别与讲解",
+            "数据与存储。记忆、历史和加密备份",
+            "应用设置。外观、语言和学习偏好",
+            "性能与测试中心。设备状态和系统测试"
+        )
+        val minHeight = (154 * activity.resources.displayMetrics.density).toInt()
+        val cards = expected.map { description ->
+            findView(root) { it.contentDescription?.toString() == description }
+        }
+        assertTrue("All six Tool Center category cards should be present", cards.all { it != null })
+        cards.filterNotNull().forEach { card ->
+            assertTrue(
+                "Category card should retain the approved minimum height",
+                card.minimumHeight >= minHeight
+            )
+            assertEquals(
+                "Category card height must wrap content so larger font scales are not clipped",
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                card.layoutParams.height
+            )
+        }
+    }
+
+    @Test
     fun toolsCenterOpensCurrentGeminiGroqSettings() {
         val root = activity.window.decorView
         val toolsTab = findTextView(root) { it == "工具" }
