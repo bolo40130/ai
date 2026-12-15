@@ -2072,7 +2072,7 @@ class MainActivity : Activity() {
                     maxLines = 2
                     setPadding(0, dp(5), 0, 0)
                 })
-                row.addView(tile, LinearLayout.LayoutParams(0, dp(154), 1f).apply {
+                row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (row.childCount == 0) marginEnd = dp(7) else marginStart = dp(7)
                 })
             }
