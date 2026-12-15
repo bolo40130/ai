@@ -488,3 +488,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Run Kotlin compilation and focused JVM unit tests.
 - [ ] Run ARM64 native build and Android instrumentation/device playback tests.
 - [ ] Listen to Chinese and Italian cloned speech on ROG Phone 7 and assess similarity, pronunciation, prosody, pauses and long-text consistency.
+
+
+## Latest clone-only voice source checks — 2026-12-15
+- [x] Android system `TextToSpeech` engine/listener/lifecycle removed from `MainActivity`.
+- [x] Manual AI-message read-aloud and streaming chat auto-speech use only cloned ZONOS3 output.
+- [x] Missing model/profile and generation/playback failures do not substitute a default voice.
+- [x] Voice settings text explains clone-only output and import-only sample acquisition.
+- [x] Imported-audio quality errors guide selection of a better existing file rather than an in-app recorder.
+- [x] JVM test source added for clone-only runtime/profile readiness.
+- [ ] Execute focused JVM tests and Kotlin compilation.
+- [ ] Verify native ARM64 build and real-device cloned playback.
+- [ ] Subjectively assess Mandarin and Italian voice similarity, pronunciation, prosody, pauses and long-text consistency on ROG Phone 7.
