@@ -122,4 +122,37 @@ class VoiceTemporaryFileCleanupTest {
         }
     }
 
+
+    @Test
+    fun orphanedSourceCleanupRejectsUnsupportedLanguageWithoutTouchingFiles() {
+        val directory = Files.createTempDirectory("voice-source-invalid-language-").toFile()
+        try {
+            val protected = File(directory, "imported_reference_en_123.venc").apply {
+                writeText("keep")
+            }
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                VoiceTemporaryFileCleanup.cleanupOrphanedImportedSources(
+                    directory, "en", null
+                )
+            }
+            assertTrue(protected.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun interruptedCleanupIgnoresAPathThatIsNotADirectory() {
+        val root = Files.createTempDirectory("voice-cleanup-file-path-").toFile()
+        try {
+            val notDirectory = File(root, "voice-data").apply { writeText("preserve") }
+            assertEquals(0, VoiceTemporaryFileCleanup.cleanupInterrupted(notDirectory))
+            assertTrue(notDirectory.isFile)
+            assertEquals("preserve", notDirectory.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
