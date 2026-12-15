@@ -12,7 +12,8 @@ capture_failure_diagnostics() {
     adb devices -l > "$diag/adb-devices-failure.txt" 2>&1 || true
     timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/failure-logcat.txt" 2>&1 || true
     timeout 30s adb -s "$serial" shell dumpsys package > "$diag/failure-package-service.txt" 2>&1 || true
-    timeout 30s adb -s "$serial" shell dumpsys activity > "$diag/failure-activity.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys activity activities > "$diag/failure-activities.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys meminfo com.personalassistant.ai > "$diag/failure-app-meminfo.txt" 2>&1 || true
   fi
   return "$status"
 }
@@ -102,6 +103,9 @@ fi
 
 adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
 timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
+# Capture supported, targeted state dumps. "dumpsys activity instrumentation" is not
+# a valid subcommand on the API 34 emulator; unrestricted meminfo can also time out.
+timeout 30s adb -s "$serial" shell dumpsys activity activities > "$diag/activity-activities.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys activity processes > "$diag/activity-processes.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys meminfo com.personalassistant.ai > "$diag/app-meminfo.txt" 2>&1 || true
 exit "$test_status"
