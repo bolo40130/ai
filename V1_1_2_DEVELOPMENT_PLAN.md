@@ -748,3 +748,6 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - The existing 12-second frame budget, language-specific embeddings, no-system-TTS-fallback behavior and chat UI remain unchanged. No numeric similarity score or subjective quality pass is claimed.
 - Required validation: native ARM64 compile; compare 1.0 vs 1.5 on identical Chinese and Italian short/long scripts with the same seed on ROG Phone 7; record timbre similarity, pronunciation, prosody, pauses, intelligibility, latency and peak memory. If CFG causes instability or no audible identity benefit, revert to 1.0.
 - Upstream basis: pinned ZONOS3 `zonos3_generate` builds a speaker-CFG twin when scale differs from 1.0; upstream web harness compares embedding mode at 1.0 and 1.5. App candidate source commit: `15333d4a9f4b61d3b8f05b27978df43610004668`.
+
+## CFG A/B diagnostic workflow
+The Voice Center TTS diagnostics now include an explicit matched-seed CFG comparison: select a usable Chinese or Italian profile, confirm playback, then hear CFG 1.0 followed by CFG 1.5 using the same fixed text and sampling seed. The test restores the normal CFG 1.5 / seed 0 configuration afterward and reports generation latency / PCM duration. It does not score similarity automatically. This is a source-only feature until Kotlin/JNI builds and ROG Phone 7 listening are completed.
