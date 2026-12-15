@@ -467,3 +467,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Validate voice similarity, Mandarin/Italian pronunciation, prosody, pauses, long-text consistency, interruption/recovery and chat auto-speak.
 - [ ] ROG Phone 7 subjective listening acceptance for each configured language.
 - Offline ASR microphone capture remains in scope; voice-clone samples remain document-picker import only.
+
+
+## Clone-only playback implementation — 2026-12-15
+- [x] User decision recorded: no ordinary AI/system TTS reading and no switching between ordinary and cloned voices.
+- [x] MainActivity streaming/chat auto-speak fallback adapter no longer invokes system TTS; it reports clone-unavailable state.
+- [x] Manual read-aloud fallback adapter no longer invokes system TTS; missing/corrupt language profile stops with a clear status.
+- [x] Mixed-language manual playback stops on first failed clone segment instead of substituting a default voice.
+- [ ] Compile latest MainActivity and run focused Kotlin/JUnit tests.
+- [ ] Verify manual and chat auto-speak with both `zh` and `it` profiles on device.
+- [ ] Verify missing profile, corrupt embedding, model-not-loaded, JNI generation failure, AudioTrack failure, cancellation and app backgrounding all stop without ordinary-voice playback.
+- [ ] Subjective ROG Phone 7 listening review: similarity, pronunciation, prosody, pauses, long text and bilingual switching between the user's own cloned language profiles.
+- Source commits: `b46363d4ee838283181ad86deb95a0184007bbbc`, `34547f68fb706b01bb2f496df7d5480392520dee`, `49ceda649eb2442c2edab2d76417e8bc03c07670`. No runtime/build/device pass is claimed.
