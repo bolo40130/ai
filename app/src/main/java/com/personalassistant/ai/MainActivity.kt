@@ -5412,7 +5412,7 @@ class MainActivity : Activity() {
                 }
             actions.addView(action(R.drawable.ic_copy_outline, "复制 AI 回复") { copyMessage() },
                 LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(4) })
-            actions.addView(action(R.drawable.ic_volume_up_outline, "使用克隆声音朗读 AI 回复") {
+            actions.addView(action(R.drawable.ic_volume_up_outline, "朗读 AI 回复") {
                 val reply = bubble.text?.toString().orEmpty()
                 if (reply.isNotBlank()) speakText(reply)
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -5509,7 +5509,7 @@ class MainActivity : Activity() {
                 if (!firstAudioReported) {
                     firstAudioReported = true
                     val firstAudioMs = SystemClock.elapsedRealtime() - currentStreamStartedAt
-                    runOnUiThread { engineStatus.text = "首段克隆语音生成耗时：${firstAudioMs} ms" }
+                    runOnUiThread { engineStatus.text = "首段语音生成耗时：${firstAudioMs} ms" }
                 }
                 // AudioTrack's blocking writes pace the next synthesis segment.
                 try {
@@ -5522,13 +5522,13 @@ class MainActivity : Activity() {
                     audio.fill(0f)
                 }
             } else if (epoch == streamEpoch) {
-                reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, "对应语言的克隆声音档案或本地模型未就绪")
+                reportCloneSpeechUnavailable(if (hasChinese) "中文" else "意大利语", epoch, "对应语言的声音档案或语音模型未就绪")
             }
         } catch (error: OutOfMemoryError) {
             // Avoid allocating any alternate speech pipeline under memory pressure;
             // stop this cloned utterance and let the caller release its lease.
             if (epoch == streamEpoch) runOnUiThread {
-                engineStatus.text = "设备内存不足，已停止本段克隆语音。请稍后重试。"
+                engineStatus.text = "设备内存不足，已停止本段朗读。请稍后重试。"
             }
         } catch (error: Throwable) {
             if (epoch == streamEpoch) reportCloneSpeechUnavailable(
@@ -5542,7 +5542,7 @@ class MainActivity : Activity() {
         if (epoch != streamEpoch || activityDestroyed) return
         runOnUiThread {
             if (epoch == streamEpoch && !activityDestroyed) {
-                engineStatus.text = "${language}克隆声音暂不可用：${reason}。已停止朗读，不会切换普通系统声音。"
+                engineStatus.text = "${language}语音暂不可用：${reason}。已停止本次朗读。"
             }
         }
     }
@@ -10808,7 +10808,7 @@ class MainActivity : Activity() {
         queuedTtsLease?.close()
         queuedTtsLease = null
         val languages = segments.map { it.second }.distinct().joinToString("、")
-        engineStatus.text = "克隆语音暂不可用（" + languages.ifBlank { "当前语言" } + "）；" + status + "不会切换普通系统声音。"
+        engineStatus.text = "语音暂不可用（" + languages.ifBlank { "当前语言" } + "）：" + status + "已停止本次朗读。"
     }
 
     private fun speakText(text: String) {
@@ -10820,8 +10820,8 @@ class MainActivity : Activity() {
             queuedTtsLease?.close()
             queuedTtsLease = null
             engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
-                "上次恢复尚未成功回滚，暂时锁定克隆语音操作。"
-            else "正在进行加密备份或恢复，暂时无法生成克隆语音。"
+                "上次恢复尚未成功回滚，暂时锁定语音功能。"
+            else "正在进行加密备份或恢复，暂时无法生成语音。"
             return
         }
         val segments = VoiceLanguageSegmenter.split(text).flatMap { languageRun ->
@@ -10848,7 +10848,7 @@ class MainActivity : Activity() {
                     queueManualTts { speakText(text) }
                     return
                 }
-                engineStatus.text = "正在分句使用你的声音生成语音…"
+                engineStatus.text = "正在生成语音…"
                 nativeTtsBusy = true
                 try {
                     verifyExecutor.execute {
@@ -10891,16 +10891,16 @@ class MainActivity : Activity() {
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
                                     engineStatus.text = if (cloneFailureCount > 0) {
-                                        "部分句段克隆语音生成失败，已停止本次朗读；不会切换普通系统声音。"
+                                        "部分句段语音生成失败，已停止本次朗读。"
                                     } else {
-                                        "已完成分句克隆语音朗读。"
+                                        "朗读完成。"
                                     }
                                 }
                             }
                         } catch (error: Throwable) {
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = "分句克隆语音生成失败：" +
+                                    engineStatus.text = "语音生成失败：" +
                                         (error.message ?: "原生合成错误")
                                 }
                             }
@@ -10915,7 +10915,7 @@ class MainActivity : Activity() {
                 } catch (error: Exception) {
                     nativeTtsBusy = false
                     ttsLease.close()
-                    engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
+                    engineStatus.text = "无法启动朗读任务：" + (error.message ?: "未知错误")
                 }
             } else {
                 // Clone-only policy: mixed-language playback requires every matching
@@ -10923,9 +10923,9 @@ class MainActivity : Activity() {
                 reportCloneSpeechUnavailable(
                     segments.map { it.text to if (it.language == "zh") "zh-CN" else "it-IT" },
                     if (!nativeTtsReady) {
-                        "本地克隆语音模型尚未加载，已停止朗读；请先加载克隆语音模型。"
+                        "语音模型尚未就绪，已停止朗读；请先在声音设置中完成准备。"
                     } else {
-                        "缺少可用的对应语言克隆声音档案，已停止朗读；请导入并重新提取缺失语言的声音档案。"
+                        "缺少对应语言的声音档案，已停止朗读；请在声音设置中补充并重新处理。"
                     }
                 )
             }
@@ -10981,11 +10981,11 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) {
                                 if (error is OutOfMemoryError) {
-                                    engineStatus.text = "设备内存不足，已停止克隆语音。请关闭其他应用后重试。"
+                                    engineStatus.text = "设备内存不足，已停止朗读。请关闭其他应用后重试。"
                                 } else {
                                     reportCloneSpeechUnavailable(
                                         listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
-                                        "克隆语音生成失败：" + (error.message ?: "原生合成错误") + "。已停止朗读；"
+                                        "语音生成失败：" + (error.message ?: "原生合成错误") + "。已停止朗读；"
                                     )
                                 }
                             }
@@ -11004,13 +11004,13 @@ class MainActivity : Activity() {
         }
 
         val profileReason = when {
-            !nativeTtsReady -> "本地克隆语音模型尚未加载，请先加载克隆语音模型"
+            !nativeTtsReady -> "语音模型尚未就绪，请先在声音设置中完成准备"
             embeddingFile.isFile -> "旧特征与当前参考音频不匹配，需要重新提取"
             else -> "尚未准备声音档案"
         }
         queuedTtsLease?.close()
         queuedTtsLease = null
-        engineStatus.text = profileReason + "；克隆声音不可用，已停止朗读，不会切换普通系统声音。"
+        engineStatus.text = profileReason + "；语音暂不可用，已停止本次朗读。"
     }
 
     /** Reuse one streaming AudioTrack and a small PCM scratch buffer for speech playback. */
