@@ -52,6 +52,8 @@ jobs:
             --tests com.personalassistant.ai.SpeechSegmenterTest
             --tests com.personalassistant.ai.VoiceProfileGenerationPolicyTest
             --tests com.personalassistant.ai.TestCenterPlanTest
+            --tests com.personalassistant.ai.TutorPromptPolicyTest
+            --tests com.personalassistant.ai.DeepSeekTutorClientTransportTest
             :app:compileDebugAndroidTestKotlin
             --no-daemon
             --stacktrace
