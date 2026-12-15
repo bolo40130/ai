@@ -10017,10 +10017,13 @@ class MainActivity : Activity() {
                         preparationSucceeded = true
                         runOnUiThread {
                             if (!activityDestroyed) {
+                                val preparedRateLabel = if (
+                                    result.preparedSampleRate == VoiceAudioPreprocessor.TARGET_SAMPLE_RATE
+                                ) "16 kHz" else "44.1 kHz"
                                 voiceStatus.text =
                                     "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                         "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
-                                        "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 16 kHz 单声道参考 WAV，最多 60 秒；旧说话人特征已失效，需要重新提取。"
+                                        "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 ${preparedRateLabel} 单声道参考 WAV，最多 60 秒；旧说话人特征已失效，需要重新提取。"
                             }
                         }
                     } catch (_: OutOfMemoryError) {
