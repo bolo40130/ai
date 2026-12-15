@@ -5556,46 +5556,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Queue one language-tagged fallback utterance and wait for completion to bound TTS backlog. */
+    /** Clone-only policy: never substitute Android's default voice for failed native speech. */
     private fun enqueueStreamingSystemSpeech(text: String, languageTag: String, epoch: Long, utteranceId: String) {
-        if (epoch != streamEpoch) return
-        val id = "$utteranceId-$epoch-${SystemClock.elapsedRealtimeNanos()}"
-        val completion = CountDownLatch(1)
-        pendingTtsUtterances[id] = completion
+        if (epoch != streamEpoch || activityDestroyed) return
         runOnUiThread {
-            if (epoch != streamEpoch) {
-                pendingTtsUtterances.remove(id)?.countDown()
-                return@runOnUiThread
+            if (epoch == streamEpoch && !activityDestroyed) {
+                engineStatus.text = "克隆语音暂不可用，已停止朗读；不会切换普通系统声音。请检查对应语言的声音档案和本地语音模型。"
             }
-            val parameters = Bundle().apply {
-                putString("language", languageTag.replace('-', '_'))
-            }
-            val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, parameters, id) ?: TextToSpeech.ERROR
-            if (result == TextToSpeech.ERROR) {
-                pendingTtsUtterances.remove(id)?.countDown()
-                engineStatus.text = "系统语音引擎尚未就绪或不支持当前语言，请检查手机的文字转语音设置。"
-            }
-        }
-        try {
-            // Speech worker only: never block the main thread. If an OEM TTS engine
-            // misses its completion callback, stop that utterance before releasing CHAT.
-            val completed = completion.await(20, TimeUnit.SECONDS)
-            if (!completed && epoch == streamEpoch) {
-                val stopped = CountDownLatch(1)
-                runOnUiThread {
-                    if (epoch == streamEpoch) tts?.stop()
-                    stopped.countDown()
-                }
-                try {
-                    stopped.await(5, TimeUnit.SECONDS)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                }
-            }
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        } finally {
-            pendingTtsUtterances.remove(id)?.countDown()
         }
     }
     private fun showConversationHistory() {
@@ -10850,74 +10817,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Speak a manual system-TTS batch under one resource lease. Each utterance has
-     * an exactly-once completion callback, so errors, stop and OEM callbacks cannot
-     * leak the lease or release it before the last queued language segment finishes.
+     * Clone-only output policy. This legacy method remains as a fail-closed adapter
+     * for existing call sites; it must never invoke Android system TTS.
      */
     private fun speakSystemTtsBatch(segments: List<Pair<String, String>>, status: String) {
-        val valid = segments.filter { it.first.isNotBlank() }
-        if (valid.isEmpty()) {
-            queuedTtsLease?.close()
-            queuedTtsLease = null
-            return
-        }
-        val lease = queuedTtsLease.also { queuedTtsLease = null }
-            ?: AppWorkGate.tryAcquire(AppWorkGate.Task.MANUAL_TTS)
-        if (lease == null) {
-            queueManualTts { speakSystemTtsBatch(segments, status) }
-            return
-        }
-        val remaining = java.util.concurrent.atomic.AtomicInteger(valid.size)
-        val released = AtomicBoolean(false)
-        lateinit var timeoutRunnable: Runnable
-        val completions = valid.mapIndexed { index, _ ->
-            val once = AtomicBoolean(false)
-            val id = "manual-system-$index-${SystemClock.elapsedRealtimeNanos()}"
-            id to {
-                if (once.compareAndSet(false, true) && remaining.decrementAndGet() == 0 &&
-                    released.compareAndSet(false, true)
-                ) {
-                    mainHandler.removeCallbacks(timeoutRunnable)
-                    lease.close()
-                    runOnUiThread {
-                        refreshCancelButtonState()
-                    }
-                }
-            }
-        }
-        timeoutRunnable = Runnable {
-            // Some OEM TTS engines fail to report onDone/onError. Stop the batch and
-            // complete every outstanding utterance so the global resource lease cannot stick.
-            runCatching { tts?.stop() }
-            completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
-        }
-        completions.forEach { (id, completion) -> pendingManualTtsCompletions[id] = completion }
-        val timeoutMs = (valid.fold(0L) { total, item -> total + item.first.length } * 350L + 30_000L)
-            .coerceIn(60_000L, 300_000L)
-        mainHandler.postDelayed(timeoutRunnable, timeoutMs)
-        try {
-            var failedUtterances = 0
-            valid.forEachIndexed { index, (text, languageTag) ->
-                val id = completions[index].first
-                val parameters = Bundle().apply {
-                    putString("language", languageTag.replace('-', '_'))
-                }
-                val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                val result = tts?.speak(text, mode, parameters, id) ?: TextToSpeech.ERROR
-                if (result == TextToSpeech.ERROR) {
-                    failedUtterances++
-                    pendingManualTtsCompletions.remove(id)?.invoke()
-                }
-            }
-            engineStatus.text = if (failedUtterances > 0) {
-                "系统语音无法启动（$failedUtterances 个句段失败）。请在手机设置中检查或安装中文/意大利语语音数据。"
-            } else status
-        } catch (error: Throwable) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            runCatching { tts?.stop() }
-            completions.forEach { (id, _) -> pendingManualTtsCompletions.remove(id)?.invoke() }
-            engineStatus.text = "系统语音启动失败：" + (error.message ?: "未知错误")
-        }
+        queuedTtsLease?.close()
+        queuedTtsLease = null
+        val languages = segments.map { it.second }.distinct().joinToString("、")
+        engineStatus.text = "克隆语音暂不可用（" + languages.ifBlank { "当前语言" } + "）；不会切换普通系统声音。请先导入并完成对应语言的声音档案，再检查本地克隆语音模型。"
     }
 
     private fun speakText(text: String) {
