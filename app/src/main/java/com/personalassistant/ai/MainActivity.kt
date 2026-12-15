@@ -5966,7 +5966,10 @@ class MainActivity : Activity() {
                     isFocusable = unlocked
                     alpha = if (unlocked) 1f else 0.62f
                     setOnClickListener {
-                        if (unlocked) showItalianCurriculumLesson(lesson, progress)
+                        // A course tap should open the persistent lesson workspace directly.
+                        // The workspace already contains objectives, vocabulary, patterns and stages;
+                        // avoid an extra overview dialog that makes the tap feel like a dead end.
+                        if (unlocked) showItalianLessonStagePicker(lesson)
                     }
                 }
                 val titleRow = LinearLayout(this).apply {
