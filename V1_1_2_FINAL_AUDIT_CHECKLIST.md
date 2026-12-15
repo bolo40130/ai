@@ -734,3 +734,16 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [x] Intermediate app-source build Run `49581918131` passed at `7cf9093e7c895ac931cfe2f452ea5dd085275f25`, including JVM tests, standard APK build, Android instrumentation-source compile and APK integrity/signature verification. This APK predates the source/build SHA metadata fields and is not the current candidate.
 - [x] Focused regression Run `49582053349` passed at branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`.
 - [ ] Provenance-enabled app-source build Run `49582028617` completes at `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`; verify the final artifact and BuildConfig SHA fields before marking current build complete.
+
+
+## Superseding voice and navigation evidence checkpoint — 2026-12-15
+
+- [x] Corrected the Tool Center mapping from the retired cloud section key to “个人云端模型” in commit 3795876bcb39f33ee4d86430101df09704d32029; the original settings-navigation assertion remains intact.
+- [x] Focused emulator Run 49552574819 passed all 5/5 selected tests at 3a34d6a015abe61296b1af090de94aed232fc415. Later ancestry review found no changes to the Tool Center/navigation implementation or its instrumentation test; reuse is limited to this unchanged path and these five cases.
+- [x] Focused source validation Run 49583120063 passed at b233cc16a88a15f55b2c39299367c4ff8bfeb351, including VoiceAudioPreprocessorTest and SpeechSegmenterTest, bounded JVM regressions, Android instrumentation-source compilation and script syntax.
+- [x] Reviewed the pinned ZONOS3 frame-generation semantics: hitting max_frames without eos_frame is a hard-cap stop, not proof of natural speech completion.
+- [x] Added JNI rejection of frame-capped/no-EOS output in bcf9a50d564247adf97ee2c9c0f5d8020da72331; no partial PCM is decoded or played as a completed utterance.
+- [ ] Compile and package the updated JNI source for ARM64; verify exported JNI symbols, AArch64 ELF, dependency scan, APK metadata, signature, archive integrity and SHA-256.
+- [ ] On ROG Phone 7, exercise long Chinese, Italian and mixed-language text; confirm no clipped final words, correct chunk order, cancellation/recovery and natural playback.
+- [ ] Complete matched-seed CFG 1.0/1.5 listening, compare with imported references, and measure latency, peak memory and thermal behavior.
+- Evidence boundary: the standard Debug APK Run 49582028617 passed at 05a3d3a but predates the JNI guard and is not the final candidate. Native Run 49556211584 at fbb252b also predates the guard. Do not mark the new native change built until the ARM64 gate runs.
