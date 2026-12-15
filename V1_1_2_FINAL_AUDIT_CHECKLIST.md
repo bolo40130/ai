@@ -688,3 +688,18 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Install the native-enabled APK on ROG Phone 7 and complete voice import/extraction, bilingual cloned playback, interruption/recovery, subjective listening and performance/thermal acceptance.
 - [ ] Complete remaining Light/Dark/Follow system screenshots, TalkBack and real-device interaction review.
 - This is Debug CI/emulator evidence, not a signed release APK or physical-device acceptance.
+
+
+## Latest integrated validation checkpoint — 2026-12-15 (post specialist merges)
+
+- [x] PR #141 Voice cleanup boundary tests, PR #142 Gemini/Groq routing regressions, PR #143 Test Center cancellation ownership fix, and PR #145 OCR active-request ownership regressions are integrated into the 1.1.2 branch. Each received a successful post-sync focused validation; PR #145's successful retry explicitly ran `TutorOcrRequestPolicyTest`. Its earlier failed attempt was a Maven Central HTTP 429 dependency-download failure, not a test assertion or source failure.
+- [x] Focused emulator gate Run `49552574819` passed all 5/5 selected instrumentation tests at source SHA `3a34d6a015abe61296b1af090de94aed232fc415`. The lifecycle-aware Gemini/Groq settings navigation test passed; the four other tests covered chat touch targets and learning-data persistence. This run predates PR #143's Test Center source fix, which is covered by its focused JVM regression.
+- [x] Standard Debug APK Run `49556211755` passed on source checkpoint `fbb252bd665f859c173f3b00c134f513a7ab89c8`; metadata, ZIP integrity, APK v2 signature and instrumentation-runner packaging passed. APK SHA-256: `e5d98d8578e68c83268a1c4f257dcf2ab2fd3b47910c593c1985d2152d58c709`; artifact `16888061285`.
+- [x] Native ARM64 Debug APK Run `49556211584` passed on the same source checkpoint. The pinned ZONOS3 native preparation and APK packaging passed; `libpersonal_ai_voice.so` is AArch64, required JNI exports are present, no `libomp.so` dependency is present, and metadata/ZIP/v2-signature checks passed. APK SHA-256: `06ac12d7127acf4a74264ac7bac06fd90f87875d24d0d5d2d7d5c21147b4c4a9`; artifact `16886197958`.
+- [x] Downloaded both APK artifacts and independently verified their embedded SHA-256 files against the actual APK bytes and ZIP integrity. Native APK is available as the ARM64-enabled Debug build; it is not a Release-signed package.
+- [x] Latest focused source validation Run `49557916066` passed at branch HEAD `623793a7eecae30a5eef4ffd1896986769b4783d`, including shell syntax validation, bounded JVM regressions and Android instrumentation-source compilation.
+- [x] Compared the APK build checkpoint `fbb252b` with current branch HEAD `623793a`: the only later changes are `PROJECT_HANDOFF.md` and this audit checklist; no application source changed after the verified APKs.
+- [ ] Install the native-enabled Debug APK on ROG Phone 7; verify Chinese and Italian profile import/preparation/extraction/save/reload independently, cloned playback, interruption/recovery, and no leaked temporary plaintext or stuck exclusive lease.
+- [ ] Complete matched-seed CFG 1.0 vs 1.5 A/B listening on ROG Phone 7 for both languages; compare identity/timbre, pronunciation, prosody, intelligibility, latency, peak memory and thermal behavior. Keep the candidate setting only if listening evidence justifies it.
+- [ ] Complete visual review in Light/Dark/Follow system, keyboard/IME states, TalkBack and real-device navigation/task continuity.
+- [ ] Keep PR #139 Open/Draft until the physical-device and remaining UI/accessibility acceptance gates are complete. CI, focused JVM/source validation, APK inspection and emulator results are separate evidence and do not imply physical-device acceptance.
