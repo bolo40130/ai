@@ -449,3 +449,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] This automated playback-state result does not replace separate human listening checks for Chinese and Italian naturalness, pronunciation, volume and intelligibility.
 - Source-only implementation commits: `3137de7782e68e97d87c26f96c30659846cc9565`, `1c51ed7634e6032c85f2640c31bc3c5aff3967d8`, `8a93e0a26c407ef167b5bca7257ef66e5339a014`, `f6f808eda5e65355a427fd8afef90b21a2356739`, `67b32f4e43541c06d1049daa47da4abf401c82e3`, `cca7fc7f2488fcd0cfcb4876d6b57c81abe55c96`.
 - No Kotlin compile, JUnit, instrumentation, native build, APK or ROG Phone 7 playback/listening acceptance is claimed.
+
+
+## Voice profile input scope decision — 2026-12-15
+- [x] User confirmed voice-clone samples should be imported from existing audio files; in-app voice recording is explicitly out of scope.
+- [x] Keep Android document-picker import as the sole voice-clone sample acquisition path.
+- [ ] Improve import validation and user-readable failure feedback; do not add recorder UI.
+- [ ] Verify extraction, bilingual synthesis/playback, ordinary TTS fallback and chat auto-speak on the supported device.
+- Note: the separate microphone capture used for offline ASR is unaffected.
