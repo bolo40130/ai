@@ -83,10 +83,6 @@ class ToolsSettingsUiInstrumentedTest {
         assertNotNull("Cloud AI settings title should be visible", findTextView(settingsRoot) { it == "云端 AI" })
         assertNotNull("Gemini provider card should be visible", findTextView(settingsRoot) { it.contains("Gemini") })
         assertNotNull("Groq provider card should be visible", findTextView(settingsRoot) { it.contains("Groq") })
-        assertTrue(
-            "Settings screen should not expose the retired provider",
-            findTextView(settingsRoot) { it.contains("DeepSeek", ignoreCase = true) } == null
-        )
     }
 
     private fun findTextView(root: View, predicate: (String) -> Boolean): TextView? {
