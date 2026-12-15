@@ -14292,7 +14292,9 @@ class MainActivity : Activity() {
         val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
         if (lease == null) {
             onComplete(TestCaseResult(
-                caseId = definition.id, revision = definition.revision, module = definition.module,
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
                 outcome = TestCenterOutcome.NOT_TESTED,
                 reason = "设备资源正被其他任务使用，未启动声音档案回读检查。",
                 evidence = TestCenterEvidence.NONE
@@ -14301,15 +14303,26 @@ class MainActivity : Activity() {
         }
         try {
             verifyExecutor.execute {
-                val verifiedLanguages = mutableListOf<String>()
-                val failures = mutableListOf<String>()
-                val candidates = listOf("it", "zh").filter { isTestCenterVoiceProfileUsable(it) }
-                if (candidates.isEmpty()) {
-                    failures += "没有可用的中文或意大利语声音档案"
-                } else {
+                val result = try {
+                    val verifiedLanguages = mutableListOf<String>()
+                    val failures = mutableListOf<String>()
+                    // Count every existing or interrupted profile, not only profiles
+                    // that already pass the usability gate. Otherwise a corrupt
+                    // Chinese profile could be silently omitted when Italian is valid.
+                    val candidates = listOf("it", "zh").filter { language ->
+                        importedVoiceFile(language) != null ||
+                            preparedVoiceFile(language).isFile ||
+                            voiceEmbeddingFile(language).isFile ||
+                            voicePrefs.contains("prepared_generation_$language") ||
+                            voicePrefs.contains("embedding_generation_$language") ||
+                            voicePrefs.getBoolean("profile_invalidated_$language", false)
+                    }
                     candidates.forEach { language ->
                         var embedding: FloatArray? = null
                         try {
+                            check(isTestCenterVoiceProfileUsable(language)) {
+                                "声音档案缺失、加密状态异常、代次不匹配或仍处于失效锁定状态。"
+                            }
                             embedding = loadTestCenterVoiceEmbedding(language)
                             check(embedding!!.size == 192 && embedding!!.all { it.isFinite() }) {
                                 "解密后的说话人特征维度或数值无效"
@@ -14321,42 +14334,62 @@ class MainActivity : Activity() {
                             embedding?.fill(0f)
                         }
                     }
+                    val outcome = TestCenterPlan.resolveProfileReadbackOutcome(
+                        candidateCount = candidates.size,
+                        verifiedCount = verifiedLanguages.size
+                    )
+                    TestCaseResult(
+                        caseId = definition.id,
+                        revision = definition.revision,
+                        module = definition.module,
+                        outcome = outcome,
+                        startedAtEpochMs = startedAt,
+                        durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        reason = when (outcome) {
+                            TestCenterOutcome.PASSED ->
+                                "所有现存声音档案均已真实解密，特征维度与数值检查通过：${verifiedLanguages.joinToString()}。未保存或输出特征内容。"
+                            TestCenterOutcome.NOT_TESTED ->
+                                "没有可供回读的中文或意大利语声音档案；本项未测试。"
+                            else ->
+                                "声音档案回读未全部通过。已验证：${verifiedLanguages.joinToString()}；失败：${failures.joinToString("；")}"
+                        },
+                        error = failures.takeIf { it.isNotEmpty() }?.joinToString("；"),
+                        evidence = if (outcome == TestCenterOutcome.PASSED ||
+                            outcome == TestCenterOutcome.FAILED
+                        ) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE,
+                        appVersion = runCatching {
+                            packageManager.getPackageInfo(packageName, 0).versionName
+                        }.getOrNull(),
+                        deviceModel = android.os.Build.MODEL,
+                        androidVersion = android.os.Build.VERSION.RELEASE,
+                        backend = "encrypted-speaker-profile-readback"
+                    )
+                } catch (error: Throwable) {
+                    TestCaseResult(
+                        caseId = definition.id,
+                        revision = definition.revision,
+                        module = definition.module,
+                        outcome = TestCenterOutcome.FAILED,
+                        startedAtEpochMs = startedAt,
+                        durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        reason = "声音档案回读检查发生未处理错误；资源锁将在结束时释放。",
+                        error = error.message ?: error.javaClass.simpleName,
+                        evidence = TestCenterEvidence.AUTOMATED,
+                        deviceModel = android.os.Build.MODEL,
+                        androidVersion = android.os.Build.VERSION.RELEASE,
+                        backend = "encrypted-speaker-profile-readback"
+                    )
+                } finally {
+                    lease.close()
                 }
-                lease.close()
-                val outcome = TestCenterPlan.resolveProfileReadbackOutcome(
-                    candidateCount = candidates.size,
-                    verifiedCount = verifiedLanguages.size
-                )
-                val result = TestCaseResult(
-                    caseId = definition.id,
-                    revision = definition.revision,
-                    module = definition.module,
-                    outcome = outcome,
-                    startedAtEpochMs = startedAt,
-                    durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
-                    reason = when (outcome) {
-                        TestCenterOutcome.PASSED ->
-                            "所有现存声音档案均已真实解密，特征维度与数值检查通过：${verifiedLanguages.joinToString()}。未保存或输出特征内容。"
-                        TestCenterOutcome.NOT_TESTED ->
-                            "没有可供回读的中文或意大利语声音档案；本项未测试。"
-                        else ->
-                            "声音档案回读未全部通过。已验证：${verifiedLanguages.joinToString()}；失败：${failures.joinToString("；")}"
-                    },
-                    error = failures.takeIf { it.isNotEmpty() }?.joinToString("；"),
-                    evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
-                        TestCenterEvidence.AUTOMATED
-                    } else TestCenterEvidence.NONE,
-                    appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
-                    deviceModel = android.os.Build.MODEL,
-                    androidVersion = android.os.Build.VERSION.RELEASE,
-                    backend = "encrypted-speaker-profile-readback"
-                )
                 mainHandler.post { if (!activityDestroyed) onComplete(result) }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             lease.close()
             onComplete(TestCaseResult(
-                caseId = definition.id, revision = definition.revision, module = definition.module,
+                caseId = definition.id,
+                revision = definition.revision,
+                module = definition.module,
                 outcome = TestCenterOutcome.NOT_TESTED,
                 reason = "无法启动声音档案回读检查：" + (error.message ?: "验证任务队列已关闭"),
                 evidence = TestCenterEvidence.NONE
