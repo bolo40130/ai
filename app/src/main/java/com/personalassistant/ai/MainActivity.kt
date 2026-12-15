@@ -13226,8 +13226,7 @@ class MainActivity : Activity() {
         try {
             verifyExecutor.execute {
                 var embedding: FloatArray? = null
-                var baselineAudio: FloatArray? = null
-                var guidedAudio: FloatArray? = null
+                var audioToPlay: FloatArray? = null
                 var baselineGenerationMs = 0L
                 var guidedGenerationMs = 0L
                 var baselineDurationMs = 0L
@@ -13281,45 +13280,42 @@ class MainActivity : Activity() {
                     }
                     updateProgress("第一段：CFG 1.0（基准），正在生成…")
                     val baseline = generate(1.0f)
-                    baselineAudio = baseline.first
+                    audioToPlay = baseline.first
                     baselineGenerationMs = baseline.second.first
                     baselineDurationMs = baseline.second.second
-
-                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
-                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
-                    updateProgress("第二段：CFG 1.5（增强引导），正在生成…")
-                    val guided = generate(1.5f)
-                    guidedAudio = guided.first
-                    guidedGenerationMs = guided.second.first
-                    guidedDurationMs = guided.second.second
-
-                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
-                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
                     updateProgress("现在播放第一段：CFG 1.0。请留意音色、发音和语气…")
                     playClonedAudio(
-                        baselineAudio!!,
+                        audioToPlay!!,
                         waitUntilPlayed = true,
                         expectedEpoch = playbackEpoch,
                         shouldCancel = { cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch }
                     )
                     check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
                         playbackEpoch == streamEpoch) { "第一段播放已取消或中断。" }
+                    audioToPlay?.fill(0f)
+                    audioToPlay = null
 
+                    updateProgress("第二段：CFG 1.5（增强引导），正在生成…")
+                    val guided = generate(1.5f)
+                    audioToPlay = guided.first
+                    guidedGenerationMs = guided.second.first
+                    guidedDurationMs = guided.second.second
                     updateProgress("现在播放第二段：CFG 1.5。文本和随机种子相同…")
                     playClonedAudio(
-                        guidedAudio!!,
+                        audioToPlay!!,
                         waitUntilPlayed = true,
                         expectedEpoch = playbackEpoch,
                         shouldCancel = { cancelled.get() || activityDestroyed || playbackEpoch != streamEpoch }
                     )
                     check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
                         playbackEpoch == streamEpoch) { "第二段播放已取消或中断。" }
+                    audioToPlay?.fill(0f)
+                    audioToPlay = null
                     completed = true
                 } catch (error: Throwable) {
                     failure = error.message ?: error.javaClass.simpleName
                 } finally {
-                    baselineAudio?.fill(0f)
-                    guidedAudio?.fill(0f)
+                    audioToPlay?.fill(0f)
                     embedding?.fill(0f)
                     testCenterTtsGenerationId = null
                     restoreFailure = runCatching {
