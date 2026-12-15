@@ -592,3 +592,6 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Use the control on ROG Phone 7 for Chinese and Italian; listen for identity/timbre, pronunciation, prosody, pauses and intelligibility, and compare with the original imported sample.
 - [ ] Measure both generation latency and peak memory/thermal behavior; retain CFG 1.5 only if audible quality justifies its extra cost.
 - Source implementation only. Exact-head feature-branch push/PR workflow runs and commit statuses are empty; no APK or device acceptance is claimed.
+
+- [x] Place the CFG A/B listening control beside the Chinese/Italian speaker profiles in the Voice Center; keep Test Center's PCM/AudioTrack playback check separate.
+- UI placement commit: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
