@@ -381,3 +381,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Added `MainActivityNavigationInstrumentedTest.chatMessageActionsMeetMinimumTouchTarget`, which creates an in-memory assistant-message fixture and asserts both visible controls measure at least 44dp. Commit: `fcbb28dae0d3f4f4295e91a401f2141decdef69e`.
 - Current-head focused CI is running; until it completes, the new instrumentation source is not yet compile-verified. This workflow compiles instrumentation Kotlin but does not execute the emulator test.
 - Remaining chat acceptance: run the test on emulator, inspect keyboard open/closed and Light/Dark/Follow system screenshots, verify TalkBack announcements and streaming/loading/error/cancel behavior. No rendered screenshot, emulator interaction or device acceptance is claimed.
+
+
+## Chat read-aloud status copy refinement — 2026-12-15
+- A further chat-area scan found the single-language path still exposed implementation-specific phrasing ("using your Chinese/Italian voice") in progress and completion statuses, unlike the already-neutral mixed-language path.
+- Replaced those two chat status strings with `正在生成语音…` and `朗读完成。`. The speaker action remains icon-only with `朗读 AI 回复`; Voice Center retains its allowed profile and diagnostic detail. Clone-only routing, explicit unavailable/error behavior and no-system-TTS-fallback are unchanged.
+- Source commit: `c61b06cb46fcdf25ff66da1a285bf73126dcca09`. This is a copy/UI consistency fix only; no synthesis or playback behavior changed.
+- Current-head CI is pending. The 44dp touch-target instrumentation test is source-added; its compilation and emulator execution must be reported separately. No emulator screenshots, TalkBack run or physical-device acceptance is claimed.
