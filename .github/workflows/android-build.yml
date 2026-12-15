@@ -4,6 +4,7 @@ on:
   # UI merge validation checkpoint: a workflow-only commit triggers both APK pipelines when dispatch is unavailable.
   push:
     branches: [integration/v1.1-final, feat/v1.1.2-speaker-perf]
+    # A [run-emulator] commit must also touch this workflow (or an app input); a docs-only marker cannot trigger this workflow.
     paths:
       - .github/workflows/android-build.yml
       - .github/workflows/android-native-jni.yml
