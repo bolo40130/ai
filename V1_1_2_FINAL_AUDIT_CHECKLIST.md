@@ -570,3 +570,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Run same-seed CFG 1.0 vs 1.5 A/B on ROG Phone 7; compare similarity/listening rubric, latency and peak memory before retaining 1.5 as the release default.
 - [ ] Build JNI for ARM64 and complete device playback/listening acceptance.
 - Source-only audit and test additions; no test execution, build, APK or device acceptance is claimed.
+
+## Matched-seed CFG A/B diagnostic — source implementation
+- [x] Add a Voice Center-only comparison action for a selected usable Chinese or Italian profile.
+- [x] Compare CFG 1.0 then 1.5 with identical profile, language, text and fixed seed `20261215`.
+- [x] Serialize runtime config changes through the native inference mutex and use the exclusive app work lease during the pair.
+- [x] Restore production defaults (CFG 1.5 / seed 0) on success, failure and cancellation.
+- [x] Release each PCM buffer after its playback to avoid holding both A/B outputs in memory.
+- [ ] Compile Kotlin and native JNI at the exact candidate head; run focused voice tests.
+- [ ] Use the control on ROG Phone 7 for both Chinese and Italian profiles; compare subjective timbre, pronunciation, prosody, pauses, intelligibility, latency and thermal/memory behavior.
+- [ ] Compare generated output with the original imported reference audio; decide whether CFG 1.5 should remain default or revert to 1.0.
+- The diagnostic is a source implementation only. It does not create an objective similarity score and has not been built or run on device.
