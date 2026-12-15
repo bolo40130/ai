@@ -20,7 +20,7 @@ Upstream references:
 - JNI integration calls the speaker encoder APIs and stores a 192-value speaker embedding for each language profile.
 - JNI lifecycle integration for the ZONOS3 backbone and decoder is present. Chat and ZONOS3 are mutually exclusive long-lived residents: loading TTS unloads chat, loading chat unloads TTS, and speaker-encoder extraction unloads chat, TTS and Whisper first. Whisper keeps its separate 60-second foreground idle-eviction window and may temporarily coexist with one primary runtime. Speech is generated as bounded text segments and then played; this is segmented synthesis/playback, not token-level streaming audio.
 - The native-enabled ARM64 Debug workflow is manual-dispatch only. As of 2026-11-28, no successful native APK build or ROG Phone 7 acceptance test is claimed. The standard Debug APK does not contain the ZONOS3 JNI library.
-- Android system TTS remains the fallback path.
+- **Clone-only output policy (user decision, 2026-12-15):** ordinary Android/system TTS is not a reading fallback. All user-facing speech playback must use the matching cloned speaker profile. If the profile or native runtime is unavailable, show a clear unavailable/error state and do not silently substitute a default voice.
 
 ## Not yet verified on target hardware
 
@@ -44,3 +44,13 @@ Voice samples are sensitive personal data. Only use the user's own voice or a vo
 - Two language profiles are the intended user workflow; the retained legacy `mix` schema value is for compatibility.
 - TEN VAD detects speech activity; it is not ASR, speaker separation, language identification or denoising.
 - The five-minute import limit and sixty-second encoder-reference limit are separate constraints. The latter must never be exceeded.
+
+
+## Clone-only product behavior
+
+- Do not expose ordinary AI/system TTS as an alternate reading voice or fallback.
+- Do not add a voice selector that switches between ordinary and cloned output. The user's configured cloned speaker is the sole speech identity.
+- Chinese and Italian text must route to the corresponding cloned profile; mixed-language content may switch only between the user's own language-specific cloned profiles at segment boundaries.
+- Chat auto-speak and explicit read-aloud actions must share the same clone-only generation/playback path.
+- Missing/corrupt profile, unavailable model, unsupported language or generation failure must stop playback and show a useful error; never substitute Android's default voice.
+- This scope does not remove Android system APIs used for unrelated accessibility or offline ASR microphone capture.
