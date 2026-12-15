@@ -703,3 +703,16 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Complete matched-seed CFG 1.0 vs 1.5 A/B listening on ROG Phone 7 for both languages; compare identity/timbre, pronunciation, prosody, intelligibility, latency, peak memory and thermal behavior. Keep the candidate setting only if listening evidence justifies it.
 - [ ] Complete visual review in Light/Dark/Follow system, keyboard/IME states, TalkBack and real-device navigation/task continuity.
 - [ ] Keep PR #139 Open/Draft until the physical-device and remaining UI/accessibility acceptance gates are complete. CI, focused JVM/source validation, APK inspection and emulator results are separate evidence and do not imply physical-device acceptance.
+
+
+## Functional closeout batch — evidence correctness and bilingual voice validation — 2026-12-15
+
+- [x] Module-level latest-result lookup now requires exact case ID, current case revision and module identity; stale historical evidence remains in history but cannot satisfy a newer case. Focused policy tests added for stale revision and wrong-module evidence.
+- [x] Silent native TTS PCM validation now selects all configured usable languages using the same completeness gate as playback. It no longer validates only the first available profile. Existing policy tests verify deterministic Chinese/Italian coverage and rejection of an incomplete configured language.
+- [x] Speaker profile read-back now discovers all existing/imported/interrupted language profile candidates before validation. Invalid or corrupted profiles are counted as failures rather than silently omitted. Exclusive work lease is released in a worker-level finally path, including unexpected exceptions.
+- [x] MECT-B2 auto-extraction continuation remains pending after model download verification and is cleared only after encrypted embedding save/read-back succeeds and the follow-up PCM-validation state is committed.
+- [x] Android build/unit-test workflow Run `49572406666` passed on SHA `3c09d45ed1ff2fb67e76d74148d98f747dd2790` (includes the first three fixes; this exact run predates the pending-continuation fix).
+- [ ] Android build/unit-test workflow Run `49573167125` for SHA `36541998a977df9f37e76d74148d98f747dd2790` completes successfully; inspect full job logs and all test results before marking the continuation fix validated.
+- [ ] Continue WP-C–WP-F functional closeout; keep cloud provider tests consent-gated and physical-device/manual checks explicitly open.
+- [ ] Complete remaining WP-A/WP-B visual/navigation work after the software functional closeout, then run one final standard + ARM64 native candidate build on the same exact source SHA.
+- [ ] Consolidate the ROG Phone 7 microphone/ASR, cloned playback/listening, bilingual profile import/extract/save/reload, interruption/recovery, CFG A/B, latency/memory/thermal, UI theme and TalkBack checks for the user's single final manual acceptance pass.
