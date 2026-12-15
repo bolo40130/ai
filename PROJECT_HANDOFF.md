@@ -429,3 +429,10 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Replaced stale selections with existing current tests: `ToolsSettingsUiInstrumentedTest#toolsCenterOpensCurrentGeminiGroqSettings`, `MainActivityNavigationInstrumentedTest#chatMessageActionsMeetMinimumTouchTarget`, `MainActivityNavigationInstrumentedTest#chatComposerActionsMeetMinimumTouchTarget`, plus the two existing bounded `LocalMemoryStoreInstrumentedTest` regressions.
 - Added `bash -n` validation of the emulator script and added the script path to the focused CI trigger. CI run `49523825733` / job `152470046719` is in progress; the shell syntax step has passed, Gradle focused validation is running.
 - Important boundary: this CI run does not boot an emulator or execute instrumentation. The refreshed script is now prepared for the controlled emulator workflow, but the selected instrumentation tests remain not executed.
+
+
+## Focused validation success — 2026-12-15
+- Run `49523975060` validated PR source HEAD `99c0d8fa49b06ea4f68a53e7ccbd7b4ea4cad224`; final job conclusion: `success`.
+- Log confirms `:app:compileDebugAndroidTestKotlin`, `:app:testDebugUnitTest`, and `BUILD SUCCESSFUL` (1m 45s Gradle execution); shell syntax check `bash -n .github/scripts/run-android-instrumentation.sh` also passed.
+- The workflow still does not assemble APKs, boot an emulator, or execute instrumentation tests. The refreshed focused emulator filter is syntax-checked only; runtime test execution remains open.
+- Maintenance warnings recorded: `gradle/gradle-build-action@v3` deprecated in favor of `gradle/actions/setup-gradle`; `actions/setup-java@v4` deprecated in favor of `@v5`; Node.js 20 compatibility warnings; Gradle 8.9 deprecated by Kotlin Gradle Plugin; existing Android API deprecation warnings and GitHub cache restore 400 warnings. These are non-fatal in this run and should be handled in a dedicated CI maintenance change, without mixing unrelated application changes.
