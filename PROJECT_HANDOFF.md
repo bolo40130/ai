@@ -208,11 +208,20 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Bumped `TTS-PLAYBACK-STATE` to revision 2 and estimated duration 30 seconds. Human listening acceptance remains a separate requirement; AudioTrack completion is not proof of voice naturalness or intelligibility.
 - Implementation commits: `3137de7782e68e97d87c26f96c30659846cc9565`, `1c51ed7634e6032c85f2640c31bc3c5aff3967d8`, `8a93e0a26c407ef167b5bca7257ef66e5339a014`, `f6f808eda5e65355a427fd8afef90b21a2356739`, `67b32f4e43541c06d1049daa47da4abf401c82e3`, `cca7fc7f2488fcd0cfcb4876d6b57c81abe55c96`.
 - Static source review only. Latest source commit has no GitHub Actions push run. No Kotlin compile, JVM tests, instrumentation, native build, APK or ROG Phone 7 playback/listening acceptance has been run or verified.
-- User decision (2026-12-15): do NOT add in-app recording. Existing Android document-picker import is sufficient for voice-clone samples; retain import-only profile creation. Do not spend scope on microphone recording UX. Next bounded voice work: audit and improve the import-to-profile validation/error feedback, ordinary system-TTS fallback and chat auto-speak controls. Keep the 1.1.2 frozen scope; do not claim device-ready cloned speech until native ARM64 build and real-device bilingual playback/listening gates pass.
+- User decisions (2026-12-15): (1) do NOT add in-app recording; Android document-picker import is the only voice-clone sample input. (2) Do NOT build ordinary AI/system-TTS reading or switch between ordinary and cloned voices. Voice output is clone-only. Next bounded voice work: improve import validation/error feedback, speaker extraction reliability, cloned-voice accuracy and Chinese/Italian cloned-voice reading, including chat auto-speak. If clone/model is unavailable, report that state clearly; never silently substitute an ordinary voice. The separate offline-ASR microphone capture remains in scope. Keep 1.1.2 delivery gates; do not claim device-ready cloned speech until native ARM64 build and real-device bilingual playback/listening gates pass.
 
 
 ## Voice profile input decision — 2026-12-15
 - User explicitly confirmed that in-app recording is not needed; importing an existing audio file is sufficient.
 - Keep Android system document-picker import as the only voice-clone sample acquisition flow. Do not implement an in-app recorder or additional recording UI.
 - Preserve the existing separate microphone capture for offline ASR; this decision applies only to voice-clone profile creation.
-- Focus remaining work on imported-audio validation, speaker extraction reliability, bilingual ZONOS3 synthesis/playback, normal TTS fallback and chat auto-speak.
+- Focus remaining work on imported-audio validation, speaker extraction reliability, cloned-voice similarity/pronunciation/prosody and bilingual ZONOS3 synthesis/playback, plus chat auto-speak through the clone only. Ordinary TTS fallback and voice switching are out of scope.
+
+
+## Voice output scope decision — clone-only (2026-12-15)
+- [x] User confirmed ordinary AI reading is unnecessary; concentrate on cloned-voice accuracy and reading.
+- [x] No ordinary/system TTS reading path as a user-facing fallback; no automatic or manual switching between ordinary and cloned voices.
+- [ ] Audit existing playback/chat controls so every speech action requires a valid cloned voice profile and uses the matching language profile.
+- [ ] When clone profile/model/runtime is unavailable, show a clear actionable unavailable/error state; do not play an unrelated default voice.
+- [ ] Prioritize voice similarity, Chinese/Italian pronunciation, prosody, pauses, long-text stability, interruption and chat auto-speak quality.
+- Offline ASR microphone capture is unaffected. Voice-clone samples remain import-only; no in-app recording UI.
