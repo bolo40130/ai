@@ -111,14 +111,14 @@ jobs:
     # Run the emulator suite only for the same approved final integration merge.
     # Reuse the previously completed emulator regression gate for workflow-only compile fixes.
     # Re-run emulator tests only on explicit manual validation or an approved release merge.
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/v1.1.2-speaker-perf' && contains(github.event.head_commit.message, '[run-emulator]')) || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     needs: build
     timeout-minutes: 60
     runs-on: ubuntu-latest
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
       # Final release merges run focused regressions; manual dispatch runs all tests.
-      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && 'full' || 'focused' }}
+      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'focused' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
