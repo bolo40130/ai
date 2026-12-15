@@ -324,7 +324,7 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - No Kotlin/JUnit execution, Android compile, ARM64 native build, APK or physical-device listening is claimed. Exact-head workflow/status evidence is still absent for the previously tracked candidate SHA; refresh the live PR head before any delivery claim.
 
 ## Voice Center matched-seed CFG A/B control — 2026-12-15
-- Added a Voice Center / Test Center TTS-only comparison action. The user selects an existing usable Chinese or Italian speaker profile and explicitly confirms playback.
+- Added a Voice Center-only comparison action; the existing Test Center TTS playback-state check remains separate. The user selects an existing usable Chinese or Italian speaker profile and explicitly confirms playback.
 - The diagnostic generates and plays two samples in sequence using the exact same profile embedding, language, text and fixed sampling seed `20261215`: CFG 1.0 first, CFG 1.5 second. The pinned upstream `zonos3_sampling.seed` field is explicitly set for both calls.
 - The native config setter accepts only CFG 1.0 or 1.5 and serializes changes with the native inference mutex. The app acquires the exclusive process work lease for the complete comparison and restores production defaults (CFG 1.5, seed 0) in `finally`, including cancellation/error paths.
 - PCM buffers are released after each sample's playback rather than retaining both outputs simultaneously. No recording, network transfer or generated-audio persistence is involved.
@@ -340,3 +340,9 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Source commits: `967d8552d8f4b51a232dfe246f04323f0d2bc985`, `108822eb8ec56ed2f5c28f3e5a50f8867ee6c5e1`, `228843d7c0d73d250af18813d382921464557ded`, `8c98e5ec311f2e7c76252388ae389c62a3510ff4`, `2d1c219a89a7b20715d50dc546934b19dd38b9f6`.
 - Exact candidate-head CI evidence checked at `cb6a335ddafe8dc0580b62cfc30a7472f1797ccf`: zero push runs, zero pull-request runs, zero combined status entries. The native and Android workflows intentionally do not run on this feature branch; they are reserved for the integration checkpoint or manual dispatch, and no dispatch action is available through the current GitHub connection.
 - No Kotlin/JVM tests, Kotlin compile, Android build, native ARM64 build, APK or ROG Phone 7 listening is claimed. Next gate: build on the approved integration/manual-dispatch path, then run Chinese and Italian A/B listening on device and compare each result with the original imported reference audio.
+
+## Voice Center placement correction — 2026-12-15
+- The matched-seed CFG A/B button is placed directly in the `我的声音（仅保存在本机）` Voice Center section, below the Chinese and Italian profile controls. It is not a Test Center control.
+- The Test Center retains only its separate PCM / AudioTrack playback-state diagnostic. This keeps subjective voice-parameter comparison beside the user's speaker profiles and model setup.
+- UI placement source commit: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
+- No build or device acceptance is implied. Branch head before this handoff refresh: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
