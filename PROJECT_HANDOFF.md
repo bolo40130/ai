@@ -459,3 +459,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Added explicit `[run-emulator]` gating for the 1.1.2 integration branch; normal pushes do not boot an emulator. The marker commit also includes `[skip-native]` to avoid a duplicate native build. Standard APK validation Run `49531487764` and focused CI Run `49531501276` are running at this checkpoint; the dependent focused emulator job is pending the standard build. No emulator pass is claimed yet.
 - Ancestry review confirms specialist branches forked from `792e91f`; the integration branch is four commits ahead, with those integration commits limited to workflow/docs files and no overlap with specialist-owned test/source files. Keep all PRs Draft and unmerged pending emulator and integration review.
 - Remaining acceptance: execute focused instrumentation on emulator; inspect all screen families, TalkBack, font scaling and keyboard/insets; ROG Phone 7 voice import/extract/save/reload and Chinese/Italian playback; controlled latency/memory/thermal benchmark and subjective CFG A/B; final candidate build and device acceptance.
+
+
+## Focused emulator gate result and correction — 2026-12-15
+
+- Focused emulator run `49531487764` completed: standard Debug APK build passed, but the emulator instrumentation job failed 1 of 5 tests. Four tests passed: chat composer touch target, chat message action touch target, due-vocabulary rescheduling, and lesson-stage persistence/prerequisites.
+- The single failure was `ToolsSettingsUiInstrumentedTest.toolsCenterOpensCurrentGeminiGroqSettings` at the assertion that the current Gemini/Groq settings entry is visible.
+- Root cause was confirmed by inspecting the exact tested source at workflow-gate commit `77ef0fbf7aab78a34645408851e08dcde6c5a900`: the AI & Models feature pointed to the retired `联网 AI（免费额度优先）` section instead of the active `个人云端模型` section containing the Gemini/Groq settings button.
+- The integration source at checkpoint `3795876bcb39f33ee4d86430101df09704d32029` now maps `云端 AI 服务` to `个人云端模型`. This is a concrete source correction, not a test relaxation. Focused source CI Run `49536229613` passed at that checkpoint, but did not execute instrumentation.
+- Next gate: rerun the same focused emulator suite against the corrected current integration HEAD. Keep the settings navigation assertion intact; do not weaken or delete it. If it passes, continue with visual/accessibility and device acceptance. If it fails again, inspect the new failure before changing code.
+- The earlier emulator result remains recorded as failed; it must not be retroactively reported as passed. The candidate must be rebuilt from the corrected source checkpoint before acceptance.
