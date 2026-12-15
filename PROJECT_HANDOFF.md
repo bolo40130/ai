@@ -270,3 +270,12 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Chat UI remains minimal: message speaker icon/action only, no visible "clone voice" labels; keep diagnostics in Voice Center/settings. Clone-only routing and no ordinary/system TTS fallback remain unchanged.
 - No in-app recorder, voice switching or upload of source audio/embeddings. No quality improvement, build, APK or device acceptance is claimed by this documentation update.
 - Plan commit: `a5767ee7c0f2578e745b42e924eb972750ab83da`; audit commit: `b6db767d95a1fbc40abafa93355b227fea9fbba5`.
+
+
+## Speaker-reference resampling implementation — 2026-12-15
+
+- Source commit: `0eb34e5c0ab76a29c7457241a28f48c3eeea57a8`. `VoiceAudioPreprocessor` now uses `StreamingPcm16Resampler`, a 64-tap Blackman-windowed sinc low-pass converter with 1024 fractional phases and a fixed ring buffer, for the prepared 16 kHz WAV and TEN VAD input. This removes the prior two-point linear interpolation from both conversion paths without allocating a full selected-reference PCM array.
+- Test source commits: `976019f9461bd97ef24c3d6e0fe2d415ab18c489`, `47246f6933a1f7dc8c4fa13f3f5a8636505c5000`. Added passband, near-Nyquist anti-alias, same-rate identity and single-sample boundary tests. These tests are written but not executed.
+- Upstream pinned ZONOS3 registry reviewed: sampling defaults are temperature 0.75, top-k 80, top-p 0.69, min-p 0, repetition penalty 2.4, window 96, codebooks 6. Current JNI bridge uses these defaults and leaves loudness/fmax/speaking-rate condition buckets unknown; no unverified tuning was applied.
+- The resampler change is not proof of improved speaker similarity or audible quality. Still required: run focused JVM tests and Kotlin compile, measure import/preparation performance on device, build native ARM64 APK, and complete fixed-script Chinese/Italian reference-vs-clone listening on ROG Phone 7. No APK or device pass is claimed.
+- Chat UI, clone-only output, import-only samples and no-system-TTS-fallback decisions remain unchanged.
