@@ -1,4 +1,5 @@
 name: Android debug APK
+# 2026-12-15: rerun the focused emulator gate after the ActivityLifecycleCallback/30s wait fix merged in PR #144.
 
 on:
   # UI merge validation checkpoint: a workflow-only commit triggers both APK pipelines when dispatch is unavailable.
