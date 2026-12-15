@@ -12467,9 +12467,10 @@ class MainActivity : Activity() {
         val allResults = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
         )
-        val latestByCase = TestCenterPlan.individualModuleCases(module).mapNotNull { definition ->
-            allResults.lastOrNull { it.caseId == definition.id }?.let { definition.id to it }
-        }.toMap()
+        val latestByCase = TestCenterPlan.latestCompatibleResults(
+            TestCenterPlan.individualModuleCases(module),
+            allResults
+        )
         val moduleResults = TestCenterPlan.individualModuleCases(module).map { definition ->
             latestByCase[definition.id] ?: TestCaseResult(
                 caseId = definition.id,
