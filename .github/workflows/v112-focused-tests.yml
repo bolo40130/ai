@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - feat/v1.1.1-gemini-groq-router
+      - feat/v1.1.2-speaker-perf
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "app/src/main/**"
@@ -64,6 +65,7 @@ jobs:
           --tests com.personalassistant.ai.AiProviderTestPolicyTest
           --tests com.personalassistant.ai.AsrLanguageProbePolicyTest
           --tests com.personalassistant.ai.CloudProviderFailoverPolicyTest
+          --tests com.personalassistant.ai.CloudAiRouterPolicyTest
           --tests com.personalassistant.ai.ConversationHistoryPolicyTest
           --tests com.personalassistant.ai.RuntimeResidencyPolicyTest
           --tests com.personalassistant.ai.TestCenterOrchestratorTest

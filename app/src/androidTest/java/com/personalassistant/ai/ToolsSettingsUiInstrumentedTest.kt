@@ -1,26 +1,39 @@
 package com.personalassistant.ai
 
 import android.app.Activity
-import android.app.Instrumentation
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ToolsSettingsUiInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: Activity
-    private var settingsActivity: Activity? = null
-    private var settingsMonitor: Instrumentation.ActivityMonitor? = null
+    @Volatile private var settingsActivity: Activity? = null
+    private val settingsActivityResumed = CountDownLatch(1)
+    private val lifecycleMonitor = ActivityLifecycleMonitorRegistry.getInstance()
+    private val settingsLifecycleCallback = object : ActivityLifecycleCallback {
+        override fun onActivityLifecycleChanged(activity: Activity, stage: Stage) {
+            if (activity is CloudProviderSettingsActivity && stage == Stage.RESUMED) {
+                settingsActivity = activity
+                settingsActivityResumed.countDown()
+            }
+        }
+    }
 
     @Before
     fun setUp() {
@@ -33,11 +46,11 @@ class ToolsSettingsUiInstrumentedTest {
 
     @After
     fun tearDown() {
+        lifecycleMonitor.removeLifecycleCallback(settingsLifecycleCallback)
         settingsActivity?.let { opened ->
             instrumentation.runOnMainSync { opened.finish() }
         }
         instrumentation.runOnMainSync { activity.finish() }
-        settingsMonitor?.let { instrumentation.removeMonitor(it) }
         instrumentation.waitForIdleSync()
     }
 
@@ -71,15 +84,19 @@ class ToolsSettingsUiInstrumentedTest {
             ((openSettings as? android.widget.Button)?.minimumHeight ?: 0) >= minTouchTargetPx
         )
 
-        val monitor = instrumentation.addMonitor(
-            CloudProviderSettingsActivity::class.java.name, null, false
-        )
-        settingsMonitor = monitor
-        instrumentation.runOnMainSync { openSettings!!.performClick() }
-        settingsActivity = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
-        assertNotNull("CloudProviderSettingsActivity should open from the Tool Center", settingsActivity)
-        instrumentation.waitForIdleSync()
+        lifecycleMonitor.addLifecycleCallback(settingsLifecycleCallback)
+        try {
+            instrumentation.runOnMainSync { openSettings!!.performClick() }
+            val resumed = settingsActivityResumed.await(30, TimeUnit.SECONDS)
+            assertTrue(
+                "CloudProviderSettingsActivity did not reach RESUMED within 30 seconds",
+                resumed
+            )
+        } finally {
+            lifecycleMonitor.removeLifecycleCallback(settingsLifecycleCallback)
+        }
 
+        instrumentation.waitForIdleSync()
         val settingsRoot = settingsActivity!!.window.decorView
         assertNotNull("Cloud AI settings title should be visible", findTextView(settingsRoot) { it == "云端 AI" })
         assertNotNull("Gemini provider card should be visible", findTextView(settingsRoot) { it.contains("Gemini") })
