@@ -5518,12 +5518,12 @@ class MainActivity : Activity() {
                     if (epoch == streamEpoch) playClonedAudio(audio, waitUntilPlayed = true, expectedEpoch = epoch)
                 } catch (error: Throwable) {
                     if (error is OutOfMemoryError) throw error
-                    if (epoch == streamEpoch) enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
+                    if (epoch == streamEpoch) reportCloneSpeechUnavailable(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_audio_fallback")
                 } finally {
                     audio.fill(0f)
                 }
             } else if (epoch == streamEpoch) {
-                enqueueStreamingSystemSpeech(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_segment")
+                reportCloneSpeechUnavailable(text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_segment")
             }
         } catch (error: OutOfMemoryError) {
             // A system-TTS fallback can allocate more buffers and worsen memory
@@ -5532,14 +5532,14 @@ class MainActivity : Activity() {
                 engineStatus.text = "设备内存不足，已停止本段克隆语音。请稍后重试。"
             }
         } catch (_: Throwable) {
-            if (epoch == streamEpoch) enqueueStreamingSystemSpeech(
+            if (epoch == streamEpoch) reportCloneSpeechUnavailable(
                 text, if (hasChinese) "zh-CN" else "it-IT", epoch, "stream_fallback"
             )
         }
     }
 
     /** Clone-only policy: never substitute Android's default voice for failed native speech. */
-    private fun enqueueStreamingSystemSpeech(text: String, languageTag: String, epoch: Long, utteranceId: String) {
+    private fun reportCloneSpeechUnavailable(text: String, languageTag: String, epoch: Long, utteranceId: String) {
         if (epoch != streamEpoch || activityDestroyed) return
         runOnUiThread {
             if (epoch == streamEpoch && !activityDestroyed) {
@@ -10802,7 +10802,7 @@ class MainActivity : Activity() {
      * Clone-only output policy. This legacy method remains as a fail-closed adapter
      * for existing call sites; it must never invoke Android system TTS.
      */
-    private fun speakSystemTtsBatch(segments: List<Pair<String, String>>, status: String) {
+    private fun reportCloneSpeechUnavailable(segments: List<Pair<String, String>>, status: String) {
         queuedTtsLease?.close()
         queuedTtsLease = null
         val languages = segments.map { it.second }.distinct().joinToString("、")
@@ -10847,7 +10847,7 @@ class MainActivity : Activity() {
                 try {
                     verifyExecutor.execute {
                         try {
-                            var fallbackCount = 0
+                            var cloneFailureCount = 0
                             for (segment in segments) {
                                 if (playbackEpoch != streamEpoch || activityDestroyed) break
                                 val profile = segment.language
@@ -10873,8 +10873,8 @@ class MainActivity : Activity() {
                                 } catch (error: Throwable) {
                                     if (error is OutOfMemoryError) throw error
                                     if (playbackEpoch != streamEpoch || activityDestroyed) break
-                                    fallbackCount++
-                                    enqueueStreamingSystemSpeech(
+                                    cloneFailureCount++
+                                    reportCloneSpeechUnavailable(
                                         segment.text,
                                         if (profile == "zh") "zh-CN" else "it-IT",
                                         playbackEpoch,
@@ -10885,8 +10885,8 @@ class MainActivity : Activity() {
                             }
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
-                                    engineStatus.text = if (fallbackCount > 0) {
-                                        "部分句段克隆语音不可用，已停止朗读；不会切换普通系统声音。"
+                                    engineStatus.text = if (cloneFailureCount > 0) {
+                                        "部分句段克隆语音生成失败，已停止本次朗读；不会切换普通系统声音。"
                                     } else {
                                         "已完成分句克隆语音朗读。"
                                     }
@@ -10915,7 +10915,7 @@ class MainActivity : Activity() {
             } else {
                 // Clone-only policy: mixed-language playback requires every matching
                 // cloned profile to be ready; never substitute a system voice.
-                speakSystemTtsBatch(
+                reportCloneSpeechUnavailable(
                     segments.map { it.text to if (it.language == "zh") "zh-CN" else "it-IT" },
                     "中文或意大利语克隆声音档案尚未全部准备；已停止朗读，不会切换普通系统声音。"
                 )
@@ -10974,7 +10974,7 @@ class MainActivity : Activity() {
                                 if (error is OutOfMemoryError) {
                                     engineStatus.text = "设备内存不足，已停止克隆语音。请关闭其他应用后重试。"
                                 } else {
-                                    speakSystemTtsBatch(
+                                    reportCloneSpeechUnavailable(
                                         listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
                                         "克隆语音暂不可用，已停止朗读；不会切换普通系统声音：" +
                                             (error.message ?: "原生合成错误")
