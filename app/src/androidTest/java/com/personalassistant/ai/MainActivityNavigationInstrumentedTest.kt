@@ -56,6 +56,31 @@ class MainActivityNavigationInstrumentedTest {
     }
 
     @Test
+    fun chatMessageActionsMeetMinimumTouchTarget() {
+        val addMessage = MainActivity::class.java.getDeclaredMethod(
+            "addViewMessage", String::class.java, java.lang.Boolean.TYPE
+        ).apply { isAccessible = true }
+        instrumentation.runOnMainSync {
+            addMessage.invoke(activity, "Chat action touch-target fixture.", false)
+        }
+        instrumentation.waitForIdleSync()
+
+        val minimum = (44f * context.resources.displayMetrics.density).toInt()
+        val copyAction = findView {
+            it.isShown && it.contentDescription?.toString() == "复制 AI 回复"
+        }
+        val readAction = findView {
+            it.isShown && it.contentDescription?.toString() == "朗读 AI 回复"
+        }
+        assertNotNull("Assistant copy action must be present", copyAction)
+        assertNotNull("Assistant read-aloud action must be present", readAction)
+        assertTrue("Copy action width must be at least 44dp", copyAction!!.width >= minimum)
+        assertTrue("Copy action height must be at least 44dp", copyAction.height >= minimum)
+        assertTrue("Read-aloud action width must be at least 44dp", readAction!!.width >= minimum)
+        assertTrue("Read-aloud action height must be at least 44dp", readAction.height >= minimum)
+    }
+
+    @Test
     fun navigationAndSettingsControlsRespondAndPersistChanges() {
         clickText("工具")
         assertTrue(waitUntil { isVisibleText("模型与工具中心") })
