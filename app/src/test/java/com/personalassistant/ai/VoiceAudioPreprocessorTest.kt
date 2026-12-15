@@ -162,4 +162,19 @@ class VoiceAudioPreprocessorTest {
         assertEquals(12_345, output[0].toInt())
     }
 
+
+    @Test
+    fun speakerEncoderUsesPinned44100ResamplerUnlessInputIsAlready16k() {
+        assertEquals(16_000, VoiceAudioPreprocessor.speakerEncoderInputSampleRate(16_000))
+        assertEquals(44_100, VoiceAudioPreprocessor.speakerEncoderInputSampleRate(44_100))
+        assertEquals(44_100, VoiceAudioPreprocessor.speakerEncoderInputSampleRate(48_000))
+    }
+
+    @Test
+    fun speakerEncoderInputRateRejectsInvalidSourceRate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.speakerEncoderInputSampleRate(0)
+        }
+    }
+
 }
