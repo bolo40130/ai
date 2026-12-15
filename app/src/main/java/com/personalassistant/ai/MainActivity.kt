@@ -10977,7 +10977,7 @@ class MainActivity : Activity() {
                 queueManualTts { speakText(text) }
                 return
             }
-            engineStatus.text = "正在使用你的" + voiceLanguageLabel(profile) + "声音生成语音…"
+            engineStatus.text = "正在生成语音…"
             nativeTtsBusy = true
             try {
                 verifyExecutor.execute {
@@ -11001,7 +11001,7 @@ class MainActivity : Activity() {
                         }
                         runOnUiThread {
                             if (!activityDestroyed && playbackEpoch == streamEpoch) engineStatus.text =
-                                "已使用你的" + voiceLanguageLabel(profile) + "声音完成朗读。"
+                                "朗读完成。"
                         }
                     } catch (error: Throwable) {
                         // Release the native synthesis lease before reporting or
