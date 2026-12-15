@@ -12448,9 +12448,10 @@ class MainActivity : Activity() {
                         TestCenterOutcome.FAILED -> "${title}完成：存在失败项目。"
                         TestCenterOutcome.CANCELLED -> "${title}已取消。"
                         TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "${title}完成：仍有项目需要真机检查。"
-                        else -> "${title}完成：仍有项目未测试。"
+                        TestCenterOutcome.SKIPPED -> "${title}完成：所有项目均已跳过。"
+                        else -> "${title}完成：仍有项目未测试或已跳过。"
                     }
-                    details.text = "通过 ${summary.passed} · 失败 ${summary.failed} · 未测试 ${summary.notTested} · 待真机 ${summary.needsPhysicalDevice} · 取消 ${summary.cancelled} / 共 ${summary.total} 项。" +
+                    details.text = "通过 ${summary.passed} · 失败 ${summary.failed} · 未测试 ${summary.notTested} · 跳过 ${summary.skipped} · 待真机 ${summary.needsPhysicalDevice} · 取消 ${summary.cancelled} / 共 ${summary.total} 项。" +
                         "\n只有全部项目通过且证据齐全，才会形成完整通过结论。"
                     progressBar.progress = progressBar.max
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
