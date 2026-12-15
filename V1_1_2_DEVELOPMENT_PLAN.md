@@ -157,6 +157,21 @@ Use the same model artifact and phone, keep thermal state and power mode compara
 - No default thread-count, model-artifact or output-token changes until this comparison is complete.
 
 
+### Benchmark scoring rubric and repeatable run procedure
+
+For each of the four fixed prompt classes above, capture one cold-load sample for the first run after model reload, then at least five warm-turn repetitions with the same model artifact, backend, output budget, learning mode and comparable thermal/battery/background conditions. Run the same suite separately for each supported backend; do not mix GPU and CPU results.
+
+Record the median and slowest warm run for end-to-end first chunk, inference first chunk, total generation time and character throughput. Also record model-load time, prompt/context character count, output character count, backend, PSS/peak PSS, thermal state, battery/power mode and any error. Record CPU thread count only if the pinned LiteRT-LM API exposes a supported setting; do not invent or apply llama.cpp-only flags. Cloud results are separate and must include provider, network conditions, end-to-end first chunk and end-to-end completion time.
+
+Score each output from 0–5 on:
+- Factual and grammatical correctness (no invented facts; Italian forms and examples are correct).
+- Relevance and instruction adherence (answers the requested task without unnecessary drift).
+- Chinese explanation clarity (when Chinese is requested; concise, understandable and pedagogically useful).
+- Italian naturalness and level appropriateness (natural phrasing and suitable A1/A2 explanation).
+- Context continuity (for the follow-up prompt, correctly uses the previous answer without confusing unrelated context).
+
+Keep quality scores separate from speed metrics. A faster run is not an improvement if correctness, explanation quality or context continuity regresses. Retain the current safest configuration if results are inconclusive; adopt tuning only when the median improvement is repeatable in at least two prompt classes and no material quality, stability, memory or thermal regression appears.
+ 
 ### Supplemental exact commits for the profile migration path
 - `1443fa9736998e418676f65807fec9b9e4284d1c` — add generation-aware profile helpers and stale-embedding protection.
 - `a0e2579c87f8e997eba7f870de3af2d861d41689` — invalidate old profile after successful source import.
