@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import org.junit.After
@@ -15,12 +16,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ToolsSettingsUiInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: Activity
-    private var settingsActivity: Activity? = null
+    @Volatile private var settingsActivity: Activity? = null
+    private val settingsActivityResumed = CountDownLatch(1)
+    private val lifecycleMonitor = ActivityLifecycleMonitorRegistry.getInstance()
+    private val settingsLifecycleCallback = object : ActivityLifecycleCallback {
+        override fun onActivityLifecycleChanged(activity: Activity, stage: Stage) {
+            if (activity is CloudProviderSettingsActivity && stage == Stage.RESUMED) {
+                settingsActivity = activity
+                settingsActivityResumed.countDown()
+            }
+        }
+    }
 
     @Before
     fun setUp() {
@@ -33,6 +46,7 @@ class ToolsSettingsUiInstrumentedTest {
 
     @After
     fun tearDown() {
+        lifecycleMonitor.removeLifecycleCallback(settingsLifecycleCallback)
         settingsActivity?.let { opened ->
             instrumentation.runOnMainSync { opened.finish() }
         }
@@ -70,19 +84,19 @@ class ToolsSettingsUiInstrumentedTest {
             ((openSettings as? android.widget.Button)?.minimumHeight ?: 0) >= minTouchTargetPx
         )
 
-        instrumentation.runOnMainSync { openSettings!!.performClick() }
-        val launchDeadline = android.os.SystemClock.uptimeMillis() + 5_000L
-        while (settingsActivity == null && android.os.SystemClock.uptimeMillis() < launchDeadline) {
-            instrumentation.waitForIdleSync()
-            settingsActivity = ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(Stage.RESUMED)
-                .filterIsInstance<CloudProviderSettingsActivity>()
-                .firstOrNull()
-            if (settingsActivity == null) android.os.SystemClock.sleep(50L)
+        lifecycleMonitor.addLifecycleCallback(settingsLifecycleCallback)
+        try {
+            instrumentation.runOnMainSync { openSettings!!.performClick() }
+            val resumed = settingsActivityResumed.await(30, TimeUnit.SECONDS)
+            assertTrue(
+                "CloudProviderSettingsActivity did not reach RESUMED within 30 seconds",
+                resumed
+            )
+        } finally {
+            lifecycleMonitor.removeLifecycleCallback(settingsLifecycleCallback)
         }
-        assertNotNull("CloudProviderSettingsActivity should open from the Tool Center", settingsActivity)
-        instrumentation.waitForIdleSync()
 
+        instrumentation.waitForIdleSync()
         val settingsRoot = settingsActivity!!.window.decorView
         assertNotNull("Cloud AI settings title should be visible", findTextView(settingsRoot) { it == "云端 AI" })
         assertNotNull("Gemini provider card should be visible", findTextView(settingsRoot) { it.contains("Gemini") })
