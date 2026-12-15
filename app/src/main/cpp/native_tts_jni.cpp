@@ -77,10 +77,13 @@ private:
 };
 
 constexpr size_t kMaxTtsInputUtf8Bytes = 4096;
-// Upstream ZONOS3's embedding-mode A/B harness compares the default (1.0, CFG
-// disabled) with 1.5. Use the guided candidate for the clone-quality device pass;
-// it runs the speaker-unconditioned twin and therefore costs extra inference.
-constexpr float kSpeakerCfgScale = 1.5f;
+// Runtime-configurable only for the explicit Voice Center A/B diagnostic.
+// Normal synthesis always returns to CFG 1.5 with the upstream default seed (0).
+constexpr float kDefaultSpeakerCfgScale = 1.5f;
+constexpr float kBaselineSpeakerCfgScale = 1.0f;
+constexpr uint32_t kDefaultSamplingSeed = 0u;
+float g_speaker_cfg_scale = kDefaultSpeakerCfgScale;
+uint32_t g_sampling_seed = kDefaultSamplingSeed;
 
 zonos3_model g_backbone;
 zac_model g_decoder;
@@ -233,6 +236,24 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
     g_cancelled_generations.mark(generation_id);
 }
 
+/** Configure the serialized Voice Center A/B probe; production resets to CFG 1.5 / seed 0. */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeSetTtsGenerationConfig(
+    JNIEnv *, jclass, jfloat cfg_scale, jint seed) {
+    if (!std::isfinite(cfg_scale) ||
+        (std::fabs(cfg_scale - kBaselineSpeakerCfgScale) > 0.0001f &&
+         std::fabs(cfg_scale - kDefaultSpeakerCfgScale) > 0.0001f) ||
+        seed < 0) {
+        return JNI_FALSE;
+    }
+    std::lock_guard<std::mutex> lock(g_tts_mutex);
+    g_speaker_cfg_scale = cfg_scale;
+    g_sampling_seed = static_cast<uint32_t>(seed);
+    TTS_LOGI("TTS diagnostic config set: speaker CFG %.2f, seed %u",
+             g_speaker_cfg_scale, g_sampling_seed);
+    return JNI_TRUE;
+}
+
 /**
  * Generate one utterance from text and a 192-d MECT-B2 speaker embedding.
  * Returns mono float32 PCM at 44.1 kHz. Call from a worker thread.
@@ -298,12 +319,15 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
 
     zonos3_sampling sampling;
+    sampling.seed = g_sampling_seed;
+    const float speaker_cfg_scale = g_speaker_cfg_scale;
     std::vector<int32_t> generated;
     ScopedVectorWipe<int32_t> wipe_generated(generated);
     int eos_frame = -1;
-    TTS_LOGI("Using speaker CFG scale %.2f for embedding-conditioned clone output", kSpeakerCfgScale);
+    TTS_LOGI("Using speaker CFG scale %.2f and sampling seed %u for embedding-conditioned clone output",
+             speaker_cfg_scale, sampling.seed);
     const int generated_frames = zonos3_generate(
-        g_backbone, prompt, max_frames, sampling, kSpeakerCfgScale,
+        g_backbone, prompt, max_frames, sampling, speaker_cfg_scale,
         generated, eos_frame, true, nullptr,
         [generation_id](int, const int32_t *, int) {
             // ZONOS3 calls this after every generated audio frame. Returning false
