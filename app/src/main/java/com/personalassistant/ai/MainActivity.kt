@@ -2079,6 +2079,24 @@ class MainActivity : Activity() {
             homePage.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) })
+            // Keep the two cards in a row visually aligned while allowing either
+            // card to grow when Android font scaling wraps its title or description.
+            row.post {
+                var rowCardHeight = 0
+                for (index in 0 until row.childCount) {
+                    rowCardHeight = maxOf(rowCardHeight, row.getChildAt(index).measuredHeight)
+                }
+                if (rowCardHeight > 0) {
+                    for (index in 0 until row.childCount) {
+                        val card = row.getChildAt(index)
+                        val params = card.layoutParams as? LinearLayout.LayoutParams ?: continue
+                        if (params.height != rowCardHeight) {
+                            params.height = rowCardHeight
+                            card.layoutParams = params
+                        }
+                    }
+                }
+            }
         }
         categoryDefinitions.forEach { (category, subtitle, _) ->
             categoryPages[category] = makeCategoryPage(category, subtitle, categoryFeatures[category].orEmpty())
