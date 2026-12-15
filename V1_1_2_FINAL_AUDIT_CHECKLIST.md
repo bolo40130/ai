@@ -479,3 +479,12 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Verify missing profile, corrupt embedding, model-not-loaded, JNI generation failure, AudioTrack failure, cancellation and app backgrounding all stop without ordinary-voice playback.
 - [ ] Subjective ROG Phone 7 listening review: similarity, pronunciation, prosody, pauses, long text and bilingual switching between the user's own cloned language profiles.
 - Source commits: `b46363d4ee838283181ad86deb95a0184007bbbc`, `34547f68fb706b01bb2f496df7d5480392520dee`, `49ceda649eb2442c2edab2d76417e8bc03c07670`. No runtime/build/device pass is claimed.
+
+
+## Clone-only source audit (2026-12-15)
+- [x] Removed Android TextToSpeech runtime creation and lifecycle from `MainActivity`.
+- [x] Removed direct system-TTS playback invocation and fallback path.
+- [x] Clone-only readiness policy requires native runtime and all matching language profiles.
+- [ ] Run Kotlin compilation and focused JVM unit tests.
+- [ ] Run ARM64 native build and Android instrumentation/device playback tests.
+- [ ] Listen to Chinese and Italian cloned speech on ROG Phone 7 and assess similarity, pronunciation, prosody, pauses and long-text consistency.
