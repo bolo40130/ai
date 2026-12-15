@@ -12479,6 +12479,7 @@ class MainActivity : Activity() {
         )
         activeTestCenterOrchestrator = orchestrator
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
                 if (orchestrator.isRunning()) {
                     orchestrator.cancel()
