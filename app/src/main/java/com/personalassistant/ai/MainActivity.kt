@@ -12988,6 +12988,17 @@ class MainActivity : Activity() {
     }
 
     /** Read-only profile eligibility check; unlike legacy migration helpers, this never edits profile files or preferences. */
+    private fun hasTestCenterSpeakerProfileCandidate(language: String): Boolean {
+        return importedVoiceFile(language) != null ||
+            voicePrefs.contains("imported_file_name_$language") ||
+            preparedVoiceFile(language).isFile ||
+            voiceEmbeddingFile(language).isFile ||
+            voicePrefs.contains("prepared_generation_$language") ||
+            voicePrefs.contains("embedding_generation_$language") ||
+            voicePrefs.getBoolean("profile_invalidated_$language", false) ||
+            voicePrefs.getBoolean("profile_delete_pending_$language", false)
+    }
+
     private fun isTestCenterVoiceProfileUsable(language: String): Boolean {
         if (!VoiceProfileGenerationPolicy.mayUseProfile(
                 AppStorageCoordinator.restoreRecoveryInProgress,
@@ -14240,67 +14251,108 @@ class MainActivity : Activity() {
             it.id == "SPEAKER-TTS-USABILITY"
         }
         val startedAt = System.currentTimeMillis()
+        fun notTested(reason: String) = TestCaseResult(
+            caseId = definition.id,
+            revision = definition.revision,
+            module = definition.module,
+            outcome = TestCenterOutcome.NOT_TESTED,
+            startedAtEpochMs = startedAt,
+            durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+            reason = reason,
+            evidence = TestCenterEvidence.NONE,
+            deviceModel = android.os.Build.MODEL,
+            androidVersion = android.os.Build.VERSION.RELEASE,
+            modelArtifact = "ZONOS3",
+            backend = "speaker-profile-generation-gate"
+        )
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceImportInProgress || voicePrepareInProgress
+        ) {
+            onComplete(notTested("声音档案导入/准备或备份恢复正在运行；本项未读取可能正在变化的档案。"))
+            return
+        }
+        val lease = AppWorkGate.tryAcquire(AppWorkGate.Task.EXCLUSIVE)
+        if (lease == null) {
+            onComplete(notTested("设备资源正被其他任务使用；本项未启动，以避免与档案更新并发读取。"))
+            return
+        }
         try {
             verifyExecutor.execute {
-                val candidates = listOf("it", "zh").filter { language ->
-                    preparedVoiceFile(language).isFile ||
-                        voiceEmbeddingFile(language).isFile ||
-                        voicePrefs.contains("prepared_generation_$language") ||
-                        voicePrefs.contains("embedding_generation_$language") ||
-                        voicePrefs.getBoolean("profile_invalidated_$language", false)
-                }
-                val usable = candidates.filter { language ->
-                    runCatching { isTestCenterVoiceProfileUsable(language) }.getOrDefault(false)
-                }
-                val runtimeReady = nativeTtsReady && !nativeTtsLoadInProgress
-                val outcome = TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(
-                    profileCount = candidates.size,
-                    usableProfileCount = usable.size,
-                    nativeRuntimeReady = runtimeReady
-                )
-                val invalid = candidates - usable.toSet()
-                val reason = when (outcome) {
-                    TestCenterOutcome.PASSED ->
-                        "现存档案均与当前参考音频代次匹配且保持加密，可供已加载的 ZONOS3 TTS 使用：" + usable.joinToString() + "。本项检查档案绑定与运行时就绪状态；真实 PCM 生成由 TTS-NATIVE-PCM 独立检查。"
-                    TestCenterOutcome.FAILED ->
-                        "发现不可用于 TTS 的声音档案：" + invalid.joinToString() + "。档案文件、加密状态、失效标记或参考音频代次不匹配。"
-                    else -> when {
-                        candidates.isEmpty() -> "没有可检查的中文或意大利语声音档案；本项未测试。"
-                        !runtimeReady -> "声音档案绑定检查完成，但 ZONOS3 原生 TTS 尚未就绪；本项未通过运行时可用性检查。"
-                        else -> "声音档案尚未满足 TTS 使用条件；本项未测试。"
+                val result = try {
+                    // Include partial imports, interrupted generations and invalidation
+                    // markers. A damaged/incomplete profile must not disappear from the
+                    // candidate set merely because it fails the usability predicate.
+                    val candidates = listOf("it", "zh").filter {
+                        hasTestCenterSpeakerProfileCandidate(it)
                     }
+                    val usable = candidates.filter { language ->
+                        runCatching { isTestCenterVoiceProfileUsable(language) }.getOrDefault(false)
+                    }
+                    val runtimeReady = nativeTtsReady && !nativeTtsLoadInProgress
+                    val outcome = TestCenterPlan.resolveSpeakerTtsUsabilityOutcome(
+                        profileCount = candidates.size,
+                        usableProfileCount = usable.size,
+                        nativeRuntimeReady = runtimeReady
+                    )
+                    val invalid = candidates - usable.toSet()
+                    val reason = when (outcome) {
+                        TestCenterOutcome.PASSED ->
+                            "现存档案均与当前参考音频代次匹配且保持加密，可供已加载的 ZONOS3 TTS 使用：${usable.joinToString()}。本项检查档案绑定与运行时就绪状态；真实 PCM 生成由 TTS-NATIVE-PCM 独立检查。"
+                        TestCenterOutcome.FAILED ->
+                            "发现不可用于 TTS 的声音档案：${invalid.joinToString()}。档案文件、加密状态、失效标记或参考音频代次不匹配。"
+                        else -> when {
+                            candidates.isEmpty() -> "没有可检查的中文或意大利语声音档案；本项未测试。"
+                            !runtimeReady -> "声音档案绑定检查完成，但 ZONOS3 原生 TTS 尚未就绪；本项未测试。"
+                            else -> "声音档案尚未满足 TTS 使用条件；本项未测试。"
+                        }
+                    }
+                    TestCaseResult(
+                        caseId = definition.id,
+                        revision = definition.revision,
+                        module = definition.module,
+                        outcome = outcome,
+                        startedAtEpochMs = startedAt,
+                        durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        reason = reason,
+                        error = invalid.takeIf { it.isNotEmpty() }?.joinToString(),
+                        evidence = if (outcome == TestCenterOutcome.PASSED ||
+                            outcome == TestCenterOutcome.FAILED
+                        ) TestCenterEvidence.AUTOMATED else TestCenterEvidence.NONE,
+                        appVersion = runCatching {
+                            packageManager.getPackageInfo(packageName, 0).versionName
+                        }.getOrNull(),
+                        deviceModel = android.os.Build.MODEL,
+                        androidVersion = android.os.Build.VERSION.RELEASE,
+                        modelArtifact = "ZONOS3",
+                        backend = "speaker-profile-generation-gate"
+                    )
+                } catch (error: Throwable) {
+                    TestCaseResult(
+                        caseId = definition.id,
+                        revision = definition.revision,
+                        module = definition.module,
+                        outcome = TestCenterOutcome.FAILED,
+                        startedAtEpochMs = startedAt,
+                        durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        reason = "声音档案 TTS 可用性检查发生未处理错误；没有将未完成检查误报为通过。",
+                        error = error.message ?: error.javaClass.simpleName,
+                        evidence = TestCenterEvidence.AUTOMATED,
+                        deviceModel = android.os.Build.MODEL,
+                        androidVersion = android.os.Build.VERSION.RELEASE,
+                        modelArtifact = "ZONOS3",
+                        backend = "speaker-profile-generation-gate"
+                    )
+                } finally {
+                    lease.close()
                 }
-                val result = TestCaseResult(
-                    caseId = definition.id,
-                    revision = definition.revision,
-                    module = definition.module,
-                    outcome = outcome,
-                    startedAtEpochMs = startedAt,
-                    durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
-                    reason = reason,
-                    error = invalid.takeIf { it.isNotEmpty() }?.joinToString(),
-                    evidence = if (outcome == TestCenterOutcome.PASSED || outcome == TestCenterOutcome.FAILED) {
-                        TestCenterEvidence.AUTOMATED
-                    } else TestCenterEvidence.NONE,
-                    appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull(),
-                    deviceModel = android.os.Build.MODEL,
-                    androidVersion = android.os.Build.VERSION.RELEASE,
-                    modelArtifact = "ZONOS3",
-                    backend = "speaker-profile-generation-gate"
-                )
                 mainHandler.post { if (!activityDestroyed) onComplete(result) }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
-            onComplete(TestCaseResult(
-                caseId = definition.id,
-                revision = definition.revision,
-                module = definition.module,
-                outcome = TestCenterOutcome.NOT_TESTED,
-                reason = "无法启动声音档案 TTS 可用性检查：" + (error.message ?: "验证任务队列已关闭"),
-                evidence = TestCenterEvidence.NONE
-            ))
+            lease.close()
+            onComplete(notTested("无法启动声音档案 TTS 可用性检查：" + (error.message ?: "验证任务队列已关闭")))
         }
     }
+
     private fun runTestCenterSpeakerProfileReadbackCheck(
         onComplete: (TestCaseResult) -> Unit
     ) {
@@ -14328,13 +14380,8 @@ class MainActivity : Activity() {
                     // Count every existing or interrupted profile, not only profiles
                     // that already pass the usability gate. Otherwise a corrupt
                     // Chinese profile could be silently omitted when Italian is valid.
-                    val candidates = listOf("it", "zh").filter { language ->
-                        importedVoiceFile(language) != null ||
-                            preparedVoiceFile(language).isFile ||
-                            voiceEmbeddingFile(language).isFile ||
-                            voicePrefs.contains("prepared_generation_$language") ||
-                            voicePrefs.contains("embedding_generation_$language") ||
-                            voicePrefs.getBoolean("profile_invalidated_$language", false)
+                    val candidates = listOf("it", "zh").filter {
+                        hasTestCenterSpeakerProfileCandidate(it)
                     }
                     candidates.forEach { language ->
                         var embedding: FloatArray? = null
