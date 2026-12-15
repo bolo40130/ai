@@ -727,3 +727,10 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [x] Focused PR validation Run `49582053349` passed on branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`: bounded JVM regressions, Android instrumentation-source compilation and shell syntax.
 - [ ] Push app build Run `49582028617` completes for app-source checkpoint `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`; inspect unit tests, Kotlin/Android compile, APK metadata, archive/signature and SHA-256 before marking built.
 - [ ] Continue remaining WP-C–WP-F software functional closeout; hardware-only voice, microphone, audible playback, latency, memory and thermal checks remain for one final user-led ROG Phone 7 pass.
+
+
+## Provenance-enabled build checkpoint
+
+- [x] Intermediate app-source build Run `49581918131` passed at `7cf9093e7c895ac931cfe2f452ea5dd085275f25`, including JVM tests, standard APK build, Android instrumentation-source compile and APK integrity/signature verification. This APK predates the source/build SHA metadata fields and is not the current candidate.
+- [x] Focused regression Run `49582053349` passed at branch HEAD `0d9c19a488e9182485bd84a0048f7758bb7557bb`.
+- [ ] Provenance-enabled app-source build Run `49582028617` completes at `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`; verify the final artifact and BuildConfig SHA fields before marking current build complete.
