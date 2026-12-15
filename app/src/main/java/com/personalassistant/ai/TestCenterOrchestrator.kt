@@ -28,6 +28,7 @@ internal class TestCenterOrchestrator(
     private val lock = Any()
     private var definitions: List<TestCaseDefinition> = emptyList()
     private var runners: Map<String, Runner> = emptyMap()
+    private var authorizedCloudCases: Set<String> = emptySet()
     private val results = mutableListOf<TestCaseResult>()
     private var index = 0
     private var activeRunner: Runner? = null
@@ -38,12 +39,14 @@ internal class TestCenterOrchestrator(
 
     fun start(
         cases: List<TestCaseDefinition>,
-        runnersByCaseId: Map<String, Runner>
+        runnersByCaseId: Map<String, Runner>,
+        authorizedCloudCaseIds: Set<String> = emptySet()
     ): Boolean {
         synchronized(lock) {
             if (running || cases.isEmpty()) return false
             definitions = cases.toList()
             runners = runnersByCaseId.toMap()
+            authorizedCloudCases = authorizedCloudCaseIds.intersect(CLOUD_CONSENT_CASE_IDS)
             results.clear()
             index = 0
             activeRunner = null
@@ -94,7 +97,7 @@ internal class TestCenterOrchestrator(
         }
 
         when {
-            isCloudConsentCase(definition.id) -> emitImmediate(
+            isCloudConsentCase(definition.id) && definition.id !in authorizedCloudCases -> emitImmediate(
                 definition,
                 TestCenterOutcome.NOT_TESTED,
                 "云端用例需要单独选择服务商并二次确认；统一测试流程不会自动发送网络请求。"
@@ -260,5 +263,9 @@ internal class TestCenterOrchestrator(
     }
 
     private fun isCloudConsentCase(caseId: String): Boolean =
-        caseId in setOf("AI-T01", "AI-T02", "AI-T03", "AI-T04")
+        caseId in CLOUD_CONSENT_CASE_IDS
+
+    private companion object {
+        val CLOUD_CONSENT_CASE_IDS = setOf("AI-T01", "AI-T02", "AI-T03", "AI-T04")
+    }
 }
