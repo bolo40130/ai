@@ -627,7 +627,7 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 
 ## Superseding continuation checkpoint — 2026-12-15 (Europe/Rome)
 
-- Current branch HEAD: e7cb4959042e21ba7ea33b0923c6326def1d0404. PR #139 remains Open/Draft, base feat/v1.1.1-gemini-groq-router; PR #138 dependency remains intact.
+- Current application-source HEAD: e7cb4959042e21ba7ea33b0923c6326def1d0404; subsequent commits in this continuation are documentation-only. PR #139 remains Open/Draft, base feat/v1.1.1-gemini-groq-router; PR #138 dependency remains intact.
 - Additional WP-D truthfulness fixes: model activation records no longer report an invented 0-ms load duration; the identity-check timestamp is captured before the check. Main Test Center completion now reports skipped count and explicitly distinguishes an all-skipped result from not-tested. Latest exact-head focused validation Run 49610700632 is still in progress; do not call the e7cb change passed until it completes.
 - Standard build Run 49609754561 succeeded at 167c81307cdce243357edffd853b86126f7fd2f6. Full JVM suite, standard APK build, Android instrumentation APK build, package/version metadata, ZIP integrity, v2 signature and checksum passed. Standard APK SHA-256: d05ba68a902c3397db2242794554a1cb245a6660d2256d51c5943fc64fbb3f2f; artifact 16912804379. It is intermediate standard APK evidence, not the current exact-head final APK and not the ARM64 native-voice deliverable.
 - One earlier build Run 49609697441 failed at f6233af due a Kotlin syntax typo in the first activation-timing edit. The exact compile log points to MainActivity.kt line 11936; corrected in commit 167c813, whose standard build passed. Do not confuse that transient source-edit error with a product/runtime regression.
