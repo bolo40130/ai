@@ -124,4 +124,16 @@ class CloudAiRouterPolicyTest {
         assertEquals(CloudTutorProvider.LOCAL_QWEN, route.provider)
     }
 
+
+    @Test
+    fun temporaryGeminiOutageUsesGroqOnlyWhenGroqIsEligible() {
+        val route = CloudAiRouterPolicy.select(
+            gemini = ready().copy(temporarilyUnavailable = true),
+            groq = ready(),
+            localQwenReady = true
+        )
+        assertEquals(CloudTutorProvider.GROQ, route.provider)
+        assertTrue(route.reason.contains("Gemini 暂时不可用"))
+    }
+
 }
