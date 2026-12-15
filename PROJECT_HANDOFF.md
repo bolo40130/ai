@@ -388,3 +388,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Replaced those two chat status strings with `正在生成语音…` and `朗读完成。`. The speaker action remains icon-only with `朗读 AI 回复`; Voice Center retains its allowed profile and diagnostic detail. Clone-only routing, explicit unavailable/error behavior and no-system-TTS-fallback are unchanged.
 - Source commit: `c61b06cb46fcdf25ff66da1a285bf73126dcca09`. This is a copy/UI consistency fix only; no synthesis or playback behavior changed.
 - Current-head CI is pending. The 44dp touch-target instrumentation test is source-added; its compilation and emulator execution must be reported separately. No emulator screenshots, TalkBack run or physical-device acceptance is claimed.
+
+
+## Retired provider cleanup checkpoint — 2026-12-15
+- Latest source checkpoint before this note: `2b714ca73da76ea7dfb7e1b0d288032fe5d2d2d7`.
+- Cloudflare Android removal fixes passed focused CI run `49518940435` at source SHA `150971375e7928251b5a2ab619edf0e3771b9f7f`: bounded JVM regressions and instrumentation Kotlin-source compilation succeeded. This is not an APK, native ARM64 or device pass.
+- The PR #139 tree at `1509713` contains no DeepSeek/Cloudflare-named paths. The current source diff removes the retired clients, stores, proxy and workflow; the only active-source DeepSeek literal found is a negative prompt-regression assertion. Historical v1.1.1 plan notes remain historical context, not active provider wiring.
+- Removed obsolete provider-name exclusions from `docs/FREE_CLOUD_AI_ARCHITECTURE.md`; its active topology now states only Gemini, Groq and local Qwen3. Documentation commit: `2b714ca73da76ea7dfb7e1b0d288032fe5d2d2d7`.
+- Cloudflare upgrade cleanup intentionally retains the old preference namespace/key and dedicated Keystore alias solely to remove retired local state and migrate the prior `fallback_to_local` preference. It does not remove Gemini/Groq keys or learning/chat data. The remote Cloudflare Worker is not inspected or disabled by this Android-source change.
+- Latest PR head is `2b714ca73da76ea7dfb7e1b0d288032fe5d2d2d7`; no workflow run is configured for this docs-only commit. PR #139 remains Open / Draft, base unchanged.
+- Remaining gates: full current-head Kotlin/Android build, native ARM64 build, runtime/instrumentation execution, APK inspection and ROG Phone 7 acceptance. Do not treat the focused CI pass as full release validation.
