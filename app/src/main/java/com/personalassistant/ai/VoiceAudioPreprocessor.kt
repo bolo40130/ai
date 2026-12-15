@@ -20,6 +20,10 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.roundToInt
 
 /**
  * Decodes audio locally, scores 20 ms PCM frames, and writes only the best
@@ -28,6 +32,124 @@ import kotlin.math.sqrt
  * This is lightweight energy/VAD-style screening, not neural speech recognition
  * or source separation. It cannot reliably distinguish speech from music.
  */
+
+/**
+ * Streaming windowed-sinc resampler for mono PCM16.
+ *
+ * The 64-tap Blackman-windowed low-pass filter removes content above the
+ * destination Nyquist frequency before decimation. Input is consumed
+ * sequentially and retained in a fixed-size ring buffer.
+ */
+internal class StreamingPcm16Resampler(
+    private val sourceSampleCount: Long,
+    private val sourceSampleRate: Int,
+    private val targetSampleRate: Int,
+    private val readSourceSample: () -> Int
+) {
+    val outputSampleCount: Long =
+        if (sourceSampleCount <= 0L || sourceSampleRate <= 0 || targetSampleRate <= 0) 0L
+        else ceil(sourceSampleCount.toDouble() * targetSampleRate / sourceSampleRate).toLong()
+
+    private val identity = sourceSampleRate == targetSampleRate
+    private val taps = 64
+    private val left = taps / 2 - 1
+    private val right = taps - left - 1
+    private val phases = 1024
+    private val ring = ShortArray(taps)
+    private val coefficients = if (identity) emptyArray() else buildCoefficients()
+    private var nextInputIndex = 0L
+    private var nextOutputIndex = 0L
+    private var lastSample = 0
+
+    init {
+        require(sourceSampleCount >= 0L) { "源音频采样数量无效。" }
+        require(sourceSampleRate > 0 && targetSampleRate > 0) { "音频采样率无效。" }
+    }
+
+    fun read(destination: ShortArray, offset: Int, length: Int): Int {
+        require(offset >= 0 && length >= 0 && offset <= destination.size - length)
+        val count = min(length.toLong(), outputSampleCount - nextOutputIndex).toInt()
+        if (count <= 0) return 0
+
+        if (identity) {
+            repeat(count) { index ->
+                destination[offset + index] = readNextInputSample().toShort()
+                nextOutputIndex++
+            }
+            return count
+        }
+
+        repeat(count) { outputOffset ->
+            val position = nextOutputIndex.toDouble() * sourceSampleRate / targetSampleRate
+            val center = floor(position).toLong()
+            val phase = (((position - center) * phases).toInt()).coerceIn(0, phases - 1)
+            val requiredInput = (center + right).coerceAtMost(sourceSampleCount - 1L)
+            ensureInputThrough(requiredInput)
+
+            var sum = 0.0
+            val phaseCoefficients = coefficients[phase]
+            for (tap in 0 until taps) {
+                val sourceIndex = (center + tap - left).coerceIn(0L, sourceSampleCount - 1L)
+                sum += sampleAt(sourceIndex) * phaseCoefficients[tap]
+            }
+            destination[offset + outputOffset] = sum.roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            nextOutputIndex++
+        }
+        return count
+    }
+
+    private fun readNextInputSample(): Int {
+        val sample = readSourceSample().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+        ring[(nextInputIndex % taps).toInt()] = sample.toShort()
+        lastSample = sample
+        nextInputIndex++
+        return sample
+    }
+
+    private fun ensureInputThrough(index: Long) {
+        while (nextInputIndex <= index && nextInputIndex < sourceSampleCount) {
+            readNextInputSample()
+        }
+    }
+
+    private fun sampleAt(index: Long): Int {
+        if (index >= sourceSampleCount - 1L && nextInputIndex >= sourceSampleCount) return lastSample
+        if (index < nextInputIndex - taps || index >= nextInputIndex) {
+            throw IllegalStateException("Resampler input window moved outside its ring buffer.")
+        }
+        return ring[(index % taps).toInt()].toInt()
+    }
+
+    private fun buildCoefficients(): Array<DoubleArray> {
+        val ratio = min(1.0, targetSampleRate.toDouble() / sourceSampleRate)
+        val cutoff = 0.5 * ratio * 0.94
+        return Array(phases) { phase ->
+            val fraction = phase.toDouble() / phases
+            val row = DoubleArray(taps)
+            var total = 0.0
+            for (tap in 0 until taps) {
+                val distance = tap - left - fraction
+                val normalizedDistance = distance / (taps / 2.0)
+                val window = if (kotlin.math.abs(normalizedDistance) >= 1.0) 0.0 else {
+                    0.42 + 0.5 * cos(PI * normalizedDistance) +
+                        0.08 * cos(2.0 * PI * normalizedDistance)
+                }
+                val argument = 2.0 * cutoff * distance
+                val sinc = if (kotlin.math.abs(argument) < 1e-12) 1.0
+                    else sin(PI * argument) / (PI * argument)
+                val coefficient = 2.0 * cutoff * sinc * window
+                row[tap] = coefficient
+                total += coefficient
+            }
+            if (kotlin.math.abs(total) > 1e-12) {
+                for (tap in row.indices) row[tap] /= total
+            }
+            row
+        }
+    }
+}
+
 object VoiceAudioPreprocessor {
     const val TARGET_SAMPLE_RATE = 16_000
     const val MAX_REFERENCE_SECONDS = 60
@@ -216,9 +338,6 @@ object VoiceAudioPreprocessor {
         detector: TenVadDetector
     ): BooleanArray {
         require(sampleCount > 0L) { "音频没有可分析的采样。" }
-        val targetCountLong = ceil(sampleCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toLong()
-        require(targetCountLong in 1..Int.MAX_VALUE.toLong()) { "重采样后的音频过长。" }
-        val targetCount = targetCountLong.toInt()
         val aggregator = VadFrameAggregator(
             frameCount = frameCount,
             sourceSampleRate = sampleRate,
@@ -227,31 +346,16 @@ object VoiceAudioPreprocessor {
         val hop = ShortArray(TenVadDetector.HOP_SIZE)
         try {
             Pcm16StreamReader(FileInputStream(raw)).use { input ->
-                // Linear resampling uses a two-sample window. Read the decoded PCM
-                // sequentially instead of allocating a full-length ShortArray.
-                var leftIndex = 0L
-                var leftValue = input.readShort()
-                var rightValue = if (sampleCount > 1L) input.readShort() else leftValue
+                val resampler = StreamingPcm16Resampler(
+                    sourceSampleCount = sampleCount,
+                    sourceSampleRate = sampleRate,
+                    targetSampleRate = TARGET_SAMPLE_RATE,
+                    readSourceSample = { input.readShort() }
+                )
                 var targetOffset = 0
-                while (targetOffset + hop.size <= targetCount) {
-                    for (i in hop.indices) {
-                        val sourcePosition = (targetOffset + i).toDouble() * sampleRate / TARGET_SAMPLE_RATE
-                        val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sampleCount - 1L)
-                        while (leftIndex < desiredLeft) {
-                            leftValue = rightValue
-                            leftIndex++
-                            rightValue = if (leftIndex < sampleCount - 1L) {
-                                input.readShort()
-                            } else {
-                                leftValue
-                            }
-                        }
-                        val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
-                        val value = leftValue * (1.0 - fraction) + rightValue * fraction
-                        hop[i] = value.toInt().coerceIn(
-                            Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
-                        ).toShort()
-                    }
+                while (targetOffset + hop.size <= resampler.outputSampleCount) {
+                    val read = resampler.read(hop, 0, hop.size)
+                    if (read != hop.size) break
                     val probability = detector.probability(hop)
                     aggregator.addHop(
                         targetStartSample = targetOffset,
@@ -279,27 +383,32 @@ object VoiceAudioPreprocessor {
         sourceSampleRate: Int
     ) {
         require(sourceSampleCount > 0L && outputFrames > 0)
-        var leftIndex = 0L
-        var leftValue = input.readShort()
-        var rightValue = if (sourceSampleCount > 1L) input.readShort() else leftValue
-        for (outIndex in 0 until outputFrames) {
-            val sourcePosition = outIndex.toDouble() * sourceSampleRate / TARGET_SAMPLE_RATE
-            val desiredLeft = floor(sourcePosition).toLong().coerceIn(0L, sourceSampleCount - 1L)
-            while (leftIndex < desiredLeft) {
-                leftValue = rightValue
-                leftIndex++
-                rightValue = if (leftIndex < sourceSampleCount - 1L) {
-                    input.readShort()
-                } else {
-                    leftValue
-                }
-            }
-            val fraction = (sourcePosition - desiredLeft).coerceIn(0.0, 1.0)
-            val value = leftValue * (1.0 - fraction) + rightValue * fraction
-            val pcm = value.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            output.write(pcm and 0xff)
-            output.write((pcm shr 8) and 0xff)
+        val resampler = StreamingPcm16Resampler(
+            sourceSampleCount = sourceSampleCount,
+            sourceSampleRate = sourceSampleRate,
+            targetSampleRate = TARGET_SAMPLE_RATE,
+            readSourceSample = { input.readShort() }
+        )
+        require(resampler.outputSampleCount == outputFrames.toLong()) {
+            "重采样输出长度与 WAV 头不一致。"
         }
+        val buffer = ShortArray(4096)
+        var writtenSamples = 0L
+        try {
+            while (true) {
+                val count = resampler.read(buffer, 0, buffer.size)
+                if (count == 0) break
+                for (index in 0 until count) {
+                    val pcm = buffer[index].toInt()
+                    output.write(pcm and 0xff)
+                    output.write((pcm shr 8) and 0xff)
+                }
+                writtenSamples += count
+            }
+        } finally {
+            buffer.fill(0)
+        }
+        check(writtenSamples == outputFrames.toLong()) { "重采样音频长度不完整。" }
     }
 
     private fun analyzeFrames(raw: File, sampleCount: Long, frameSamples: Int): List<Frame> {
