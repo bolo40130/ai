@@ -227,4 +227,39 @@ class TestCenterOrchestratorTest {
         assertEquals(1, collector.completionCount)
     }
 
+
+    @Test
+    fun cancellationDuringRunnerInvalidatesLateCompletionAndCancelsRunner() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        lateinit var orchestrator: TestCenterOrchestrator
+        var cancelCalls = 0
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                orchestrator.cancel()
+                completion(result(
+                    definition.id,
+                    definition.module,
+                    TestCenterOutcome.PASSED,
+                    TestCenterEvidence.AUTOMATED
+                ))
+            }
+
+            override fun cancel() {
+                cancelCalls++
+            }
+        }
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        assertTrue(orchestrator.start(listOf(case), mapOf(case.id to runner)))
+
+        assertEquals(1, cancelCalls)
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.CANCELLED, collector.results.single().outcome)
+        assertEquals(1, collector.completionCount)
+    }
+
 }
