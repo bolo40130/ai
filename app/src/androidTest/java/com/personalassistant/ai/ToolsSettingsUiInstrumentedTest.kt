@@ -82,6 +82,14 @@ class ToolsSettingsUiInstrumentedTest {
                 card.layoutParams.height
             )
         }
+        cards.filterNotNull().map { it.parent as ViewGroup }.distinct().forEach { row ->
+            assertEquals("Each category row should contain two cards", 2, row.childCount)
+            assertEquals(
+                "Cards in the same row should stay aligned after content-driven measurement",
+                row.getChildAt(0).height,
+                row.getChildAt(1).height
+            )
+        }
     }
 
     @Test
