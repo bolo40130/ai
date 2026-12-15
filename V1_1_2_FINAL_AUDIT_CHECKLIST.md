@@ -747,3 +747,14 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] On ROG Phone 7, exercise long Chinese, Italian and mixed-language text; confirm no clipped final words, correct chunk order, cancellation/recovery and natural playback.
 - [ ] Complete matched-seed CFG 1.0/1.5 listening, compare with imported references, and measure latency, peak memory and thermal behavior.
 - Evidence boundary: the standard Debug APK Run 49582028617 passed at 05a3d3a but predates the JNI guard and is not the final candidate. Native Run 49556211584 at fbb252b also predates the guard. Do not mark the new native change built until the ARM64 gate runs.
+
+
+## Test Center reporting and CI policy checkpoint — 2026-12-15
+
+- [x] Activation identity evidence now records a real check-start timestamp; model-load timing remains null when no measured duration/start event is exposed. No fabricated 0-ms load metric.
+- [x] Main Test Center summary now displays skipped count and labels an all-skipped result separately from not-tested.
+- [x] Corrected APK/native workflow push filters to integration-only workflow/CI files; ordinary feature-source pushes no longer launch builds.
+- [x] Standard Debug APK Run 49609754561 passed at source 167c81307cdce243357edffd853b86126f7fd2f6. APK SHA-256 d05ba68a902c3397db2242794554a1cb245a6660d2256d51c5943fc64fbb3f2f; artifact 16912804379. This is intermediate standard APK evidence only.
+- [ ] Focused source validation Run 49610700632 on current HEAD e7cb4959042e21ba7ea33b0923c6326def1d0404 must complete successfully before marking the latest Test Center UI copy change validated.
+- [ ] ARM64 native build must include JNI truncation guard commit bcf9a50d564247adf97ee2c9c0f5d8020da72331.
+- [ ] Final integration build, native APK integrity/ELF/dependency checks, emulator release scope and ROG Phone 7 acceptance remain open.
