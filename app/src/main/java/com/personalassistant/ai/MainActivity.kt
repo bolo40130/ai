@@ -9704,7 +9704,7 @@ class MainActivity : Activity() {
 
     private fun importVoiceAudio(uri: Uri, language: String = selectedVoiceLanguage) {
         if (voiceImportInProgress || voicePrepareInProgress || backupBusy ||
-            AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
+            AppStorageCoordinator.storageOperationsBlocked) {
             voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再导入声音。"
             return
         }
@@ -9849,7 +9849,7 @@ class MainActivity : Activity() {
     ) {
         val language = languageOverride ?: selectedVoiceLanguage
         if (voicePrepareInProgress || voiceImportInProgress || backupBusy ||
-            AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
+            AppStorageCoordinator.storageOperationsBlocked) {
             voiceStatus.text = "正在进行备份、恢复或声音处理，请稍后再处理声音档案。"
             return
         }
@@ -10619,8 +10619,7 @@ class MainActivity : Activity() {
     }
 
     private fun deleteVoiceSample(language: String) {
-        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress ||
-            AppStorageCoordinator.backupRecoveryFailed || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked || voiceImportInProgress || voicePrepareInProgress) {
             voiceStatus.text = "请等待备份、恢复或声音文件处理完成，再删除声音档案。"
             return
         }
@@ -10753,7 +10752,7 @@ class MainActivity : Activity() {
             engineStatus.text = "朗读任务已在等待设备资源。"
             return
         }
-        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked) {
             queuedTtsLease?.close()
             queuedTtsLease = null
             engineStatus.text = if (AppStorageCoordinator.backupRecoveryFailed)
@@ -15841,12 +15840,11 @@ class MainActivity : Activity() {
     }
 
     private fun showPortableBackupMenu() {
-        if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRecoveryFailed) {
+        if (AppStorageCoordinator.storageOperationsBlocked) {
             engineStatus.text = "正在进行本机备份/恢复，或上次恢复未成功回滚；数据操作暂时锁定。"
             return
         }
-        if (backupBusy || AppStorageCoordinator.restoreRecoveryInProgress ||
-            AppStorageCoordinator.backupRecoveryFailed || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
+        if (backupBusy || AppStorageCoordinator.storageOperationsBlocked || nativeTtsBusy || localEngine.isGenerating || memorySendInProgress || voiceImportInProgress || voicePrepareInProgress) {
             engineStatus.text = "请等待当前对话、记忆或声音处理完成后再进行备份。"
             return
         }
