@@ -519,3 +519,15 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Apply only source-reviewed, evidence-backed audio-quality changes and rerun affected tests; no new APK/device pass is implied by this note.
 - This priority clarification does not authorize in-app recording, ordinary/system TTS, voice switching or source-audio/embedding uploads.
 - Plan update commit: `a5767ee7c0f2578e745b42e924eb972750ab83da`.
+
+
+## Speaker-reference resampler — source change, validation pending (2026-12-15)
+- [x] Final speaker-reference WAV conversion now uses a streaming windowed-sinc low-pass resampler rather than two-point linear interpolation.
+- [x] TEN VAD analysis input uses the same resampling implementation.
+- [x] Focused JVM test source added: passband tone, near-Nyquist anti-alias suppression, identity-rate exactness and one-sample boundary.
+- [x] Pinned upstream ZONOS3 sampling defaults reviewed; no generation parameters changed without listening evidence.
+- [ ] Execute `VoiceAudioPreprocessorTest` and compile the Android/Kotlin source at the exact candidate head.
+- [ ] Confirm import/preparation runtime and processing time on the target device.
+- [ ] Compare original and generated Chinese/Italian voice samples on ROG Phone 7; PCM and playback completion do not substitute for listening.
+- Source commits: resampler `0eb34e5c0ab76a29c7457241a28f48c3eeea57a8`; test additions/refinement `976019f9461bd97ef24c3d6e0fe2d415ab18c489`, `47246f6933a1f7dc8c4fa13f3f5a8636505c5000`.
+- No test execution, build, APK or device acceptance is claimed.
