@@ -54,7 +54,7 @@ Map authentication/permission errors, quota/rate limits, timeout/network loss, s
 
 ## Migration from the 1.1 baseline
 
-The obsolete Cloudflare Workers AI and DeepSeek runtime paths were removed from the 1.1.2 personal-app source. There is no legacy-provider compatibility layer or credential migration. The active application uses only Gemini, Groq and local Qwen3; removal of those obsolete paths does not alter local learning data or the current Gemini/Groq credential stores.
+The obsolete Cloudflare Workers AI and DeepSeek runtime paths were removed from the 1.1.2 personal-app source. There is no legacy-provider compatibility layer. On upgrade, the app deletes only the retired Cloudflare credential file, its dedicated Android Keystore alias and its old preference namespace; local learning/chat data and the current Gemini/Groq credential stores are untouched. The active application uses only Gemini, Groq and local Qwen3.
 
 ## Security and test requirements
 
