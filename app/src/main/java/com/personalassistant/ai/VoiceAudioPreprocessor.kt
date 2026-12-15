@@ -377,8 +377,8 @@ object VoiceAudioPreprocessor {
     }
 
     /**
-     * Resample one selected PCM window with a two-sample rolling buffer. This
-     * avoids retaining up to a minute of high-rate source PCM in a second array.
+     * Resample the selected encoder-reference window with a bounded ring buffer.
+     * This avoids retaining up to a minute of source PCM in a second full array.
      */
     private fun writeResampledPcm16(
         input: Pcm16StreamReader,
