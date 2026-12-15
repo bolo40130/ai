@@ -141,7 +141,7 @@ bool read_pcm16_mono_speaker_wav(const std::string &path, std::vector<float> &au
         if (size & 1u) file.seekg(1, std::ios::cur);
     }
     const bool supported_rate = sample_rate == 16000 || sample_rate == 44100;
-    const uint64_t minimum_pcm_bytes = static_cast<uint64_t>(sample_rate / 40u) * 2u;
+    const uint64_t minimum_pcm_bytes = ((static_cast<uint64_t>(sample_rate) + 39u) / 40u) * 2u;
     const uint64_t maximum_pcm_bytes = static_cast<uint64_t>(sample_rate) * 2u * 60u;
     if (!have_fmt || !have_data || format != 1 || channels != 1 ||
         !supported_rate || bits != 16 || pcm.size() < minimum_pcm_bytes ||
