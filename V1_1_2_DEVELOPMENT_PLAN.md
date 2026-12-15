@@ -624,7 +624,7 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 
 ## Chat / AI tutor UI source batch — 2026-12-15
 
-- The next UI screen family identified by the handoff is the real chat and AI-teaching screen. Existing callbacks and state paths were inspected before visual changes: message creation, encrypted conversation restoration, streaming updates, provider routing, local fallback, image attachment/OCR, voice conversation, stop/cancel, retry retention, copy and TTS playback remain in the existing MainActivity flow.
+- The next UI screen family identified by the handoff is the real chat and AI-teaching screen. Existing callbacks and state paths were inspected before visual changes: message creation, encrypted conversation restoration, streaming updates, provider routing, local fallback, image attachment/OCR, voice conversation, stop/cancel, retry retention, copy and clone-only speech playback remain in the existing MainActivity flow.
 - Source commits: `51990f3eea4bbf0f48898e1df1a0dec6f8c0e8d0` and `758ed835b3a673336c390ce54b224379aafad452`.
 - Added a compact tutor identity/header, grouped runtime status surface, sender labels outside message bubbles, a clearer assistant bubble surface for Light/Dark themes, and a visible pending text while the first streamed chunk is being prepared.
 - This is a source-level UI refinement only. No Android compile, JVM/instrumentation test, screenshot review, emulator run, APK build or physical-device acceptance has been performed for these commits. The screen-family visual gate remains open.
