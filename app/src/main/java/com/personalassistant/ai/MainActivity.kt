@@ -1597,6 +1597,36 @@ class MainActivity : Activity() {
         // The user imports one source audio file for each language; no in-app voice recording is needed.
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
+        toolsContent.addView(Button(this).apply {
+            text = "声音音色对照试听（CFG 1.0 / 1.5）"
+            contentDescription = "使用同一声音档案、文本和随机种子，先后试听两种合成参数"
+            setOnClickListener {
+                val languages = listOf("zh", "it").filter { hasUsableVoiceEmbedding(it) }
+                if (languages.isEmpty()) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage("没有可用于对照试听的中文或意大利语声音档案。请先导入音频并完成特征提取。")
+                        .setPositiveButton("关闭", null).show()
+                } else {
+                    val labels = languages.map { voiceLanguageLabel(it) }.toTypedArray()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("选择声音档案")
+                        .setItems(labels) { _, index ->
+                            val language = languages[index]
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("确认进行参数对照试听")
+                                .setMessage("将使用同一段" + labels[index] +
+                                    "文本和固定随机种子，依次生成并播放 CFG 1.0 与 CFG 1.5 两段声音。不会录音、联网或保存生成音频。请在安静环境中试听。")
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("开始试听") { _, _ ->
+                                    runSpeakerCfgAbComparison(language)
+                                }
+                                .show()
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+            }
+        })
 
         toolsContent.addView(TextView(this).apply { text = "语音模型管理"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
         speakerEncoderButton = Button(this).apply {
@@ -12668,43 +12698,6 @@ class MainActivity : Activity() {
                 bottomMargin = dp(8)
             })
 
-            content.addView(android.widget.Button(this).apply {
-                text = "对比 CFG 1.0 / 1.5 音色"
-                isAllCaps = false
-                contentDescription = "使用同一声音档案、文本和随机种子，先后播放两种音色引导参数供主观比较"
-                setOnClickListener {
-                    val languages = listOf("zh", "it").filter { hasUsableVoiceEmbedding(it) }
-                    if (languages.isEmpty()) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setMessage("没有可用于对照试听的中文或意大利语声音档案。")
-                            .setPositiveButton("关闭", null).show()
-                    } else {
-                        val labels = languages.map { voiceLanguageLabel(it) }.toTypedArray()
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("选择声音档案")
-                            .setItems(labels) { _, index ->
-                                val language = languages[index]
-                                AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("确认进行参数对照试听")
-                                    .setMessage("将使用同一段" + labels[index] +
-                                        "文本和固定随机种子，依次生成并播放 CFG 1.0 与 CFG 1.5 两段声音。不会录音、联网或保存生成音频。请在安静环境中试听。")
-                                    .setNegativeButton("取消", null)
-                                    .setPositiveButton("开始试听") { _, _ ->
-                                        runSpeakerCfgAbComparison(language)
-                                    }
-                                    .show()
-                            }
-                            .setNegativeButton("取消", null)
-                            .show()
-                    }
-                }
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(48)
-            ).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(8)
-            })
         }
         if (module == TestCenterModule.ASR) {
             content.addView(TextView(this).apply {
