@@ -78,8 +78,8 @@ set +e
 test_scope="${ANDROID_INSTRUMENTATION_TEST_SCOPE:-focused}"
 case "$test_scope" in
   focused)
-    # Fast push gate: the four focused regressions for the current integration baseline.
-    test_filter="com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolsSettingsControlsPersistChangesThroughVisibleUi,com.personalassistant.ai.DeepSeekTutorSettingsStoreInstrumentedTest#legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
+    # Fast emulator gate: settings/provider navigation, chat message/composer touch targets, and two bounded learning-data regressions.
+    test_filter="com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolsCenterOpensCurrentGeminiGroqSettings,com.personalassistant.ai.MainActivityNavigationInstrumentedTest#chatMessageActionsMeetMinimumTouchTarget,com.personalassistant.ai.MainActivityNavigationInstrumentedTest#chatComposerActionsMeetMinimumTouchTarget,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
     echo "Running focused Android instrumentation regressions."
     timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r -e class "$test_filter" com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
     ;;
