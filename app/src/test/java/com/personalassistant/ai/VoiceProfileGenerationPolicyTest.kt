@@ -113,6 +113,17 @@ class VoiceProfileGenerationPolicyTest {
     }
 
     @Test
+    fun cloneOnlyOutputRequiresNativeRuntimeAndEveryMatchingLanguageProfile() {
+        assertEquals(true, VoiceProfileGenerationPolicy.canUseClonedOutput(true, listOf("it"), setOf("it")))
+        assertEquals(true, VoiceProfileGenerationPolicy.canUseClonedOutput(true, listOf("zh", "it"), setOf("zh", "it")))
+        assertEquals(false, VoiceProfileGenerationPolicy.canUseClonedOutput(false, listOf("it"), setOf("it")))
+        assertEquals(false, VoiceProfileGenerationPolicy.canUseClonedOutput(true, listOf("zh", "it"), setOf("it")))
+        assertEquals(false, VoiceProfileGenerationPolicy.canUseClonedOutput(true, listOf("it"), emptySet()))
+        assertEquals(false, VoiceProfileGenerationPolicy.canUseClonedOutput(true, emptyList(), emptySet()))
+        assertEquals(false, VoiceProfileGenerationPolicy.canUseClonedOutput(true, listOf("en"), setOf("en")))
+    }
+
+    @Test
     fun importedSourceNamesAreRestrictedToKnownGenerationFormats() {
         assertEquals(true, VoiceProfileGenerationPolicy.isAllowedImportedSourceName("zh", "imported_reference_zh.venc"))
         assertEquals(true, VoiceProfileGenerationPolicy.isAllowedImportedSourceName(
