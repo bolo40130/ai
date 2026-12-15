@@ -11931,7 +11931,7 @@ class MainActivity : Activity() {
                 loadDefinition,
                 if (identityPassed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
                 loadReason,
-                error = if (identityPassed) null else "模型身份检查未通过。")
+                error = if (identityPassed) null else "模型身份检查未通过。"
             )
         ) android.util.Log.w("TestCenter", "Unable to persist model activation load result")
 
