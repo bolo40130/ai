@@ -10898,6 +10898,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         playbackEpoch,
                                         "manual_native_fallback"
                                     )
+                                    break
                                 }
                             }
                             runOnUiThread {
@@ -10930,11 +10931,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     engineStatus.text = "无法启动克隆语音任务：" + (error.message ?: "未知错误")
                 }
             } else {
-                // Preserve language-specific pronunciation while holding one lease
-                // across the complete mixed-language system-TTS batch.
+                // Clone-only policy: mixed-language playback requires every matching
+                // cloned profile to be ready; never substitute a system voice.
                 speakSystemTtsBatch(
                     segments.map { it.text to if (it.language == "zh") "zh-CN" else "it-IT" },
-                    "中文或意大利语声音档案尚未全部准备，已按语言分段使用系统语音。"
+                    "中文或意大利语克隆声音档案尚未全部准备；已停止朗读，不会切换普通系统声音。"
                 )
             }
             return
