@@ -645,3 +645,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - The build workflow was over-triggering on feature-branch source changes. The trigger policy is now corrected; the one already-started standard build was allowed to finish and produced an intermediate artifact, not a release claim.
 - The first activation timing edit caused a transient compile failure, fully diagnosed from logs and corrected; the corrected standard build passed. Continue to treat failed evidence honestly and avoid repeat build triggers.
 - Current exact-head focused validation remains pending. No new code edits should be made to the same MainActivity area until that run completes unless a critical defect is found.
+
+
+## Speech queue failure-propagation checkpoint — 2026-12-15
+
+- Functional audit found that streaming TTS displayed a stop/failure message but could continue already queued chunks after a synthesis or playback failure. Mixed-language recursive segments had the same propagation gap.
+- Added a per-response `SpeechSequenceGate`. Failed native synthesis, missing/mismatched profile, PCM validation failure, playback failure or OOM aborts the remaining speech queue for that response. The completed text reply remains intact and its CHAT lease still waits for queued tasks to drain; the speech error does not cancel the underlying text generation.
+- The active speech gate is also aborted on explicit Stop and background transition. Mixed-language child segments stop on the first failure.
+- Test-first commit: `00129c1740d23790fde17d48e5e45af8bda60bda`. Focused Run `49625908005` failed at the expected missing-symbol boundary (`SpeechSequenceGate` unresolved in `SpeechSegmenterTest`), confirming the new test was active.
+- Implementation commit: `0bad5d959b1982f1466c78d8f325b8efd4acfe69`. Source diff is limited to `MainActivity.kt` and the new `SpeechSequenceGate.kt`; focused validation for this implementation SHA is still required. No Android APK, native ARM64 build, emulator run or physical-device result is claimed.
+- Next: run focused JVM regressions and Android instrumentation-source compilation on the implementation SHA; inspect any failure across the complete speech queue/lifecycle path rather than patching only the assertion. Then continue remaining WP-C/WP-D gaps before WP-A/WP-B visual closeout.
