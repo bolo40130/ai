@@ -2275,7 +2275,7 @@ class MainActivity : Activity() {
                 AppDesignSystem.Colors.surfaceMuted.toInt(), AppDesignSystem.Colors.border.toInt()
             )
             elevation = 0f
-            contentDescription = "连续语音聊天：自动识别并发送、朗读 AI 回复，然后继续监听"
+            contentDescription = "连续语音聊天：自动识别并发送，使用克隆声音朗读 AI 回复，然后继续监听"
             setOnClickListener { startVoiceConversationTurn() }
         }
         // The microphone in the composer starts voice chat. Keep this legacy
