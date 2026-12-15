@@ -11904,6 +11904,7 @@ class MainActivity : Activity() {
             }.getOrDefault(false)
         }
 
+        val identityCheckStartedAt = System.currentTimeMillis()
         val identityPassed = runCatching {
             modelFile.isFile && modelFile.length() == MODEL_FILE_BYTES && modelIntegrityCache.isVerified()
         }.getOrDefault(false)
@@ -11916,8 +11917,8 @@ class MainActivity : Activity() {
                 identityDefinition,
                 if (identityPassed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
                 identityReason,
-                System.currentTimeMillis(),
-                0L,
+                identityCheckStartedAt,
+                null,
                 if (identityPassed) null else "modelFilePresent=" + modelFile.isFile +
                     ", sizeMatches=" + (modelFile.length() == MODEL_FILE_BYTES) +
                     ", integrityVerified=" + modelIntegrityCache.isVerified()
@@ -11930,9 +11931,7 @@ class MainActivity : Activity() {
                 loadDefinition,
                 if (identityPassed) TestCenterOutcome.PASSED else TestCenterOutcome.FAILED,
                 loadReason,
-                System.currentTimeMillis(),
-                0L,
-                if (identityPassed) null else "模型身份检查未通过。"
+                error = if (identityPassed) null else "模型身份检查未通过。")
             )
         ) android.util.Log.w("TestCenter", "Unable to persist model activation load result")
 
