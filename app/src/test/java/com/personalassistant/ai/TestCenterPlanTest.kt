@@ -195,6 +195,24 @@ class TestCenterPlanTest {
     )
 
     @Test
+    fun testResultsDefaultToExactBuildProvenanceWhenAvailable() {
+        val result = TestCaseResult(
+            caseId = "AI-T05",
+            revision = 1,
+            module = TestCenterModule.AI_ROUTING,
+            outcome = TestCenterOutcome.NOT_TESTED
+        )
+        assertEquals(
+            BuildConfig.SOURCE_SHA.takeIf { it.isNotBlank() && it != "local-unknown" },
+            result.sourceSha
+        )
+        assertEquals(
+            BuildConfig.BUILD_SHA.takeIf { it.isNotBlank() && it != "local-unknown" },
+            result.buildSha
+        )
+    }
+
+    @Test
     fun evidenceLedgerRoundTripsAllEvidenceMetadata() {
         val expected = TestCaseResult(
             caseId = "ASR-IT-INFERENCE",
