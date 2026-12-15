@@ -543,3 +543,11 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Measure reference preparation on the ROG Phone 7 and complete Chinese/Italian reference-vs-clone listening.
 - Source commits: `4433a86311f55d5e68abd74832c83893dd485ef8`, `05d9d43fcd0414cf899bc5e39d7b11925fe2d546`, `793094165f2751c3a3827a6441060381894bb0e7`, `002a7c1c920df665f5c549bcc19eb4c07b672c25`, `92622f0a1677429c0a17b3e4c9e6dfe4a96f6a5a`, `48de4da8f24891f474a015e12bcbaac7535d418d`, `7cef18c1e6a03d60f9850cf238b5c374d5265c3d`.
 - No test execution, build, APK or device acceptance is claimed.
+
+
+## Speaker CFG quality candidate — 2026-12-15
+- Native ZONOS3 generation previously passed `cfg_scale=1.0`, which explicitly disables the speaker-CFG twin. The pinned upstream API supports speaker CFG for both reference-code and 192-D embedding speaker prompts; its own embedding-mode harness compares plain generation with `speaker_cfg_scale=1.5` using a fixed seed.
+- The Android native bridge now uses `kSpeakerCfgScale=1.5f` for cloned output as a quality candidate. This activates the unconditioned twin and should be treated as an A/B candidate, not a proven similarity improvement; it adds inference work and may increase generation latency / memory pressure on the phone.
+- The existing 12-second frame budget, language-specific embeddings, no-system-TTS-fallback behavior and chat UI remain unchanged. No numeric similarity score or subjective quality pass is claimed.
+- Required validation: native ARM64 compile; compare 1.0 vs 1.5 on identical Chinese and Italian short/long scripts with the same seed on ROG Phone 7; record timbre similarity, pronunciation, prosody, pauses, intelligibility, latency and peak memory. If CFG causes instability or no audible identity benefit, revert to 1.0.
+- Upstream basis: pinned ZONOS3 `zonos3_generate` builds a speaker-CFG twin when scale differs from 1.0; upstream web harness compares embedding mode at 1.0 and 1.5. App candidate source commit: `15333d4a9f4b61d3b8f05b27978df43610004668`.
