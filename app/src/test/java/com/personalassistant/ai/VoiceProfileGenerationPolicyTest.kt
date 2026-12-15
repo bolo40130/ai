@@ -45,6 +45,21 @@ class VoiceProfileGenerationPolicyTest {
     }
 
     @Test
+    fun rejectsProfileWhileDeletionIsPendingEvenIfInvalidationMarkerIsMissing() {
+        assertEquals(
+            false,
+            VoiceProfileGenerationPolicy.isUsable(
+                preparedExists = true,
+                embeddingExists = true,
+                invalidationPending = false,
+                preparedGeneration = "g1",
+                embeddingGeneration = "g1",
+                deletionPending = true
+            )
+        )
+    }
+
+    @Test
     fun rejectsBlankOrOneSidedGenerationMetadata() {
         assertEquals(
             false,

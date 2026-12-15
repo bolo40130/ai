@@ -145,6 +145,9 @@ class MainActivity : Activity() {
         }
         refreshVoiceSampleStatus()
         refreshRestoredConversationIfNeeded()
+        // addRestoreListener may fire before onCreate restores DownloadManager IDs;
+        // post the continuation so the durable download state is initialized first.
+        mainHandler.post { resumePendingSpeakerWorkflow() }
     }
     private val conversationListener: () -> Unit = {
         runOnUiThread { onConversationHistoryChanged() }
@@ -461,7 +464,10 @@ class MainActivity : Activity() {
         )) {
             "本机备份或恢复尚未完成，暂时不能提取说话人特征。"
         }
-        check(!voicePrefs.getBoolean("profile_invalidated_$language", false)) {
+        check(
+            !voicePrefs.getBoolean("profile_invalidated_$language", false) &&
+                !voicePrefs.getBoolean("profile_delete_pending_$language", false)
+        ) {
             "声音档案正在更新或清理，请稍后重新准备参考音频。"
         }
         voicePrefs.getString("prepared_generation_$language", null)
@@ -494,7 +500,9 @@ class MainActivity : Activity() {
                 AppStorageCoordinator.backupRestoreInProgress
             )
         ) return false
-        if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return false
+        if (voicePrefs.getBoolean("profile_invalidated_$language", false) ||
+            voicePrefs.getBoolean("profile_delete_pending_$language", false)
+        ) return false
         val prepared = preparedVoiceFile(language)
         val embedding = voiceEmbeddingFile(language)
         if (!prepared.isFile || !embedding.isFile) return false
@@ -527,7 +535,8 @@ class MainActivity : Activity() {
             embeddingExists = embedding.isFile,
             invalidationPending = voicePrefs.getBoolean("profile_invalidated_$language", false),
             preparedGeneration = preparedGeneration,
-            embeddingGeneration = embeddingGeneration
+            embeddingGeneration = embeddingGeneration,
+            deletionPending = voicePrefs.getBoolean("profile_delete_pending_$language", false)
         )
     }
 
@@ -623,6 +632,8 @@ class MainActivity : Activity() {
                 .remove("imported_mime_type_${language}")
                 .remove("imported_duration_ms_${language}")
                 .remove("profile_delete_pending_${language}")
+                .remove("speaker_auto_extract_language")
+                .remove("speaker_auto_prepare_language")
         }
         editor.commit()
     }
@@ -12827,7 +12838,10 @@ class MainActivity : Activity() {
                                         "profile_invalidated_$language", false
                                     ),
                                     preparedGeneration = preparedGeneration,
-                                    embeddingGeneration = embeddingGeneration
+                                    embeddingGeneration = embeddingGeneration,
+                                    deletionPending = voicePrefs.getBoolean(
+                                        "profile_delete_pending_$language", false
+                                    )
                                 )
                             ) {
                                 failures += "${voiceLanguageLabel(language)}档案文件缺失、代次不匹配或处于失效保护状态。"
@@ -13013,7 +13027,8 @@ class MainActivity : Activity() {
             embeddingExists = embedding.isFile,
             invalidationPending = voicePrefs.getBoolean("profile_invalidated_$language", false),
             preparedGeneration = voicePrefs.getString("prepared_generation_$language", null),
-            embeddingGeneration = voicePrefs.getString("embedding_generation_$language", null)
+            embeddingGeneration = voicePrefs.getString("embedding_generation_$language", null),
+            deletionPending = voicePrefs.getBoolean("profile_delete_pending_$language", false)
         ) && voiceVault.isEncrypted(prepared) && voiceVault.isEncrypted(embedding)
     }
 
@@ -16199,6 +16214,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun resumePendingSpeakerWorkflow() {
+        if (activityDestroyed || backupBusy || AppStorageCoordinator.backupRecoveryFailed ||
+            voiceImportInProgress || voicePrepareInProgress
+        ) return
+
+        val pendingPreparationLanguage = voicePrefs.getString("speaker_auto_prepare_language", null)
+        if (pendingPreparationLanguage != null &&
+            pendingPreparationLanguage != "zh" && pendingPreparationLanguage != "it"
+        ) {
+            voicePrefs.edit().remove("speaker_auto_prepare_language").commit()
+        }
+        val pendingExtractionLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
+        if (pendingExtractionLanguage != null &&
+            pendingExtractionLanguage != "zh" && pendingExtractionLanguage != "it"
+        ) {
+            voicePrefs.edit().remove("speaker_auto_extract_language").commit()
+        }
+
+        if (pendingPreparationLanguage == "zh" || pendingPreparationLanguage == "it") {
+            prepareVoiceReference(autoExtract = true, languageOverride = pendingPreparationLanguage)
+            return
+        }
+        if (pendingExtractionLanguage != "zh" && pendingExtractionLanguage != "it") return
+        if (activeSpeakerEncoderDownloadId >= 0L || speakerVerificationInProgress) return
+
+        if (speakerEncoderFile.isFile && ::speakerEncoderButton.isInitialized) {
+            verifyDownloadedSpeakerEncoder()
+        } else {
+            // If the process died after preparation but before enqueueing MECT-B2,
+            // resume from the durable extraction marker (which can also start download).
+            extractVoiceEmbedding(pendingExtractionLanguage)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         asrActivityForeground = true
@@ -16218,24 +16267,7 @@ class MainActivity : Activity() {
             pendingConversationRefresh = true
             refreshConversationHistoryIfNeeded()
         }
-        val pendingPreparationLanguage = voicePrefs.getString("speaker_auto_prepare_language", null)
-        if ((pendingPreparationLanguage == "zh" || pendingPreparationLanguage == "it") &&
-            !voicePrepareInProgress && !voiceImportInProgress && !backupBusy &&
-            !AppStorageCoordinator.restoreRecoveryInProgress &&
-            !AppStorageCoordinator.backupRecoveryFailed
-        ) {
-            prepareVoiceReference(autoExtract = true, languageOverride = pendingPreparationLanguage)
-        }
-        val pendingExtractionLanguage = voicePrefs.getString("speaker_auto_extract_language", null)
-        if (pendingPreparationLanguage != "zh" && pendingPreparationLanguage != "it" &&
-            (pendingExtractionLanguage == "zh" || pendingExtractionLanguage == "it") &&
-            activeSpeakerEncoderDownloadId < 0L && !speakerVerificationInProgress &&
-            !voicePrepareInProgress && !voiceImportInProgress && !speakerEncoderFile.isFile
-        ) {
-            // If the process died after preparation but before the encoder download
-            // was enqueued, resume the extraction stage from its durable language marker.
-            extractVoiceEmbedding(pendingExtractionLanguage)
-        }
+        resumePendingSpeakerWorkflow()
         if (::speakerEncoderButton.isInitialized && activeSpeakerEncoderDownloadId < 0L && speakerEncoderFile.isFile && !speakerVerificationInProgress) {
             verifyDownloadedSpeakerEncoder()
         }

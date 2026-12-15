@@ -58,11 +58,13 @@ internal object VoiceProfileGenerationPolicy {
         embeddingExists: Boolean,
         invalidationPending: Boolean,
         preparedGeneration: String?,
-        embeddingGeneration: String?
+        embeddingGeneration: String?,
+        deletionPending: Boolean = false
     ): Boolean =
         preparedExists &&
             embeddingExists &&
             !invalidationPending &&
+            !deletionPending &&
             !preparedGeneration.isNullOrBlank() &&
             embeddingGeneration == preparedGeneration
 }
