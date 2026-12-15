@@ -13246,11 +13246,13 @@ class MainActivity : Activity() {
                 fun generate(cfgScale: Float): Pair<FloatArray, Pair<Long, Long>> {
                     check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
                         playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
+                    val generationId = NativeVoiceEngine.nextSpeechGenerationId()
+                    testCenterTtsGenerationId = generationId
                     check(NativeVoiceEngine.nativeSetTtsGenerationConfig(cfgScale, fixedSeed)) {
                         "无法设置本次对照试听参数。"
                     }
-                    val generationId = NativeVoiceEngine.nextSpeechGenerationId()
-                    testCenterTtsGenerationId = generationId
+                    check(!cancelled.get() && !activityDestroyed && asrActivityForeground &&
+                        playbackEpoch == streamEpoch) { "对照试听已取消或应用离开前台。" }
                     val started = System.nanoTime()
                     val audio = NativeVoiceEngine.nativeGenerateSpeech(
                         probeText, embedding!!, languageCode, generationId
