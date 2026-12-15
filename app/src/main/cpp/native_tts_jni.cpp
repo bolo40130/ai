@@ -77,6 +77,10 @@ private:
 };
 
 constexpr size_t kMaxTtsInputUtf8Bytes = 4096;
+// Upstream ZONOS3's embedding-mode A/B harness compares the default (1.0, CFG
+// disabled) with 1.5. Use the guided candidate for the clone-quality device pass;
+// it runs the speaker-unconditioned twin and therefore costs extra inference.
+constexpr float kSpeakerCfgScale = 1.5f;
 
 zonos3_model g_backbone;
 zac_model g_decoder;
@@ -297,8 +301,9 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     std::vector<int32_t> generated;
     ScopedVectorWipe<int32_t> wipe_generated(generated);
     int eos_frame = -1;
+    TTS_LOGI("Using speaker CFG scale %.2f for embedding-conditioned clone output", kSpeakerCfgScale);
     const int generated_frames = zonos3_generate(
-        g_backbone, prompt, max_frames, sampling, 1.0f,
+        g_backbone, prompt, max_frames, sampling, kSpeakerCfgScale,
         generated, eos_frame, true, nullptr,
         [generation_id](int, const int32_t *, int) {
             // ZONOS3 calls this after every generated audio frame. Returning false
