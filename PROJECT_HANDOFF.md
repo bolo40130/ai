@@ -603,3 +603,23 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Current app-source checkpoint with generated source/build provenance fields: `05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2`. The current branch HEAD after a test-only commit and documentation updates is newer; the app source is unchanged after this checkpoint.
 - Build Run `49582028617` is currently validating that provenance-enabled app-source checkpoint. Its final app compile, JVM tests, APK metadata/signature/integrity and artifact upload must be inspected before this candidate is marked built.
 - No emulator or physical-device test was run in these validations. The previous successful 5/5 emulator result remains tied to its older exact SHA; no new emulator pass is claimed.
+
+
+## Current continuation checkpoint — 2026-12-15 (Europe/Rome)
+
+- Live branch: feat/v1.1.2-speaker-perf; current source commit: bcf9a50d564247adf97ee2c9c0f5d8020da72331. PR #139 remains Draft/open and stacked on PR #138 / feat/v1.1.1-gemini-groq-router; do not merge or retarget.
+- Tool Center failure diagnosis is complete. At failed SHA 77ef0fbf7aab78a34645408851e08dcde6c5a900, sectionTitles omitted 个人云端模型 while the category feature looked up that key, so its section was null and the settings button was never mounted. Commit 3795876bcb39f33ee4d86430101df09704d32029 fixed the source mapping. Focused emulator Run 49552574819 later passed all five selected tests at 3a34d6a015abe61296b1af090de94aed232fc415; a 65-commit ancestry review confirms no later changes to MainActivity, CloudProviderSettingsActivity, AppDesignSystem or the relevant instrumentation test. Reuse this pass only for that unchanged navigation path.
+- Latest focused source validation Run 49583120063 passed on b233cc16a88a15f55b2c39299367c4ff8bfeb351: bounded JVM regressions (including voice preprocessor and speech segmentation), instrumentation-source compilation and instrumentation script syntax. The only later source change in this batch is native C++.
+- Standard Debug APK Run 49582028617 passed at 05a3d3afe304bc4b0d1a7692f197ac1f7859fdc2; standard APK artifact 16901217208 and instrumentation APK artifact 16902066857 were uploaded. This is an intermediate standard APK, not the final native-enabled delivery.
+- Functional audit found a long-speech completeness defect: pinned ZONOS3 stops generation at max_frames even without EOS. JNI previously accepted and decoded this partial result. Fixed in bcf9a50: reject frame-cap/no-EOS output before decoding. Kotlin call sites already handle null synthesis results as errors and release PCM/embedding buffers and leases. This is a WP-C correctness fix, not a new feature.
+- Native validation is now the immediate downstream gate for that change. Latest native build Run 49556211584 at fbb252b predates the fix and cannot validate it. Do not reuse it as the current native candidate; compile/package the ARM64 native APK at the next controlled integration checkpoint.
+- Voice resampling and segmentation JVM tests passed in Run 49583120063. Actual duration, chunk transitions, timbre similarity, pronunciation/prosody, CFG A/B, microphone/ASR, audible playback, memory/thermal and TalkBack remain ROG Phone 7/manual acceptance items.
+- Next bounded work: continue the WP-C/WP-D functional source audit (long-text segmentation failure propagation, Test Center runner adapters/outcomes, model activation and lifecycle/resource cleanup), then finish WP-A/WP-B visual/navigation review. Preserve the user-requested single consolidated ROG Phone 7 acceptance pass. No 1.1.3 scope added.
+
+### Retrospective — 2026-12-15
+
+- Scope direction remains within frozen WP-A–WP-G. No feature expansion or unrelated project work.
+- The previous emulator failure was not an emulator flake: the feature-to-section key mismatch was a genuine product wiring defect. The fix was made at source and later passed the focused 5/5 emulator gate.
+- No repeated emulator run is justified for this specific path because all relevant UI/test files remain unchanged after its successful run. Reuse is narrowly scoped; it does not certify the rest of the app.
+- Current native C++ fix must be validated by the next ARM64 build; standard Debug and focused JVM evidence are separate.
+- Keep one integration/release PR, serialize native/Gradle packaging, avoid artificial builds, and continue independent source/test audits while the device gate remains pending.
