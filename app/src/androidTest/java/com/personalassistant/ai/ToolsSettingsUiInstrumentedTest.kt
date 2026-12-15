@@ -37,7 +37,7 @@ class ToolsSettingsUiInstrumentedTest {
             instrumentation.runOnMainSync { opened.finish() }
         }
         instrumentation.runOnMainSync { activity.finish() }
-        settingsMonitor?.let(instrumentation::removeMonitor)
+        settingsMonitor?.let { instrumentation.removeMonitor(it) }
         instrumentation.waitForIdleSync()
     }
 
@@ -71,11 +71,12 @@ class ToolsSettingsUiInstrumentedTest {
             ((openSettings as? android.widget.Button)?.minimumHeight ?: 0) >= minTouchTargetPx
         )
 
-        settingsMonitor = instrumentation.addMonitor(
+        val monitor = instrumentation.addMonitor(
             CloudProviderSettingsActivity::class.java.name, null, false
         )
+        settingsMonitor = monitor
         instrumentation.runOnMainSync { openSettings!!.performClick() }
-        settingsActivity = instrumentation.waitForMonitorWithTimeout(settingsMonitor, 5_000)
+        settingsActivity = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
         assertNotNull("CloudProviderSettingsActivity should open from the Tool Center", settingsActivity)
         instrumentation.waitForIdleSync()
 
