@@ -725,8 +725,18 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 
 ## Speaker-reference resampling quality refinement — 2026-12-15
 
-- Replaced the two-point linear interpolation used to create the final 16 kHz mono PCM16 reference WAV with a streaming 64-tap Blackman-windowed sinc low-pass resampler (1024 fractional phases, fixed ring buffer). The filter attenuates content above the destination Nyquist frequency before decimation; same-rate conversion remains sample-exact.
-- The same streaming resampler is currently used for the TEN VAD analysis input, so reference selection and encoder input share the same 16 kHz conversion behavior. No full-minute PCM array is allocated; the resampler keeps a bounded input ring and a fixed output scratch buffer.
+- Replaced the two-point linear interpolation with a streaming 64-tap Blackman-windowed sinc low-pass resampler (1024 fractional phases, fixed ring buffer). TEN VAD uses it to produce 16 kHz input. For MECT-B2, an already-16-kHz source remains 16 kHz; other source rates are prepared at 44.1 kHz so the pinned encoder can use its embedded torchaudio-derived 44.1-to-16-kHz kernel.
+- TEN VAD remains on a separate 16-kHz stream; the prepared MECT-B2 WAV uses the sample rate selected above. No full-minute PCM array is allocated; the resampler keeps a bounded input ring and a fixed output scratch buffer.
 - Added focused JVM test source for in-band tone preservation, suppression of a tone just above destination Nyquist, same-rate sample preservation and single-sample input handling.
 - Reviewed the pinned ZONOS3 registry: the native bridge currently inherits upstream v2 sampling defaults (temperature 0.75, top-k 80, top-p 0.69, min-p 0, repetition penalty 2.4/window 96/codebooks 6). Speaker-conditioned prompt construction supplies the MECT-B2 embedding; loudness/fmax/speaking-rate condition buckets remain unspecified (unknown), and silence prefill inherits the upstream default. These defaults are not changed in this batch.
-- This is a source-level signal-path improvement, not evidence of improved perceived voice similarity. The new JVM tests have not been executed; Kotlin compilation, native build, CI, APK, and ROG Phone 7 listening remain unverified. Next: run the focused test suite and inspect generated/reference audio on-device before considering further synthesis-condition changes.
+- This is a source-level signal-path alignment improvement, not evidence of improved perceived voice similarity. The new JVM tests have not been executed; Kotlin compilation, native build, CI, APK, and ROG Phone 7 listening remain unverified. Next: run the focused test suite and inspect generated/reference audio on-device before considering further synthesis-condition changes.
+
+
+## MECT-B2 model-resident resampling alignment — 2026-12-15
+
+- Pinned upstream source review confirmed `spk_embed` accepts mono float32 at either 16 kHz or 44.1 kHz. At 44.1 kHz it applies the torchaudio-derived polyphase kernel stored in the speaker-encoder GGUF; at 16 kHz it uses the supplied samples directly.
+- Updated Android reference preparation to preserve an already-16-kHz source as 16 kHz and prepare all other source rates at 44.1 kHz. TEN VAD remains a separate 16-kHz stream. The prepared WAV is still mono PCM16 and capped at 60 seconds.
+- Updated JNI WAV validation to accept only 16 kHz or 44.1 kHz, enforce the corresponding 25-ms minimum and 60-second byte bound, and pass the actual WAV sample rate to `spk_embed`.
+- This supersedes the earlier assumption that every prepared MECT-B2 WAV must be 16 kHz and the earlier description of the generic FIR as the final encoder resampler. The generic FIR is used for TEN VAD and conversion to 44.1 kHz when required; MECT's embedded kernel performs the canonical 44.1-to-16-kHz conversion.
+- Source commits: preprocessor/rate selection `4433a86311f55d5e68abd74832c83893dd485ef8`, JNI `05d9d43fcd0414cf899bc5e39d7b11925fe2d546`, UI reporting `002a7c1c920df665f5c549bcc19eb4c07b672c25`, comment cleanup `7cef18c1e6a03d60f9850cf238b5c374d5265c3d`; rate-policy tests `92622f0a1677429c0a17b3e4c9e6dfe4a96f6a5a`.
+- Validation remains pending: no Kotlin/JVM tests, Android compile, native build, APK or ROG Phone 7 listening has been verified.
