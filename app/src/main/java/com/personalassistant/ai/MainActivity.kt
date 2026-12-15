@@ -752,6 +752,7 @@ class MainActivity : Activity() {
         cleanupInterruptedVoiceWorkFilesOnce()
         streamingVoiceEnabled = voicePrefs.getBoolean("streaming_voice_enabled", false)
         italianMode = voiceSettingsPrefs.getBoolean("italian_mode", true)
+        clearRetiredCloudflareState()
         localEngine = LocalModelEngine(this)
         cloudProviderCredentialStore = CloudProviderCredentialStore(this)
         cloudTutorProviderClient = CloudTutorProviderClient()
@@ -3745,6 +3746,19 @@ class MainActivity : Activity() {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun clearRetiredCloudflareState() {
+        // Remove only the retired Cloudflare credential artifact, preferences and its
+        // dedicated Keystore alias. Gemini/Groq data and all learning/chat data are separate.
+        java.io.File(filesDir, "cloud_ai_credentials.enc").delete()
+        getSharedPreferences("cloud_ai_settings", MODE_PRIVATE).edit().clear().apply()
+        runCatching {
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.let { keyStore ->
+                val alias = "personal_ai_cloud_ai_credentials_v1"
+                if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            }
+        }
+    }
+
     private fun showTutorAttachmentMenu() {
         if (activeChatLease != null || localEngine.isGenerating ||
             cloudTutorProviderClient.isGenerating ||
@@ -4823,7 +4837,7 @@ class MainActivity : Activity() {
                     return@onError
                 }
             }
-            // Respect the user's persisted preference for every remote provider; the selected route must not override it.
+            // Permit the configured remote-to-local fallback when the router policy allows it.
             val fallbackEnabled = true // Gemini/Groq may fall back to local Qwen when policy permits.
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
