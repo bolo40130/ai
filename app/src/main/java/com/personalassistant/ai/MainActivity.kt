@@ -10919,7 +10919,11 @@ class MainActivity : Activity() {
                 // cloned profile to be ready; never substitute a system voice.
                 reportCloneSpeechUnavailable(
                     segments.map { it.text to if (it.language == "zh") "zh-CN" else "it-IT" },
-                    "中文或意大利语克隆声音档案尚未全部准备；已停止朗读，不会切换普通系统声音。"
+                    if (!nativeTtsReady) {
+                        "本地克隆语音模型尚未加载，已停止朗读；请先加载克隆语音模型。"
+                    } else {
+                        "缺少可用的对应语言克隆声音档案，已停止朗读；请导入并重新提取缺失语言的声音档案。"
+                    }
                 )
             }
             return
@@ -10996,10 +11000,10 @@ class MainActivity : Activity() {
             return
         }
 
-        val profileReason = if (embeddingFile.isFile) {
-            "旧特征与当前参考音频不匹配，需要重新提取"
-        } else {
-            "尚未准备声音档案"
+        val profileReason = when {
+            !nativeTtsReady -> "本地克隆语音模型尚未加载，请先加载克隆语音模型"
+            embeddingFile.isFile -> "旧特征与当前参考音频不匹配，需要重新提取"
+            else -> "尚未准备声音档案"
         }
         queuedTtsLease?.close()
         queuedTtsLease = null
