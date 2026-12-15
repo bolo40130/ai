@@ -751,3 +751,16 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 
 ## CFG A/B diagnostic workflow
 The Voice Center TTS diagnostics now include an explicit matched-seed CFG comparison: select a usable Chinese or Italian profile, confirm playback, then hear CFG 1.0 followed by CFG 1.5 using the same fixed text and sampling seed. The test restores the normal CFG 1.5 / seed 0 configuration afterward and reports generation latency / PCM duration. It does not score similarity automatically. This is a source-only feature until Kotlin/JNI builds and ROG Phone 7 listening are completed.
+
+
+## User-directed remaining-work sequence — functional closeout before one final manual acceptance (2026-12-15)
+
+The user requested that software-side functional completion be prioritized and that their ROG Phone 7 testing be consolidated into one final acceptance pass. This is a sequencing decision within the frozen 1.1.2 contract; it does not remove any WP-A–WP-G requirement.
+
+1. Finish software functional closeout across WP-C–WP-F: voice import/preparation/extraction and recovery, bilingual profile binding and native PCM, unified test runner adapters and truthful outcomes, model activation, provider consent/routing, storage/privacy and lifecycle/resource cleanup.
+2. Run focused JVM/source/Android validation proportionate to each changed boundary. Do not repeatedly request user-led device tests or rerun expensive emulator gates for unrelated changes.
+3. After software functionality is closed, finish remaining WP-A/WP-B visual/navigation work, including persisted themes, actual screen-family adaptation and interaction/accessibility review.
+4. Freeze one candidate source SHA and run the controlled final focused, standard Android and ARM64 native build/inspection gates for that exact source.
+5. Give the user one consolidated ROG Phone 7 test package and acceptance checklist. Keep microphone, real playback/listening, CFG A/B, latency, memory, thermal and TalkBack outcomes open until actual device evidence is supplied.
+
+Do not turn this sequence into a scope reduction: cloud tests still require explicit provider consent, user-sensitive backup/restore remains manually controlled, and physical-device-only cases must never be shown as automated passes. New capabilities remain in the 1.1.3 backlog.
