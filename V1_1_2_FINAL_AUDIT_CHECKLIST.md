@@ -595,3 +595,9 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 
 - [x] Place the CFG A/B listening control beside the Chinese/Italian speaker profiles in the Voice Center; keep Test Center's PCM/AudioTrack playback check separate.
 - UI placement commit: `965b0412d4c4e4e27cae576d72ca845277e2f78c`.
+
+
+## CFG A/B configuration recovery — source checkpoint
+- [ ] Verify on ARM64 that explicit native runtime unload/reload resets CFG to 1.5 and seed to 0, including after cancelling or interrupting the Voice Center A/B diagnostic.
+- [ ] Verify a failed native model load also leaves the diagnostic config at CFG 1.5 / seed 0 before a subsequent successful load.
+- Source guard added in `c111375607ebdaa9e90bc84ca1bd797043c337b6`; native build and device validation remain open.
