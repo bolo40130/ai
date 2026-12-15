@@ -4,7 +4,7 @@
 
 - Android JNI shared-library source calling the real upstream ZONOS3 MECT-B2 implementation.
 - Native loader for the pinned `spk-encoder.gguf`.
-- Strict WAV input validation: RIFF/WAVE, PCM16, mono, 16 kHz, at least 25 ms.
+- Strict WAV input validation: RIFF/WAVE, PCM16, mono, either 16 kHz or 44.1 kHz, at least 25 ms and no more than 60 seconds. The 44.1 kHz path lets the pinned MECT-B2 model apply its embedded resampling kernel.
 - Native inference via upstream `spk_load` and `spk_embed`, CPU backend initially.
 - Output validation: exactly 192 finite float32 values.
 - Kotlin integration for each independent `zh`, `it`, and `mix` prepared WAV.
