@@ -10903,7 +10903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             runOnUiThread {
                                 if (!activityDestroyed && playbackEpoch == streamEpoch) {
                                     engineStatus.text = if (fallbackCount > 0) {
-                                        "部分句段克隆语音不可用，已自动切换系统语音。"
+                                        "部分句段克隆语音不可用，已停止朗读；不会切换普通系统声音。"
                                     } else {
                                         "已完成分句克隆语音朗读。"
                                     }
@@ -10993,7 +10993,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } else {
                                     speakSystemTtsBatch(
                                         listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
-                                        "克隆语音暂不可用，已切换系统语音：" +
+                                        "克隆语音暂不可用，已停止朗读；不会切换普通系统声音：" +
                                             (error.message ?: "原生合成错误")
                                     )
                                 }
@@ -11012,26 +11012,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val language = if (profile == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ITALIAN
-        val result = tts?.setLanguage(language)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            queuedTtsLease?.close()
-            queuedTtsLease = null
-            addViewMessage("系统语音引擎暂不支持当前语言，请在手机设置中安装对应语音数据。", false)
-            return
+        val profileReason = if (embeddingFile.isFile) {
+            "旧特征与当前参考音频不匹配，需要重新提取"
+        } else {
+            "尚未准备声音档案"
         }
-        if (nativeTtsReady && !profileUsable) {
-            val profileReason = if (embeddingFile.isFile) {
-                "旧特征与当前参考音频不匹配，需要重新提取"
-            } else {
-                "尚未准备声音档案"
-            }
-            engineStatus.text = profileReason + "，暂时使用系统语音朗读。"
-        }
-        speakSystemTtsBatch(
-            listOf(text to if (profile == "zh") "zh-CN" else "it-IT"),
-            "正在使用系统语音朗读。"
-        )
+        queuedTtsLease?.close()
+        queuedTtsLease = null
+        engineStatus.text = profileReason + "；克隆声音不可用，已停止朗读，不会切换普通系统声音。"
     }
 
     /** Reuse one streaming AudioTrack and a small PCM scratch buffer for speech playback. */
