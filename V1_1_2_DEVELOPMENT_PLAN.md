@@ -873,6 +873,15 @@ The user's direction is to finish the frozen 1.1.2 functional scope first. The f
 - Preserve the existing ZONOS3 model, imported reference audio and encrypted speaker assets. Any replacement must use versioned model-specific speaker features and pass matched-device quality and resource comparisons before adoption.
 - Do not merge experimental model/runtime changes into the stable release automatically. Promote only measured, reviewed improvements through a separate integration PR with rollback capability.
 
+### Boundary between 1.1.2 and the later performance branch
+
+The user's latest sequencing decision supersedes earlier pre-integration benchmark scheduling:
+- During 1.1.2, retain and validate the already-implemented truthful response telemetry and basic backend/status visibility as part of the existing product behavior. Do not invent metrics.
+- Do not spend the remaining 1.1.2 integration window tuning local-model speed, changing model artifacts/runtime versions, comparing candidate models, changing CPU/GPU settings, or running the multi-prompt performance bake-off.
+- Move the fixed-prompt A/B benchmark, Qwen INT4/LiteRT-LM feasibility study, local/cloud/hybrid model comparison, runtime optimization experiments and model-selection decision to the dedicated post-integration performance branch.
+- These deferred experiments must not block 1.1.2 once its functional, visual, build and acceptance gates are satisfied. They also must not be silently treated as completed 1.1.2 tests.
+
+
 
 1.1.2 is not complete until the existing approved functional work and the in-app Test Center diagnostic acceptance above are implemented and validated. The deferred optimization itself must not block 1.1.2.
 
