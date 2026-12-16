@@ -656,6 +656,15 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Implementation commit: `0bad5d959b1982f1466c78d8f325b8efd4acfe69`. Source diff is limited to `MainActivity.kt` and the new `SpeechSequenceGate.kt`; focused validation for this implementation SHA is still required. No Android APK, native ARM64 build, emulator run or physical-device result is claimed.
 - Next: run focused JVM regressions and Android instrumentation-source compilation on the implementation SHA; inspect any failure across the complete speech queue/lifecycle path rather than patching only the assertion. Then continue remaining WP-C/WP-D gaps before WP-A/WP-B visual closeout.
 
+## User request — concise in-app Test Center diagnostics (2026-12-16)
+
+- User clarified that a portable report is not needed. Do not add TXT/JSON export, share sheets, or a separate report-generation workflow.
+- Keep the existing unified Test Center, per-case evidence ledger and shared history. The in-app history is the diagnostic surface; it should show the failing module/case ID, outcome, duration, evidence type, model/backend and actionable reason/error. The latest run summary should make pass/fail/not-tested/skipped/needs-device/cancelled counts easy to read.
+- Tool Center entry is named **性能与测试中心** for discoverability. Keep full-suite and individual-module tests; do not create duplicate test systems.
+- TTS stage-level latency, memory/thermal instrumentation and voice-fidelity optimization remain deferred to a dedicated post-1.1.2 work package. Do not imply those metrics are currently collected.
+- Previous report-export implementation was removed in response to the user's clarification. No APK or ROG Phone 7 acceptance is claimed until a build and physical-device check are actually completed.
+
+
 ## User request — visible Test Center and shareable diagnostics (2026-12-16)
 
 - User confirmed the order: complete the frozen 1.1.2 functional scope first; record cloned-TTS latency/quality bottlenecks in the handbook for a later dedicated work package.
