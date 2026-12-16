@@ -118,6 +118,8 @@ class MainActivity : Activity() {
     private var activeRecognizer: SpeechRecognizer? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupRestore = false
+    private var pendingTestCenterExportContent: String? = null
+    private var pendingTestCenterExportMime: String? = null
     private var backupBusy: Boolean
         get() = AppStorageCoordinator.backupRestoreInProgress || AppStorageCoordinator.restoreRecoveryInProgress
         set(value) { AppStorageCoordinator.backupRestoreInProgress = value }
@@ -15478,7 +15480,62 @@ class MainActivity : Activity() {
             .setTitle("用例级测试证据")
             .setView(ScrollView(this).apply { addView(textView) })
             .setPositiveButton("关闭", null)
+            .setNeutralButton("导出 TXT") { _, _ -> requestTestCenterReportExport("txt") }
+            .setNegativeButton("导出 JSON") { _, _ -> requestTestCenterReportExport("json") }
             .show()
+    }
+
+    private fun requestTestCenterReportExport(format: String) {
+        val results = TestCenterResultLedger.decode(
+            modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
+        )
+        if (results.isEmpty()) {
+            android.widget.Toast.makeText(this, "目前没有可导出的用例测试记录。", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val appVersion = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull()
+        val device = TestCenterDiagnosticReport.DeviceInfo(
+            appVersion = appVersion,
+            sourceSha = BuildConfig.SOURCE_SHA.takeIf { it.isNotBlank() && it != "local-unknown" },
+            buildSha = BuildConfig.BUILD_SHA.takeIf { it.isNotBlank() && it != "local-unknown" },
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            androidVersion = Build.VERSION.RELEASE.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+            supportedAbis = Build.SUPPORTED_ABIS.toList()
+        )
+        val generatedAt = System.currentTimeMillis()
+        val content = when (format.lowercase(Locale.ROOT)) {
+            "json" -> TestCenterDiagnosticReport.toJson(results, device, generatedAt)
+            else -> TestCenterDiagnosticReport.toText(results, device, generatedAt)
+        }
+        val mime = if (format.equals("json", true)) "application/json" else "text/plain"
+        val extension = if (format.equals("json", true)) "json" else "txt"
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
+            .format(java.util.Date(generatedAt))
+        pendingTestCenterExportContent = content
+        pendingTestCenterExportMime = mime
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, "AI-Italian-Test-Report-$timestamp.$extension")
+        }
+        try {
+            startActivityForResult(
+                intent,
+                if (extension == "json") TEST_REPORT_JSON_REQUEST else TEST_REPORT_TEXT_REQUEST
+            )
+        } catch (error: Exception) {
+            pendingTestCenterExportContent = null
+            pendingTestCenterExportMime = null
+            android.widget.Toast.makeText(
+                this,
+                "无法打开文件保存窗口：" + (error.message ?: "未知错误"),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun showDevicePerformanceDiagnostics() {
@@ -15692,6 +15749,25 @@ class MainActivity : Activity() {
         }
         historyCard.addView(historyButton)
         historyCard.addView(evidenceButton)
+        val exportRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val exportTextButton = Button(this).apply {
+            text = "导出 TXT 报告"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
+            setOnClickListener { requestTestCenterReportExport("txt") }
+        }
+        val exportJsonButton = Button(this).apply {
+            text = "导出 JSON 数据"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
+            setOnClickListener { requestTestCenterReportExport("json") }
+        }
+        exportRow.addView(exportTextButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        exportRow.addView(exportJsonButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(8)
+        })
+        historyCard.addView(exportRow)
         addGap(root, 10)
         root.addView(historyCard)
 
@@ -16208,6 +16284,31 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TEST_REPORT_TEXT_REQUEST || requestCode == TEST_REPORT_JSON_REQUEST) {
+            val content = pendingTestCenterExportContent
+            pendingTestCenterExportContent = null
+            pendingTestCenterExportMime = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || content == null) {
+                android.widget.Toast.makeText(this, "已取消导出，测试记录仍保留在本机。", android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            runCatching {
+                contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write(content)
+                    writer.flush()
+                } ?: throw IllegalStateException("无法写入所选文件。")
+            }.onSuccess {
+                android.widget.Toast.makeText(this, "诊断报告已保存。你可以从文件管理器分享给 ChatGPT。", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                android.widget.Toast.makeText(
+                    this,
+                    "报告保存失败：" + (error.message ?: "未知错误"),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
         if (requestCode == TUTOR_CAMERA_CAPTURE_REQUEST) {
             val capturedFile = pendingTutorCameraFile
             pendingTutorCameraFile = null
@@ -16932,6 +17033,8 @@ class MainActivity : Activity() {
         private const val BACKUP_RESTORE_REQUEST = 4107
         private const val TUTOR_IMAGE_PICK_REQUEST = 4108
         private const val TUTOR_CAMERA_CAPTURE_REQUEST = 4109
+        private const val TEST_REPORT_TEXT_REQUEST = 4110
+        private const val TEST_REPORT_JSON_REQUEST = 4111
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
         private const val ASR_IDLE_EVICTION_MS = 60_000L
