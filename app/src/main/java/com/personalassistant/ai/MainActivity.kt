@@ -586,9 +586,8 @@ class MainActivity : Activity() {
         val assets = listOf(
             File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
             preparedVoiceSlotFile(language, "a"),
-            preparedVoiceSlotFile(language, "b"),
-            voiceEmbeddingFile(language)
-        )
+            preparedVoiceSlotFile(language, "b")
+        ) + allVoiceEmbeddingFiles(language)
         val undeleted = assets.filter { it.exists() && !it.delete() }
         check(undeleted.isEmpty()) {
             "旧声音特征文件无法完整清理；档案已锁定，重新打开应用后会再次尝试清理。"
@@ -597,6 +596,7 @@ class MainActivity : Activity() {
             .remove("prepared_slot_${language}")
             .remove("prepared_generation_${language}")
             .remove("embedding_generation_${language}")
+            .remove("embedding_file_id_${language}")
             .remove("prepared_duration_ms_${language}")
             .remove("prepared_start_seconds_${language}")
             .remove("prepared_voiced_ratio_${language}")
@@ -610,9 +610,8 @@ class MainActivity : Activity() {
         val assets = mutableListOf(
             File(voiceDirectory, "voice_reference_${language}_prepared.venc"),
             preparedVoiceSlotFile(language, "a"),
-            preparedVoiceSlotFile(language, "b"),
-            voiceEmbeddingFile(language)
-        )
+            preparedVoiceSlotFile(language, "b")
+        ).apply { addAll(allVoiceEmbeddingFiles(language)) }
         if (deletePending) {
             importedVoiceFile(language)?.let(assets::add)
             if (language == "it" && voiceSampleFile.isFile) assets.add(voiceSampleFile)
@@ -623,6 +622,7 @@ class MainActivity : Activity() {
             .remove("prepared_slot_${language}")
             .remove("prepared_generation_${language}")
             .remove("embedding_generation_${language}")
+            .remove("embedding_file_id_${language}")
             .remove("prepared_duration_ms_${language}")
             .remove("prepared_start_seconds_${language}")
             .remove("prepared_voiced_ratio_${language}")
@@ -10293,8 +10293,30 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun voiceEmbeddingFile(language: String): File =
-        File(voiceDirectory, "voice_embedding_${language}.venc")
+    /**
+     * Embeddings are immutable, generation-addressed files. The preference pointer is
+     * switched only after the new encrypted file has been read back and validated, so
+     * a failed write or metadata commit cannot destroy the previously active profile.
+     */
+    private fun voiceEmbeddingFile(language: String): File {
+        val fileId = voicePrefs.getString("embedding_file_id_$language", null)
+            ?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }
+        val name = if (fileId == null) {
+            "voice_embedding_$language.venc" // legacy 1.1 profile
+        } else {
+            "voice_embedding_${language}_$fileId.venc"
+        }
+        return File(voiceDirectory, name)
+    }
+
+    private fun newVoiceEmbeddingFile(language: String, fileId: String): File =
+        File(voiceDirectory, "voice_embedding_${language}_$fileId.venc")
+
+    private fun allVoiceEmbeddingFiles(language: String): List<File> =
+        voiceDirectory.listFiles()?.filter { file ->
+            file.isFile && (file.name == "voice_embedding_$language.venc" ||
+                file.name.startsWith("voice_embedding_${language}_") && file.name.endsWith(".venc"))
+        }.orEmpty()
 
     /**
      * Runs the real MECT-B2 encoder through JNI. Each language profile has its own
@@ -10511,7 +10533,9 @@ class MainActivity : Activity() {
                                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                                 }
-                                val output = voiceEmbeddingFile(language)
+                                val previousOutput = voiceEmbeddingFile(language)
+                                val newFileId = java.util.UUID.randomUUID().toString()
+                                val output = newVoiceEmbeddingFile(language, newFileId)
                                 val plainEmbedding = File(output.parentFile, "voice_embedding_${language}.tmp")
                                 try {
                                     updateProgress("正在加密并保存本机声音档案…", 8)
@@ -10520,22 +10544,50 @@ class MainActivity : Activity() {
                                     plainEmbeddingBytes = bytes.array()
                                     plainEmbedding.writeBytes(plainEmbeddingBytes!!)
                                     voiceVault.encryptFile(plainEmbedding, output, language, "embedding")
+                                    // Verify the encrypted candidate before changing the active pointer.
+                                    // If authentication, length or finite-value checks fail, the old
+                                    // profile metadata and file remain untouched.
+                                    val encryptedCandidate = output.readBytes()
+                                    val verifiedPlaintext = try {
+                                        voiceVault.decryptBytes(encryptedCandidate, language, "embedding")
+                                    } finally {
+                                        encryptedCandidate.fill(0)
+                                    }
+                                    try {
+                                        check(verifiedPlaintext.size == 192 * 4) {
+                                            "新声音档案解密回读长度异常；旧档案保持不变。"
+                                        }
+                                        val verifiedValues = FloatArray(192)
+                                        try {
+                                            ByteBuffer.wrap(verifiedPlaintext).order(ByteOrder.LITTLE_ENDIAN)
+                                                .asFloatBuffer().get(verifiedValues)
+                                            check(verifiedValues.all { it.isFinite() }) {
+                                                "新声音档案包含无效数值；旧档案保持不变。"
+                                            }
+                                        } finally {
+                                            verifiedValues.fill(0f)
+                                        }
+                                    } finally {
+                                        verifiedPlaintext.fill(0)
+                                    }
                                     check(
                                         voicePrefs.edit()
                                             .putString("embedding_generation_$language", preparedGeneration)
+                                            .putString("embedding_file_id_$language", newFileId)
                                             .commit()
-                                    ) { "说话人特征已加密，但版本记录未能安全保存；请重新提取。" }
+                                    ) { "新声音档案已验证，但活动版本记录未能提交；旧档案仍保持可用。" }
                                     check(hasUsableVoiceEmbedding(language)) {
-                                        "加密声音档案与参考音频版本不匹配，不能用于 TTS。"
+                                        "新加密声音档案与参考音频版本不匹配，不能用于 TTS。"
                                     }
                                     val decryptedCheck = loadVoiceEmbedding(language)
                                     try {
                                         check(decryptedCheck.size == 192 && decryptedCheck.all { it.isFinite() }) {
-                                            "声音档案解密校验失败，不能用于 TTS。"
+                                            "新声音档案解密校验失败，不能用于 TTS。"
                                         }
                                     } finally {
                                         decryptedCheck.fill(0f)
                                     }
+                                    if (previousOutput != output) previousOutput.delete()
                                 } finally {
                                     plainEmbedding.delete()
                                 }
