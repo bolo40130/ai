@@ -665,16 +665,6 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - Previous report-export implementation was removed in response to the user's clarification. No APK or ROG Phone 7 acceptance is claimed until a build and physical-device check are actually completed.
 
 
-## User request — visible Test Center and shareable diagnostics (2026-12-16)
-
-- User confirmed the order: complete the frozen 1.1.2 functional scope first; record cloned-TTS latency/quality bottlenecks in the handbook for a later dedicated work package.
-- Source inspection of branch feat/v1.1.2-speaker-perf found that a Test Center UI, test runner, per-case evidence ledger and shared history already exist in MainActivity.kt, TestCenterPlan.kt, TestCenterOrchestrator.kt and TestCenterResultLedger.kt. The current page is reached through Tool Center → “设备性能诊断”; it already offers full-suite and module tests, live device state and history.
-- The current evidence ledger stores bounded test metadata/outcomes locally (up to 240 per-case entries); the separate shared history is capped at 20 entries. There is a per-case history dialog, but no verified file-export/share action was found. This explains why the user may not currently see a convenient report to send.
-- Therefore the correct status is **partially implemented, not complete**: the test execution/history foundations exist in source; discoverability/installed-APK visibility and portable report export remain acceptance gaps. Do not tell the user the whole test system is absent.
-- Add the user-requested report export to WP-D closeout: save/share UTF-8 text and structured JSON, include provenance and real measurements, preserve Passed/Failed/Not tested/Skipped/Needs physical-device check/Cancelled distinctions, and clearly label unavailable metrics.
-- Privacy: reports must exclude prompts, generated answers, chat transcripts, voice recordings, PCM, speaker embeddings, API secrets and learning content. User initiates save/share; no automatic upload.
-- Dedicated TTS stage-by-stage performance and voice-fidelity optimization is deferred until after 1.1.2. No system TTS fallback, model swap or new cloud speech provider is introduced by this decision.
-
 
 ## Test Center report implementation update — 2026-12-16
 
