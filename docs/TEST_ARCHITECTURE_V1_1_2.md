@@ -84,3 +84,21 @@ The AI prompt suite does not prove ASR, speaker extraction or TTS. Speech checks
 - Navigation does not lose a running test or its status.
 - No skipped, unavailable, stale or device-only check is shown as passed.
 - ROG Phone 7 physical-device checks remain a separately identified acceptance gate.
+
+## User-requested portable diagnostic reports and TTS performance deferral — 2026-12-16
+
+### Portable report from the unified Test Center
+- The unified Test Center remains the only manual test-launch area and shared-history owner.
+- Users must be able to view the latest run and per-case evidence in-app, then generate and export/share a portable report for support/ChatGPT review.
+- Include app/source/build identity, device/Android/ABI, run timestamp, suite/module/case ID and revision, outcome, duration, evidence type, model artifact/backend, and available failure reasons.
+- Include only real measurements. TTS fields should be captured separately where available: model/runtime load, saved speaker-feature read/decrypt, text preparation, synthesis start/end, first audio chunk only when genuinely observable, playback start, PCM duration, real-time factor, memory/PSS, thermal state and backend/thread configuration.
+- Missing metrics must be marked **未采集** or null, never fabricated as 0. A PCM validity check must not be represented as audible-quality or voice-similarity acceptance.
+- Provide readable UTF-8 text and structured JSON export (or equivalent), using Android save/share intents. Report generation must work for both full-system and individual-module runs and must preserve the evidence classification.
+- Privacy rules: do not export prompts, generated answers, chat transcripts, recordings, PCM, speaker embeddings, API secrets, private learning data or vocabulary content. Cloud requests remain subject to explicit provider selection and consent.
+- Keep one central history; feature pages may link to the center but must not create parallel histories or manual test launchers.
+
+### TTS performance/fidelity scope boundary
+- Dedicated TTS speed and voice-similarity optimization is deferred until after 1.1.2 functional closeout.
+- Later work must instrument each stage, reproduce cold/warm behavior on ROG Phone 7, compare candidates under identical conditions, and separate engineering/runtime bottlenecks from model-quality limitations.
+- Keep clone-only output. Preserve ZONOS3 and imported voice references; do not assume one model's speaker embedding is compatible with another.
+- No system TTS fallback, new paid/cloud speech service, model replacement or unmeasured optimization is introduced by this report requirement.
