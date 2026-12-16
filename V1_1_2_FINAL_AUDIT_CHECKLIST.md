@@ -782,3 +782,19 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] Compare candidate models on speed, similarity, Italian pronunciation/prosody, long-text continuity, memory and thermal stability.
 - [ ] Preserve ZONOS3 and source voice assets until a candidate passes all acceptance gates.
 - Evidence boundary: existing source includes a Test Center UI, a per-case evidence ledger and shared history, but report-file export/share and dedicated TTS stage-level telemetry are not established by those components alone. Do not mark the new items complete until implemented and verified.
+
+
+## Test Center report export implementation status — 2026-12-16
+
+Implementation now exists in source:
+- [x] TXT and JSON report serializers added with schema version and device/build provenance.
+- [x] Export actions added to the diagnostics screen and case-evidence history dialog.
+- [x] Android document picker writes UTF-8 reports to a user-selected location.
+- [x] Test Center entry renamed for discoverability.
+- [x] Unit tests added and wired into focused validation workflow.
+- [ ] Focused CI result must pass.
+- [ ] Build and inspect the candidate APK.
+- [ ] Verify on ROG Phone 7 that the menu entry is visible, TXT/JSON files save correctly, and a saved report can be attached/shared.
+- [ ] Confirm the report excludes private conversation/voice payloads and marks unmeasured TTS metrics as not collected.
+
+Important scope limitation: current report exports all retained case evidence rather than claiming it represents one test run; the current evidence schema does not yet include a run identifier. TTS stage-level telemetry remains deferred to the post-1.1.2 performance work package.
