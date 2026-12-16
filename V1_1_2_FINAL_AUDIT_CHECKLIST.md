@@ -786,3 +786,11 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 
 
 
+
+
+## 2026-12-16 exact-head continuation note
+
+- Test Center latest-run summary was added to the app UI and its bounded metadata is persisted locally; no export/share/report workflow is in scope. The focused validation for commit `755719e3fbfa89577132f920b89ca36fe2afebbd` passed (run `49877685193`).
+- Speaker embedding replacement now uses immutable UUID-addressed encrypted files and commits the active file pointer only after decrypt/read-back validation. The restore rollback preference allowlist includes the new `embedding_file_id_<language>` pointer. Startup orphan cleanup is gated on successful restore recovery.
+- Current candidate HEAD to re-check: `c4b5f7573f7b2a9314e151d679113e671101cf01`. Runs `49879691055` (older intermediate source) and `49879939783` (current checkpoint) were not yet confirmed successful at note time. Do not mark source validation complete until the exact current HEAD run finishes.
+- Still required: targeted transaction/recovery tests, full exact-head standard + ARM64 APK builds, executed emulator instrumentation, and ROG Phone 7 acceptance. The old checklist entries are intentionally not bulk-checked; deferred model/performance experiments remain for the post-integration branch.
