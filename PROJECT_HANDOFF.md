@@ -664,5 +664,13 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 - TTS stage-level latency, memory/thermal instrumentation and voice-fidelity optimization remain deferred to a dedicated post-1.1.2 work package. Do not imply those metrics are currently collected.
 - Previous report-export implementation was removed in response to the user's clarification. No APK or ROG Phone 7 acceptance is claimed until a build and physical-device check are actually completed.
 
+## Current continuation checkpoint — 2026-12-16 (Europe/Rome)
 
-
+- Current PR #138 status: Open/Draft/unmerged; head `feat/v1.1.1-gemini-groq-router` at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`, base `integration/v1.1-final`. Preserve this dependency; do not merge it until its latest changes and required checks are reviewed.
+- Current PR #139 status: Open/Draft/unmerged; head `feat/v1.1.2-speaker-perf` at `fb4c00d6722be00baeb99ee42748eaeefefb0503`, base `feat/v1.1.1-gemini-groq-router`. Its source-validation checkpoint is `f0af006834842ea87be3c69a69cb48252df62c3e`; subsequent commits through `fb4c00d` are documentation-only.
+- Exact source-validation evidence: Run `49846769384` passed on `f0af006`. It ran script syntax validation, bounded JVM regressions and Android instrumentation-source compilation. It did not build an APK or execute emulator instrumentation.
+- The latest source changes before that run include the concise Test Center failure-localization details and history formatting. The user explicitly does not want TXT/JSON export, share sheets or portable reports. Keep diagnostics in-app and concise.
+- Current Test Center policy and the post-integration AI performance/model-feasibility branch sequence are recorded in `DEVELOPMENT_RULES.md` and `V1_1_2_DEVELOPMENT_PLAN.md`. Do not create the performance branch before 1.1.2 has passed its integration/acceptance gates; create it from the exact stable integration commit afterward.
+- The last APK/native ARM64 build evidence is from older source checkpoints and cannot validate the current native JNI truncation guard or current candidate. No current-head APK, current-head native ARM64 package or current-head emulator execution is established by Run `49846769384`.
+- Integration remains blocked by the documented Stage 1 WP-C–WP-F functional/runtime gate and Stage 2 WP-A/WP-B visual/navigation/accessibility gate. Do not remove these gates or infer completion from source commits or focused CI.
+- Continue with bounded source-level closeout and stale-checklist reconciliation. Keep one consolidated final standard + ARM64 candidate build and one consolidated ROG Phone 7 acceptance pass; do not run redundant builds or request repeated tests for unchanged modules.
