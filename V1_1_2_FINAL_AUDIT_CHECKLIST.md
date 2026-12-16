@@ -782,17 +782,3 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 
 
 
-## Test Center report export implementation status — 2026-12-16
-
-Implementation now exists in source:
-- [x] TXT and JSON report serializers added with schema version and device/build provenance.
-- [x] Export actions added to the diagnostics screen and case-evidence history dialog.
-- [x] Android document picker writes UTF-8 reports to a user-selected location.
-- [x] Test Center entry renamed for discoverability.
-- [x] Unit tests added and wired into focused validation workflow.
-- [ ] Focused CI result must pass.
-- [ ] Build and inspect the candidate APK.
-- [ ] Verify on ROG Phone 7 that the menu entry is visible, TXT/JSON files save correctly, and a saved report can be attached/shared.
-- [ ] Confirm the report excludes private conversation/voice payloads and marks unmeasured TTS metrics as not collected.
-
-Important scope limitation: current report exports all retained case evidence rather than claiming it represents one test run; the current evidence schema does not yet include a run identifier. TTS stage-level telemetry remains deferred to the post-1.1.2 performance work package.
