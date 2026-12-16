@@ -143,6 +143,7 @@ class MainActivity : Activity() {
                 )
             }
             cleanupInactivePreparedVoiceSlotsOnce()
+            reconcileOrphanVoiceEmbeddingFiles()
         }
         refreshVoiceSampleStatus()
         refreshRestoredConversationIfNeeded()
@@ -637,6 +638,25 @@ class MainActivity : Activity() {
                 .remove("speaker_auto_prepare_language")
         }
         editor.commit()
+    }
+
+    /** Remove only unreferenced immutable embedding generations after restore recovery. */
+    private fun reconcileOrphanVoiceEmbeddingFiles() {
+        if (AppStorageCoordinator.restoreRecoveryInProgress ||
+            AppStorageCoordinator.backupRecoveryFailed ||
+            AppStorageCoordinator.backupRestoreInProgress
+        ) return
+        listOf("zh", "it").forEach { language ->
+            if (voicePrefs.getBoolean("profile_invalidated_$language", false)) return@forEach
+            val active = voiceEmbeddingFile(language)
+            allVoiceEmbeddingFiles(language)
+                .filter { it != active }
+                .forEach { file ->
+                    if (file.exists() && !file.delete()) {
+                        android.util.Log.w("VoiceProfile", "Unable to remove orphaned encrypted embedding generation")
+                    }
+                }
+        }
     }
 
     private fun cleanupInactivePreparedVoiceSlotsOnce() {
