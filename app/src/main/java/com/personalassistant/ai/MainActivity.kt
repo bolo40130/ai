@@ -15448,14 +15448,14 @@ class MainActivity : Activity() {
             TestCenterOutcome.CANCELLED -> "已取消"
         }
         val body = buildString {
-            append("最近保留记录概况：").append(status).append('\\n')
+            append("最近保留记录概况：").append(status).append('\n')
             append("通过 ").append(summary.passed)
                 .append(" · 失败 ").append(summary.failed)
                 .append(" · 未测试 ").append(summary.notTested)
                 .append(" · 跳过 ").append(summary.skipped)
                 .append(" · 待真机 ").append(summary.needsPhysicalDevice)
                 .append(" · 已取消 ").append(summary.cancelled)
-                .append("\\n（统计最近最多 30 条用例记录，不代表单次完整测试）\\n\\n")
+                .append("\n（统计最近最多 30 条用例记录，不代表单次完整测试）\n\n")
             if (recentResults.isEmpty()) {
                 append("尚无用例级测试证据。")
             } else {
@@ -15464,18 +15464,18 @@ class MainActivity : Activity() {
                         .append(" · ").append(result.outcome.name)
                         .append(" · ").append(result.evidence.name)
                     result.durationMs?.let { append(" · ").append(it).append(" ms") }
-                    append('\\n')
+                    append('\n')
                     result.reason?.takeIf { it.isNotBlank() }?.let {
-                        append("原因：").append(it).append('\\n')
+                        append("原因：").append(it).append('\n')
                     }
                     result.error?.takeIf { it.isNotBlank() }?.let {
-                        append("错误：").append(it).append('\\n')
+                        append("错误：").append(it).append('\n')
                     }
                     if (result.modelArtifact != null || result.backend != null) {
                         append("模型/后端：").append(result.modelArtifact ?: "未记录")
-                            .append(" / ").append(result.backend ?: "未记录").append('\\n')
+                            .append(" / ").append(result.backend ?: "未记录").append('\n')
                     }
-                    append('\\n')
+                    append('\n')
                 }
             }
         }
