@@ -307,3 +307,14 @@ The purpose of final regression is to detect integration defects, not to repeat 
 - Keep genuinely device-only checks explicitly open and prepare one consolidated acceptance checklist for the final candidate APK: microphone/ASR in Chinese and Italian, cloned voice playback/listening, speaker-profile import/extract/save/reload, interruption/recovery, model behavior, latency/memory/thermal measurements, CFG A/B listening, UI themes/interactions and accessibility.
 - Do not silently convert device-only checks into automated passes or remove them from the release gate. Once the software-side scope is closed and the candidate APK is built from the final source SHA, give the user one coherent test package and one consolidated test sequence.
 - Continue to follow the frozen WP-A–WP-G boundary. New features remain in 1.1.3; defects and work required by existing 1.1.2 acceptance criteria remain in scope.
+
+## 23. User-requested Test Center report and performance evidence policy — 2026-12-16
+
+- The unified Test Center is the only manual test-launch area and shared-history owner. Make its entry easy to find and label it clearly as **性能与测试中心**.
+- Users must be able to inspect the latest run and per-case evidence in-app and generate a portable diagnostic report for sharing with ChatGPT/support.
+- Export a readable UTF-8 report and structured machine-readable report (prefer .txt + .json) from both full-system and individual-module runs. Include run timestamp, app/source/build identity, device/Android/ABI, case ID/revision, module, outcome, duration, evidence type, model/backend and failure/skip reasons.
+- Include only measurements actually collected. TTS timing must distinguish model load, saved speaker-feature load/decrypt, preprocessing, synthesis, first chunk (only if genuinely observable), playback startup, PCM duration, memory/PSS and thermal state. Unknown metrics are null or labelled 未采集, never fabricated as zero.
+- Never export prompts, model responses, chat history, recordings, PCM, speaker embeddings, API credentials or private learning data. Cloud execution remains gated by explicit provider selection and consent.
+- A PCM-validity or playback-head check is not proof of natural sound or voice similarity. Automated, emulator and physical-device evidence remain distinct.
+- Dedicated cloned-TTS performance/fidelity optimization is deferred until after 1.1.2 functional closeout. The later work must instrument the complete pipeline and compare model/runtime candidates on ROG Phone 7 under identical conditions. Preserve clone-only output and all existing ZONOS3/source voice assets until a replacement is proven.
+- Keep 1.1.2 bounded: implement the requested report export as completion of the already-approved WP-D Test Center; do not start model replacement, new speech providers or deep performance tuning in this release.
