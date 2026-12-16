@@ -12162,6 +12162,7 @@ class MainActivity : Activity() {
             return
         }
         val providerName = if (provider == CloudTutorProvider.GEMINI) "Gemini" else "Groq"
+        val runStartedAtEpochMs = System.currentTimeMillis()
         val cases = AiProviderTestPolicy.cloudCases
         val definitions = cases.map { testCase ->
             TestCenterPlan.fullSystemCases.first { it.id == testCase.id }
@@ -12459,6 +12460,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onComplete(results: List<TestCaseResult>) {
+                    persistTestCenterRunSummary("$providerName 固定 AI 测试", results, runStartedAtEpochMs)
                     activeTestCenterOrchestrator = null
                     releaseLease()
                     testCenterCloudCancellation = null
@@ -12580,6 +12582,7 @@ class MainActivity : Activity() {
             return
         }
         val definitions = cases
+        val runStartedAtEpochMs = System.currentTimeMillis()
         val progress = TextView(this).apply {
             text = "正在准备测试流程…"
             textSize = 14f
@@ -12735,6 +12738,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onComplete(results: List<TestCaseResult>) {
+                    persistTestCenterRunSummary(title, results, runStartedAtEpochMs)
                     activeTestCenterOrchestrator = null
                     if (activityDestroyed || isFinishing || isDestroyed || !dialog.isShowing) return
                     val summary = TestCenterPlan.summarize(results)
@@ -15433,6 +15437,36 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Persist one bounded summary for the latest completed manual Test Center run. */
+    private fun persistTestCenterRunSummary(
+        label: String,
+        results: List<TestCaseResult>,
+        startedAtEpochMs: Long
+    ) {
+        val summary = TestCenterPlan.summarize(results)
+        val completedAt = System.currentTimeMillis()
+        val encoded = org.json.JSONObject()
+            .put("schema", 1)
+            .put("label", label)
+            .put("started_at_ms", startedAtEpochMs)
+            .put("completed_at_ms", completedAt)
+            .put("outcome", summary.outcome.name)
+            .put("passed", summary.passed)
+            .put("failed", summary.failed)
+            .put("not_tested", summary.notTested)
+            .put("skipped", summary.skipped)
+            .put("needs_device", summary.needsPhysicalDevice)
+            .put("cancelled", summary.cancelled)
+            .put("total", summary.total)
+            .toString()
+        if (!modelPerformancePrefs.edit()
+                .putString("test_center_last_run_v1", encoded)
+                .commit()
+        ) {
+            android.util.Log.w("TestCenter", "Unable to persist latest run summary")
+        }
+    }
+
     private fun showTestCenterEvidenceHistory() {
         val results = TestCenterResultLedger.decode(
             modelPerformancePrefs.getString(TestCenterResultLedger.PREFERENCES_KEY, "[]")
@@ -15447,7 +15481,25 @@ class MainActivity : Activity() {
             TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "仍需真机检查"
             TestCenterOutcome.CANCELLED -> "已取消"
         }
+        val latestRun = runCatching {
+            org.json.JSONObject(modelPerformancePrefs.getString("test_center_last_run_v1", "{}") ?: "{}")
+        }.getOrNull()
         val body = buildString {
+            if (latestRun != null && latestRun.optLong("completed_at_ms", 0L) > 0L) {
+                val completedAt = latestRun.optLong("completed_at_ms")
+                append("最近一次测试：").append(latestRun.optString("label", "统一测试"))
+                    .append(" · ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(completedAt)))
+                    .append('\n')
+                append("通过 ").append(latestRun.optInt("passed"))
+                    .append(" · 失败 ").append(latestRun.optInt("failed"))
+                    .append(" · 未测试 ").append(latestRun.optInt("not_tested"))
+                    .append(" · 跳过 ").append(latestRun.optInt("skipped"))
+                    .append(" · 待真机 ").append(latestRun.optInt("needs_device"))
+                    .append(" · 已取消 ").append(latestRun.optInt("cancelled"))
+                    .append(" / 共 ").append(latestRun.optInt("total")).append(" 项\n\n")
+            } else {
+                append("尚无完整的单次测试汇总。\n\n")
+            }
             append("最近保留记录概况：").append(status).append('\n')
             append("通过 ").append(summary.passed)
                 .append(" · 失败 ").append(summary.failed)
@@ -15460,10 +15512,14 @@ class MainActivity : Activity() {
                 append("尚无用例级测试证据。")
             } else {
                 recentResults.asReversed().forEach { result ->
-                    append(result.caseId).append(" · ").append(result.module.label)
+                    append(result.caseId).append(" · R").append(result.revision)
+                        .append(" · ").append(result.module.label)
                         .append(" · ").append(result.outcome.name)
                         .append(" · ").append(result.evidence.name)
                     result.durationMs?.let { append(" · ").append(it).append(" ms") }
+                    result.startedAtEpochMs?.let {
+                        append(" · ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)))
+                    }
                     append('\n')
                     result.reason?.takeIf { it.isNotBlank() }?.let {
                         append("原因：").append(it).append('\n')
