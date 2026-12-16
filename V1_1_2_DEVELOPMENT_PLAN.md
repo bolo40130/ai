@@ -836,3 +836,33 @@ Do not turn this sequence into a scope reduction: cloud tests still require expl
 - Source commits: orchestrator allowlist ed08fa7a4ea21c518c1e6974b03eb8848f2b7a18; authorization tests 3be6c4bd4aef0f95948f01d17e637e235eeeceb8; shared cloud runner refactor e606015e86f630f20ba582d7494287c12a6aca10; active-orchestrator guard 5fb564343b11a22f2664a8c734746b98a40b037c; serial stream-settlement guard 7de495fbccfaa70da627585702e508f88c288dc8.
 - Validation status at this note: focused validation run 49658441726 is still in progress for exact source SHA 7de495fbccfaa70da627585702e508f88c288dc8. No pass is claimed yet. The gate is configured to run TestCenterOrchestratorTest and compile Android instrumentation sources; it does not execute live Gemini/Groq requests.
 - Scope review: this closes a WP-D architecture gap without changing the user-approved cloud-consent policy or adding provider/model capabilities. Live provider tests remain opt-in and quota-sensitive; ROG Phone 7 acceptance and full standard/ARM64 integration gates remain separate.
+
+## User-confirmed Test Center reporting and deferred TTS performance work — 2026-12-16
+
+### 1.1.2 scope clarification — user-visible test evidence export
+
+The existing WP-D unified Test Center remains the single manual test entry and shared history. The user must be able to inspect results in the app and generate a portable diagnostic report that can be sent to ChatGPT for analysis.
+
+Required 1.1.2 closeout for this existing Test Center capability:
+- Make the Test Center entry easy to find from Tool Center; clearly label it **性能与测试中心**, not only a generic device diagnostics page.
+- Keep one full-system test action and one individual-module selector. Do not add duplicate test buttons or separate histories to feature pages.
+- Preserve the existing per-case evidence ledger and shared run history. The UI must show latest run time, summary counts, each case's status, evidence type, duration, and clear reasons for Failed / Not tested / Skipped / Needs physical-device check / Cancelled.
+- Add **生成诊断报告 / 导出并分享** after a test run and from test history. Export a readable UTF-8 .txt report and a machine-readable .json report (or one format with equivalent unambiguous structure); use Android's document/share flow so the user can save or share the file.
+- Include app version, source/build SHA when available, device model, Android version, ABI, test suite/run time, test ID/revision, module, outcome, duration, evidence classification, model artifact/backend and error/skip reasons where available.
+- Include measured performance fields only when actually captured: model load, profile-feature load/decrypt, preprocessing, synthesis start/finish, first audio chunk only if the runtime truly exposes it, playback start, generated PCM duration, real-time factor, PSS/peak PSS, thermal state, backend and thread configuration when available. Unknown/unmeasured fields must be null or explicitly **未采集**, never zero or inferred.
+- Include TTS and speaker-clone diagnostics separately from chat-model benchmarks. The report must state whether a check only validated PCM or actually played audio; neither alone proves subjective voice similarity.
+- The report must be privacy-safe: never include prompts, model replies, conversation history, imported audio, PCM, speaker embeddings, API keys, tokens, or learning records. Cloud tests must retain the existing explicit provider and quota/data-consent gate.
+- The report must identify its schema version and clearly distinguish automated, emulator and physical-device evidence. Do not convert stale evidence into a fresh result.
+
+### Deferred dedicated TTS performance and fidelity work
+
+The user's direction is to finish the frozen 1.1.2 functional scope first. The following are recorded as a post-1.1.2 dedicated work package, not an expansion of the current release:
+- Diagnose the full TTS path with per-stage timings: runtime/model initialization, saved speaker-feature read/decrypt, text preparation, native synthesis, decode, playback startup and completion.
+- Establish repeatable ROG Phone 7 cold/warm tests using the same text and saved speaker profile; record median and slowest runs, memory/PSS, thermal state, backend and failure details.
+- Investigate why short cloned-voice requests take seconds/tens of seconds. Do not assume the model, CPU, JNI, buffering or playback is the cause until measurements isolate it.
+- Evaluate inference-engine optimizations, ARM64 kernels, quantization, supported acceleration, persistent model/runtime state, feature caching and true streaming. Keep system/ordinary TTS out of scope; speech output remains clone-only.
+- Compare replacement candidates only after the baseline is reproducible. Preserve ZONOS3, original imported reference audio and existing encrypted speaker assets; model-specific embeddings must be versioned and must not be treated as cross-model compatible.
+- Keep voice similarity, Italian pronunciation/prosody, first-audio latency, total generation time, long-text continuity, memory and thermal behavior as separate acceptance dimensions.
+- No model replacement, speaker-encoder replacement, new cloud speech provider or performance claim is authorized by this documentation entry alone.
+
+1.1.2 is not complete until the existing approved functional work and the Test Center report-export acceptance above are implemented and validated. The deferred optimization itself must not block 1.1.2.
