@@ -759,6 +759,28 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 - [ ] ARM64 native build must include JNI truncation guard commit bcf9a50d564247adf97ee2c9c0f5d8020da72331.
 - [ ] Final integration build, native APK integrity/ELF/dependency checks, emulator release scope and ROG Phone 7 acceptance remain open.
 
+## Test Center concise in-app diagnostics — acceptance checklist (2026-12-16)
+
+### Required 1.1.2 behavior
+- [ ] Tool Center exposes a clearly named **性能与测试中心** entry in the installed candidate APK.
+- [ ] Full-system and individual-module tests remain available from the single central Test Center.
+- [ ] Latest run summary is visible in-app with timestamp and passed/failed/not-tested/skipped/needs-device/cancelled counts.
+- [ ] Per-case history shows case ID/revision, module, outcome, duration, evidence type, model/backend and actionable failure or skip reason.
+- [ ] A failure can be localized from the visible module + case + reason without exporting a file.
+- [ ] No TXT/JSON export, document picker, report share action or separate report-generation workflow is required.
+- [ ] Missing performance values are not fabricated; TTS stage-level timings remain explicitly outside current collection.
+
+### Deferred post-1.1.2 TTS performance work
+- [ ] Add per-stage TTS timing and memory/thermal instrumentation.
+- [ ] Run fixed-text cold/warm benchmark repetitions on ROG Phone 7 with the same saved speaker profile.
+- [ ] Isolate model load, profile-feature read/decrypt, preprocessing, native synthesis, decode and playback latency.
+- [ ] Evaluate ARM64 inference optimization, quantization, supported acceleration, runtime/cache residency and true streaming.
+- [ ] Compare candidate models on speed, similarity, Italian pronunciation/prosody, long-text continuity, memory and thermal stability.
+- [ ] Preserve ZONOS3 and source voice assets until a candidate passes all acceptance gates.
+
+Evidence boundary: the existing Test Center UI, per-case evidence ledger and shared history are the intended diagnostic path. Source changes still require focused CI, APK build and ROG Phone 7 visibility/functional acceptance before being marked complete.
+
+
 ## User-requested diagnostic report export — acceptance checklist (2026-12-16)
 
 ### Existing Test Center visibility and reporting
