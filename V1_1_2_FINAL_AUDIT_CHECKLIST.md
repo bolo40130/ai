@@ -30,7 +30,9 @@
 - [ ] Confirm encoder is unloaded after success and all failure paths; verify no stuck exclusive resource lease.
 - [ ] Inspect logcat for native load/free errors and verify no sensitive audio/embedding contents are logged.
 
-## Local chat performance — baseline and tuning
+## Deferred post-integration branch — local chat performance baseline and tuning
+
+> User-directed sequencing (2026-12-16): these benchmark and tuning items are not pre-integration 1.1.2 blockers. Keep existing truthful telemetry visible in 1.1.2; execute the fixed-prompt comparisons, model/runtime experiments and tuning only on the dedicated performance branch cut from the stable integrated commit.
 - [ ] Fixed short/medium/long benchmark prompts and a scoring rubric are versioned with the plan.
 - [ ] Cold model-load time and warm-turn latency are measured separately.
 - [ ] At least five warm repetitions per prompt/backend/configuration after a separate cold-load sample, under comparable thermal and battery conditions; report median and slowest run.
@@ -81,7 +83,9 @@
 - [ ] Restore rollback journal snapshots/restores prepared slot, generation, embedding generation and invalidation marker values, including Boolean type.
 
 
-## ROG Phone 7 local/cloud response benchmark prompts
+## Deferred post-integration branch — ROG Phone 7 local/cloud response benchmark prompts
+
+> Run this benchmark after 1.1.2 integration on the separate AI response/model-feasibility branch. Do not start it on the release branch or delay 1.1.2 closeout for these experiments.
 - [ ] Run the fixed short Chinese translation prompt, short Italian explanation prompt, medium Chinese grammar explanation prompt and one multi-turn follow-up.
 - [ ] Separate cold model load from warm turns; repeat warm prompts at least five times and record median/slowest result.
 - [ ] Compare old thinking-enabled local APK and new direct-answer local profile using identical prompts.
