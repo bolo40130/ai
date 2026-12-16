@@ -666,13 +666,3 @@ Read `DEVELOPMENT_RULES.md`, the active 1.1.2 handbook, frozen scope, test archi
 
 
 
-## Test Center report implementation update — 2026-12-16
-
-- Implemented TestCenterDiagnosticReport.kt with schema-versioned TXT and JSON serializers.
-- Added user actions to save TXT/JSON via Android's Storage Access Framework from the diagnostics screen and the case-evidence history dialog.
-- Renamed the Tool Center entry and category to **性能与测试中心** for discoverability.
-- Added unit tests for report structure, explicit uncollected metric values and privacy-safe field policy; added the test class to v112-focused-tests.yml.
-- The export currently contains all retained case evidence (bounded by the existing ledger), not a guaranteed single-run bundle. The report states this explicitly because the current evidence schema does not yet carry a run ID. Do not describe it as a single-run report.
-- TTS stage-level metrics are deliberately null / marked not collected. This is truthful and does not imply the dedicated performance instrumentation is complete.
-- CI for head bdb18265ec7530df198213d45fed9b98bf04bde3 is running as workflow run 49754657110; final outcome is pending.
-- No APK build, installed-app visibility check, or ROG Phone 7 export test has been completed in this update. Do not claim user-ready delivery until those validations pass.
