@@ -781,30 +781,6 @@ This is a source-status record, not a passed acceptance gate. Keep the Stage 1 c
 Evidence boundary: the existing Test Center UI, per-case evidence ledger and shared history are the intended diagnostic path. Source changes still require focused CI, APK build and ROG Phone 7 visibility/functional acceptance before being marked complete.
 
 
-## User-requested diagnostic report export — acceptance checklist (2026-12-16)
-
-### Existing Test Center visibility and reporting
-- [ ] Tool Center exposes a clearly named **性能与测试中心** entry; the path is easy to find in the installed 1.1.2 candidate APK.
-- [ ] Full-system and individual-module tests remain available from the single central Test Center.
-- [ ] Latest run summary is visible in-app with timestamp, passed/failed/not-tested/skipped/needs-device/cancelled counts.
-- [ ] Per-case history shows case ID/revision, module, outcome, duration, evidence type, model/backend and actionable failure or skip reason.
-- [ ] A user can generate a report after either a full-system or individual-module run.
-- [ ] User can save/share a UTF-8 .txt diagnostic report and a structured .json report (or equivalent complete export).
-- [ ] Export includes app version, source/build SHA where available, device model, Android version, ABI, run time, test/case identifiers, outcome, duration, evidence classification, model artifact/backend and available errors.
-- [ ] TTS diagnostics include only measurements actually captured; first-audio-chunk latency is not claimed while the native API only returns a completed audio buffer.
-- [ ] Missing values are marked null / 未采集; no fabricated zeroes, placeholder metrics or inferred backend values.
-- [ ] Report excludes prompts, model responses, conversations, audio, PCM, embeddings, secrets and learning data.
-- [ ] Importing/sharing a report through ChatGPT is possible using the Android save/share flow; the report itself does not automatically upload private data.
-
-### Deferred post-1.1.2 TTS performance work
-- [ ] Add per-stage TTS timing and memory/thermal instrumentation.
-- [ ] Run fixed-text cold/warm benchmark repetitions on ROG Phone 7 with the same saved speaker profile.
-- [ ] Isolate model load, profile-feature read/decrypt, preprocessing, native synthesis, decode and playback latency.
-- [ ] Evaluate ARM64 inference optimization, quantization, supported acceleration, runtime/cache residency and true streaming.
-- [ ] Compare candidate models on speed, similarity, Italian pronunciation/prosody, long-text continuity, memory and thermal stability.
-- [ ] Preserve ZONOS3 and source voice assets until a candidate passes all acceptance gates.
-- Evidence boundary: existing source includes a Test Center UI, a per-case evidence ledger and shared history, but report-file export/share and dedicated TTS stage-level telemetry are not established by those components alone. Do not mark the new items complete until implemented and verified.
-
 
 ## Test Center report export implementation status — 2026-12-16
 
