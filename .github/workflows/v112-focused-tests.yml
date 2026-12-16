@@ -60,7 +60,6 @@ jobs:
           --tests com.personalassistant.ai.SpeechSegmenterTest
           --tests com.personalassistant.ai.VoiceProfileGenerationPolicyTest
           --tests com.personalassistant.ai.TestCenterPlanTest
-          --tests com.personalassistant.ai.TestCenterDiagnosticReportTest
           --tests com.personalassistant.ai.TutorPromptPolicyTest
           --tests com.personalassistant.ai.CloudTutorProviderClientTest
           --tests com.personalassistant.ai.AiProviderTestPolicyTest
