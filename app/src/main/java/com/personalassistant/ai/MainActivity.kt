@@ -1680,7 +1680,7 @@ class MainActivity : Activity() {
         })
         toolsContent.addView(TextView(this).apply { text = "统一性能与测试中心"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
         toolsContent.addView(Button(this).apply {
-            text = "设备性能诊断"
+            text = "性能与测试中心"
             setOnClickListener { showDevicePerformanceDiagnostics() }
         })
         toolsContent.addView(TextView(this).apply { text = "本机数据管理"; textSize = 15f; setPadding(0, dp(8), 0, dp(4)) })
@@ -1749,7 +1749,7 @@ class MainActivity : Activity() {
         val sectionTitles = setOf(
             "应用设置", "意大利语学习", "本地模型", "联网 AI（免费额度优先）", "个人云端模型",
             "离线语音识别", "我的声音（仅保存在本机）", "语音模型管理",
-            "长期记忆与总结", "对话历史", "备份与恢复", "设备性能诊断", "本机数据管理"
+            "长期记忆与总结", "对话历史", "备份与恢复", "性能与测试中心", "本机数据管理"
         )
         val sectionCards = linkedMapOf<String, LinearLayout>()
         var activeCard: LinearLayout? = null
@@ -1850,7 +1850,7 @@ class MainActivity : Activity() {
             sectionFeature("意大利语学习", "学习模式设置", "调整学习模式、主题和 CEFR 难度。")
         )
         categoryFeatures["性能与测试中心"] = listOf(
-            sectionFeature("设备性能诊断", "设备运行诊断", "查看设备资源、模型驻留和运行诊断。")
+            sectionFeature("性能与测试中心", "系统测试与诊断报告", "查看设备资源、模型驻留和运行诊断。")
         )
         val ocrFeaturePage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
