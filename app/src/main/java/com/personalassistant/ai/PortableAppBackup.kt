@@ -215,6 +215,7 @@ class PortableAppBackup(
             "prepared_slot_" + language,
             "prepared_generation_" + language,
             "embedding_generation_" + language,
+            "embedding_file_id_" + language,
             "profile_invalidated_" + language,
             "profile_delete_pending_" + language
         )
