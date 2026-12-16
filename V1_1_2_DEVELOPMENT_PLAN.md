@@ -862,6 +862,18 @@ The user's direction is to finish the frozen 1.1.2 functional scope first. The f
 - Keep voice similarity, Italian pronunciation/prosody, first-audio latency, total generation time, long-text continuity, memory and thermal behavior as separate acceptance dimensions.
 - No model replacement, speaker-encoder replacement, new cloud speech provider or performance claim is authorized by this documentation entry alone.
 
+### Post-integration performance branch — user-confirmed sequence
+
+- Do not create or start this branch before 1.1.2 integration is complete. First close PR #138/#139 in their dependency order and complete the approved integration/acceptance gates.
+- After the stable integration commit is established, create a dedicated branch from that exact commit for AI answer responsiveness and model feasibility. Keep the stable integration branch unchanged while experiments proceed.
+- Phase A: measure the current baseline on ROG Phone 7 and supported cloud routes. Separate queue/setup/model-load, first visible token/chunk, end-to-end response, output throughput, memory/PSS, thermal state, network and model identity. Separate cold and warm runs.
+- Phase B: compare candidate local models, cloud models and hybrid routing using fixed Chinese/Italian prompts and equivalent output budgets. Evaluate answer quality, latency, memory, thermal stability, privacy, operating cost, offline behavior and provider availability.
+- Phase C: evaluate runtime and pipeline optimizations (persistent model state, prompt/context reduction, streaming/buffering, ARM64 kernels, quantization and supported acceleration) only where baseline measurements identify a bottleneck.
+- Keep text-answer responsiveness separate from cloned-TTS generation/playback. TTS first-audio latency, long-text continuity, voice fidelity, pronunciation/prosody, memory and thermal behavior remain distinct measurements.
+- Preserve the existing ZONOS3 model, imported reference audio and encrypted speaker assets. Any replacement must use versioned model-specific speaker features and pass matched-device quality and resource comparisons before adoption.
+- Do not merge experimental model/runtime changes into the stable release automatically. Promote only measured, reviewed improvements through a separate integration PR with rollback capability.
+
+
 1.1.2 is not complete until the existing approved functional work and the in-app Test Center diagnostic acceptance above are implemented and validated. The deferred optimization itself must not block 1.1.2.
 
 
