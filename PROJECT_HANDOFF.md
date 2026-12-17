@@ -3,7 +3,7 @@
 **Verified:** 2026-12-17 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
 **Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Latest application-source commit:** `fbb36d6c64e7ec54efb1140dd2c86926e17a6234` (verify the live PR head for any later documentation-only commits)  
+**Latest application-source commit:** `e56575e12585504df129669c9962d761349e81b4` (vocabulary review queue ordering fix; validation pending)  
 **Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
 **Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
 
@@ -25,13 +25,13 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `fbb36d6c64e7ec54efb1140dd2c86926e17a6234` (check the live PR head for documentation-only descendants) |
+| 1.1.2 source | `e56575e12585504df129669c9962d761349e81b4` (vocabulary review queue ordering fix; focused validation pending) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
 | Specialist PR #142 | Merged into 1.1.2 branch |
 | Specialist PR #143 | Merged into 1.1.2 branch |
-| 1.1.2 latest focused CI | Run `50016971585`, exact HEAD above, **success** |
+| Latest focused CI | Run `50020563902` passed at ancestor `9dc29d4`; it does not cover the vocabulary queue fix at `e56575e` |
 
 PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
 
@@ -94,7 +94,7 @@ Only after Stage 1 and Stage 2 exit gates pass:
 4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
 5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
 
-**Not currently verified for latest application source `fbb36d6` and its documentation-only descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest application source `e56575e` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
 
 ## 6. Deferred post-integration performance branch
 
@@ -150,3 +150,13 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Existing navigation instrumentation verifies the curriculum entry opens the real course map and that the first unlocked lesson opens its workspace. This is source/test-definition evidence; the older emulator run is not promoted to current-head screenshot or visual acceptance.
 - No concrete source correctness defect was established in this bounded review; no production code was changed. Remaining WP-A evidence includes screenshots and visual review for learning home, curriculum/lesson, vocabulary/review, Light/Dark/Follow system, larger font scales, TalkBack, and persisted completion states on a current integrated candidate.
 - Project retrospective: the work remains sequential on the single stacked release PR because MainActivity is a shared hotspot and no isolated parallel owner is assigned. No duplicate test/build was launched; the last focused run compiled instrumentation sources only. No scope drift, artificial code change or premature packaging was introduced.
+
+
+## Vocabulary review queue selection fix — 2026-12-17
+
+- Source review found a concrete UI/data-order mismatch in `showVocabularyQueue`: rows were rendered from `orderedCards` but row clicks started `showVocabularyQuiz(cards, index, 0)` using the original un-ordered list. In the mistake queue, where due and future items can be interleaved by source due-date order, tapping a visible word could start a different word.
+- `VocabularyReview.orderQueue(cards, now)` now owns the exact due-first → dueAt → descending lapse ordering and is used by the screen. The row click now passes `orderedCards`, the same list that produced the visible row. No review scheduling policy or persisted data format changed.
+- Added `VocabularyReviewTest.reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority` to cover mixed due/future cards and lapse tie-breaking.
+- Commits: `9f373d0cbd981d61586d6026ce5502ce50511b68` (pure queue ordering helper), `66cc40d6106d398ae6a9f08efebfafc6ee1fa179` (JVM regression test), `e56575e12585504df129669c9962d761349e81b4` (UI uses the same ordered list for row selection).
+- Exact current PR HEAD is `e56575e12585504df129669c9962d761349e81b4`. No workflow run exists for this SHA. The focused module-validation workflow is manual-only; the available GitHub actions do not expose `workflow_dispatch`, and development rules prohibit artificial source changes to trigger CI. Therefore the new test is added but not yet executed; the previous Run `50020563902` is not reusable for the changed Kotlin/test impact set.
+- No APK build, emulator run or device acceptance was started. Next check is the focused `VocabularyReviewTest` plus the bounded instrumentation-source compile at an authorized manual validation checkpoint; then continue vocabulary/review screen-family audit.
