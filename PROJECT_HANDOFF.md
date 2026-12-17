@@ -3,7 +3,7 @@
 **Verified:** 2026-12-17 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
 **Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Verified HEAD:** `3c4db9c965cd1a5b0025641bb66ca7bab45d3150`  
+**Verified HEAD:** `0395f53de0ed147664a573acac559522352e7e5d` (documentation closeout; latest application-source commit `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`)  
 **Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
 **Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
 
@@ -25,7 +25,7 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 HEAD | `3c4db9c965cd1a5b0025641bb66ca7bab45d3150` |
+| 1.1.2 HEAD | `0395f53de0ed147664a573acac559522352e7e5d` (docs-only; source `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
@@ -37,13 +37,14 @@ PR #141 voice regression hardening, #142 AI routing regression hardening and #14
 
 ## 3. Latest source checkpoint and CI evidence
 
-Latest source commit `3c4db9c965cd1a5b0025641bb66ca7bab45d3150`:
+Latest source commit `fbb36d6c64e7ec54efb1140dd2c86926e17a6234` (branch HEAD is the documentation-only closeout commit `0395f53de0ed147664a573acac559522352e7e5d`):
 - Commit message: `fix: cancel unified test runs when app backgrounds`.
 - Test Center's active unified run and cloud authorization run are cancelled when the app backgrounds; lifecycle probes are also cancelled.
 - Orchestrator regression coverage includes cancelling the active runner, ignoring late completion callbacks, marking remaining cases CANCELLED and handling runner cancellation exceptions.
 
 Exact-head workflow:
-- Run: [50016971585](https://github.com/bolo40130/ai/actions/runs/50016971585)
+- Previous exact-head run: [50016971585](https://github.com/bolo40130/ai/actions/runs/50016971585) passed on `3c4db9c`.
+- New speaker quality-gate focused run: [50020140881](https://github.com/bolo40130/ai/actions/runs/50020140881), exact source/test HEAD `fbb36d6`, pending at this update.
 - Workflow: `1.1.2 focused source validation`
 - Result: **completed / success**.
 - Passed steps include instrumentation-script shell syntax validation, bounded selected JVM regressions and Android instrumentation Kotlin-source compilation.
@@ -94,7 +95,7 @@ Only after Stage 1 and Stage 2 exit gates pass:
 4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
 5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
 
-**Not currently verified for HEAD `3c4db9c`:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest source `fbb36d6` (branch documentation HEAD `0395f53`):** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
 
 ## 6. Deferred post-integration performance branch
 
