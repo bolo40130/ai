@@ -18,7 +18,9 @@ class TestCenterPlanTest {
         ).copy(revision = 1)
         val latest = TestCenterPlan.latestCompatibleResults(
             listOf(definition),
-            listOf(stale)
+            listOf(stale),
+            currentSourceSha = "source-current",
+            currentBuildSha = "build-current"
         )
         assertFalse(latest.containsKey(definition.id))
     }
@@ -39,10 +41,68 @@ class TestCenterPlanTest {
         val wrongModule = compatible.copy(module = TestCenterModule.ASR)
         val latest = TestCenterPlan.latestCompatibleResults(
             listOf(definition),
-            listOf(compatible, newerButStale, wrongModule)
+            listOf(compatible, newerButStale, wrongModule),
+            currentSourceSha = "source-current",
+            currentBuildSha = "build-current"
         )
         assertEquals(TestCenterOutcome.FAILED, latest[definition.id]?.outcome)
         assertEquals(definition.revision, latest[definition.id]?.revision)
+    }
+
+    @Test
+    fun moduleSummaryRejectsEvidenceFromDifferentOrMissingBuildProvenance() {
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == "STORAGE-PERSISTENCE" }
+        val staleSource = result(
+            definition.id, definition.module, TestCenterOutcome.PASSED
+        ).copy(
+            revision = definition.revision,
+            sourceSha = "source-old",
+            buildSha = "build-current"
+        )
+        val staleBuild = result(
+            definition.id, definition.module, TestCenterOutcome.PASSED
+        ).copy(
+            revision = definition.revision,
+            sourceSha = "source-current",
+            buildSha = "build-old"
+        )
+        val unknownProvenance = result(
+            definition.id, definition.module, TestCenterOutcome.PASSED
+        ).copy(
+            revision = definition.revision,
+            sourceSha = null,
+            buildSha = null
+        )
+
+        val latest = TestCenterPlan.latestCompatibleResults(
+            listOf(definition),
+            listOf(staleSource, staleBuild, unknownProvenance),
+            currentSourceSha = "source-current",
+            currentBuildSha = "build-current"
+        )
+
+        assertFalse("Old source evidence must not be reused", latest.containsKey(definition.id))
+    }
+
+    @Test
+    fun moduleSummaryDoesNotReuseEvidenceWhenCurrentBuildIdentityIsUnknown() {
+        val definition = TestCenterPlan.fullSystemCases.first { it.id == "STORAGE-PERSISTENCE" }
+        val oldPass = result(
+            definition.id, definition.module, TestCenterOutcome.PASSED
+        ).copy(
+            revision = definition.revision,
+            sourceSha = null,
+            buildSha = null
+        )
+
+        val latest = TestCenterPlan.latestCompatibleResults(
+            listOf(definition),
+            listOf(oldPass),
+            currentSourceSha = null,
+            currentBuildSha = null
+        )
+
+        assertTrue(latest.isEmpty())
     }
 
     @Test
@@ -192,7 +252,7 @@ class TestCenterPlanTest {
         evidence = if (outcome == TestCenterOutcome.PASSED) {
             TestCenterEvidence.AUTOMATED
         } else TestCenterEvidence.NONE
-    )
+    ).copy(sourceSha = "source-current", buildSha = "build-current")
 
     @Test
     fun testResultsDefaultToExactBuildProvenanceWhenAvailable() {
