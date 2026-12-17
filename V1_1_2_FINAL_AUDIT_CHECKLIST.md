@@ -794,3 +794,14 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - Speaker embedding replacement now uses immutable UUID-addressed encrypted files and commits the active file pointer only after decrypt/read-back validation. The restore rollback preference allowlist includes the new `embedding_file_id_<language>` pointer. Startup orphan cleanup is gated on successful restore recovery.
 - Current candidate HEAD to re-check: `c4b5f7573f7b2a9314e151d679113e671101cf01`. Runs `49879691055` (older intermediate source) and `49879939783` (current checkpoint) were not yet confirmed successful at note time. Do not mark source validation complete until the exact current HEAD run finishes.
 - Still required: targeted transaction/recovery tests, full exact-head standard + ARM64 APK builds, executed emulator instrumentation, and ROG Phone 7 acceptance. The old checklist entries are intentionally not bulk-checked; deferred model/performance experiments remain for the post-integration branch.
+
+
+## 2026-12-17 source checkpoint — speaker pointer rollback and unified history
+
+- [x] Latest speaker pointer rollback implementation is present in the validated source ancestry; focused JVM regression and instrumentation-source compilation passed on descendant checkpoint `aec12caf1e15b3a13b2a31bd49d87bd62dadb264` (Run `49947189110`). The earlier `de0cd641` run failed before tests because the Sherpa-ONNX AAR endpoint returned HTTP 504; do not classify that infrastructure failure as a source-test failure.
+- [x] User-facing Test Center history now has one entry point combining latest-run summary, case evidence and operational diagnostics (source commit `da4b017adb472d72d381fa6525f99e280611cc33`).
+- [x] Exact-head focused validation Run `50015859246` passed on `da4b017`: bounded JVM regressions and Android instrumentation-source compilation.
+- [ ] Execute the Android instrumentation suite on an emulator; compilation alone is not execution.
+- [ ] Build standard Debug and ARM64 native APKs from the final integrated source SHA; older APK artifacts do not validate this candidate.
+- [ ] Verify the unified history entry and concise failure-localization details in the installed app, then complete one consolidated ROG Phone 7 acceptance pass.
+- Evidence boundary: no APK build, emulator execution or physical-device acceptance is claimed for `da4b017`. The user-visible history is source-implemented and CI-compiled only.
