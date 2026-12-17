@@ -44,6 +44,12 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun italianExampleContextStaysHiddenUntilAnswerIsSubmittedOrRevealed() {
+        assertEquals(false, VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = false))
+        assertEquals(true, VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true))
+    }
+
+    @Test
     fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
         assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
         assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))
