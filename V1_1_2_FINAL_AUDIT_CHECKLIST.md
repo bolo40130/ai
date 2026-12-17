@@ -985,3 +985,14 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-reviewed streaming segment abort, manual multi-segment failure handling, AudioTrack write errors, playback-head completion, cancellation/epoch handling and failed-track recreation.
 - [ ] Execute current ARM64 native synthesis and AudioTrack playback on emulator/current candidate; verify Chinese, Italian and mixed-language speech audibly on ROG Phone 7.
 - Evidence boundary: source/test-definition review only; no new tests were run in this pass, no ARM64 build or emulator playback was executed, and no physical-device listening acceptance is claimed.
+## 2026-12-17 model download / integrity / interrupted recovery source audit
+
+- [x] Source-reviewed Whisper dynamic Release/checksum-manifest/archive integrity chain, bounded asset metadata, HTTPS release URL validation, strict Range/Content-Range resume, HTTP 200 restart behavior, response length bounds and synced writes.
+- [x] Source-reviewed Whisper safe extraction, required-file completeness, file SHA-256 metadata, staged publication, previous-directory retention, rollback and interrupted-publication recovery.
+- [x] Source-reviewed ZONOS3 immutable revision/size/SHA manifest, DownloadManager task-ID persistence/reconciliation, integrity verification before native loading and app-specific storage destination.
+- [x] Source-reviewed MECT-B2 speaker-encoder DownloadManager continuation, storage preflight and exact-size/SHA validation.
+- [x] Reviewed existing focused JVM tests for directory recovery, publication rollback, model inventory states, integrity-cache metadata, storage arithmetic, release manifest parsing, content-range parsing and retry classification.
+- [ ] Run deterministic HTTP transfer/fault-injection tests for 200/206, ignored Range, invalid Content-Range, truncated/oversized bodies, checksum mismatch and cancellation/resume.
+- [ ] Execute full Whisper archive download/verification/extraction/resume on ROG Phone 7; verify ZONOS3 and MECT-B2 DownloadManager completion/reconciliation after process death and low-storage conditions.
+- [ ] Decide/evaluate persistent foreground WorkManager transfer for Whisper if the product requires download continuity while the app process is killed; current custom transfer retains partial bytes but is not a persistent foreground worker.
+- Evidence boundary: source-only audit. No tests were run, no network transfer, APK build, emulator instrumentation or physical-device acceptance is claimed. Keep global model-download acceptance unchecked.
