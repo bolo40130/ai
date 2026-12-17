@@ -12,7 +12,7 @@ internal object ModelLoadFailurePolicy {
             ?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
         // Android linker messages may contain private /data/app install paths.
         val detail = rawDetail
-            .replace(Regex("""/data/app/[^\\s:]+"""), "<app-library>")
+            .replace(Regex("""/data/app/[^\s:]+"""), "<app-library>")
             .take(180)
         return "模型运行库加载失败：$detail"
     }
