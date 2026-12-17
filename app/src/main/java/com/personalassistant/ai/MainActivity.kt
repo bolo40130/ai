@@ -7069,7 +7069,7 @@ class MainActivity : Activity() {
             onSuccess = { (cards, correctionsCount, course) ->
                 val now = System.currentTimeMillis()
                 val due = cards.count { VocabularyReview.isDueForReview(it, now) }
-                val mastered = cards.count { it.repetitions >= 3 && it.lapses == 0 }
+                val mastered = cards.count(VocabularyReview::isMastered)
                 val density = resources.displayMetrics.density
                 fun dp(value: Int) = (value * density).toInt()
                 val panel = LinearLayout(this).apply {
