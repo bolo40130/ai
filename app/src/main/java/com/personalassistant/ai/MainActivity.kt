@@ -15585,17 +15585,48 @@ class MainActivity : Activity() {
         )
         val recentResults = results.takeLast(30)
         val summary = TestCenterPlan.summarize(recentResults)
-        val status = when (summary.outcome) {
-            TestCenterOutcome.PASSED -> "全部通过"
-            TestCenterOutcome.FAILED -> "存在失败"
-            TestCenterOutcome.NOT_TESTED -> "尚未完成"
-            TestCenterOutcome.SKIPPED -> "全部跳过"
-            TestCenterOutcome.NEEDS_PHYSICAL_DEVICE_CHECK -> "仍需真机检查"
-            TestCenterOutcome.CANCELLED -> "已取消"
-        }
         val latestRun = runCatching {
             org.json.JSONObject(modelPerformancePrefs.getString("test_center_last_run_v1", "{}") ?: "{}")
         }.getOrNull()
+        val legacyHistory = runCatching {
+            org.json.JSONArray(modelPerformancePrefs.getString("shared_test_history_v1", "[]") ?: "[]")
+        }.getOrElse { org.json.JSONArray() }
+
+        // Present legacy operational diagnostics and case-level evidence in one
+        // chronological view. Their storage schemas remain separate for backward
+        // compatibility, but users no longer have to choose between two histories.
+        val timeline = mutableListOf<Pair<Long, String>>()
+        recentResults.forEach { result ->
+            val timestamp = result.startedAtEpochMs ?: 0L
+            val details = buildString {
+                append(result.caseId).append(" · R").append(result.revision)
+                    .append(" · ").append(result.module.label)
+                    .append(" · ").append(result.outcome.name)
+                    .append(" · ").append(result.evidence.name)
+                result.durationMs?.let { append(" · ").append(it).append(" ms") }
+                append('\n')
+                result.reason?.takeIf { it.isNotBlank() }?.let { append("原因：").append(it).append('\n') }
+                result.error?.takeIf { it.isNotBlank() }?.let { append("错误：").append(it).append('\n') }
+                if (result.modelArtifact != null || result.backend != null) {
+                    append("模型/后端：").append(result.modelArtifact ?: "未记录")
+                        .append(" / ").append(result.backend ?: "未记录").append('\n')
+                }
+            }
+            timeline += timestamp to details
+        }
+        for (index in 0 until legacyHistory.length()) {
+            val entry = legacyHistory.optJSONObject(index) ?: continue
+            val timestamp = entry.optLong("at", 0L)
+            val details = buildString {
+                append(entry.optString("category", "运行诊断"))
+                    .append(" · ").append(entry.optString("result", "未知"))
+                    .append('\n')
+                entry.optString("detail").takeIf { it.isNotBlank() }?.let { append(it) }
+            }
+            timeline += timestamp to details
+        }
+        val recentTimeline = timeline.sortedByDescending { it.first }.take(30)
+
         val body = buildString {
             if (latestRun != null && latestRun.optLong("completed_at_ms", 0L) > 0L) {
                 val completedAt = latestRun.optLong("completed_at_ms")
@@ -15612,38 +15643,23 @@ class MainActivity : Activity() {
             } else {
                 append("尚无完整的单次测试汇总。\n\n")
             }
-            append("最近保留记录概况：").append(status).append('\n')
-            append("通过 ").append(summary.passed)
+            append("最近用例记录概况：")
+                .append("通过 ").append(summary.passed)
                 .append(" · 失败 ").append(summary.failed)
                 .append(" · 未测试 ").append(summary.notTested)
                 .append(" · 跳过 ").append(summary.skipped)
                 .append(" · 待真机 ").append(summary.needsPhysicalDevice)
                 .append(" · 已取消 ").append(summary.cancelled)
-                .append("\n（统计最近最多 30 条用例记录，不代表单次完整测试）\n\n")
-            if (recentResults.isEmpty()) {
-                append("尚无用例级测试证据。")
+                .append("\n（此处统计最近最多 30 条用例记录；下方统一显示用例证据与运行诊断。）\n\n")
+            if (recentTimeline.isEmpty()) {
+                append("尚无测试或运行诊断记录。")
             } else {
-                recentResults.asReversed().forEach { result ->
-                    append(result.caseId).append(" · R").append(result.revision)
-                        .append(" · ").append(result.module.label)
-                        .append(" · ").append(result.outcome.name)
-                        .append(" · ").append(result.evidence.name)
-                    result.durationMs?.let { append(" · ").append(it).append(" ms") }
-                    result.startedAtEpochMs?.let {
-                        append(" · ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)))
+                recentTimeline.forEach { (at, details) ->
+                    if (at > 0L) {
+                        append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(at)))
+                            .append('\n')
                     }
-                    append('\n')
-                    result.reason?.takeIf { it.isNotBlank() }?.let {
-                        append("原因：").append(it).append('\n')
-                    }
-                    result.error?.takeIf { it.isNotBlank() }?.let {
-                        append("错误：").append(it).append('\n')
-                    }
-                    if (result.modelArtifact != null || result.backend != null) {
-                        append("模型/后端：").append(result.modelArtifact ?: "未记录")
-                            .append(" / ").append(result.backend ?: "未记录").append('\n')
-                    }
-                    append('\n')
+                    append(details).append("\n\n")
                 }
             }
         }
@@ -15654,7 +15670,7 @@ class MainActivity : Activity() {
             setPadding(20, 14, 20, 14)
         }
         AlertDialog.Builder(this)
-            .setTitle("用例级测试证据")
+            .setTitle("统一测试与运行诊断历史")
             .setView(ScrollView(this).apply { addView(textView) })
             .setPositiveButton("关闭", null)
             .show()
@@ -15857,19 +15873,13 @@ class MainActivity : Activity() {
         reportCard.addView(reportMeta)
         root.addView(reportCard)
         val historyCard = card()
-        historyCard.addView(label("共享测试历史", 14f, AppDesignSystem.Colors.textPrimary.toInt()))
-        historyCard.addView(label("系统性能与后续独立模块测试统一记录在本机，最多保留最近 20 条。", 12f))
-        val historyButton = Button(this).apply {
-            text = "查看共享运行历史"
-            AppDesignSystem.styleToolButton(this@MainActivity, this)
-            setOnClickListener { showSharedTestHistory() }
-        }
+        historyCard.addView(label("统一测试与运行诊断历史", 14f, AppDesignSystem.Colors.textPrimary.toInt()))
+        historyCard.addView(label("单一入口查看最近测试结果、失败原因、模型/后端信息和运行诊断；最多显示最近 30 条。", 12f))
         val evidenceButton = Button(this).apply {
-            text = "查看用例级测试证据"
+            text = "查看统一历史与问题定位"
             AppDesignSystem.styleToolButton(this@MainActivity, this)
             setOnClickListener { showTestCenterEvidenceHistory() }
         }
-        historyCard.addView(historyButton)
         historyCard.addView(evidenceButton)
         addGap(root, 10)
         root.addView(historyCard)
