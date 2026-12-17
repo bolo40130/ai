@@ -66,6 +66,10 @@ object VocabularyReview {
                 .thenByDescending { it.lapses }
         )
 
+    /** A word is mastered after three reviews only when it is no longer an active mistake. */
+    fun isMastered(card: VocabularyCard): Boolean =
+        card.repetitions >= 3 && !card.mistakeActive
+
     fun isDueForReview(card: VocabularyCard, now: Long): Boolean =
         card.dueAt <= now &&
             (!card.isCatalogEntry || card.repetitions > 0 || card.mistakeActive || card.lapses > 0)
