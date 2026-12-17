@@ -918,3 +918,17 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Reconcile the extra legacy `开始模型共存检查` action with the frozen Test Center contract. It is separate from the registered full-system suite and per-module orchestrator path, and still writes legacy performance state / partial per-case snapshots. Preserve or remove only after confirming its exact required role; do not mark Test Center UI closeout complete yet.
 - [ ] Run current-candidate emulator interaction checks for full-suite/module selection, progress/cancel, history ordering, theme variants, large fonts and TalkBack.
 - Evidence boundary: source review only. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-17 vocabulary recall answer-leak and Test Center consolidation
+
+- [x] Hide Italian example context during the initial Chinese-to-Italian recall prompt.
+- [x] Reveal Italian example context only after answer submission or explicit answer reveal; preserve existing grading, mistake-book and scheduling behavior.
+- [x] Add `VocabularyReview.shouldShowItalianContext` and JVM regression `italianExampleContextStaysHiddenUntilAnswerIsSubmittedOrRevealed`.
+- [x] Remove the separate manual `开始模型共存检查` launch/cancel controls from the device diagnostics UI; retain live device state, read-only historical diagnostics and the unified full-system/module test entry points.
+- [x] Add `VocabularyReviewTest` to the bounded JVM test selection in `.github/workflows/v112-focused-tests.yml`.
+- [ ] Verify a focused CI run checks out the workflow revision containing `VocabularyReviewTest`, then confirm the regression passes.
+- [ ] Run current-candidate UI verification to confirm the Italian example is not visible before answer submission/reveal.
+- [ ] Decide separately whether the now-dormant legacy three-model stress runner should be deleted or retained as internal-only code; no separate user-facing manual entry is permitted. Dedicated performance validation remains deferred to WP-E/device evidence.
+- CI note: run `50156875665` failed at external Gradle dependency resolution before source compilation/test execution (many artifacts unavailable across configured repositories); do not classify it as a code/test failure or pass. Run `50157221112` was in progress at the time of this note; record its final result and exact tested HEAD when available.
+- Evidence boundary: no emulator execution, APK, ARM64 native packaging or ROG Phone 7 acceptance is claimed by this source change.
