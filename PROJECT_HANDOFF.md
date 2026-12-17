@@ -25,7 +25,7 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `e56575e12585504df129669c9962d761349e81b4` (vocabulary review queue ordering fix; focused validation pending) |
+| 1.1.2 source | `c7e6f15a0e455768f766224adc59d5134172dabf` (vocabulary answer-context leak fix/accessibility; focused Run `50158062422` passed) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
