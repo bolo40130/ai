@@ -41,56 +41,74 @@ val downloadSherpaOnnxAar by tasks.registering {
         output.delete()
         output.parentFile.mkdirs()
         val temporary = File(output.parentFile, output.name + ".part")
-        val connection = URL(
+        val downloadUrl =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar"
-        ).openConnection() as HttpURLConnection
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 120_000
-        connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "PersonalAIAssistant-Gradle")
-        try {
-            connection.connect()
-            check(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                "Unexpected HTTP response while downloading sherpa-onnx AAR: ${connection.responseCode}"
-            }
-            val announcedLength = connection.contentLengthLong
-            check(announcedLength <= maxAarBytes) {
-                "sherpa-onnx AAR exceeds the 128 MB download limit"
-            }
-            val digest = MessageDigest.getInstance("SHA-256")
-            var downloadedBytes = 0L
-            connection.inputStream.use { input ->
-                temporary.outputStream().buffered().use { sink ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        downloadedBytes += count
-                        check(downloadedBytes <= maxAarBytes) {
-                            "sherpa-onnx AAR exceeds the 128 MB download limit"
+        val retryableHttpStatuses = setOf(408, 429, 500, 502, 503, 504)
+        for (attempt in 0 until 3) {
+            val connection = URL(downloadUrl).openConnection() as HttpURLConnection
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 120_000
+            connection.instanceFollowRedirects = true
+            connection.useCaches = false
+            connection.setRequestProperty("User-Agent", "PersonalAIAssistant-Gradle")
+            try {
+                connection.connect()
+                val responseCode = connection.responseCode
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    if (responseCode in retryableHttpStatuses && attempt < 2) {
+                        val retryAfterSeconds = connection.getHeaderField("Retry-After")
+                            ?.toLongOrNull()
+                            ?.coerceIn(1L, 10L)
+                        val delaySeconds = retryAfterSeconds ?: (1L shl attempt)
+                        logger.lifecycle(
+                            "Sherpa-ONNX download returned HTTP $responseCode; retrying attempt ${attempt + 2}/3 in ${delaySeconds}s."
+                        )
+                        Thread.sleep(delaySeconds * 1_000L)
+                        continue
+                    }
+                    error("Unexpected HTTP response while downloading sherpa-onnx AAR after ${attempt + 1} attempt(s): $responseCode")
+                }
+                val announcedLength = connection.contentLengthLong
+                check(announcedLength <= maxAarBytes) {
+                    "sherpa-onnx AAR exceeds the 128 MB download limit"
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloadedBytes = 0L
+                connection.inputStream.use { input ->
+                    temporary.outputStream().buffered().use { sink ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloadedBytes += count
+                            check(downloadedBytes <= maxAarBytes) {
+                                "sherpa-onnx AAR exceeds the 128 MB download limit"
+                            }
+                            digest.update(buffer, 0, count)
+                            sink.write(buffer, 0, count)
                         }
-                        digest.update(buffer, 0, count)
-                        sink.write(buffer, 0, count)
                     }
                 }
+                check(downloadedBytes > 0L && (announcedLength <= 0L || downloadedBytes == announcedLength)) {
+                    "sherpa-onnx AAR download was incomplete"
+                }
+                val actualSha = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+                check(actualSha == expectedSha256) {
+                    "sherpa-onnx AAR SHA-256 mismatch: $actualSha"
+                }
+                Files.move(
+                    temporary.toPath(),
+                    output.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+                return@doLast
+            } finally {
+                connection.disconnect()
+                temporary.delete()
             }
-            check(downloadedBytes > 0L && (announcedLength <= 0L || downloadedBytes == announcedLength)) {
-                "sherpa-onnx AAR download was incomplete"
-            }
-            val actualSha = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
-            check(actualSha == expectedSha256) {
-                "sherpa-onnx AAR SHA-256 mismatch: $actualSha"
-            }
-            Files.move(
-                temporary.toPath(),
-                output.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } finally {
-            connection.disconnect()
-            temporary.delete()
         }
+        error("Unable to download sherpa-ONNX AAR after three attempts.")
     }
 }
 
