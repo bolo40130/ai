@@ -173,3 +173,18 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - No additional concrete production defect was established in this source-only pass; no further application code changed. Do not claim UI/IME/TalkBack/large-font visual acceptance from source review.
 - Focused Run `50022458303` completed **successfully** for source checkpoint `e56575e12585504df129669c9962d761349e81b4`: bounded JVM regressions (including `reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority`), instrumentation Kotlin source compile, and instrumentation shell syntax. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance.
 - Remaining evidence: current integrated candidate screenshots and real interaction checks for vocabulary search/keyboard, category navigation, due/mistake row selection, save failure/retry, process recreation and persistence, Light/Dark/Follow system, large fonts and TalkBack.
+
+
+## Learning dashboard vocabulary mastery count correction — 2026-12-17
+
+- Source review of learning dashboard found its `初步熟练` count required `repetitions >= 3 && lapses == 0`. `lapses` is a lifetime counter and is intentionally retained after recovery; the mistake-book policy clears `mistakeActive` after three consecutive correct reviews. The old dashboard condition therefore permanently excluded recovered words.
+- Added `VocabularyReview.isMastered(card)` as `repetitions >= 3 && !mistakeActive`; the dashboard now uses this single policy helper. Added JVM regression `masteryCountsRecoveredMistakesButNotActiveMistakesOrUnpracticedWords` covering under-practiced, still-active and recovered-with-historical-lapses cards.
+- Commits: `b8782a1c4617c25f6cc50da30ebf19e81dbe7d3b` (mastery policy), `de87f251202a5233be323501d9d544503cf67020` (tests), `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0` (dashboard UI).
+- Focused validation Run `50047305875` is pending for the PR source containing this correction. No test result is claimed yet. Prior successful Run `50022458303` predates these changes and is not reusable for this Kotlin/test impact set.
+- No APK build, emulator run or physical-device acceptance has been started for this change.
+
+## Daily study plan / course mistake / grammar history source review — 2026-12-17
+
+- Reviewed daily plan derivation and persistence, selected CEFR-level/course-linked prompts, task details and completion, daily target choices, course quiz mistake resolution, and confirmed grammar-correction recording/history/clear paths.
+- Source findings: daily task IDs remain stable across day generation and retain the legacy `shadowing` key; task completion is explicit, idempotent and persisted by date; daily target is bounded to 10/20/30 minutes; streak is preserved through today/yesterday and resets after a missed day; task prompts are derived from current CEFR level and next unlocked lesson without rewriting stored completion IDs. Course quiz mistakes are read only for known lesson/question IDs and resolved records remain in storage but are excluded from the active queue. Grammar corrections are saved only after explicit user confirmation and history is bounded.
+- No additional concrete defect established in daily plan/course mistake/grammar paths in this source-only pass. Runtime visual/interaction acceptance remains pending.
