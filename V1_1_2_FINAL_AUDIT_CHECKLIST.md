@@ -846,8 +846,18 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Corrected the visible-row/quiz-selection mismatch: both rendering and row click now use the same `orderedCards` sequence.
 - [x] Extracted deterministic due-first → dueAt → descending-lapse ordering into `VocabularyReview.orderQueue` without changing the schedule algorithm or persisted data.
 - [x] Added JVM regression `reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority` for mixed due/future queue entries and lapse tie-breaking.
-- [ ] Complete focused Run `50022458303` for source checkpoint `e56575e12585504df129669c9962d761349e81b4`. Android SDK setup, Gradle setup and instrumentation-script syntax passed; the bounded JVM regressions and instrumentation-source compilation step was still running at the latest check. Record the final conclusion and test names before marking this item complete.
+- [x] Focused Run `50022458303` completed successfully for source checkpoint `e56575e12585504df129669c9962d761349e81b4`: bounded JVM regressions, Android instrumentation Kotlin source compile, and instrumentation shell-script syntax validation.
 - [ ] Validate actual row-to-word selection and review persistence in an emulator/current integrated candidate. This fix has not had emulator or physical-device execution.
 - Evidence boundary: implementation and test source are committed; the regression test has not yet been executed. Prior Run `50020563902` predates the changed files and is not evidence for this fix.
 
 - Latest status: Run `50022458303` in progress; JVM regression and instrumentation-source compilation step has started. No pass/failure conclusion yet.
+
+
+## Vocabulary / review / mistakes / quiz screen-family source review — 2026-12-17
+
+- [x] Source-reviewed notebook, search, CEFR/category navigation, due queue, mistake queue, personal vocabulary, recall, typed-answer quiz, contextual-meaning quiz and LocalMemoryStore persistence/scheduling paths.
+- [x] Confirmed visible queue row and selected quiz item share the same ordered list after the queue selection fix.
+- [x] Confirmed answer submission is gated on successful persistence; failure leaves a retry path and blocks progression. Contextual-meaning quiz uses equivalent save/retry gating.
+- [x] Confirmed synchronized store update persists schedule, mistake flag and recovery streak; search has normalized bilingual matching, bounded results and explicit empty state; personal vocabulary validates required fields and deduplicates bilingual identity.
+- [ ] Current-candidate visual/runtime checks: keyboard/search, category navigation, due/mistake row selection, persistence after process recreation, save failure/retry, Light/Dark/Follow system, large fonts and TalkBack.
+- Evidence: focused Run `50022458303` succeeded for source checkpoint `e56575e12585504df129669c9962d761349e81b4` (bounded JVM regressions, instrumentation-source compilation, script syntax). No emulator test, APK build, ARM64 native package or device acceptance is implied.
