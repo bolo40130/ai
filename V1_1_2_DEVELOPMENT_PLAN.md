@@ -7,21 +7,24 @@
 - Baseline evidence: Android Cloud AI PR validation run `49196432438` and ARM64 native build run `49196432447` completed successfully on the exact baseline commit. This does not constitute device acceptance.
 
 ## Objective
-Deliver two bounded work packages without expanding the 1.1.1 release scope:
-1. Complete a source-level and test-level audit of the local MECT-B2 speaker-embedding pipeline; fix concrete lifecycle, cleanup, data-integrity, and progress-reporting defects.
-2. Establish repeatable local Qwen3-0.6B/LiteRT-LM response benchmarks, then adopt only measured optimizations that improve responsiveness without unacceptable answer-quality, thermal, memory, or stability regressions.
+Close the frozen 1.1.2 product scope with emphasis on speaker-profile reliability, bilingual cloned-voice behavior, Test Center diagnostics, UI/navigation/accessibility and a single controlled integration/acceptance cycle. Keep the existing truthful AI response telemetry and backend/status visibility; do not turn 1.1.2 into a model-benchmark or runtime-optimization release.
 
 ## Frozen scope
 ### Included
 - Speaker audio import, 5-minute/100-MB bounds, local encryption, audio decode/downmix/resample, VAD/energy selection, prepared 16-kHz mono PCM16 WAV, model download/SHA-256 verification, MECT-B2 encoder load/unload, JNI embedding extraction, 192-float validation, encrypted persistence, profile separation, crash cleanup, resource-gate ownership, Activity lifecycle and progress UI.
-- Local Qwen3-0.6B LiteRT-LM load path, GPU/CPU backend selection, prompt/context preparation, first-chunk latency, generation throughput, model warm-up/cache behavior, memory/thermal impact and user-visible performance diagnostics.
-- Focused JVM and instrumentation tests; one controlled integration build after coherent implementation.
+- Existing truthful AI response telemetry and basic backend/status visibility only; retain metrics already collected without adding unmeasured or fabricated values.
+- Concise in-app Test Center latest-run and per-case diagnostics; no TXT/JSON export, share sheet or portable report workflow.
+- Focused JVM and instrumentation-source validation; one controlled standard + ARM64 integration build after coherent implementation; one consolidated ROG Phone 7 acceptance pass.
 
-### Excluded unless evidence and a separate scope decision justify it
+### Explicitly deferred to a separate post-integration branch
+- Fixed-prompt A/B benchmarking, cold/warm model comparisons, local/cloud/hybrid model feasibility, Qwen artifact or runtime changes, CPU/GPU/thread tuning, speculative decoding, model replacement and deep answer-latency optimization.
+- These activities must start only after 1.1.2 integration and acceptance gates pass, on a new branch cut from the exact stable integration commit. Planned branch: `perf/ai-response-latency-model-feasibility`.
+
+### Excluded from 1.1.2
 - Replacing the speaker encoder, ZONOS3 or Qwen model.
 - Adding cloud speech/voice services, remote audio upload, a new hosted backend or paid inference.
 - Keeping the speaker encoder or all chat models permanently resident.
-- Replacing LiteRT-LM with llama.cpp or another runtime merely because unrelated benchmark numbers look attractive.
+- Replacing LiteRT-LM with llama.cpp or another runtime.
 - Unbounded UI redesign or unrelated 1.1.1 feature expansion.
 
 ## Initial source-audit checkpoint — 2026-12-14
@@ -43,7 +46,7 @@ Deliver two bounded work packages without expanding the 1.1.1 release scope:
 
 These are source-review findings and test gaps, not claims that the device has reproduced each failure.
 
-## Local-chat performance baseline and optimization method
+## Post-integration performance branch methodology — deferred, not a 1.1.2 gate
 - The shipped local chat model is Qwen3-0.6B in `.litertlm` format and is run through LiteRT-LM, not llama.cpp. Do not apply llama.cpp-only thread pinning/KV-cache flags.
 - Current code initializes GPU first, then CPU with runtime-default thread count; it supplies `cacheDir`, but does not explicitly configure CPU thread count or speculative decoding/MTP.
 - Current metrics cover end-to-end first chunk, inference first chunk, total inference time, characters/second, queue/context and memory-preparation delays, and PSS. They do not yet provide a controlled cold/warm benchmark suite, model-load duration, backend identity in the result, prompt-size breakdown or a reliable generated-token count.
@@ -886,3 +889,10 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 1.1.2 is not complete until the existing approved functional work and the in-app Test Center diagnostic acceptance above are implemented and validated. The deferred optimization itself must not block 1.1.2.
 
 
+
+
+## Sequencing correction — 2026-12-17
+- The original objective text above was superseded: model benchmarking and tuning are not 1.1.2 deliverables. Preserve only the existing truthful telemetry/basic backend visibility in 1.1.2.
+- After stable integration and acceptance, create `perf/ai-response-latency-model-feasibility` from the exact integration commit and run the fixed-prompt, cold/warm, local/cloud/hybrid feasibility study there.
+- Do not create that branch early, do not mix performance experiments into the release branch, and do not let deferred experiments block 1.1.2 closeout.
+- Current speaker-profile safety follow-up: commit `de0cd641b48b4d2d0f0180e6dee4d83b36b0272f` restores both previous embedding pointer fields on any failed activation/read-back check; if rollback cannot be confirmed it marks the profile invalidated (fail-closed). Exact-head focused CI is running as Run `49946850979`; outcome is not yet known.
