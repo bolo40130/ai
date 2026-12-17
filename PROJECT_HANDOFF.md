@@ -113,3 +113,10 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 ## 8. New-chat startup instruction
 
 Continue the AI Italian app from the repository, not from chat assumptions. Read this handoff and the governing documents listed in §1. Verify the live branch, HEAD, PR dependencies and latest CI before editing. If live state differs, inspect the commits/changed files since the recorded SHA and reconcile this file first. Follow `DEVELOPMENT_RULES.md`; do not rerun tests whose complete impact set is unchanged, do not expand frozen scope, and continue with the next smallest deliverable batch.
+
+## Speaker sample quality-gate regression seam — 2026-12-17
+- Source commit `df77beaa3248aae4e75b3c888dcd824c27890682` extracts the existing speaker-sample acceptance checks into `VoiceAudioPreprocessor.validateSelectedWindowQuality`. Existing thresholds and localized failure messages are preserved; non-finite/out-of-domain metrics now fail closed.
+- Test commit `fbb36d6c64e7ec54efb1140dd2c86926e17a6234` adds focused JVM coverage for exact accepted boundaries, insufficient voiced duration/ratio, clipping, quiet/overdriven audio and non-finite metrics.
+- PR #139 remains Open / Draft; its base remains PR #138's feature branch at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
+- Focused validation Run `50020140881` was created for exact HEAD `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`; status is pending at this update. No test pass is claimed until the run completes.
+- No audio algorithm, threshold, model setting, user flow, APK, native source or device behavior was changed. MediaCodec decoding and temporary-file cleanup remain device/instrumentation evidence items; this JVM seam validates only the acceptance policy.
