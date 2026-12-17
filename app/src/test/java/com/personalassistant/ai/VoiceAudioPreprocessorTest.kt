@@ -194,4 +194,66 @@ class VoiceAudioPreprocessorTest {
         assertTrue("Out-of-band tone should be attenuated before 44.1 kHz conversion: rms=$rms", rms < 1_200.0)
     }
 
+
+    @Test
+    fun acceptsExactSpeakerSampleQualityBoundaries() {
+        VoiceAudioPreprocessor.validateSelectedWindowQuality(
+            voicedSeconds = 15.0,
+            voicedRatio = 0.30,
+            clippingRatio = 0.02,
+            averageRmsDbfs = -45.0
+        )
+        VoiceAudioPreprocessor.validateSelectedWindowQuality(
+            voicedSeconds = 60.0,
+            voicedRatio = 1.0,
+            clippingRatio = 0.0,
+            averageRmsDbfs = -6.0
+        )
+    }
+
+    @Test
+    fun rejectsInsufficientVoicedDurationAndRatio() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(14.99, 0.8, 0.0, -20.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.299, 0.0, -20.0)
+        }
+    }
+
+    @Test
+    fun rejectsClippingOutsideAllowedRange() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, 0.0201, -20.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, -0.001, -20.0)
+        }
+    }
+
+    @Test
+    fun rejectsQuietOrOverdrivenSpeakerSamples() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, 0.0, -45.01)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, 0.0, -5.99)
+        }
+    }
+
+    @Test
+    fun rejectsNonFiniteQualityMetrics() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(Double.NaN, 0.8, 0.0, -20.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, Double.POSITIVE_INFINITY, 0.0, -20.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, Double.NaN, -20.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceAudioPreprocessor.validateSelectedWindowQuality(20.0, 0.8, 0.0, Double.NEGATIVE_INFINITY)
+        }
+    }
 }
