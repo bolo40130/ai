@@ -811,3 +811,13 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Added focused JVM cases for exact accepted boundaries, insufficient voiced duration/ratio, clipping outside range, quiet/overdriven samples and non-finite metrics.
 - [ ] Execute `VoiceAudioPreprocessorTest` in the focused validation workflow and record the exact tested source SHA/result. Run `50020140881` was pending at the time this note was written; source/test commits are `df77beaa3248aae4e75b3c888dcd824c27890682` and `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`.
 - [ ] MediaCodec decoder integration, real imported-file quality, temp-file cleanup under decoder failure and ROG Phone 7 extraction/listening remain unverified; this JVM validator does not cover them.
+
+
+## 2026-12-17 exact-HEAD validation and voice pipeline source audit
+
+- [x] Focused source validation Run [50020563902](https://github.com/bolo40130/ai/actions/runs/50020563902) passed on exact PR HEAD `9dc29d4fd4e2e041dc1adca47ec5c001f6a39527`: bounded JVM regressions (including the speaker sample quality-gate tests), Android instrumentation Kotlin-source compilation and instrumentation shell-script syntax.
+- [x] Source-reviewed the current import → MediaCodec decode → preprocessing → encrypted prepared WAV → MECT-B2 extraction → encrypted 192D embedding read-back/pointer commit path. Decoder/extractor release, raw/decrypted plaintext cleanup, buffer clearing, exclusive lease release, AES-GCM authentication and atomic encrypted-file publication are present in the inspected call paths.
+- [ ] Execute representative Android MediaCodec import/decode cases, including decoder error/timeout and partial-output cleanup; the focused source workflow does not execute this path.
+- [ ] Verify actual imported-file quality and MECT-B2 extraction/read-back on Android, including memory/resource behavior.
+- [ ] Complete ROG Phone 7 bilingual profile import/extraction, clone playback/listening, interruption/recovery and lifecycle acceptance.
+- Evidence boundary: this source audit found no concrete production defect and made no source changes. The successful focused run is not an emulator, APK, ARM64 native build or physical-device pass.
