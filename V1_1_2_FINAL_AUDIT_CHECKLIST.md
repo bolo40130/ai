@@ -939,7 +939,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Run 50157221112 passed main Kotlin compilation, its existing bounded JVM test selection and Android instrumentation Kotlin-source compilation at source checkpoint 2bf01077a403e50a5e7700a53fb6b8a53ff9d31f.
 - [x] Confirmed from the exact Gradle command that Run 50157221112 did not execute VocabularyReviewTest; do not use it as evidence for the new recall-context regression.
 - [x] Workflow now includes VocabularyReviewTest. Commit 4e2301e18ebab4669996640e69d5717a2aeb63c8 also avoids placing Italian example text in the view until the learner submits or reveals the answer.
-- [ ] Run 50157760752 is pending for the updated source/workflow selection; verify the exact checkout SHA and test command before marking the vocabulary regression passed.
+- [x] Superseded: Run 50157760752 was cancelled before a job executed. Exact-head Run 50158062422 passed on c7e6f15a0e455768f766224adc59d5134172dabf and its command explicitly selected VocabularyReviewTest; see the completed evidence section below.
 - Run 50157361608 was cancelled before a job executed and provides no test evidence.
 
 
