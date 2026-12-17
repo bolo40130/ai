@@ -174,8 +174,16 @@ class LocalModelEngine(context: Context) {
                 releaseResources()
                 activeModelPath = null
                 onStatus("设备内存不足，无法加载本地模型。请关闭其他应用后重试。")
+            } catch (error: LinkageError) {
+                // Missing/incompatible native libraries are not ordinary GPU init
+                // failures. Do not retry the same broken runtime through CPU, and
+                // always report completion so MainActivity can release its load lease.
+                releaseResources()
+                activeModelPath = null
+                onStatus(ModelLoadFailurePolicy.statusMessage(error))
             } catch (error: Exception) {
                 releaseResources()
+                activeModelPath = null
                 onStatus("模型加载失败：${error.message ?: "未知错误"}")
             }
             }
@@ -195,16 +203,12 @@ class LocalModelEngine(context: Context) {
         return try {
             candidate.initialize()
             candidate
-        } catch (error: OutOfMemoryError) {
-            // Do not attempt CPU fallback after exhausting memory; first release the
-            // partially initialized GPU candidate and let load() report the condition.
+        } catch (error: Throwable) {
+            // GPU initialization can fail after allocating native resources. Always
+            // close the partial candidate before either falling back or propagating
+            // a fatal runtime/linkage failure to load().
             runCatching { candidate.close() }
-            throw error
-        } catch (_: Exception) {
-            // GPU initialization can fail after allocating native resources. Close the
-            // partial candidate before attempting the CPU fallback to avoid RAM/GPU leaks.
-            runCatching { candidate.close() }
-            null
+            if (ModelLoadFailurePolicy.shouldFallbackToCpu(error)) null else throw error
         }
     }
 
