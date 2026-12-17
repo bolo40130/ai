@@ -27,6 +27,15 @@ class ModelLoadFailurePolicyTest {
     }
 
     @Test
+    fun linkageFailureMessageDoesNotExposePrivateInstallPath() {
+        val message = ModelLoadFailurePolicy.statusMessage(
+            UnsatisfiedLinkError("library /data/app/com.example-abc/lib/arm64/libLiteRtGpu.so not found")
+        )
+        assertFalse(message.contains("/data/app/"))
+        assertTrue(message.contains("<app-library>"))
+    }
+
+    @Test
     fun linkageFailureWithoutMessageUsesErrorType() {
         assertEquals(
             "模型运行库加载失败：UnsatisfiedLinkError",
