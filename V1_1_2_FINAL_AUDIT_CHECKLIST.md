@@ -932,3 +932,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Decide separately whether the now-dormant legacy three-model stress runner should be deleted or retained as internal-only code; no separate user-facing manual entry is permitted. Dedicated performance validation remains deferred to WP-E/device evidence.
 - CI note: run `50156875665` failed at external Gradle dependency resolution before source compilation/test execution (many artifacts unavailable across configured repositories); do not classify it as a code/test failure or pass. Run `50157221112` was in progress at the time of this note; record its final result and exact tested HEAD when available.
 - Evidence boundary: no emulator execution, APK, ARM64 native packaging or ROG Phone 7 acceptance is claimed by this source change.
+
+
+## 2026-12-17 vocabulary regression CI follow-up
+
+- [x] Run 50157221112 passed main Kotlin compilation, its existing bounded JVM test selection and Android instrumentation Kotlin-source compilation at source checkpoint 2bf01077a403e50a5e7700a53fb6b8a53ff9d31f.
+- [x] Confirmed from the exact Gradle command that Run 50157221112 did not execute VocabularyReviewTest; do not use it as evidence for the new recall-context regression.
+- [x] Workflow now includes VocabularyReviewTest. Commit 4e2301e18ebab4669996640e69d5717a2aeb63c8 also avoids placing Italian example text in the view until the learner submits or reveals the answer.
+- [ ] Run 50157760752 is pending for the updated source/workflow selection; verify the exact checkout SHA and test command before marking the vocabulary regression passed.
+- Run 50157361608 was cancelled before a job executed and provides no test evidence.
