@@ -16546,6 +16546,12 @@ class MainActivity : Activity() {
         // exclusive device lease. Cancel it on backgrounding so hidden UI work does
         // not continue heavy inference or model residency after the user leaves.
         if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
+        // The unified suite and its separately consented cloud-provider suite must
+        // also stop when the Activity leaves the foreground. Cancelling the active
+        // runner alone is insufficient: the orchestrator would otherwise advance to
+        // later cases while the Test Center dialog is no longer visible.
+        activeTestCenterOrchestrator?.takeIf { it.isRunning() }?.cancel()
+        testCenterCloudCancellation?.cancel()
         cancelTestCenterAsrLanguageCheck()
         cancelTestCenterTtsProbe()
         cancelTestCenterOcrProbe()
