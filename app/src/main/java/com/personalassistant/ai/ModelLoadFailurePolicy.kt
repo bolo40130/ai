@@ -5,11 +5,15 @@ package com.personalassistant.ai
  * failures. A broken native runtime must not be retried through another backend.
  */
 internal object ModelLoadFailurePolicy {
-    fun shouldFallbackToCpu(error: Throwable): Boolean =
-        error is Exception && error !is LinkageError
+    fun shouldFallbackToCpu(error: Throwable): Boolean = error is Exception
 
     fun statusMessage(error: LinkageError): String {
-        val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        val rawDetail = error.message?.substringBefore(" in namespace")
+            ?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        // Android linker messages may contain private /data/app install paths.
+        val detail = rawDetail
+            .replace(Regex("""/data/app/[^\\s:]+"""), "<app-library>")
+            .take(180)
         return "模型运行库加载失败：$detail"
     }
 }
