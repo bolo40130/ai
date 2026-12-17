@@ -248,3 +248,10 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - UI consolidation commit: `2bf01077a403e50a5e7700a53fb6b8a53ff9d31f`.
 - CI: run `50156875665` failed during Gradle dependency resolution (numerous external artifacts were reported unavailable from Google Maven, Maven Central and the Gradle Plugin Portal); the log ends at dependency resolution before compilation/tests. This is an infrastructure/dependency-resolution failure, not a reported Kotlin or regression-test failure. A subsequent focused run `50157221112` is in progress; its final outcome and exact tested HEAD must be recorded after completion. The workflow selection was then updated to include `VocabularyReviewTest`; verify that a run actually checks out this workflow revision before claiming the new regression executed.
 - Evidence boundary: no emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is established by these source changes. The standard vocabulary quiz runtime appearance still requires current-candidate UI verification.
+
+ 
+## Focused validation follow-up — vocabulary regression selection — 2026-12-17
+
+- Run 50157221112 completed **successfully** at the earlier source checkpoint 2bf01077a403e50a5e7700a53fb6b8a53ff9d31f. Logs confirm main Kotlin compilation, the previously configured bounded JVM test selection, Android instrumentation Kotlin-source compilation and BUILD SUCCESSFUL. Its command line did **not** include VocabularyReviewTest, so it does not validate the newly added recall-context regression.
+- The first run after changing the workflow selection, 50157361608, was cancelled before a job executed. A fresh run 50157760752 is now pending for the newer source checkpoint 4e2301e18ebab4669996640e69d5717a2aeb63c8; this checkpoint also defers inserting the Italian example text into the view until answer submission/reveal, not merely hiding a populated view.
+- The updated workflow .github/workflows/v112-focused-tests.yml explicitly includes VocabularyReviewTest. Confirm the fresh run's checked-out head and Gradle command/log before marking the regression executed.
