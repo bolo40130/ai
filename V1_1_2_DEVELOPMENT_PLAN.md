@@ -901,4 +901,12 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 - The original objective text above was superseded: model benchmarking and tuning are not 1.1.2 deliverables. Preserve only the existing truthful telemetry/basic backend visibility in 1.1.2.
 - After stable integration and acceptance, create `perf/ai-response-latency-model-feasibility` from the exact integration commit and run the fixed-prompt, cold/warm, local/cloud/hybrid feasibility study there.
 - Do not create that branch early, do not mix performance experiments into the release branch, and do not let deferred experiments block 1.1.2 closeout.
-- Current speaker-profile safety follow-up: commit `de0cd641b48b4d2d0f0180e6dee4d83b36b0272f` restores both previous embedding pointer fields on any failed activation/read-back check; if rollback cannot be confirmed it marks the profile invalidated (fail-closed). Exact-head focused CI is running as Run `49946850979`; outcome is not yet known.
+- Speaker-profile safety follow-up: commit `de0cd641b48b4d2d0f0180e6dee4d83b36b0272f` restores both previous embedding pointer fields on failed activation/read-back; if rollback cannot be confirmed it attempts to mark the profile invalidated and retains the old encrypted file. Its first CI run `49946850979` failed before tests because the Sherpa-ONNX AAR download returned HTTP 504. The next exact-source descendant checkpoint `aec12caf1e15b3a13b2a31bd49d87bd62dadb264` passed focused validation in Run `49947189110`.
+
+
+## Unified in-app history checkpoint — 2026-12-17
+
+- Commit `da4b017adb472d72d381fa6525f99e280611cc33` consolidates the user-facing test-history entry into one view. It combines case-level Test Center evidence with legacy operational diagnostics in a single chronological list, while retaining the existing bounded local stores for compatibility.
+- The Performance & Test Center now exposes one history action instead of separate “shared run history” and “case evidence” actions. The latest full-run summary remains separate and clearly labelled; recent case counts are explicitly not represented as a single-run result.
+- Focused validation Run `50015859246` passed on the exact source commit: bounded JVM regression suite and Android instrumentation-source compilation. It did not execute instrumentation on an emulator or build an APK.
+- This is source-level WP-D progress only. Installed APK navigation, accessibility and display behavior remain for the consolidated build/emulator/device acceptance gates.
