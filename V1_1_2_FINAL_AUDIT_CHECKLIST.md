@@ -941,3 +941,16 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Workflow now includes VocabularyReviewTest. Commit 4e2301e18ebab4669996640e69d5717a2aeb63c8 also avoids placing Italian example text in the view until the learner submits or reveals the answer.
 - [ ] Run 50157760752 is pending for the updated source/workflow selection; verify the exact checkout SHA and test command before marking the vocabulary regression passed.
 - Run 50157361608 was cancelled before a job executed and provides no test evidence.
+
+
+## 2026-12-17 vocabulary recall answer-leak fix and focused validation
+
+- [x] Chinese-to-Italian recall initially shows the Chinese prompt and answer input only; Italian example text is not inserted into the view until answer submission or explicit answer reveal.
+- [x] After submit/reveal, show the Italian example and expose an accessibility description/live-region announcement.
+- [x] Preserve answer grading, reveal-as-AGAIN behavior, mistake-book persistence and spaced-repetition scheduling.
+- [x] Add `VocabularyReview.shouldShowItalianContext` and regression `VocabularyReviewTest.italianExampleContextStaysHiddenUntilAnswerIsSubmittedOrRevealed`.
+- [x] Exact-head focused Run [50158062422](https://github.com/bolo40130/ai/actions/runs/50158062422) passed on `c7e6f15a0e455768f766224adc59d5134172dabf`; Gradle explicitly selected `VocabularyReviewTest`, completed bounded JVM tests, compiled Android instrumentation sources and ended `BUILD SUCCESSFUL`.
+- [x] Removed the separate user-facing manual model-coexistence launch/cancel controls; full-system and individual-module tests remain within the unified Test Center/shared history.
+- [ ] Verify the actual vocabulary quiz UI on a current emulator/integrated candidate, including answer reveal and TalkBack announcement.
+- [ ] Verify unified Test Center full-system/module navigation, progress, cancellation and history on a current emulator.
+- Evidence boundary: Run `50157760752` was cancelled before a job ran; it is not evidence. Run `50158062422` is the successful exact-head replacement. Neither run executed Android instrumentation, built an APK, packaged ARM64 native voice, or completed ROG Phone 7 acceptance.
