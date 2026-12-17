@@ -887,3 +887,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-reviewed Tool Center's six-category Scheme B structure, feature/category/home back paths, category tile sizing and OCR reuse of the existing tutor/chat image-recognition path. No new OCR engine or concrete source defect was found.
 - [ ] Execute the dashboard and Tool Center interactions on a current emulator/integrated candidate; verify process recreation, back stack, Light/Dark/Follow system, font scaling and TalkBack.
 - Evidence boundary: Run `50047407672` covered bounded JVM tests, Android instrumentation Kotlin-source compilation and script syntax only. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-17 unified Test Center source audit
+
+- [x] Source-reviewed the versioned Test Center case registry, full-system/module/activation selection, revision-compatible evidence reuse, serial orchestrator, cancellation/late-callback handling, cloud-consent gate, physical-device gate, outcome normalization and summary semantics.
+- [x] Source-reviewed the bounded metadata-only result ledger, schema validation, corrupt/unknown-schema handling and newest-entry retention.
+- [x] Exact source checkpoint `ccadba6ac9479bb66729e634fbd48ae913fe675d`, focused Run `50047407672`, explicitly ran `TestCenterPlanTest` and `TestCenterOrchestratorTest`; Gradle logs confirm main Kotlin compile, bounded JVM unit tests, Android instrumentation Kotlin-source compile and `BUILD SUCCESSFUL`.
+- [ ] Execute Android instrumentation on an emulator/current integrated candidate; verify Test Center UI visibility, real runner mapping, progress/cancel/history behavior, process recreation and actionable failure localization.
+- Evidence boundary: source review found no concrete production defect. The successful focused run did not execute emulator instrumentation, produce an APK, package ARM64 native voice or complete ROG Phone 7 acceptance.
