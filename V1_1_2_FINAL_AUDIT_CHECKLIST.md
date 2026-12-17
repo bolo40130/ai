@@ -809,7 +809,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 ## Speaker sample quality-gate JVM seam — 2026-12-17
 - [x] Existing voiced-duration, voiced-ratio, clipping and RMS acceptance thresholds are centralized in a pure Kotlin validator without changing the configured thresholds or user-facing failure messages.
 - [x] Added focused JVM cases for exact accepted boundaries, insufficient voiced duration/ratio, clipping outside range, quiet/overdriven samples and non-finite metrics.
-- [ ] Execute `VoiceAudioPreprocessorTest` in the focused validation workflow and record the exact tested source SHA/result. Run `50020140881` was pending at the time this note was written; source/test commits are `df77beaa3248aae4e75b3c888dcd824c27890682` and `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`.
+- [x] `VoiceAudioPreprocessorTest` quality-gate cases passed in focused Run `50020563902` on exact source HEAD `9dc29d4fd4e2e041dc1adca47ec5c001f6a39527`; bounded JVM regressions, instrumentation-source compilation and script syntax passed.
 - [ ] MediaCodec decoder integration, real imported-file quality, temp-file cleanup under decoder failure and ROG Phone 7 extraction/listening remain unverified; this JVM validator does not cover them.
 
 
@@ -850,7 +850,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Validate actual row-to-word selection and review persistence in an emulator/current integrated candidate. This fix has not had emulator or physical-device execution.
 - Evidence boundary: implementation and test source are committed; the regression test has not yet been executed. Prior Run `50020563902` predates the changed files and is not evidence for this fix.
 
-- Latest status: Run `50022458303` in progress; JVM regression and instrumentation-source compilation step has started. No pass/failure conclusion yet.
+- Final status: Run `50022458303` completed successfully for source checkpoint `e56575e12585504df129669c9962d761349e81b4`; the queue-ordering JVM regression, instrumentation-source compilation and script syntax all passed. It did not execute emulator instrumentation.
 
 
 ## Vocabulary / review / mistakes / quiz screen-family source review — 2026-12-17
@@ -868,7 +868,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Define one vocabulary mastery policy: at least three successful scheduled repetitions and no currently active mistake.
 - [x] Replace dashboard's lifetime `lapses == 0` condition with `VocabularyReview.isMastered`.
 - [x] Add regression coverage for unpracticed, active-mistake and recovered-with-historical-lapses states.
-- [ ] Focused Run `50047305875` must complete successfully for PR source containing `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0`; no pass is claimed yet.
+- [x] Focused Run `50047407672` passed on exact PR HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d`, covering bounded JVM regressions (including this mastery regression), Android instrumentation Kotlin-source compilation and instrumentation-script syntax. This did not execute emulator instrumentation or build an APK/native library.
 - [ ] Verify dashboard count on current integrated candidate and after process recreation; no emulator/device evidence exists.
 
 ## Daily study plan / course mistake / grammar history source review — 2026-12-17
@@ -878,3 +878,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-review grammar correction confirmation, bounded encrypted history, display and clear actions.
 - [ ] Verify these screens and state transitions visually/runtime in Light/Dark/Follow system, larger font and TalkBack on the current integrated candidate.
 - Evidence boundary: source review only; no new runtime/visual pass claimed.
+
+
+## 2026-12-17 exact-head dashboard and Tool Center audit update
+
+- [x] Learning dashboard mastery policy is centralized as at least three successful scheduled repetitions and no currently active mistake; recovered words with historical lifetime lapses now count as initially mastered.
+- [x] Regression coverage includes unpracticed, active-mistake and recovered-with-historical-lapses cases. Focused Run `50047407672` passed on exact PR #139 HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d`.
+- [x] Source-reviewed Tool Center's six-category Scheme B structure, feature/category/home back paths, category tile sizing and OCR reuse of the existing tutor/chat image-recognition path. No new OCR engine or concrete source defect was found.
+- [ ] Execute the dashboard and Tool Center interactions on a current emulator/integrated candidate; verify process recreation, back stack, Light/Dark/Follow system, font scaling and TalkBack.
+- Evidence boundary: Run `50047407672` covered bounded JVM tests, Android instrumentation Kotlin-source compilation and script syntax only. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
