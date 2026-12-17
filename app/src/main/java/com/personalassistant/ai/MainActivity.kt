@@ -8576,6 +8576,8 @@ class MainActivity : Activity() {
         val exampleContext = TextView(this).apply {
             // Do not place the Italian answer/example in the view tree until recall is complete.
             text = ""
+            contentDescription = null
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             textSize = 14f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
@@ -8684,6 +8686,7 @@ class MainActivity : Activity() {
                 revealed = true
                 if (VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)) {
                     exampleContext.text = "语境例句 · ESEMPIO\n${card.example}"
+                    exampleContext.contentDescription = "意大利语例句：${card.example}"
                     exampleContext.visibility = View.VISIBLE
                 } else {
                     exampleContext.visibility = View.GONE
@@ -8714,6 +8717,7 @@ class MainActivity : Activity() {
                 pendingGrade = grade
                 if (VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)) {
                     exampleContext.text = "语境例句 · ESEMPIO\n${card.example}"
+                    exampleContext.contentDescription = "意大利语例句：${card.example}"
                     exampleContext.visibility = View.VISIBLE
                 } else {
                     exampleContext.visibility = View.GONE
