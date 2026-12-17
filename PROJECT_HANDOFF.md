@@ -25,13 +25,13 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `c7e6f15a0e455768f766224adc59d5134172dabf` (vocabulary answer-context leak fix/accessibility; focused Run `50158062422` passed) |
+| 1.1.2 source | `c7e6f15a0e455768f766224adc59d5134172dabf` (latest application-source checkpoint; vocabulary answer-context fix/accessibility; focused Run `50158062422` passed) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
 | Specialist PR #142 | Merged into 1.1.2 branch |
 | Specialist PR #143 | Merged into 1.1.2 branch |
-| Latest focused CI | Run `50020563902` passed at ancestor `9dc29d4`; it does not cover the vocabulary queue fix at `e56575e` |
+| Latest focused CI | Run `50158062422` passed on application-source SHA `c7e6f15`; explicitly includes `VocabularyReviewTest`, bounded JVM regressions and Android instrumentation Kotlin-source compilation |
 
 PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
 
@@ -94,7 +94,7 @@ Only after Stage 1 and Stage 2 exit gates pass:
 4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
 5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
 
-**Not currently verified for latest application source `e56575e` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest application source `c7e6f15` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
 
 ## 6. Deferred post-integration performance branch
 
@@ -266,3 +266,14 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Run `50157760752` was cancelled before a job ran; it is not a pass/fail test result. Exact-head Run [50158062422](https://github.com/bolo40130/ai/actions/runs/50158062422) passed on `c7e6f15a0e455768f766224adc59d5134172dabf`. Its Gradle command explicitly included `--tests com.personalassistant.ai.VocabularyReviewTest`; logs confirm main Kotlin compilation, bounded JVM unit tests, Android instrumentation Kotlin-source compilation and `BUILD SUCCESSFUL`.
 - Test Center consolidation: the separate user-facing model-coexistence launch/cancel controls are removed; the unified full-system and per-module Test Center remain the manual launch paths with shared history. The legacy three-model runner function remains dormant with no UI call site; its performance/stress use is deferred to WP-E/device evidence, not exposed as a second test center.
 - Remaining evidence: run the current-candidate vocabulary screen on emulator/device to confirm visual concealment/reveal behavior and accessibility announcement; execute current Test Center navigation/progress/cancel/history checks on an emulator. This focused CI did not execute instrumentation, build an APK, package ARM64 native voice, or complete ROG Phone 7 acceptance.
+
+
+## Speaker extraction lifecycle / native cleanup source audit — 2026-12-17
+
+- Reviewed `RuntimeResidencyPolicy`, `RuntimeResidencyPolicyTest`, the `prepareRuntimeFor(SPEAKER_ENCODER)` eviction path, the complete speaker extraction call path in `MainActivity.kt`, and `native_voice_jni.cpp` load/unload handling.
+- Confirmed speaker preparation requires a live foreground Activity before peer-runtime eviction and re-checks foreground ownership before decrypting the prepared WAV, hashing/verifying the encoder asset, loading the native encoder, and beginning JNI extraction. Eviction callbacks also re-check before unloading peer runtimes.
+- Confirmed the JNI extraction is synchronous and is not force-interrupted. If the Activity backgrounds while JNI is running, the returned embedding is rejected before encryption/pointer commit; the finally path clears embedding/plaintext buffers, deletes the decrypted WAV, closes the exclusive `AppWorkGate` lease, and settles progress UI. Executor rejection and preflight failure also close the lease.
+- Confirmed progress uses explicit stage milestones and an indeterminate indicator for native model load/extraction; no invented native percentage is displayed.
+- Confirmed Kotlin wraps native load/extraction in a cleanup boundary, attempts unload after false/exception/OOM/linkage paths once load was attempted, and C++ `nativeLoadSpeakerEncoder` resets the native model on false return and caught native exceptions. The reset helper invokes `spk_free` and clears loaded/path state.
+- Existing `RuntimeResidencyPolicyTest.speakerPreparationRequiresLiveForegroundActivity` covers the pure foreground policy. This pass was source review only; it did not run a new CI job, Android instrumentation, ARM64 build or physical-device lifecycle test. Do not mark the corresponding runtime/device acceptance as complete.
+- Remaining WP-C evidence: actual background/foreground transitions during eviction, encoder load, synchronous JNI extraction and encrypted save on ROG Phone 7; verify native cleanup/resource release and absence of plaintext residue under real device pressure.
