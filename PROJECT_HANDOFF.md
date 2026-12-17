@@ -205,3 +205,15 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Confirmed the source implements the six-category Scheme B entry structure; feature navigation returns feature → category → Tool Center home. OCR reuses the existing tutor attachment/chat image-recognition path and does not add a separate recognition engine.
 - The category tile row normalizes child minimum heights after layout. No concrete source defect was established in this source-only pass; no production code was changed.
 - Remaining evidence: current-candidate screenshots and actual interaction/back-stack checks across Light/Dark/Follow system, font scaling and TalkBack. Source review does not constitute visual or runtime acceptance.
+
+
+## Unified Test Center orchestration / evidence-ledger source review — 2026-12-17
+
+- Reviewed `TestCenterPlan`, `TestCenterOrchestrator`, `TestCenterResultLedger` and their focused JVM tests at the current 1.1.2 source checkpoint.
+- The frozen plan separates full-system cases from the three lightweight model-activation cases, supports individual module selection, versions case definitions, and reuses only evidence matching the exact case ID/revision/module.
+- The coordinator executes serially, requires explicit authorization for AI-T01–T04, holds physical-device-only cases for user-led checks, leaves missing runners NOT_TESTED, normalizes returned identity to the registered definition, ignores duplicate/late callbacks, and records remaining cases as CANCELLED after cancellation.
+- Outcome resolution prevents automated/emulator evidence from passing physical-device-only cases and prevents a pass with no evidence. Summary logic keeps partial/skipped/not-tested/device-needed/cancelled outcomes distinct from a complete pass.
+- The evidence ledger stores bounded test metadata only (no prompts, transcripts, audio, embeddings or learning content), handles unknown/corrupt schema data without crashing, and retains newest entries within capacity.
+- No concrete source correctness defect was established in this bounded review; no production code was changed.
+- Exact PR source checkpoint `ccadba6ac9479bb66729e634fbd48ae913fe675d), Run `50047407672`, explicitly executed `TestCenterPlanTest` and `TestCenterOrchestratorTest` alongside the bounded JVM suite; logs confirm `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin` and `BUILD SUCCESSFUL`.
+- Remaining evidence: run the Android instrumentation suite on an emulator/current integrated candidate; verify the installed Test Center UI, real runner mapping, progress/cancel/history behavior, process recreation and failure localization. This CI did not execute instrumentation tests, build an APK or package ARM64 native voice.
