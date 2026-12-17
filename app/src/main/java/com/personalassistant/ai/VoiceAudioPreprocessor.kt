@@ -275,18 +275,12 @@ object VoiceAudioPreprocessor {
             val peakDbfs = toDbfs(bestPeak / 32768.0)
             val noiseDbfs = toDbfs(noiseFloor)
 
-            require(voicedSeconds >= MIN_VOICED_SECONDS) {
-                "清晰人声不足：检测到约 ${"%.1f".format(voicedSeconds)} 秒有效语音。请更换为更长、连续朗读的人声音频（建议至少 30 秒）。"
-            }
-            require(bestVoicedRatio >= MIN_VOICED_RATIO) {
-                "人声比例偏低（${"%.0f".format(bestVoicedRatio * 100)}%）。请更换为人声占比更高、没有背景音乐和明显环境声的音频。"
-            }
-            require(bestClipping <= MAX_CLIPPING_RATIO) {
-                "录音削波/爆音过多（${"%.1f".format(bestClipping * 100)}%）。请更换为音量更合适、没有明显爆音的人声音频。"
-            }
-            require(rmsDbfs in -45.0..-6.0) {
-                "录音音量不合适（平均音量 ${"%.1f".format(rmsDbfs)} dBFS）。请更换为在安静环境中录制、音量合适且清晰的人声音频。"
-            }
+            validateSelectedWindowQuality(
+                voicedSeconds = voicedSeconds,
+                voicedRatio = bestVoicedRatio,
+                clippingRatio = bestClipping,
+                averageRmsDbfs = rmsDbfs
+            )
 
             val preparedSampleRate = speakerEncoderInputSampleRate(sampleRate)
             val outputFrames = min(
@@ -569,6 +563,33 @@ object VoiceAudioPreprocessor {
         AudioFormat.ENCODING_PCM_8BIT -> 1
         AudioFormat.ENCODING_PCM_16BIT -> 2
         else -> throw IllegalArgumentException("解码器返回了暂不支持的 PCM 位深。")
+    }
+
+    /**
+     * Applies the existing sample-acceptance thresholds independently of MediaCodec,
+     * so quality-gate boundaries can be regression-tested on the JVM.
+     */
+    internal fun validateSelectedWindowQuality(
+        voicedSeconds: Double,
+        voicedRatio: Double,
+        clippingRatio: Double,
+        averageRmsDbfs: Double
+    ) {
+        require(voicedSeconds.isFinite() && voicedRatio.isFinite() &&
+            clippingRatio.isFinite() && averageRmsDbfs.isFinite()
+        ) { "音频质量分析结果无效，请更换音频后重试。" }
+        require(voicedSeconds >= MIN_VOICED_SECONDS) {
+            "清晰人声不足：检测到约 ${"%.1f".format(voicedSeconds)} 秒有效语音。请更换为更长、连续朗读的人声音频（建议至少 30 秒）。"
+        }
+        require(voicedRatio in MIN_VOICED_RATIO..1.0) {
+            "人声比例偏低（${"%.0f".format(voicedRatio * 100)}%）。请更换为人声占比更高、没有背景音乐和明显环境声的音频。"
+        }
+        require(clippingRatio in 0.0..MAX_CLIPPING_RATIO) {
+            "录音削波/爆音过多（${"%.1f".format(clippingRatio * 100)}%）。请更换为音量更合适、没有明显爆音的人声音频。"
+        }
+        require(averageRmsDbfs in -45.0..-6.0) {
+            "录音音量不合适（平均音量 ${"%.1f".format(averageRmsDbfs)} dBFS）。请更换为在安静环境中录制、音量合适且清晰的人声音频。"
+        }
     }
 
     internal fun maximumDecodedFrames(sampleRate: Int): Long {
