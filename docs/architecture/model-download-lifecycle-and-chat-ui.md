@@ -287,3 +287,7 @@ The current 1.1.2 source has distinct download strategies: custom verified/resum
 Remaining validation is specifically: HTTP 200/206 and ignored-Range fault injection; malformed range, short/oversized body, checksum mismatch, cancellation/resume; full Whisper transfer/extraction; DownloadManager terminal/query races after process death; low-storage behavior; and on-device retry/resume. A persistent foreground WorkManager transfer is not implemented for the custom Whisper download.
 
 Existing unit tests cover pure parsing/policy/recovery helpers, but this audit did not execute them. Do not mark model download verified or device accepted based on source review.
+
+## User-confirmed download behavior — 2026-12-18
+
+The user reports that model downloads currently work normally in the app. The source audit's observation that the custom Whisper downloader is not a persistent foreground WorkManager job is a technical implementation detail, not a current user-reported failure or a reason to expand 1.1.2. Do not introduce that additional subsystem unless a reproducible download interruption/recovery defect is reported or demonstrated. Continue to retain the existing integrity and recovery safeguards.
