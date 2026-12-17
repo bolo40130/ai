@@ -915,7 +915,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-reviewed the Test Center screen, module detail actions, full-suite progress/cancel wiring, provenance-aware latest-result lookup, shared history rendering and device snapshot refresh lifecycle.
 - [x] Confirmed full-suite and per-module runs use the shared serial orchestrator; cloud AI remains separately consent-gated, while ASR microphone and TTS playback checks require explicit user actions.
 - [x] Confirmed the visible history is a single chronological view combining the bounded case ledger and legacy operational diagnostics; the old standalone history helper has no current call sites.
-- [ ] Reconcile the extra legacy `开始模型共存检查` action with the frozen Test Center contract. It is separate from the registered full-system suite and per-module orchestrator path, and still writes legacy performance state / partial per-case snapshots. Preserve or remove only after confirming its exact required role; do not mark Test Center UI closeout complete yet.
+- [x] Superseded: the separate legacy `开始模型共存检查` launch/cancel controls were removed from the device diagnostics UI. Full-system and per-module manual runs now remain within the unified Test Center/shared history. The old runner implementation is dormant without a UI call site; its performance/stress use is deferred to WP-E/device evidence.
 - [ ] Run current-candidate emulator interaction checks for full-suite/module selection, progress/cancel, history ordering, theme variants, large fonts and TalkBack.
 - Evidence boundary: source review only. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
 
@@ -927,7 +927,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Add `VocabularyReview.shouldShowItalianContext` and JVM regression `italianExampleContextStaysHiddenUntilAnswerIsSubmittedOrRevealed`.
 - [x] Remove the separate manual `开始模型共存检查` launch/cancel controls from the device diagnostics UI; retain live device state, read-only historical diagnostics and the unified full-system/module test entry points.
 - [x] Add `VocabularyReviewTest` to the bounded JVM test selection in `.github/workflows/v112-focused-tests.yml`.
-- [ ] Verify a focused CI run checks out the workflow revision containing `VocabularyReviewTest`, then confirm the regression passes.
+- [x] Exact-head focused Run `50158062422` checked out source SHA `c7e6f15a0e455768f766224adc59d5134172dabf`, explicitly selected `VocabularyReviewTest`, passed the bounded JVM suite and compiled Android instrumentation sources. It did not execute instrumentation.
 - [ ] Run current-candidate UI verification to confirm the Italian example is not visible before answer submission/reveal.
 - [ ] Decide separately whether the now-dormant legacy three-model stress runner should be deleted or retained as internal-only code; no separate user-facing manual entry is permitted. Dedicated performance validation remains deferred to WP-E/device evidence.
 - CI note: run `50156875665` failed at external Gradle dependency resolution before source compilation/test execution (many artifacts unavailable across configured repositories); do not classify it as a code/test failure or pass. Run `50157221112` was in progress at the time of this note; record its final result and exact tested HEAD when available.
@@ -954,3 +954,14 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Verify the actual vocabulary quiz UI on a current emulator/integrated candidate, including answer reveal and TalkBack announcement.
 - [ ] Verify unified Test Center full-system/module navigation, progress, cancellation and history on a current emulator.
 - Evidence boundary: Run `50157760752` was cancelled before a job ran; it is not evidence. Run `50158062422` is the successful exact-head replacement. Neither run executed Android instrumentation, built an APK, packaged ARM64 native voice, or completed ROG Phone 7 acceptance.
+
+
+## 2026-12-17 speaker extraction lifecycle / native cleanup source audit
+
+- [x] Source-reviewed foreground ownership before peer-runtime eviction and before prepared-WAV decrypt, model SHA verification, native encoder load and JNI extraction.
+- [x] Source-reviewed synchronous JNI lifecycle: extraction is not force-interrupted; a background transition before return prevents the result from being encrypted/committed as a new profile.
+- [x] Source-reviewed cleanup on the extraction worker: embedding and plaintext byte buffers are cleared, decrypted WAV is deleted, exclusive `AppWorkGate` lease is closed and progress callbacks are settled on success/failure/cancellation. Executor rejection and preflight failure also close the lease.
+- [x] Source-reviewed truthful stage-based progress; native load/extraction is indeterminate rather than showing fabricated percentages.
+- [x] Source-reviewed Kotlin native load/extract cleanup and C++ `nativeLoadSpeakerEncoder` failure handling/reset path. Existing pure-policy test `speakerPreparationRequiresLiveForegroundActivity` covers the foreground gate.
+- [ ] Execute foreground/background transitions during eviction, native load, synchronous JNI extraction and save on ROG Phone 7; verify real native cleanup, memory pressure behavior and no plaintext residue.
+- Evidence boundary: source review only; no new CI run, Android instrumentation, ARM64 build or physical-device acceptance was performed in this audit pass.
