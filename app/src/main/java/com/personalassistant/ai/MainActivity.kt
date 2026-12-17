@@ -15732,7 +15732,7 @@ class MainActivity : Activity() {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setPadding(0, dp(7), 0, dp(5))
         })
-        hero.addView(label("实时查看内存、热状态和模型驻留；测试由你主动启动。", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
+        hero.addView(label("实时查看内存、热状态和模型驻留；所有手动测试统一从本页的全系统或模块入口启动。", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
         root.addView(hero)
         addGap(root, 16)
 
@@ -15790,7 +15790,7 @@ class MainActivity : Activity() {
         }
         recommendationCard.addView(recommendationValue)
         recommendationCard.addView(label(
-            "根据实时内存、热状态和最近一次模型共存检查给出建议；不会自动加载或卸载模型。",
+            "根据实时内存、热状态和已有历史诊断给出建议；不会自动加载或卸载模型。",
             11f
         ).apply { setPadding(0, dp(6), 0, 0) })
         root.addView(recommendationCard)
@@ -15872,7 +15872,7 @@ class MainActivity : Activity() {
         })
         addGap(root, 8)
         val reportCard = card()
-        val report = label("尚未进行性能测试。测试会真实尝试模型共存，不会自动修改常驻策略。", 14f, AppDesignSystem.Colors.textPrimary.toInt())
+        val report = label("尚无历史模型共存诊断。设备状态可在此查看，手动测试统一使用上方模块入口。", 14f, AppDesignSystem.Colors.textPrimary.toInt())
         val reportMeta = label("", 11f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
             setPadding(0, dp(9), 0, 0)
         }
@@ -15891,33 +15891,12 @@ class MainActivity : Activity() {
         addGap(root, 10)
         root.addView(historyCard)
 
-        val buttonRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val testButton = Button(this).apply {
-            text = if (modelPerformanceTestInProgress) "正在检查…" else "开始模型共存检查"
-            isEnabled = !modelPerformanceTestInProgress
-            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
-        }
-        val cancelButton = Button(this).apply {
-            text = "取消"
-            visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
-            AppDesignSystem.styleToolButton(this@MainActivity, this, destructive = true)
-        }
         val refreshButton = Button(this).apply {
-            text = "刷新"
+            text = "刷新设备状态"
             AppDesignSystem.styleToolButton(this@MainActivity, this)
         }
-        buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
-        buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
-            leftMargin = dp(6)
-        })
-        buttonRow.addView(refreshButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
-            leftMargin = dp(6)
-        })
         addGap(root, 8)
-        root.addView(buttonRow)
+        root.addView(refreshButton)
 
         fun renderSnapshot(updateReport: Boolean = true) {
             val snapshot = captureModelDeviceSnapshot()
@@ -15950,12 +15929,12 @@ class MainActivity : Activity() {
             )
             if (updateReport) {
                 report.text = lastModelPerformanceReport
-                    ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
+                    ?: "暂无历史模型共存诊断记录。新的模型加载与推理检查统一从上方模块测试入口启动。"
                 reportMeta.text = if (lastModelPerformanceAt > 0L) {
-                    "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
-                        " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
+                    "历史诊断时间：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
+                        " · " + if (modelPerformancePrefs.contains("last_report")) "已保存在本机" else "仅当前运行期间保留"
                 } else {
-                    "测试结果会保存在本机，不会上传。"
+                    "此处只显示历史诊断，不再单独启动第二套测试流程。"
                 }
             }
         }
@@ -15970,32 +15949,7 @@ class MainActivity : Activity() {
             })
             .setNegativeButton("关闭", null)
             .create()
-        testButton.setOnClickListener {
-            if (modelPerformanceTestInProgress) return@setOnClickListener
-            testButton.isEnabled = false
-            cancelButton.visibility = View.VISIBLE
-            cancelButton.isEnabled = true
-            testButton.text = "正在测试…"
-            report.text = "正在准备测试。请保持应用在前台，测试期间不要切换模型或开始录音。"
-            runOneTapModelPerformanceTest { message, finished ->
-                if (activityDestroyed || !dialog.isShowing) return@runOneTapModelPerformanceTest
-                report.text = if (finished) (lastModelPerformanceReport ?: message) else message
-                renderSnapshot()
-                testButton.isEnabled = finished
-                testButton.text = if (finished) "重新测试" else "测试进行中…"
-                cancelButton.visibility = if (finished) View.GONE else View.VISIBLE
-                cancelButton.isEnabled = !finished
-            }
-        }
-        cancelButton.setOnClickListener {
-            if (modelPerformanceTestInProgress) {
-                cancelModelPerformanceProbe()
-                cancelButton.isEnabled = false
-                cancelButton.text = "正在停止…"
-                report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
-            }
-        }
-        // Keep the "real-time" device snapshot current while this panel is visible,
+         // Keep the "real-time" device snapshot current while this panel is visible,
         // without leaving a periodic callback alive after the dialog is dismissed.
         val snapshotRefresh = object : Runnable {
             override fun run() {
@@ -16007,7 +15961,6 @@ class MainActivity : Activity() {
         }
         dialog.setOnDismissListener {
             mainHandler.removeCallbacks(snapshotRefresh)
-            if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         }
         dialog.show()
         mainHandler.postDelayed(snapshotRefresh, 3_000L)
