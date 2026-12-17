@@ -182,7 +182,7 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Source review of learning dashboard found its `初步熟练` count required `repetitions >= 3 && lapses == 0`. `lapses` is a lifetime counter and is intentionally retained after recovery; the mistake-book policy clears `mistakeActive` after three consecutive correct reviews. The old dashboard condition therefore permanently excluded recovered words.
 - Added `VocabularyReview.isMastered(card)` as `repetitions >= 3 && !mistakeActive`; the dashboard now uses this single policy helper. Added JVM regression `masteryCountsRecoveredMistakesButNotActiveMistakesOrUnpracticedWords` covering under-practiced, still-active and recovered-with-historical-lapses cards.
 - Commits: `b8782a1c4617c25f6cc50da30ebf19e81dbe7d3b` (mastery policy), `de87f251202a5233be323501d9d544503cf67020` (tests), `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0` (dashboard UI).
-- Focused validation Run `50047305875` is pending for the PR source containing this correction. No test result is claimed yet. Prior successful Run `50022458303` predates these changes and is not reusable for this Kotlin/test impact set.
+- Focused validation Run `50047407672` passed on exact PR HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d`, including this mastery regression in the bounded JVM suite, Android instrumentation Kotlin-source compilation and script syntax. This did not execute emulator instrumentation or build an APK/native library.
 - No APK build, emulator run or physical-device acceptance has been started for this change.
 
 ## Daily study plan / course mistake / grammar history source review — 2026-12-17
@@ -196,7 +196,7 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 
 - The dashboard now counts a word as initially mastered when it has at least three scheduled successful repetitions and is not currently marked as an active mistake. Historical lifetime lapses no longer permanently exclude a recovered word.
 - Implementation/test/UI commits: `b8782a1c4617c25f6cc50da30ebf19e81dbe7d3b`, `de87f251202a5233be323501d9d544503cf67020`, `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0`.
-- Exact PR HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d) was validated by focused Run `50047407672` (**success**): bounded JVM regressions, Android instrumentation Kotlin-source compilation and shell syntax validation.
+- Exact PR HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d` was validated by focused Run `50047407672` (**success**): bounded JVM regressions, Android instrumentation Kotlin-source compilation and shell syntax validation.
 - This is not emulator execution, an APK/native build or dashboard device acceptance. Verify the count and process-recreation behavior on the current integrated candidate.
 
 ## Tool Center source review — 2026-12-17
