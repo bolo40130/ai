@@ -908,3 +908,13 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Execute Android instrumentation on an emulator/current integrated candidate and verify Test Center result reuse/history behavior after process recreation.
 - [ ] Verify the integrated Test Center UI, runner mapping, progress/cancel/history behavior and actionable failure localization on the current candidate.
 - Evidence boundary: these focused runs did not execute instrumentation, build an APK, package ARM64 native voice or complete ROG Phone 7 acceptance. No final APK or device pass is claimed.
+
+
+## 2026-12-17 Test Center screen / runner wiring source review
+
+- [x] Source-reviewed the Test Center screen, module detail actions, full-suite progress/cancel wiring, provenance-aware latest-result lookup, shared history rendering and device snapshot refresh lifecycle.
+- [x] Confirmed full-suite and per-module runs use the shared serial orchestrator; cloud AI remains separately consent-gated, while ASR microphone and TTS playback checks require explicit user actions.
+- [x] Confirmed the visible history is a single chronological view combining the bounded case ledger and legacy operational diagnostics; the old standalone history helper has no current call sites.
+- [ ] Reconcile the extra legacy `开始模型共存检查` action with the frozen Test Center contract. It is separate from the registered full-system suite and per-module orchestrator path, and still writes legacy performance state / partial per-case snapshots. Preserve or remove only after confirming its exact required role; do not mark Test Center UI closeout complete yet.
+- [ ] Run current-candidate emulator interaction checks for full-suite/module selection, progress/cancel, history ordering, theme variants, large fonts and TalkBack.
+- Evidence boundary: source review only. No emulator instrumentation, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
