@@ -280,3 +280,10 @@ This removes the permanent stale-hash failure mode. It does not yet constitute a
 - A selected photo is accepted only when the DeepSeek tutor is currently enabled and its encrypted credentials load successfully.
 - If the user switches to local-only or Cloudflare after selecting a photo, sending is blocked with an explicit message. The photo is not silently dropped and is never forwarded to another provider.
 - The existing one-shot image lifecycle remains: decoded bitmaps are recycled after preprocessing; prepared JPEG bytes are cleared on success, error, cancellation or Activity teardown.
+## 2026-12-17 source audit update — model download and recovery
+
+The current 1.1.2 source has distinct download strategies: custom verified/resumable HTTP for Whisper, Android DownloadManager with persisted task IDs for the ZONOS3 backbone/decoder and MECT-B2 speaker encoder. Source review confirms integrity checks, staged Whisper publication/rollback, app-specific model storage, and restart reconciliation. This does not close the outstanding runtime acceptance.
+
+Remaining validation is specifically: HTTP 200/206 and ignored-Range fault injection; malformed range, short/oversized body, checksum mismatch, cancellation/resume; full Whisper transfer/extraction; DownloadManager terminal/query races after process death; low-storage behavior; and on-device retry/resume. A persistent foreground WorkManager transfer is not implemented for the custom Whisper download.
+
+Existing unit tests cover pure parsing/policy/recovery helpers, but this audit did not execute them. Do not mark model download verified or device accepted based on source review.
