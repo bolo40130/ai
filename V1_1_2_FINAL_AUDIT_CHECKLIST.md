@@ -839,3 +839,13 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Existing instrumentation source covers navigation to the real curriculum map and opening the first unlocked lesson workspace.
 - [ ] Capture/review current integrated-candidate screenshots for learning home, curriculum and lesson workspace in Light, Dark and Follow System; verify large fonts, TalkBack, scrolling, dialogs and persisted progress states.
 - Evidence boundary: source review found no concrete defect and made no production changes. Existing navigation test definitions and historical emulator evidence do not replace current integrated-candidate visual/device acceptance.
+
+
+## Vocabulary review queue selection fix — 2026-12-17
+
+- [x] Corrected the visible-row/quiz-selection mismatch: both rendering and row click now use the same `orderedCards` sequence.
+- [x] Extracted deterministic due-first → dueAt → descending-lapse ordering into `VocabularyReview.orderQueue` without changing the schedule algorithm or persisted data.
+- [x] Added JVM regression `reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority` for mixed due/future queue entries and lapse tie-breaking.
+- [ ] Execute the focused `VocabularyReviewTest` and bounded instrumentation-source compilation on the new source SHA `e56575e12585504df129669c9962d761349e81b4`. No run exists for this SHA. The focused workflow is manual-only and no workflow-dispatch action is exposed; do not use artificial commits to trigger it.
+- [ ] Validate actual row-to-word selection and review persistence in an emulator/current integrated candidate. This fix has not had emulator or physical-device execution.
+- Evidence boundary: implementation and test source are committed; the regression test has not yet been executed. Prior Run `50020563902` predates the changed files and is not evidence for this fix.
