@@ -929,7 +929,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Add `VocabularyReviewTest` to the bounded JVM test selection in `.github/workflows/v112-focused-tests.yml`.
 - [x] Exact-head focused Run `50158062422` checked out source SHA `c7e6f15a0e455768f766224adc59d5134172dabf`, explicitly selected `VocabularyReviewTest`, passed the bounded JVM suite and compiled Android instrumentation sources. It did not execute instrumentation.
 - [ ] Run current-candidate UI verification to confirm the Italian example is not visible before answer submission/reveal.
-- [ ] Decide separately whether the now-dormant legacy three-model stress runner should be deleted or retained as internal-only code; no separate user-facing manual entry is permitted. Dedicated performance validation remains deferred to WP-E/device evidence.
+- [x] Retain the legacy three-model stress runner as dormant internal implementation with no user-facing launch path; dedicated performance validation is deferred to WP-E/device evidence.
 - CI note: run `50156875665` failed at external Gradle dependency resolution before source compilation/test execution (many artifacts unavailable across configured repositories); do not classify it as a code/test failure or pass. Run `50157221112` was in progress at the time of this note; record its final result and exact tested HEAD when available.
 - Evidence boundary: no emulator execution, APK, ARM64 native packaging or ROG Phone 7 acceptance is claimed by this source change.
 
@@ -965,3 +965,14 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-reviewed Kotlin native load/extract cleanup and C++ `nativeLoadSpeakerEncoder` failure handling/reset path. Existing pure-policy test `speakerPreparationRequiresLiveForegroundActivity` covers the foreground gate.
 - [ ] Execute foreground/background transitions during eviction, native load, synchronous JNI extraction and save on ROG Phone 7; verify real native cleanup, memory pressure behavior and no plaintext residue.
 - Evidence boundary: source review only; no new CI run, Android instrumentation, ARM64 build or physical-device acceptance was performed in this audit pass.
+
+
+## 2026-12-17 speaker profile generation / recovery source audit
+
+- [x] Source-reviewed language-specific imported-source filename allowlisting and path traversal rejection.
+- [x] Source-reviewed fail-closed profile eligibility during backup/restore recovery, invalidation and deletion; prepared-reference and embedding generation matching; legacy migration timestamp guard.
+- [x] Source-reviewed import pointer/invalidation transaction, inactive prepared-slot handling, embedding encrypted read-back before active pointer update, and old-pointer rollback on failed verification/commit.
+- [x] Source-reviewed durable invalidation/delete-pending markers and startup recovery of interrupted cleanup.
+- [x] Reviewed existing JVM policy coverage (`VoiceProfileGenerationPolicyTest`) and Android Keystore/AEAD instrumentation coverage (`VoiceSampleVaultInstrumentedTest`).
+- [ ] Execute current-candidate instrumentation and process-death/restore failure-injection checks; complete bilingual profile recovery and deletion checks on ROG Phone 7.
+- Evidence boundary: no new code change or test run in this source-only audit pass; no runtime or device acceptance is claimed.
