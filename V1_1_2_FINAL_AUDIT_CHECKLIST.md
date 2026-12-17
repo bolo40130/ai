@@ -830,3 +830,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Capture and review chat screenshots in Light, Dark and Follow System with keyboard closed/open; verify real IME resize and scroll continuity on device.
 - [ ] Verify TalkBack announcements/focus order, large-font scaling, and waiting/streaming/provider-switch/error/cancel states on an emulator/device.
 - Evidence boundary: no concrete source defect was established and no production code was changed. Historical emulator Run 49552574819 tested SHA 3a34d6a, not current PR HEAD; Run 50020563902 only compiled instrumentation sources and did not execute chat UI tests.
+
+
+## Learning home / curriculum entry source review — 2026-12-17
+
+- [x] Source-reviewed the learning landing hierarchy and confirmed its task rows route to existing frozen learning workspaces; no duplicate Tool Center card-grid pattern was imposed.
+- [x] Source-reviewed curriculum stage state labels and prerequisite enforcement; locked stages are disabled in the UI and prerequisites are rechecked before entering a stage.
+- [x] Existing instrumentation source covers navigation to the real curriculum map and opening the first unlocked lesson workspace.
+- [ ] Capture/review current integrated-candidate screenshots for learning home, curriculum and lesson workspace in Light, Dark and Follow System; verify large fonts, TalkBack, scrolling, dialogs and persisted progress states.
+- Evidence boundary: source review found no concrete defect and made no production changes. Existing navigation test definitions and historical emulator evidence do not replace current integrated-candidate visual/device acceptance.
