@@ -976,3 +976,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Reviewed existing JVM policy coverage (`VoiceProfileGenerationPolicyTest`) and Android Keystore/AEAD instrumentation coverage (`VoiceSampleVaultInstrumentedTest`).
 - [ ] Execute current-candidate instrumentation and process-death/restore failure-injection checks; complete bilingual profile recovery and deletion checks on ROG Phone 7.
 - Evidence boundary: no new code change or test run in this source-only audit pass; no runtime or device acceptance is claimed.
+
+## 2026-12-17 TTS clone-only synthesis / PCM / playback source audit
+
+- [x] Source-reviewed mixed Chinese/Italian language segmentation and matching language-specific profile selection; missing profiles fail closed with no system-TTS fallback.
+- [x] Source-reviewed native TTS input/embedding validation, generation cancellation, frame/EOS truncation limits, PCM bounds and scoped native buffer cleanup.
+- [x] Source-reviewed PCM diagnostics and existing JVM tests for empty/silent, non-finite, out-of-range, wrong-rate and over-duration samples.
+- [x] Source-reviewed streaming segment abort, manual multi-segment failure handling, AudioTrack write errors, playback-head completion, cancellation/epoch handling and failed-track recreation.
+- [ ] Execute current ARM64 native synthesis and AudioTrack playback on emulator/current candidate; verify Chinese, Italian and mixed-language speech audibly on ROG Phone 7.
+- Evidence boundary: source/test-definition review only; no new tests were run in this pass, no ARM64 build or emulator playback was executed, and no physical-device listening acceptance is claimed.
