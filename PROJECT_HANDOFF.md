@@ -44,9 +44,9 @@ Latest application-source commits:
 
 Validation status:
 - Previous exact-head run [50016971585](https://github.com/bolo40130/ai/actions/runs/50016971585) passed on the earlier source SHA `3c4db9c` only.
-- Run [50020140881](https://github.com/bolo40130/ai/actions/runs/50020140881) for `fbb36d6` was cancelled after the PR head advanced.
-- Latest observed run [50020449965](https://github.com/bolo40130/ai/actions/runs/50020449965) was pending for the then-current PR head `56da7e4`; verify the live run state before claiming validation.
-- No fresh test pass is currently claimed for the speaker quality-gate change.
+- Runs [50020140881](https://github.com/bolo40130/ai/actions/runs/50020140881) and [50020449965](https://github.com/bolo40130/ai/actions/runs/50020449965) were cancelled as their PR heads advanced; neither is a pass or failure.
+- Latest exact-current-PR-head run [50020563902](https://github.com/bolo40130/ai/actions/runs/50020563902) completed successfully on PR HEAD `9dc29d4fd4e2e041dc1adca47ec5c001f6a39527`. Its `focused-tests` job passed the bounded JVM regression command, Android instrumentation Kotlin-source compilation, and instrumentation shell-script syntax validation.
+- This run validates the newly added `VoiceAudioPreprocessorTest` quality-gate cases along with the configured bounded regressions. It did not execute instrumentation on an emulator, build either APK, compile/package the ARM64 native voice library, or perform ROG Phone 7 acceptance.
 
 **Evidence boundary:** this workflow did not execute instrumentation tests on an emulator, did not establish a fresh final standard APK or ARM64 native APK, and did not perform ROG Phone 7 acceptance. Do not promote focused CI success into those evidence levels.
 
@@ -120,3 +120,14 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - PR #139 remains Open / Draft; its base remains PR #138's feature branch at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
 - Focused validation Run `50020140881` was created for exact HEAD `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`; status is pending at this update. No test pass is claimed until the run completes.
 - No audio algorithm, threshold, model setting, user flow, APK, native source or device behavior was changed. MediaCodec decoding and temporary-file cleanup remain device/instrumentation evidence items; this JVM seam validates only the acceptance policy.
+
+
+## Voice import / decoder / encrypted-vault source audit — 2026-12-17
+
+- Re-read the current PR HEAD implementation for VoiceAudioPreprocessor, VoiceSampleVault, VoiceTemporaryFileCleanup, and the MainActivity import → prepare → MECT-B2 extraction → encrypted embedding commit/read-back call path.
+- Source review confirms MediaExtractor and MediaCodec are released in decodeToMonoPcm16's finally; decoder idle timeout and decoded-size/duration bounds remain enforced. The raw mono decode file is deleted in prepare's finally, while caller-owned decrypted source and prepared plaintext WAV files are deleted in the preparation worker's finally.
+- Source review confirms the MECT-B2 worker deletes its decrypted encoder WAV, clears embedding/byte arrays, releases the exclusive work lease, and unloads the encoder in a finally path. The encrypted embedding is authenticated-read-back and checked for 192 finite floats before pointer commit; previous pointer metadata is restored and checked on commit/read-back failure.
+- VoiceSampleVault uses AES-256-GCM with profile/asset-kind AAD, bounded streaming buffers, same-directory temporary output, fd.sync(), authenticated doFinal() before atomic rename, and temporary-file deletion in finally. Existing Android instrumentation tests cover cross-profile/asset rejection, tamper detection, preservation of an existing destination, key-loss fail-closed behavior, concurrent key creation and atomic replacement.
+- VoiceTemporaryFileCleanup is allowlist-based; startup cleanup removes known transient artifacts, and orphan imported-source cleanup is tied to profile/restore reconciliation. Existing JVM tests cover allowlist boundaries and preservation of permanent/unrelated files.
+- No concrete source correctness defect was found in this bounded pass; no production code was changed. Remaining evidence gaps are real MediaCodec import/decode execution and failure-path behavior on Android, actual imported-file quality, native MECT-B2 extraction and resource behavior, and ROG Phone 7 listening/lifecycle acceptance. Source inspection is not a substitute for these runtime checks.
+- Exact current PR HEAD focused validation: Run 50020563902 passed. No emulator execution, APK build, ARM64 native packaging or physical-device acceptance is claimed.
