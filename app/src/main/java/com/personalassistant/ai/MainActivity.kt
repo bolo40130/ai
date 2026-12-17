@@ -8574,7 +8574,8 @@ class MainActivity : Activity() {
             )
         }
         val exampleContext = TextView(this).apply {
-            text = "语境例句 · ESEMPIO\n${card.example}"
+            // Do not place the Italian answer/example in the view tree until recall is complete.
+            text = ""
             textSize = 14f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
@@ -8681,9 +8682,12 @@ class MainActivity : Activity() {
 
             reveal.setOnClickListener {
                 revealed = true
-                exampleContext.visibility = if (
-                    VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)
-                ) View.VISIBLE else View.GONE
+                if (VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)) {
+                    exampleContext.text = "语境例句 · ESEMPIO\n${card.example}"
+                    exampleContext.visibility = View.VISIBLE
+                } else {
+                    exampleContext.visibility = View.GONE
+                }
                 feedback.text = "${card.italian}  ·  ${card.partOfSpeech}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
@@ -8708,9 +8712,12 @@ class MainActivity : Activity() {
                 val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
                 pendingGrade = grade
-                exampleContext.visibility = if (
-                    VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)
-                ) View.VISIBLE else View.GONE
+                if (VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)) {
+                    exampleContext.text = "语境例句 · ESEMPIO\n${card.example}"
+                    exampleContext.visibility = View.VISIBLE
+                } else {
+                    exampleContext.visibility = View.GONE
+                }
                 feedback.text = when {
                     revealed -> "已查看答案，本题按未掌握处理，已加入错词本，10 分钟后重新练习。\n${card.italian} · ${card.partOfSpeech}"
                     isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}"
