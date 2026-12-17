@@ -58,6 +58,14 @@ object VocabularyReview {
      * queue. Personal cards and previously attempted catalog cards enter spaced
      * repetition as soon as they have a review history or an active mistake.
      */
+    /** Keep queue display order and the card selected by a visible row identical. */
+    fun orderQueue(cards: List<VocabularyCard>, now: Long): List<VocabularyCard> =
+        cards.sortedWith(
+            compareBy<VocabularyCard> { if (isDueForReview(it, now)) 0 else 1 }
+                .thenBy { it.dueAt }
+                .thenByDescending { it.lapses }
+        )
+
     fun isDueForReview(card: VocabularyCard, now: Long): Boolean =
         card.dueAt <= now &&
             (!card.isCatalogEntry || card.repetitions > 0 || card.mistakeActive || card.lapses > 0)
