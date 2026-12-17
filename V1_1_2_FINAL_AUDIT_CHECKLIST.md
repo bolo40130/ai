@@ -805,3 +805,9 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Build standard Debug and ARM64 native APKs from the final integrated source SHA; older APK artifacts do not validate this candidate.
 - [ ] Verify the unified history entry and concise failure-localization details in the installed app, then complete one consolidated ROG Phone 7 acceptance pass.
 - Evidence boundary: no APK build, emulator execution or physical-device acceptance is claimed for `da4b017`. The user-visible history is source-implemented and CI-compiled only.
+
+## Speaker sample quality-gate JVM seam — 2026-12-17
+- [x] Existing voiced-duration, voiced-ratio, clipping and RMS acceptance thresholds are centralized in a pure Kotlin validator without changing the configured thresholds or user-facing failure messages.
+- [x] Added focused JVM cases for exact accepted boundaries, insufficient voiced duration/ratio, clipping outside range, quiet/overdriven samples and non-finite metrics.
+- [ ] Execute `VoiceAudioPreprocessorTest` in the focused validation workflow and record the exact tested source SHA/result. Run `50020140881` was pending at the time this note was written; source/test commits are `df77beaa3248aae4e75b3c888dcd824c27890682` and `fbb36d6c64e7ec54efb1140dd2c86926e17a6234`.
+- [ ] MediaCodec decoder integration, real imported-file quality, temp-file cleanup under decoder failure and ROG Phone 7 extraction/listening remain unverified; this JVM validator does not cover them.
