@@ -33,6 +33,17 @@ class VocabularyReviewTest {
     }
 
     @Test
+    fun masteryCountsRecoveredMistakesButNotActiveMistakesOrUnpracticedWords() {
+        assertEquals(false, VocabularyReview.isMastered(fresh.copy(repetitions = 2)))
+        assertEquals(false, VocabularyReview.isMastered(
+            fresh.copy(repetitions = 4, lapses = 2, mistakeActive = true)
+        ))
+        assertEquals(true, VocabularyReview.isMastered(
+            fresh.copy(repetitions = 3, lapses = 1, mistakeActive = false, correctStreak = 3)
+        ))
+    }
+
+    @Test
     fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
         assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
         assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))
