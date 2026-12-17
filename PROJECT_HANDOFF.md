@@ -43,12 +43,13 @@ Latest application-source commits:
 - The previous Test Center lifecycle fix remains in ancestor commit `3c4db9c965cd1a5b0025641bb66ca7bab45d3150`.
 
 Validation status:
-- Previous exact-head run [50016971585](https://github.com/bolo40130/ai/actions/runs/50016971585) passed on the earlier source SHA `3c4db9c` only.
-- Runs [50020140881](https://github.com/bolo40130/ai/actions/runs/50020140881) and [50020449965](https://github.com/bolo40130/ai/actions/runs/50020449965) were cancelled as their PR heads advanced; neither is a pass or failure.
-- Latest exact-current-PR-head run [50020563902](https://github.com/bolo40130/ai/actions/runs/50020563902) completed successfully on PR HEAD `9dc29d4fd4e2e041dc1adca47ec5c001f6a39527`. Its `focused-tests` job passed the bounded JVM regression command, Android instrumentation Kotlin-source compilation, and instrumentation shell-script syntax validation.
-- This run validates the newly added `VoiceAudioPreprocessorTest` quality-gate cases along with the configured bounded regressions. It did not execute instrumentation on an emulator, build either APK, compile/package the ARM64 native voice library, or perform ROG Phone 7 acceptance.
+- Earlier source-gate Run [50020563902](https://github.com/bolo40130/ai/actions/runs/50020563902) passed at ancestor SHA `9dc29d4`; it validated the speaker sample quality-gate tests and the then-configured bounded suite only.
+- Vocabulary recall fix commits `d9a35e5`, `e2d5e01`, `87fa5c3`, `c69e2ec` and `c7e6f15` hide the Italian example until answer submission/reveal and add the focused regression to CI.
+- Exact application-source Run [50158062422](https://github.com/bolo40130/ai/actions/runs/50158062422) passed on SHA `c7e6f15a0e455768f766224adc59d5134172dabf`. Its command explicitly selected `VocabularyReviewTest`; logs confirm main Kotlin compilation, bounded JVM regressions, Android instrumentation Kotlin-source compilation and `BUILD SUCCESSFUL`.
+- Run `50157760752` was cancelled before a job ran; it is not evidence. The successful `50158062422` run is the replacement exact-source validation.
+- Later commits `f262582` and `35b7c68` / `8acbc62` / `0af48ec` update handoff/checklist documentation only; no application source changed after the tested `c7e6f15` checkpoint.
 
-**Evidence boundary:** this workflow did not execute instrumentation tests on an emulator, did not establish a fresh final standard APK or ARM64 native APK, and did not perform ROG Phone 7 acceptance. Do not promote focused CI success into those evidence levels.
+**Evidence boundary:** the latest application-source CI did not execute Android instrumentation on an emulator, build either APK, compile/package the ARM64 native voice library, or perform ROG Phone 7 acceptance. Do not promote focused CI success into those evidence levels.
 
 ## 4. Product scope and user-confirmed decisions
 
@@ -105,11 +106,11 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 ## 7. Next bounded task — refreshed 2026-12-17
 
 1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each new batch.
-2. Current PR #139 HEAD is `ccadba6ac9479bb66729e634fbd48ae913fe675d`; PR #139 remains Open/Draft and is stacked on PR #138 HEAD `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
-3. Focused Run `50047407672` passed on exact PR #139 HEAD: bounded JVM regressions (including the dashboard mastery regression), Android instrumentation Kotlin-source compilation and instrumentation-script syntax. It did not execute emulator instrumentation, build an APK or package ARM64 native voice.
-4. Continue bounded WP-B/WP-C functional source review only where it can identify a concrete correctness defect or close a specific test gap. Tool Center six-category navigation/OCR reuse and the voice import/vault call path have now had source reviews; their runtime/device evidence remains open.
-5. Keep shared `MainActivity.kt` ownership serial. Do not launch overlapping CI runs for documentation-only changes or repeat checks whose impact set is unchanged.
-6. Next high-value evidence work is an executed emulator instrumentation pass and a consolidated current-candidate visual/runtime audit (Tool Center, chat, learning, vocabulary/review, voice and Test Center). Keep cloud T01–T05 consent-gated and backup/restore user-led.
+2. Current application-source checkpoint is `c7e6f15a0e455768f766224adc59d5134172dabf`; current branch HEAD may be newer because only handoff/checklist documentation has been committed since that source checkpoint. PR #139 remains Open/Draft, stacked on PR #138; both are unmerged.
+3. Exact-source focused Run `50158062422` passed on `c7e6f15`, explicitly including `VocabularyReviewTest`. It ran bounded JVM regressions and compiled Android instrumentation sources; it did not execute instrumentation or build an APK.
+4. Source audits now cover speaker import/preprocessing/vault, speaker extraction lifecycle/native cleanup, profile-generation/recovery, TTS PCM/JNI/segmentation/playback and the vocabulary answer-context fix. No additional concrete TTS/profile correctness defect was established in the latest bounded reviews.
+5. Next high-value work is to continue the remaining WP-C/WP-E call-path and evidence audit only where a specific acceptance item can be closed, then consolidate current-candidate emulator instrumentation/visual checks. Keep cloud AI tests consent-gated and backup/restore user-led.
+6. Keep shared `MainActivity.kt` ownership serial. Do not launch overlapping CI runs for documentation-only changes or repeat checks whose impact set is unchanged.
 7. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
 
 ## 8. New-chat startup instruction
@@ -287,3 +288,13 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Confirmed import commits the new source pointer and invalidation gate together, then removes old derived assets; failed cleanup leaves the profile locked for startup recovery. Prepared audio uses inactive slots and generation metadata; embedding is encrypted/read-back verified before active pointer update, with previous pointer restoration on failed commit/verification. Profile deletion persists invalidation/delete-pending markers before file deletion and resumes cleanup on startup.
 - Existing `VoiceProfileGenerationPolicyTest` covers generation mismatch, missing/blank metadata, invalidation/deletion gates, legacy timestamp migration, clone-only language requirements, path allowlisting and deletion recovery marker policy. Existing `VoiceSampleVaultInstrumentedTest` covers authenticated profile/asset AAD, tamper detection, atomic replacement, existing-target preservation, missing-key fail-closed behavior and concurrent key creation.
 - No additional concrete source correctness defect established in this bounded pass. This was source review only; the instrumentation tests have not been executed on the current integrated candidate, and real process-death/restore failure injection plus ROG Phone 7 acceptance remain open.
+
+## TTS clone-only synthesis / PCM / playback source audit — 2026-12-17
+
+- Reviewed VoiceLanguageSegmenter and its JVM tests, SpeechSegmenter / SpeechSequenceGate tests, NativeTtsPcmDiagnostics and its JVM tests, the streaming/manual speakText call paths, playClonedAudio, and native_tts_jni.cpp.
+- Confirmed mixed Chinese/Italian text is split into language-specific runs and each run requires its matching language-specific profile; multi-run playback fails closed if any configured language profile is missing. Single-language playback also requires the matching usable profile and loaded native runtime. No Android/system TTS fallback is invoked.
+- Confirmed native TTS checks 192 finite embedding values, supported language codes, model readiness, generation cancellation, bounded frame count, truncation/EOS, decoded PCM duration and finite normalized samples. Temporary native vectors use scoped wiping; generated Java PCM and decrypted embeddings are cleared after playback/failure.
+- Confirmed PCM diagnostics reject empty/silent, non-finite, out-of-range, wrong-rate and over-15-second samples. Playback uses a bounded scratch buffer, checks AudioTrack writes and playback-head completion, discards stale epochs/cancelled generations, and releases/recreates a failed AudioTrack rather than reporting false success.
+- Confirmed a failed streaming segment aborts subsequent queued segments through SpeechSequenceGate; text response is not cancelled by speech failure. Manual mixed-language speech stops at the first failed segment and reports that speech is unavailable.
+- Existing JVM tests cover language segmentation, sentence/chunk boundaries, sequence abort and PCM acceptance/rejection. No additional concrete source correctness defect established in this bounded pass.
+- Evidence boundary: this is source/test-definition review only. Existing JVM tests were not rerun in this audit pass; no native ARM64 build, emulator AudioTrack execution, audible-quality check or ROG Phone 7 listening acceptance is claimed.
