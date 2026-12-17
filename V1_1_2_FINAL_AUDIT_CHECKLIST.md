@@ -861,3 +861,20 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Confirmed synchronized store update persists schedule, mistake flag and recovery streak; search has normalized bilingual matching, bounded results and explicit empty state; personal vocabulary validates required fields and deduplicates bilingual identity.
 - [ ] Current-candidate visual/runtime checks: keyboard/search, category navigation, due/mistake row selection, persistence after process recreation, save failure/retry, Light/Dark/Follow system, large fonts and TalkBack.
 - Evidence: focused Run `50022458303` succeeded for source checkpoint `e56575e12585504df129669c9962d761349e81b4` (bounded JVM regressions, instrumentation-source compilation, script syntax). No emulator test, APK build, ARM64 native package or device acceptance is implied.
+
+
+## Learning dashboard vocabulary mastery count correction — 2026-12-17
+
+- [x] Define one vocabulary mastery policy: at least three successful scheduled repetitions and no currently active mistake.
+- [x] Replace dashboard's lifetime `lapses == 0` condition with `VocabularyReview.isMastered`.
+- [x] Add regression coverage for unpracticed, active-mistake and recovered-with-historical-lapses states.
+- [ ] Focused Run `50047305875` must complete successfully for PR source containing `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0`; no pass is claimed yet.
+- [ ] Verify dashboard count on current integrated candidate and after process recreation; no emulator/device evidence exists.
+
+## Daily study plan / course mistake / grammar history source review — 2026-12-17
+
+- [x] Source-review daily plan generation, CEFR/course prompt derivation, explicit task completion persistence, target selection and streak calculation.
+- [x] Source-review course quiz mistake identity validation, active/resolved filtering and resolution persistence.
+- [x] Source-review grammar correction confirmation, bounded encrypted history, display and clear actions.
+- [ ] Verify these screens and state transitions visually/runtime in Light/Dark/Follow system, larger font and TalkBack on the current integrated candidate.
+- Evidence boundary: source review only; no new runtime/visual pass claimed.
