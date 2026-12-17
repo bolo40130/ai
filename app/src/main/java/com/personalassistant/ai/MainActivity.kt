@@ -7976,11 +7976,7 @@ class MainActivity : Activity() {
                                     emptyMessage: String, actionLabel: String) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val now = System.currentTimeMillis()
-        val orderedCards = cards.sortedWith(
-            compareBy<VocabularyCard> { if (VocabularyReview.isDueForReview(it, now)) 0 else 1 }
-                .thenBy { it.dueAt }
-                .thenByDescending { it.lapses }
-        )
+        val orderedCards = VocabularyReview.orderQueue(cards, now)
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
                 this.text = value
@@ -8067,7 +8063,7 @@ class MainActivity : Activity() {
                     )
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener { showVocabularyQuiz(cards, index, 0) }
+                    setOnClickListener { showVocabularyQuiz(orderedCards, index, 0) }
                 }
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
