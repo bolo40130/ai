@@ -846,6 +846,8 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Corrected the visible-row/quiz-selection mismatch: both rendering and row click now use the same `orderedCards` sequence.
 - [x] Extracted deterministic due-first → dueAt → descending-lapse ordering into `VocabularyReview.orderQueue` without changing the schedule algorithm or persisted data.
 - [x] Added JVM regression `reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority` for mixed due/future queue entries and lapse tie-breaking.
-- [ ] Execute the focused `VocabularyReviewTest` and bounded instrumentation-source compilation on the new source SHA `e56575e12585504df129669c9962d761349e81b4`. No run exists for this SHA. The focused workflow is manual-only and no workflow-dispatch action is exposed; do not use artificial commits to trigger it.
+- [ ] Complete focused Run `50022458303` for source checkpoint `e56575e12585504df129669c9962d761349e81b4`. Android SDK setup, Gradle setup and instrumentation-script syntax passed; the bounded JVM regressions and instrumentation-source compilation step was still running at the latest check. Record the final conclusion and test names before marking this item complete.
 - [ ] Validate actual row-to-word selection and review persistence in an emulator/current integrated candidate. This fix has not had emulator or physical-device execution.
 - Evidence boundary: implementation and test source are committed; the regression test has not yet been executed. Prior Run `50020563902` predates the changed files and is not evidence for this fix.
+
+- Latest status: Run `50022458303` in progress; JVM regression and instrumentation-source compilation step has started. No pass/failure conclusion yet.
