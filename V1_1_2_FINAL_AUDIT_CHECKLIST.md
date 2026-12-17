@@ -896,3 +896,15 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Exact source checkpoint `ccadba6ac9479bb66729e634fbd48ae913fe675d`, focused Run `50047407672`, explicitly ran `TestCenterPlanTest` and `TestCenterOrchestratorTest`; Gradle logs confirm main Kotlin compile, bounded JVM unit tests, Android instrumentation Kotlin-source compile and `BUILD SUCCESSFUL`.
 - [ ] Execute Android instrumentation on an emulator/current integrated candidate; verify Test Center UI visibility, real runner mapping, progress/cancel/history behavior, process recreation and actionable failure localization.
 - Evidence boundary: source review found no concrete production defect. The successful focused run did not execute emulator instrumentation, produce an APK, package ARM64 native voice or complete ROG Phone 7 acceptance.
+
+
+## 2026-12-17 Test Center stale-evidence provenance correction
+
+- [x] Require exact current source SHA and build SHA in addition to case ID, revision and module before reusing a prior Test Center result.
+- [x] Fail closed when current build identity is missing/unknown; retain historical ledger records without treating them as current-compatible evidence.
+- [x] Add regression coverage for old source SHA, old build SHA, missing provenance and unknown current build identity.
+- [x] Source fix commit: `b933e15e9a8c9bae5e5362b06267de575841adeb`; regression tests: `0455ebe5b193b907c14ddacbb0d2a07430248bec`.
+- [x] Focused Run `50139936623` succeeded for the source change; focused Run `50139971711` succeeded for the test change. The latter log confirms main Kotlin compilation, bounded JVM unit tests including `TestCenterPlanTest`, Android instrumentation Kotlin-source compilation and `BUILD SUCCESSFUL`.
+- [ ] Execute Android instrumentation on an emulator/current integrated candidate and verify Test Center result reuse/history behavior after process recreation.
+- [ ] Verify the integrated Test Center UI, runner mapping, progress/cancel/history behavior and actionable failure localization on the current candidate.
+- Evidence boundary: these focused runs did not execute instrumentation, build an APK, package ARM64 native voice or complete ROG Phone 7 acceptance. No final APK or device pass is claimed.
