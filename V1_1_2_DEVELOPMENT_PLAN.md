@@ -55,12 +55,18 @@ These are source-review findings and test gaps, not claims that the device has r
 - Do not lower output limits or truncate conversation context by default without paired quality tests. Keep the current user-visible response behavior as the control.
 - Adopt an optimization only if repeatable measurements show a material improvement (target: at least 10% median latency/throughput gain in two or more prompt classes) without a material quality regression, >5% severe latency regression in another class, new OOM/crash, or unacceptable thermal behavior. Otherwise retain the current configuration and record the negative result.
 
-## Phase gates
-1. **Audit and reproduce:** finish call-graph, native ownership, temp-file, model-integrity, lifecycle and test-coverage audit; write exact findings and classify severity.
-2. **Speaker reliability fixes:** fix confirmed issues; add pure policy/unit tests and Android instrumentation coverage; fetch back changed source and test files.
-3. **Performance instrumentation:** record local backend/load/prompt/first-chunk/total/throughput/PSS and cloud first-chunk/end-to-end timings; compare the new local direct-answer profile against the previous thinking-on baseline before making further default tuning changes.
-4. **Measured tuning:** run controlled ROG Phone 7 A/B comparisons; apply only evidence-backed backend/thread/cache/MTP/prompt changes.
-5. **Integration and acceptance:** one coherent Android Debug + ARM64 native build; inspect reports/artifacts; install on ROG Phone 7; verify speaker profiles separately for Chinese and Italian, failure recovery, background transitions, model speed and thermal/memory stability.
+## 1.1.2 release phase gates
+1. **Functional source closeout:** finish bounded call-graph, native ownership, temp-file, model-integrity, lifecycle, persistence and privacy review; classify each finding and close concrete defects.
+2. **Focused validation:** run the selected JVM regressions and compile instrumentation sources on the final source checkpoint; add only targeted tests needed for changed behavior.
+3. **UI/navigation closeout:** finish the frozen screen-family, theme, accessibility, interaction-state and task-continuity review for WP-A/WP-B; preserve real behavior and existing callbacks.
+4. **Unified test closeout:** verify Test Center full-system and per-module selection, shared history, truthful evidence labels, cancellation/recovery and concise in-app diagnostics.
+5. **Single integration build and acceptance:** after PR #138 dependency reconciliation, build one standard Debug + ARM64 native candidate from the exact integration commit, inspect APK/native integrity, then perform one consolidated ROG Phone 7 acceptance pass. Do not count CI source compilation as APK/device acceptance.
+
+## Separate post-integration performance phase gates
+1. Cut `perf/ai-response-latency-model-feasibility` from the exact stable integration commit only after 1.1.2 acceptance.
+2. Establish fixed-prompt cold/warm baselines for local, cloud and hybrid candidates; measure first-chunk/end-to-end latency, throughput, memory/PSS, thermal state, quality and cost.
+3. Compare model artifacts and supported runtimes only after compatibility, pinning, rollback and resource checks.
+4. Adopt changes only when repeated ROG Phone 7 evidence shows material benefit without unacceptable quality, memory, thermal or reliability regressions.
 
 ## Required closeout for every work package
 Update this plan and the relevant audit checklist with exact files/commits, behavior changes, test evidence, untested conditions, unresolved risks and an explicit goal-direction review. A code commit alone does not close a work package. Re-read `DEVELOPMENT_RULES.md` before each bounded batch and at module boundaries.
