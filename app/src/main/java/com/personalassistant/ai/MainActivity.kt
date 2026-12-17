@@ -8579,6 +8579,11 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(10), dp(14), dp(10))
+            visibility = if (VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = false)) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
             background = AppDesignSystem.roundedSurface(
                 this@MainActivity, AppDesignSystem.Radius.controlDp,
                 AppDesignSystem.Colors.accentSoft.toInt()
@@ -8676,7 +8681,10 @@ class MainActivity : Activity() {
 
             reveal.setOnClickListener {
                 revealed = true
-                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}\n${card.example}"
+                exampleContext.visibility = if (
+                    VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)
+                ) View.VISIBLE else View.GONE
+                feedback.text = "${card.italian}  ·  ${card.partOfSpeech}"
                 answer.setText(card.italian)
                 answer.setSelection(answer.text.length)
             }
@@ -8700,10 +8708,13 @@ class MainActivity : Activity() {
                 val isCorrect = grade == VocabularyGrade.GOOD
                 submitted = true
                 pendingGrade = grade
+                exampleContext.visibility = if (
+                    VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true)
+                ) View.VISIBLE else View.GONE
                 feedback.text = when {
-                    revealed -> "已查看答案，本题按未掌握处理，已加入错词本，10 分钟后重新练习。\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}\n${card.example}"
-                    else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}\n${card.example}"
+                    revealed -> "已查看答案，本题按未掌握处理，已加入错词本，10 分钟后重新练习。\n${card.italian} · ${card.partOfSpeech}"
+                    isCorrect -> "回答正确！正在保存复习计划…\n${card.italian} · ${card.partOfSpeech}"
+                    else -> "这次还不对，正在保存到错词本…\n正确答案：${card.italian}"
                 }
                 answer.isEnabled = false
                 reveal.isEnabled = false
