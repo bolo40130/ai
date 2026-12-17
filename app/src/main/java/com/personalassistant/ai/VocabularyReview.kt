@@ -66,6 +66,10 @@ object VocabularyReview {
                 .thenByDescending { it.lapses }
         )
 
+    /** Italian example context must not appear until the learner submits or reveals an answer. */
+    fun shouldShowItalianContext(answerSubmittedOrRevealed: Boolean): Boolean =
+        answerSubmittedOrRevealed
+
     /** A word is mastered after three reviews only when it is no longer an active mistake. */
     fun isMastered(card: VocabularyCard): Boolean =
         card.repetitions >= 3 && !card.mistakeActive
