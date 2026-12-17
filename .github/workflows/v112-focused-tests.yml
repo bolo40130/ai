@@ -69,6 +69,7 @@ jobs:
           --tests com.personalassistant.ai.CloudAiRouterPolicyTest
           --tests com.personalassistant.ai.ConversationHistoryPolicyTest
           --tests com.personalassistant.ai.RuntimeResidencyPolicyTest
+          --tests com.personalassistant.ai.ModelLoadFailurePolicyTest
           --tests com.personalassistant.ai.TestCenterOrchestratorTest
           --tests com.personalassistant.ai.TutorOcrRequestPolicyTest
           --tests com.personalassistant.ai.VoiceTemporaryFileCleanupTest
