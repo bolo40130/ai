@@ -996,3 +996,13 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Execute full Whisper archive download/verification/extraction/resume on ROG Phone 7; verify ZONOS3 and MECT-B2 DownloadManager completion/reconciliation after process death and low-storage conditions.
 - [ ] Decide/evaluate persistent foreground WorkManager transfer for Whisper if the product requires download continuity while the app process is killed; current custom transfer retains partial bytes but is not a persistent foreground worker.
 - Evidence boundary: source-only audit. No tests were run, no network transfer, APK build, emulator instrumentation or physical-device acceptance is claimed. Keep global model-download acceptance unchecked.
+
+## 2026-12-18 runtime load failure recovery checkpoint
+
+- [x] Source-reviewed the chat model load and runtime residency path, including the interaction between partial GPU initialization cleanup, CPU fallback, terminal status callbacks and the `AppWorkGate` model-load lease.
+- [x] Fixed fatal native `LinkageError` handling so partial candidates are closed, fatal linkage failures do not trigger CPU fallback, and the outer load operation reports a terminal sanitized error rather than leaving the load state/lease pending.
+- [x] Added `ModelLoadFailurePolicyTest` and included it in the focused JVM CI selection.
+- [ ] Verify exact-head focused CI Run `50180068466` for source SHA `b786ef7506d86fedb47e97a6be2733bd6f76714a`; intermediate runs `50179994765`, `50180037812` and `50180052721` were cancelled and provide no pass evidence.
+- [ ] Validate an induced native-linkage failure on an Android build/device and confirm the UI exits loading state, the lease is released, and a later normal load can be retried.
+- User clarification: model downloads are working normally; do not add persistent WorkManager download infrastructure or treat download continuity as a current blocker without a reproducible failure.
+- Evidence boundary: source fix and regression-test source added; CI result pending. No APK/native packaging, emulator instrumentation or ROG Phone 7 acceptance is claimed.
