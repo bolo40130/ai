@@ -102,13 +102,15 @@ Planned branch: `perf/ai-response-latency-model-feasibility`.
 
 Create it only after 1.1.2 integration, candidate APK delivery and device acceptance, from the exact stable integration commit. Follow the benchmark methodology in the development plan/checklist: fixed prompts, cold/warm separation, repeated runs, latency, throughput, memory/PSS, thermal state, quality and cost. Do not delay 1.1.2 with these experiments and do not create the branch early.
 
-## 7. Next bounded task
+## 7. Next bounded task — refreshed 2026-12-17
 
-1. Re-read the governing handbook and current audit checklist sections for the next WP-C/WP-D gap.
-2. Compare the relevant source and test paths against current HEAD `3c4db9c`; identify the smallest real correctness or evidence gap.
-3. In parallel only where file ownership is independent, continue the current chat screen-family WP-A/WP-B closeout. Avoid concurrent edits to shared `MainActivity.kt`.
-4. Implement one bounded batch, run only the affected checks under the existing test-reuse policy, and record exact SHA/evidence.
-5. Update this handoff at the next coherent batch closeout. Do not start release packaging, merge PRs or create the performance branch prematurely.
+1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each new batch.
+2. Current PR #139 HEAD is `ccadba6ac9479bb66729e634fbd48ae913fe675d`; PR #139 remains Open/Draft and is stacked on PR #138 HEAD `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
+3. Focused Run `50047407672` passed on exact PR #139 HEAD: bounded JVM regressions (including the dashboard mastery regression), Android instrumentation Kotlin-source compilation and instrumentation-script syntax. It did not execute emulator instrumentation, build an APK or package ARM64 native voice.
+4. Continue bounded WP-B/WP-C functional source review only where it can identify a concrete correctness defect or close a specific test gap. Tool Center six-category navigation/OCR reuse and the voice import/vault call path have now had source reviews; their runtime/device evidence remains open.
+5. Keep shared `MainActivity.kt` ownership serial. Do not launch overlapping CI runs for documentation-only changes or repeat checks whose impact set is unchanged.
+6. Next high-value evidence work is an executed emulator instrumentation pass and a consolidated current-candidate visual/runtime audit (Tool Center, chat, learning, vocabulary/review, voice and Test Center). Keep cloud T01–T05 consent-gated and backup/restore user-led.
+7. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
 
 ## 8. New-chat startup instruction
 
@@ -188,3 +190,18 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Reviewed daily plan derivation and persistence, selected CEFR-level/course-linked prompts, task details and completion, daily target choices, course quiz mistake resolution, and confirmed grammar-correction recording/history/clear paths.
 - Source findings: daily task IDs remain stable across day generation and retain the legacy `shadowing` key; task completion is explicit, idempotent and persisted by date; daily target is bounded to 10/20/30 minutes; streak is preserved through today/yesterday and resets after a missed day; task prompts are derived from current CEFR level and next unlocked lesson without rewriting stored completion IDs. Course quiz mistakes are read only for known lesson/question IDs and resolved records remain in storage but are excluded from the active queue. Grammar corrections are saved only after explicit user confirmation and history is bounded.
 - No additional concrete defect established in daily plan/course mistake/grammar paths in this source-only pass. Runtime visual/interaction acceptance remains pending.
+
+
+## Learning dashboard mastery correction — validation closed 2026-12-17
+
+- The dashboard now counts a word as initially mastered when it has at least three scheduled successful repetitions and is not currently marked as an active mistake. Historical lifetime lapses no longer permanently exclude a recovered word.
+- Implementation/test/UI commits: `b8782a1c4617c25f6cc50da30ebf19e81dbe7d3b`, `de87f251202a5233be323501d9d544503cf67020`, `ccb3dd51aa1281adbe4c1da253cd8b778522e1c0`.
+- Exact PR HEAD `ccadba6ac9479bb66729e634fbd48ae913fe675d) was validated by focused Run `50047407672` (**success**): bounded JVM regressions, Android instrumentation Kotlin-source compilation and shell syntax validation.
+- This is not emulator execution, an APK/native build or dashboard device acceptance. Verify the count and process-recreation behavior on the current integrated candidate.
+
+## Tool Center source review — 2026-12-17
+
+- Reviewed Tool Center home/category construction, six frozen category definitions, category/feature page routing, back navigation and OCR entry.
+- Confirmed the source implements the six-category Scheme B entry structure; feature navigation returns feature → category → Tool Center home. OCR reuses the existing tutor attachment/chat image-recognition path and does not add a separate recognition engine.
+- The category tile row normalizes child minimum heights after layout. No concrete source defect was established in this source-only pass; no production code was changed.
+- Remaining evidence: current-candidate screenshots and actual interaction/back-stack checks across Light/Dark/Follow system, font scaling and TalkBack. Source review does not constitute visual or runtime acceptance.
