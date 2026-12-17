@@ -150,14 +150,27 @@ internal object TestCenterPlan {
      */
     fun latestCompatibleResults(
         definitions: List<TestCaseDefinition>,
-        results: List<TestCaseResult>
-    ): Map<String, TestCaseResult> = definitions.mapNotNull { definition ->
-        results.lastOrNull {
-            it.caseId == definition.id &&
-                it.revision == definition.revision &&
-                it.module == definition.module
-        }?.let { definition.id to it }
-    }.toMap()
+        results: List<TestCaseResult>,
+        currentSourceSha: String? = BuildConfig.SOURCE_SHA
+            .takeIf { it.isNotBlank() && it != "local-unknown" },
+        currentBuildSha: String? = BuildConfig.BUILD_SHA
+            .takeIf { it.isNotBlank() && it != "local-unknown" }
+    ): Map<String, TestCaseResult> {
+        // Missing provenance is not proof of compatibility. Keep historical
+        // records in the ledger, but never let an unknown/older build satisfy
+        // the current module status.
+        val sourceSha = currentSourceSha?.takeIf { it.isNotBlank() } ?: return emptyMap()
+        val buildSha = currentBuildSha?.takeIf { it.isNotBlank() } ?: return emptyMap()
+        return definitions.mapNotNull { definition ->
+            results.lastOrNull {
+                it.caseId == definition.id &&
+                    it.revision == definition.revision &&
+                    it.module == definition.module &&
+                    it.sourceSha == sourceSha &&
+                    it.buildSha == buildSha
+            }?.let { definition.id to it }
+        }.toMap()
+    }
 
     fun estimatedDurationMs(cases: List<TestCaseDefinition>): Long =
         cases.sumOf { it.expectedDurationMs }
