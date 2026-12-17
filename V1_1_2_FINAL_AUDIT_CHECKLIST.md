@@ -821,3 +821,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Verify actual imported-file quality and MECT-B2 extraction/read-back on Android, including memory/resource behavior.
 - [ ] Complete ROG Phone 7 bilingual profile import/extraction, clone playback/listening, interruption/recovery and lifecycle acceptance.
 - Evidence boundary: this source audit found no concrete production defect and made no source changes. The successful focused run is not an emulator, APK, ARM64 native build or physical-device pass.
+
+
+## Chat screen-family source review — 2026-12-17
+
+- [x] Source-reviewed the current MainActivity chat screen construction, composer, message actions, draft persistence, streaming updates, navigation and foreground/background handling against the approved chat art direction.
+- [x] Confirmed edge-to-edge system-bar/IME insets, focused-input scroll re-anchoring after viewport height changes, multiline 1–4-line composer, Send IME action, accessible labels for attachment/dictation/send, 44dp assistant-message actions, bounded live message views and encrypted history retention, plus serialized pending-draft persistence/restoration.
+- [ ] Capture and review chat screenshots in Light, Dark and Follow System with keyboard closed/open; verify real IME resize and scroll continuity on device.
+- [ ] Verify TalkBack announcements/focus order, large-font scaling, and waiting/streaming/provider-switch/error/cancel states on an emulator/device.
+- Evidence boundary: no concrete source defect was established and no production code was changed. Historical emulator Run 49552574819 tested SHA 3a34d6a, not current PR HEAD; Run 50020563902 only compiled instrumentation sources and did not execute chat UI tests.
