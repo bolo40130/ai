@@ -10590,24 +10590,64 @@ class MainActivity : Activity() {
                                     } finally {
                                         verifiedPlaintext.fill(0)
                                     }
-                                    check(
-                                        voicePrefs.edit()
+                                    // Keep the previous pointer metadata until the new pointer has
+                                    // passed both profile-generation and authenticated read-back checks.
+                                    val previousGeneration = voicePrefs.getString("embedding_generation_$language", null)
+                                    val previousFileId = voicePrefs.getString("embedding_file_id_$language", null)
+                                    try {
+                                        val metadataCommitted = voicePrefs.edit()
                                             .putString("embedding_generation_$language", preparedGeneration)
                                             .putString("embedding_file_id_$language", newFileId)
                                             .commit()
-                                    ) { "新声音档案已验证，但活动版本记录未能提交；旧档案仍保持可用。" }
-                                    check(hasUsableVoiceEmbedding(language)) {
-                                        "新加密声音档案与参考音频版本不匹配，不能用于 TTS。"
-                                    }
-                                    val decryptedCheck = loadVoiceEmbedding(language)
-                                    try {
-                                        check(decryptedCheck.size == 192 && decryptedCheck.all { it.isFinite() }) {
-                                            "新声音档案解密校验失败，不能用于 TTS。"
+                                        val pointerMatches = voicePrefs.getString("embedding_generation_$language", null) == preparedGeneration &&
+                                            voicePrefs.getString("embedding_file_id_$language", null) == newFileId
+                                        check(metadataCommitted && pointerMatches) {
+                                            "新声音档案已验证，但活动版本记录未能可靠提交；旧档案仍保留。"
                                         }
-                                    } finally {
-                                        decryptedCheck.fill(0f)
+                                        check(hasUsableVoiceEmbedding(language)) {
+                                            "新加密声音档案与参考音频版本不匹配，不能用于 TTS。"
+                                        }
+                                        val decryptedCheck = loadVoiceEmbedding(language)
+                                        try {
+                                            check(decryptedCheck.size == 192 && decryptedCheck.all { it.isFinite() }) {
+                                                "新声音档案解密校验失败，不能用于 TTS。"
+                                            }
+                                        } finally {
+                                            decryptedCheck.fill(0f)
+                                        }
+                                    } catch (error: Throwable) {
+                                        // SharedPreferences may update its in-memory map even when
+                                        // commit() reports a disk-write failure. Always restore and
+                                        // read back both old pointer fields before exposing failure.
+                                        val rollbackEditor = voicePrefs.edit()
+                                        if (previousGeneration == null) {
+                                            rollbackEditor.remove("embedding_generation_$language")
+                                        } else {
+                                            rollbackEditor.putString("embedding_generation_$language", previousGeneration)
+                                        }
+                                        if (previousFileId == null) {
+                                            rollbackEditor.remove("embedding_file_id_$language")
+                                        } else {
+                                            rollbackEditor.putString("embedding_file_id_$language", previousFileId)
+                                        }
+                                        val rollbackCommitted = rollbackEditor.commit()
+                                        val rollbackMatches =
+                                            voicePrefs.getString("embedding_generation_$language", null) == previousGeneration &&
+                                            voicePrefs.getString("embedding_file_id_$language", null) == previousFileId
+                                        if (!rollbackCommitted || !rollbackMatches) {
+                                            // Fail closed if durable restoration cannot be confirmed.
+                                            voicePrefs.edit()
+                                                .putBoolean("profile_invalidated_$language", true)
+                                                .commit()
+                                            error.addSuppressed(
+                                                IllegalStateException("旧声音档案指针回滚未能确认；该语言档案已标记为不可用。")
+                                            )
+                                        }
+                                        throw error
                                     }
-                                    if (previousOutput != output) previousOutput.delete()
+                                    if (previousOutput != output && !previousOutput.delete()) {
+                                        android.util.Log.w("VoiceProfile", "Unable to remove superseded encrypted embedding")
+                                    }
                                 } finally {
                                     plainEmbedding.delete()
                                 }
