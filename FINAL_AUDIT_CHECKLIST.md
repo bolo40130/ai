@@ -400,3 +400,10 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [x] Added HTTP 408 and 425 regression cases to `CloudTutorProviderClientTest`.
 - [ ] Validate the new exact PR #138 HEAD with the focused JVM/Kotlin CI run.
 - Evidence boundary: source/test update only until the new run completes; no live provider call, emulator, APK or device acceptance.
+
+
+## 2026-12-18 latest failover-classifier CI run
+
+- [ ] Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) validates exact source/test HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; it is still In Progress at the latest poll. Inspect final job logs before marking the HTTP 408/425 additions passed.
+- [x] Paired Native workflow Run `50288183241` skipped both native preparation and APK packaging.
+- Evidence boundary: previous Run `50282668119` passed only the earlier source SHA `e05bd17a`; it does not cover the current 408/425 delta.
