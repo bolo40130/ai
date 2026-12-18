@@ -470,3 +470,11 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Exact-current-head CI is still not available. Do not mark the latest provider settings/test changes as CI-passed until the focused source/JVM workflow logs are available.
 - Historical native APK artifact from Run 50281384529 remains explicitly non-release/non-acceptance; the updated native workflow was observed skipping both jobs on PR Run 50282071889.
 - PR #139 remains stacked on old base SHA `d1c27af` and not mergeable against the advanced PR #138 branch. No source from this upstream fix has been synchronized into PR #139 yet.
+
+
+## 2026-12-18 latest upstream quota-pause guard
+
+- Upstream PR #138 current HEAD is `e05bd17a5b68aa243a32b791fb985f0d8d5a983c`. Its provider settings now also prevent the real-model smoke-test button from bypassing a persisted quota pause: the affected button stays disabled until the user explicitly confirms local quota recovery, and quota is rechecked when a previously opened confirmation is accepted.
+- The current exact-head PR #138 focused validation attempt Run `50282458154` was cancelled during a subsequent branch update; no test failure was reported. No completed CI run yet validates the quota-pause guard and latest lifecycle changes.
+- PR #138 remains Open/Draft and mergeable against `integration/v1.1-final`; PR #139 remains Open/Draft, base SHA `d1c27af`, and not mergeable against the advanced upstream branch. Keep the stack order and do not merge.
+- The updated workflows remain source-only for automatic PR validation and skip native APK preparation/packaging on PR events. The one earlier pre-guard APK artifact is documented as non-release and not authorized for user acceptance.
