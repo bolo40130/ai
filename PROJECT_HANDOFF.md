@@ -3,7 +3,7 @@
 **Verified:** 2026-12-18 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
 **Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Latest application-source commit:** `c259df223a35fcdd747e01cc8fdd344a9d1baf65` (refreshes both language cards after stale PCM validation; exact-head focused CI Run `50265295408` passed)  
+**Latest application-source/test checkpoint:** `11f4e145809a2c4913467eb2868a83bc1a8644fd` (Voice Center/Test Center UI instrumentation and accessibility helper; exact PR-head validation Run `50278011006` passed on docs-only descendant `4d2b278`). Focused emulator filter script checkpoint: `1c51bb765fa8c0ceeae8f917c4337cc15f729a95`; its separate run `50269032715` was cancelled, but the latest PR-head run revalidated script syntax and test-source compilation.  
 **Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
 **Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
 
@@ -25,13 +25,13 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `c259df223a35fcdd747e01cc8fdd344a9d1baf65` (latest application-source checkpoint; independent Chinese/Italian profile cards refresh after stale PCM validation; exact-head Run `50265295408` passed) |
+| 1.1.2 source/test | `11f4e145809a2c4913467eb2868a83bc1a8644fd` (latest application/test source checkpoint; Voice Center/Test Center instrumentation additions and accessibility helper) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
 | Specialist PR #142 | Merged into 1.1.2 branch |
 | Specialist PR #143 | Merged into 1.1.2 branch |
-| Latest focused CI | Run `50265295408` passed on exact application-source SHA `c259df2`; bounded JVM regressions, Android instrumentation Kotlin-source compilation and instrumentation script syntax |
+| Latest focused CI | [Run `50278011006`](https://github.com/bolo40130/ai/actions/runs/50278011006) passed on exact PR HEAD `4d2b278` (documentation-only descendant containing app/test source `11f4e14` and script filter `1c51bb7`); bounded JVM regressions, Android instrumentation Kotlin-source compilation and script syntax |
 
 PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
 
@@ -49,7 +49,7 @@ Validation status:
 - Run `50157760752` was cancelled before a job ran; it is not evidence. The successful `50158062422` run is the replacement exact-source validation.
 - Later commits `f262582` and `35b7c68` / `8acbc62` / `0af48ec` update handoff/checklist documentation only; no application source changed after the tested `c7e6f15` checkpoint.
 
-**Evidence boundary:** the latest application-source CI did not execute Android instrumentation on an emulator, build either APK, compile/package the ARM64 native voice library, or perform ROG Phone 7 acceptance. Do not promote focused CI success into those evidence levels.
+**Evidence boundary:** Run `50278011006` compiled the instrumentation sources and validated script syntax; it did not execute Android instrumentation on an emulator, build either APK, compile/package the ARM64 native voice library, or perform ROG Phone 7 acceptance. Do not promote focused CI success into those evidence levels.
 
 ## 4. Product scope and user-confirmed decisions
 
@@ -398,3 +398,12 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - This successful run includes the new Voice Center and Test Center instrumentation source and the corrected substring-based accessibility helper. It does not include the later theme-test additions to the emulator filter and does not execute instrumentation on an emulator.
 - Run `50269032715` for `1c51bb7` was Cancelled while queued; no source-test failure was reported. The only post-run script change was adding two existing `AppDesignSystemInstrumentedTest` methods to the focused filter. The exact filter/case selection was independently checked with `bash -n` and passed.
 - Current docs HEAD has moved after these source changes. The current source/test evidence remains `11f4e14` (CI success); the later focused-filter-only commit `1c51bb7` has local shell-syntax evidence but no new GitHub Gradle run. No emulator execution, APK, ARM64 build or ROG Phone 7 acceptance is implied.
+
+## 2026-12-18 latest exact PR-head validation refresh
+
+- Live branch HEAD: `4d2b278cb2e2ef5893c53863f1217951be6fefbb`; PR #139 remains Open/Draft/unmerged and PR #138 remains Open/Draft/unmerged. The stacked dependency is unchanged: #138 → #139.
+- Latest focused CI [Run 50278011006](https://github.com/bolo40130/ai/actions/runs/50278011006) completed successfully on exact PR HEAD `4d2b278`. Job `focused-tests` passed the bounded selected JVM regressions, `:app:compileDebugAndroidTestKotlin`, and instrumentation script `bash -n` syntax validation.
+- Latest app/test source checkpoint remains `11f4e145`; the focused instrumentation selection script is at `1c51bb7`. Run `50269032715` for the script-filter commit was cancelled with no jobs; the later PR-head run `50278011006` revalidated script syntax and test-source compilation. Neither run executed the emulator test cases.
+- Source review of Test Center confirms one serial orchestrator, explicit cloud consent gating, physical-device cases marked for manual checks, and missing runners reported as `NOT_TESTED`. Existing runner coverage is partial; the unimplemented cases must remain visibly NOT_TESTED rather than being represented as passed.
+- Remaining Stage 1/2 blockers are unchanged: full runner-to-case evidence/behavior checks, current UI screen-family runtime and screenshot review, Light/Dark/Follow system emulator execution, large-font/TalkBack, keyboard/insets, back navigation/task continuity, and actual emulator instrumentation.
+- No APK build, native packaging, merge or device acceptance was performed in this checkpoint.
