@@ -319,3 +319,14 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] At 120 seconds in one stage, verify the long-stage/no-completion-callback warning appears without falsely marking the operation failed.
 - [ ] Hide the dialog while work continues; verify voice status keeps updating and the operation is not duplicated by another tap.
 - [ ] Verify success reaches 100% and persists the encrypted 192-float profile; verify OOM, invalid model, JNI and executor failures show an actionable error and release the exclusive lease exactly once.
+
+
+## 2026-12-18 cloud failover privacy/correctness gate
+
+- [x] Corrected unconditional Gemini-to-Groq failover: only quota, HTTP 5xx or transient network failures are eligible.
+- [x] Authentication, permission, client/model errors, malformed/empty output and TLS trust failures do not trigger cross-provider transmission.
+- [x] Existing zero-output/text-only/independent Groq-consent/one-fallback guards remain required; partial output never fails over.
+- [x] Added JVM cases for HTTP 400/401/403/404 (ineligible), 429/500/503 (eligible) and quota-detail classification.
+- [ ] Verify exact current PR #138 HEAD focused CI and inspect Gradle test logs before marking the new tests passed.
+- [ ] Only run real Gemini/Groq smoke tests after the user provides credentials and explicitly confirms provider requests.
+- Evidence boundary: implementation and test source are committed; CI pending. No live provider request, emulator, APK or ROG Phone 7 acceptance is claimed.
