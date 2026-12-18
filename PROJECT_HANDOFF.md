@@ -3,7 +3,7 @@
 **Verified:** 2026-12-18 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
 **Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Latest application-source commit:** `f50e4394804c637b577fa586fa03a1a384d2b630` (independent Chinese/Italian Voice Center profile status cards; exact-head focused CI Run `50263083239` passed)  
+**Latest application-source commit:** `c259df223a35fcdd747e01cc8fdd344a9d1baf65` (refreshes both language cards after stale PCM validation; exact-head focused CI Run `50265295408` passed)  
 **Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
 **Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
 
@@ -25,13 +25,13 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `f50e4394804c637b577fa586fa03a1a384d2b630` (latest application-source checkpoint; independent Chinese/Italian profile status cards; exact-head Run `50263083239` passed) |
+| 1.1.2 source | `c259df223a35fcdd747e01cc8fdd344a9d1baf65` (latest application-source checkpoint; independent Chinese/Italian profile cards refresh after stale PCM validation; exact-head Run `50265295408` passed) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
 | Specialist PR #142 | Merged into 1.1.2 branch |
 | Specialist PR #143 | Merged into 1.1.2 branch |
-| Latest focused CI | Run `50263083239` passed on exact application-source SHA `f50e439`; bounded JVM regressions and Android instrumentation Kotlin-source compilation |
+| Latest focused CI | Run `50265295408` passed on exact application-source SHA `c259df2`; bounded JVM regressions, Android instrumentation Kotlin-source compilation and instrumentation script syntax |
 
 PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
 
@@ -95,7 +95,7 @@ Only after Stage 1 and Stage 2 exit gates pass:
 4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
 5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
 
-**Not currently verified for latest application source `f50e439` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Focused CI success is source validation only; older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest application source `c259df2` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Focused CI success is source validation only; older APK/build evidence is not current-head release evidence.
 
 ## 6. Deferred post-integration performance branch
 
@@ -106,11 +106,11 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 ## 7. Next bounded task — refreshed 2026-12-18
 
 1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each bounded batch.
-2. The current branch HEAD may include documentation-only descendants; latest application-source SHA is `f50e4394804c637b577fa586fa03a1a384d2b630` (validated by Run `50263083239`). Always check the live branch ref before the next batch. PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
+2. The current branch HEAD may include documentation-only descendants; latest application-source SHA is `c259df223a35fcdd747e01cc8fdd344a9d1baf65` (validated by Run `50265295408`). Always check the live branch ref before the next batch. PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
 3. Exact-head focused Run `50263083239` passed on `f50e439`: bounded JVM regressions, Android instrumentation Kotlin-source compilation and instrumentation script syntax. The preceding Whisper native-linkage recovery checkpoint passed Run `50190988993`; chat-model LinkageError recovery passed Run `50180176470` on the tested source/test content from `b786ef7`.
 4. Runtime recovery fixes now cover both local chat-model loading and Whisper JNI linkage failures. Chat model failure cleanup/terminal callback is covered by `ModelLoadFailurePolicyTest`; Whisper now reports a terminal ASR error while retaining its existing PCM wipe and AppWorkGate release in `finally`.
 5. Source review covered chat model load/unload, Whisper engine close/idle eviction, TTS runtime load/unload, cloned-audio generation/playback and model-switch state. No additional deterministic source defect was established in those paths.
-6. Voice Center now renders independent status text inside the Chinese and Italian profile cards. `voiceSampleStatusText(language)` is shared with the existing global process/status line; both cards refresh independently. Commit `f50e4394804c637b577fa586fa03a1a384d2b630`; exact-head focused Run `50263083239` passed. This is source/CI evidence only, not UI runtime acceptance. Next high-value work: continue the frozen WP-C/WP-E evidence audit only where a concrete acceptance item can be closed; prioritize Android runtime evidence for native load failure/retry and then the consolidated emulator UI/instrumentation pass. Do not invent more source changes to replace missing device evidence.
+6. Voice Center renders independent status text inside the Chinese and Italian profile cards. `voiceSampleStatusText(language)` is shared with the existing global process/status line; both cards refresh independently. Follow-up commit `c259df223a35fcdd747e01cc8fdd344a9d1baf65` refreshes the cards after stale PCM validation and profile state transitions. Exact-head focused Run `50265295408` passed (bounded JVM regressions, instrumentation-source compilation and script syntax). This is source/CI evidence only, not UI runtime acceptance. Next high-value work: continue the frozen WP-C/WP-E evidence audit only where a concrete acceptance item can be closed; prioritize Android runtime evidence for native load failure/retry and then the consolidated emulator UI/instrumentation pass. Do not invent more source changes to replace missing device evidence.
 7. Model downloads are user-confirmed working normally. Do not add a persistent WorkManager transfer subsystem or reopen download implementation without a reproducible failure.
 8. Keep shared `MainActivity.kt` ownership serial. Do not rerun unaffected tests or launch overlapping CI runs. Documentation-only updates do not require application builds.
 9. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G exit gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
@@ -347,3 +347,14 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - The existing global Voice Center status line remains bound to the selected language for operation-level progress and feedback; it is not replaced by the two profile cards.
 - Exact-head focused CI Run `50263083239` passed: bounded JVM regression tests, Android instrumentation Kotlin-source compilation and instrumentation shell-script syntax.
 - Evidence boundary: no emulator instrumentation execution, screenshot/theme/TalkBack review, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed. Verify both card states and accessibility announcements in the consolidated runtime pass.
+
+
+## Exact-head Voice Center refresh validation — 2026-12-18
+
+- Latest application-source commit: `c259df223a35fcdd747e01cc8fdd344a9d1baf65`.
+- The Chinese and Italian profile cards refresh independently after stale PCM validation and the relevant profile state transitions; the selected-language global status line remains available for operation progress.
+- Exact-head GitHub Actions Run [50265295408](https://github.com/bolo40130/ai/actions/runs/50265295408) completed successfully. The focused-tests job passed setup, instrumentation script syntax validation, bounded JVM regressions and Android instrumentation Kotlin-source compilation.
+- This is not emulator instrumentation execution, APK packaging, ARM64 native packaging or ROG Phone 7 acceptance.
+- Parallelization rule reconfirmed from `DEVELOPMENT_RULES.md` §2: independent source review, test-gap analysis, documentation review and native toolchain preparation may proceed in parallel when they do not write the same files or contend for the same resource. Shared `MainActivity.kt` edits remain serial; APK packaging waits for the coherent integration checkpoint.
+- Specialist PRs #141, #142 and #143 are already merged into the 1.1.2 branch; do not reopen them as pending workstreams.
+- Next: run independent bounded audits for (a) Test Center execution/history/cancellation, (b) provider routing and truthful telemetry, (c) screen-family UI/navigation/accessibility evidence, and (d) ARM64 native build readiness. Consolidate only concrete source defects; do not manufacture edits to replace missing emulator/device evidence.
