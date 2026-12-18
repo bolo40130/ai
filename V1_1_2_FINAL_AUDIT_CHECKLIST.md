@@ -1110,3 +1110,14 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Validate PR #138 at its current HEAD `d1c27af`: its latest source is 66 commits beyond the last explicitly documented passing checkpoint `d1bbfc0`; do not treat the older Cloud AI/native runs as current-head validation.
 - [ ] Run Gemini/Groq live smoke tests only after the user supplies/chooses the API credentials and explicitly confirms the provider requests; no billable cloud calls are authorized by this audit.
 - Evidence boundary: Run 50279668673 is bounded source/JVM + instrumentation-source compilation + script syntax only. No emulator instrumentation, APK build, ARM64 packaging, merge or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 stacked dependency synchronization gate
+
+- [x] Exact PR #139 HEAD Run [50280463954](https://github.com/bolo40130/ai/actions/runs/50280463954) passed bounded JVM tests, main Kotlin compilation and Android instrumentation-source compilation.
+- [x] Confirmed Run 50280463954 did not execute emulator instrumentation, assemble an APK or package ARM64 native libraries.
+- [x] Upstream PR #138 advanced to `1324f2db32a29fbcbafc4bcdfc47812c53befeef` and contains the new typed cloud failover eligibility fix/test source.
+- [ ] Validate PR #138's new exact-head source/test changes; the GitHub API has not yet exposed a current-head workflow run for this update.
+- [ ] Synchronize PR #139 onto the accepted exact PR #138 base. Current PR #139 base SHA remains `d1c27af`, seven commits behind the advanced upstream branch, and the PR currently reports not mergeable.
+- [ ] Reconcile the shared `MainActivity.kt` change serially after base synchronization, then rerun only affected focused checks.
+- Evidence boundary: the upstream fix is not yet in PR #139's tree. No merge, emulator execution, APK/native packaging, signing or ROG Phone 7 acceptance is claimed.
