@@ -124,6 +124,44 @@ class CloudTutorProviderClientTest {
     }
 
     @Test
+    fun onlyQuotaAndTransientServerFailuresAreEligibleForProviderFailover() {
+        val cases = listOf(
+            Triple(400, "invalid argument", false),
+            Triple(401, "invalid API key", false),
+            Triple(403, "permission denied", false),
+            Triple(404, "model not found", false),
+            Triple(429, "rate limit exceeded", true),
+            Triple(500, "internal server error", true),
+            Triple(503, "temporarily unavailable", true),
+            Triple(400, "RESOURCE_EXHAUSTED quota exceeded", true)
+        )
+        cases.forEach { (status, detail, expectedFallback) ->
+            val client = CloudTutorProviderClient { url ->
+                FakeConnection(
+                    url, status, "",
+                    "{\\"error\\":{\\"message\\":\\"$detail\\"}}"
+                )
+            }
+            val finished = CountDownLatch(1)
+            val failure = AtomicReference<CloudProviderFailure?>()
+            client.stream(
+                CloudTutorProvider.GEMINI,
+                "test-key",
+                prompt(),
+                callbacks = CloudTutorProviderClient.Callbacks(
+                    onChunk = {},
+                    onComplete = { finished.countDown() },
+                    onError = { failure.set(it); finished.countDown() }
+                )
+            )
+            assertTrue("HTTP $status failure was not delivered", finished.await(5, TimeUnit.SECONDS))
+            assertEquals("Unexpected fallback classification for HTTP $status ($detail)",
+                expectedFallback, failure.get()?.fallbackEligible)
+            client.close()
+        }
+    }
+
+    @Test
     fun quotaResponseIsReportedAndNotSilentlyRetried() {
         val calls = java.util.concurrent.atomic.AtomicInteger()
         val client = CloudTutorProviderClient { url ->
