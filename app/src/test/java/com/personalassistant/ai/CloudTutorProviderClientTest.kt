@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -159,6 +160,37 @@ class CloudTutorProviderClientTest {
                 expectedFallback, failure.get()?.fallbackEligible)
             client.close()
         }
+    }
+
+    @Test
+    fun transientSocketTimeoutIsEligibleForProviderFailover() {
+        val client = CloudTutorProviderClient { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy(): Boolean = false
+                override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
+                override fun getResponseCode(): Int {
+                    throw SocketTimeoutException("connection timed out")
+                }
+            }
+        }
+        val finished = CountDownLatch(1)
+        val failure = AtomicReference<CloudProviderFailure?>()
+        client.stream(
+            CloudTutorProvider.GEMINI,
+            "test-key",
+            prompt(),
+            callbacks = CloudTutorProviderClient.Callbacks(
+                onChunk = {},
+                onComplete = { finished.countDown() },
+                onError = { failure.set(it); finished.countDown() }
+            )
+        )
+        assertTrue("socket timeout was not delivered", finished.await(5, TimeUnit.SECONDS))
+        assertTrue("transient network failure should allow guarded failover",
+            failure.get()?.fallbackEligible == true)
+        client.close()
     }
 
     @Test
