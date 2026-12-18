@@ -14,7 +14,7 @@ Close the frozen 1.1.2 product scope with emphasis on speaker-profile reliabilit
 - Speaker audio import, 5-minute/100-MB bounds, local encryption, audio decode/downmix/resample, VAD/energy selection, prepared 16-kHz mono PCM16 WAV, model download/SHA-256 verification, MECT-B2 encoder load/unload, JNI embedding extraction, 192-float validation, encrypted persistence, profile separation, crash cleanup, resource-gate ownership, Activity lifecycle and progress UI.
 - Existing truthful AI response telemetry and basic backend/status visibility only; retain metrics already collected without adding unmeasured or fabricated values.
 - Concise in-app Test Center latest-run and per-case diagnostics; no TXT/JSON export, share sheet or portable report workflow.
-- Focused JVM and instrumentation-source validation; one controlled standard + ARM64 integration build after coherent implementation; one consolidated ROG Phone 7 acceptance pass.
+- Focused JVM and instrumentation-source validation; ordered source integration and user confirmation; a separate user-authorized performance phase before any final APK build; one consolidated ROG Phone 7 acceptance pass.
 
 ### Explicitly deferred to a separate post-integration branch
 - Fixed-prompt A/B benchmarking, cold/warm model comparisons, local/cloud/hybrid model feasibility, Qwen artifact or runtime changes, CPU/GPU/thread tuning, speculative decoding, model replacement and deep answer-latency optimization.
@@ -51,7 +51,7 @@ These are source-review findings and test gaps, not claims that the device has r
 - Current code initializes GPU first, then CPU with runtime-default thread count; it supplies `cacheDir`, but does not explicitly configure CPU thread count or speculative decoding/MTP.
 - Current metrics cover end-to-end first chunk, inference first chunk, total inference time, characters/second, queue/context and memory-preparation delays, and PSS. They do not yet provide a controlled cold/warm benchmark suite, model-load duration, backend identity in the result, prompt-size breakdown or a reliable generated-token count.
 - Establish a repeatable ROG Phone 7 baseline with fixed short/medium/long prompts, separate cold-load and warm-turn runs, at least five repetitions per case, and matched thermal/battery/background conditions. Record backend, load time, end-to-end and inference first-chunk latency, total time, character throughput, prompt/context length, PSS/peak PSS, thermal state and failures.
-- Experiment only with options supported by the exact installed LiteRT-LM version and model artifact: CPU threadCount sweeps, GPU vs CPU, supported warm-up/cache behavior, and speculative decoding only if the Qwen3-0.6B artifact includes compatible draft/MTP support. Validate response correctness and Italian-learning behavior as well as speed.
+- Experiment only with options supported by the exact installed LiteRT-LM version and model artifact: CPU threadCount sweeps, GPU vs CPU, Qualcomm QNN / AI Engine Direct / HTP NPU feasibility, supported warm-up/cache behavior, and speculative decoding only if the Qwen3-0.6B artifact includes compatible draft/MTP support. Treat NPU as an unproven candidate until the exact runtime and model path are verified; if unsupported, record a no-go rather than claiming acceleration. Validate response correctness and Italian-learning behavior as well as speed.
 - Do not lower output limits or truncate conversation context by default without paired quality tests. Keep the current user-visible response behavior as the control.
 - Adopt an optimization only if repeatable measurements show a material improvement (target: at least 10% median latency/throughput gain in two or more prompt classes) without a material quality regression, >5% severe latency regression in another class, new OOM/crash, or unacceptable thermal behavior. Otherwise retain the current configuration and record the negative result.
 
@@ -60,10 +60,10 @@ These are source-review findings and test gaps, not claims that the device has r
 2. **Focused validation:** run the selected JVM regressions and compile instrumentation sources on the final source checkpoint; add only targeted tests needed for changed behavior.
 3. **UI/navigation closeout:** finish the frozen screen-family, theme, accessibility, interaction-state and task-continuity review for WP-A/WP-B; preserve real behavior and existing callbacks.
 4. **Unified test closeout:** verify Test Center full-system and per-module selection, shared history, truthful evidence labels, cancellation/recovery and concise in-app diagnostics.
-5. **Single integration build and acceptance:** after PR #138 dependency reconciliation, build one standard Debug + ARM64 native candidate from the exact integration commit, inspect APK/native integrity, then perform one consolidated ROG Phone 7 acceptance pass. Do not count CI source compilation as APK/device acceptance.
+5. **Ordered source integration and pause:** after PR #138 dependency reconciliation and Stage 1/2 exit, integrate #138 then #139, record the exact integration SHA and stop for user confirmation. Do not build an APK at this point. After authorization, perform the dedicated performance phase first; benchmark APKs and final APK packaging each require explicit authorization. Do not count CI source compilation as APK/device acceptance.
 
 ## Separate post-integration performance phase gates
-1. Cut `perf/ai-response-latency-model-feasibility` from the exact stable integration commit only after 1.1.2 acceptance.
+1. After ordered source integration and the user's explicit go-ahead, cut `perf/ai-response-latency-model-feasibility` from the exact stable integration commit, before any final APK packaging.
 2. Establish fixed-prompt cold/warm baselines for local, cloud and hybrid candidates; measure first-chunk/end-to-end latency, throughput, memory/PSS, thermal state, quality and cost.
 3. Compare model artifacts and supported runtimes only after compatibility, pinning, rollback and resource checks.
 4. Adopt changes only when repeated ROG Phone 7 evidence shows material benefit without unacceptable quality, memory, thermal or reliability regressions.
@@ -384,7 +384,7 @@ Validation status: source-level delimiter/string scan passed. Kotlin compile, un
 
 Deliver a **complete, integrated, installable ARM64 native-voice Android APK for ROG Phone 7 real-device acceptance**. The deliverable must implement every item in the frozen scope below with real behavior, working controls, truthful status and recoverable operations. A navigation shell, static UI, mock result, standard non-native APK, source-only commit or CI build alone is not the 1.1.2 completion deliverable.
 
-The first user-facing delivery is the **integrated 1.1.2 candidate APK** for physical-device testing. Report any remaining device-only checks honestly; do not label them passed before the user tests them. Fix issues found in that test before calling the release accepted.
+The first post-integration action is a status report and confirmation request, not an APK delivery. After the user authorizes the next stage, performance feasibility and optimization take priority; any benchmark build and the eventual ARM64 native-enabled candidate APK require explicit authorization. Report device-only checks honestly and do not label them passed before the user tests them.
 
 ## 2. Authoritative documents and precedence
 
@@ -553,7 +553,7 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 ### Batch and build cadence
 - Work stage by stage; do not jump ahead when an earlier stage has unresolved dependencies.
 - Parallelize only independent tasks. Serialize edits to shared files and shared runtime state.
-- Commit a coherent batch rather than one commit per tiny edit. Keep focused source checks and unit tests during development; defer the full APK build to Stage 3.
+- Commit a coherent batch rather than one commit per tiny edit. Keep focused source checks and unit tests during development; defer all APK packaging until the user-authorized performance/final-build stages.
 - After each batch, report the exact source SHA, changed work package, evidence actually obtained, remaining gaps and next stage task. Never claim source edits, a page opening, CI compilation, emulator behavior or physical-device behavior as interchangeable proof.
 
 
@@ -874,11 +874,11 @@ The user's direction is to finish the frozen 1.1.2 functional scope first. The f
 
 ### Post-integration performance branch — user-confirmed sequence
 
-- Do not create or start this branch before 1.1.2 integration is complete. First close PR #138/#139 in their dependency order and complete the approved integration/acceptance gates.
-- After the stable integration commit is established, create a dedicated branch from that exact commit for AI answer responsiveness and model feasibility. Keep the stable integration branch unchanged while experiments proceed.
+- Do not create or start this branch before 1.1.2 source integration is complete. First close the Stage 1/2 exit gates, integrate PR #138 then #139, record the exact integration SHA, and pause for the user's confirmation. Do not build an APK at this point.
+- After the user's explicit go-ahead, create a dedicated branch from that exact commit for AI answer responsiveness and model feasibility. Keep the stable integration branch unchanged while experiments proceed. Any benchmark APK or device-install build requires separate explicit authorization.
 - Phase A: measure the current baseline on ROG Phone 7 and supported cloud routes. Separate queue/setup/model-load, first visible token/chunk, end-to-end response, output throughput, memory/PSS, thermal state, network and model identity. Separate cold and warm runs.
 - Phase B: compare candidate local models, cloud models and hybrid routing using fixed Chinese/Italian prompts and equivalent output budgets. Evaluate answer quality, latency, memory, thermal stability, privacy, operating cost, offline behavior and provider availability.
-- Phase C: evaluate runtime and pipeline optimizations (persistent model state, prompt/context reduction, streaming/buffering, ARM64 kernels, quantization and supported acceleration) only where baseline measurements identify a bottleneck.
+- Phase C: evaluate runtime and pipeline optimizations (persistent model state, prompt/context reduction, streaming/buffering, ARM64 kernels, quantization and supported acceleration) only where baseline measurements identify a bottleneck. Include a Qualcomm QNN / AI Engine Direct / HTP NPU compatibility gate for the ROG Phone 7 chipset, pinned LiteRT-LM version and exact Qwen artifact; test an NPU path only if that complete stack is supported.
 - Keep text-answer responsiveness separate from cloned-TTS generation/playback. TTS first-audio latency, long-text continuity, voice fidelity, pronunciation/prosody, memory and thermal behavior remain distinct measurements.
 - Preserve the existing ZONOS3 model, imported reference audio and encrypted speaker assets. Any replacement must use versioned model-specific speaker features and pass matched-device quality and resource comparisons before adoption.
 - Do not merge experimental model/runtime changes into the stable release automatically. Promote only measured, reviewed improvements through a separate integration PR with rollback capability.
@@ -889,7 +889,7 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 - During 1.1.2, retain and validate the already-implemented truthful response telemetry and basic backend/status visibility as part of the existing product behavior. Do not invent metrics.
 - Do not spend the remaining 1.1.2 integration window tuning local-model speed, changing model artifacts/runtime versions, comparing candidate models, changing CPU/GPU settings, or running the multi-prompt performance bake-off.
 - Move the fixed-prompt A/B benchmark, Qwen INT4/LiteRT-LM feasibility study, local/cloud/hybrid model comparison, runtime optimization experiments and model-selection decision to the dedicated post-integration performance branch.
-- These deferred experiments must not block 1.1.2 once its functional, visual, build and acceptance gates are satisfied. They also must not be silently treated as completed 1.1.2 tests.
+- These experiments remain outside the frozen 1.1.2 feature scope, but the user's delivery sequence places them after source integration and before final APK packaging. Do not silently treat them as completed 1.1.2 tests.
 
 
 
@@ -900,7 +900,7 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 
 ## Sequencing correction — 2026-12-17
 - The original objective text above was superseded: model benchmarking and tuning are not 1.1.2 deliverables. Preserve only the existing truthful telemetry/basic backend visibility in 1.1.2.
-- After stable integration and acceptance, create `perf/ai-response-latency-model-feasibility` from the exact integration commit and run the fixed-prompt, cold/warm, local/cloud/hybrid feasibility study there.
+- After stable source integration, pause for user confirmation. Once authorized, create `perf/ai-response-latency-model-feasibility` from the exact integration commit and run the fixed-prompt, cold/warm, local/cloud/hybrid feasibility study there before final APK packaging. Any benchmark APK/device build requires separate explicit authorization.
 - Do not create that branch early, do not mix performance experiments into the release branch, and do not let deferred experiments block 1.1.2 closeout.
 - Speaker-profile safety follow-up: commit `de0cd641b48b4d2d0f0180e6dee4d83b36b0272f` restores both previous embedding pointer fields on failed activation/read-back; if rollback cannot be confirmed it attempts to mark the profile invalidated and retains the old encrypted file. Its first CI run `49946850979` failed before tests because the Sherpa-ONNX AAR download returned HTTP 504. The next exact-source descendant checkpoint `aec12caf1e15b3a13b2a31bd49d87bd62dadb264` passed focused validation in Run `49947189110`.
 
