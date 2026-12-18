@@ -1121,3 +1121,17 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Synchronize PR #139 onto the accepted exact PR #138 base. Current PR #139 base SHA remains `d1c27af`, seven commits behind the advanced upstream branch, and the PR currently reports not mergeable.
 - [ ] Reconcile the shared `MainActivity.kt` change serially after base synchronization, then rerun only affected focused checks.
 - Evidence boundary: the upstream fix is not yet in PR #139's tree. No merge, emulator execution, APK/native packaging, signing or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 refreshed PR #138 → PR #139 dependency gate
+
+- [x] PR #138 exact application-source HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c` passed Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119): JVM unit tests + main Kotlin compilation + Android instrumentation Kotlin-source compilation; `BUILD SUCCESSFUL`.
+- [x] PR #138 branch now has documentation-only descendants through `387511a78e1f3aea995f9270fd5a885a86ac3e0c`; source SHA remains the tested `e05bd17a`.
+- [x] PR #139 app/test source at `83acb169548d4d37eb65d1ae186eb0e1e1566e5b` passed Run [50280463954](https://github.com/bolo40130/ai/actions/runs/50280463954). Its current HEAD `a0deab7` is seven documentation-only commits beyond that source checkpoint.
+- [x] Compared the dependency delta: upstream #138 has 24 commits beyond PR #139's recorded base `d1c27af`; upstream changes eight paths, including three shared source files (`MainActivity.kt`, `CloudTutorProviderClient.kt`, `CloudProviderSettingsActivity.kt`).
+- [ ] Synchronize #139 onto the validated #138 dependency head and serially reconcile the three shared source files; #139 still lacks typed `fallbackEligible` handling.
+- [ ] Re-run only the focused affected JVM/source checks after reconciliation; preserve the already-passing unchanged #139 evidence.
+- [ ] Complete actual emulator instrumentation, screenshots, theme/font/TalkBack/keyboard/navigation and task-continuity acceptance before Stage 1/2 exit.
+- Evidence boundary: both PRs have bounded source/JVM validation at their recorded source checkpoints. No emulator instrumentation execution, APK, ARM64 native packaging, merge or ROG Phone 7 acceptance is established.
+
+The Cloud AI validation upload-step label remains stale: it says APK publication but uploads JVM XML only. Do not infer an APK artifact from that label.
