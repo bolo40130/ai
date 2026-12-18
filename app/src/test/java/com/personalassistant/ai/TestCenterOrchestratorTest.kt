@@ -277,6 +277,33 @@ class TestCenterOrchestratorTest {
 
 
     @Test
+    fun fatalErrorFromRunnerIsNotConvertedIntoAnOrdinaryFailedCase() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        val fatal = AssertionError("fatal runner error")
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                throw fatal
+            }
+        }
+
+        var propagated: AssertionError? = null
+        try {
+            TestCenterOrchestrator(directExecutor, collector)
+                .start(listOf(case), mapOf(case.id to runner))
+        } catch (failure: AssertionError) {
+            propagated = failure
+        }
+
+        assertTrue(propagated === fatal)
+        assertTrue(collector.results.isEmpty())
+        assertEquals(0, collector.completionCount)
+    }
+
+    @Test
     fun cancellationDuringRunnerInvalidatesLateCompletionAndCancelsRunner() {
         val case = definition("STORAGE-PERSISTENCE")
         val collector = Collector()
