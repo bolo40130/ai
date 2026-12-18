@@ -1049,3 +1049,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Execute Light/Dark/Follow system, large-font, TalkBack and screenshot review on the coherent integrated candidate.
 - [ ] Run emulator instrumentation; source compilation is not execution.
 - Evidence boundary: exact-head focused Run 50265295408 remains bounded JVM + instrumentation-source compilation + script syntax only. No emulator execution, integrated APK, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
+
+## 2026-12-18 emulator acceptance coverage expansion
+
+- [x] Add Android instrumentation source for separate Chinese/Italian Voice Center profile cards and live status regions.
+- [x] Add Android instrumentation source for Tool Center → Test Center navigation, full-system entry visibility, module selector, shared-history entry and AI module detail; the test does not start tests or send cloud requests.
+- [x] Expand focused emulator selection to include six-category Tool Center sizing, Voice Center status cards and Test Center navigation, retaining existing settings/chat/learning regressions.
+- [ ] Verify exact-head focused validation Run `50267588931` final conclusion and logs.
+- [ ] Execute the expanded instrumentation selection on the coherent integrated emulator candidate; compilation is not execution.
+- Evidence boundary: instrumentation source commits `2eb5f71` and `b6c0abd` are authored; Run `50267588931` was pending at the latest check. No emulator execution, APK, ARM64 packaging or ROG Phone 7 acceptance is claimed.
