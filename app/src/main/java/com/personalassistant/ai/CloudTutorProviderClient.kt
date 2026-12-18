@@ -174,7 +174,8 @@ class CloudTutorProviderClient(
                                 quotaLimited = http?.status == 429 || http?.detail?.let(::looksQuotaLimited) == true,
                                 message = safeMessage,
                                 fallbackEligible = http?.let {
-                                    it.status == 429 || it.status in 500..599 || looksQuotaLimited(it.detail)
+                                    it.status == 408 || it.status == 425 || it.status == 429 ||
+                                    it.status in 500..599 || looksQuotaLimited(it.detail)
                                 } ?: isTransientNetworkFailure(error)
                             )
                         )
