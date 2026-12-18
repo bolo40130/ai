@@ -526,3 +526,12 @@ This rule applies across the user's active software projects, not only AI Italia
 - One native workflow run was already started under the previous condition before this workflow guard took effect: Run `50281384529`. Its ARM64 preparation job completed and its dependent native APK job started; the latest observed state was Android SDK/NDK setup, before the Gradle APK build step. The connected GitHub controls available in this session do not expose workflow cancellation. Monitor this existing run and do not treat any resulting artifact as a release candidate or user acceptance build.
 - The earlier standard APK workflow run `50281384559` was cancelled. Future workflow revisions are gated as above.
 - No user API-key smoke test or device acceptance was performed.
+
+
+## 2026-12-18 cloud provider test single-flight and lifecycle hardening
+
+- Source review found the real-provider test action had no in-progress guard or Activity-owned client handle. Repeated taps or leaving the settings screen could leave multiple billable test requests running or allow a request to outlive its owner Activity.
+- `CloudProviderSettingsActivity` now allows only one real-provider test at a time, disables both provider test buttons while active, restores them from the request's settled callback, and closes/cancels the owned client in `onDestroy()`.
+- No automatic test request was added. Existing explicit confirmation, provider-specific data consent and free-tier acknowledgement remain required before a real test call.
+- Source commit: `861fc710ddc972335292ad70a9e67bc0b79b6034`.
+- Validation boundary: source review only; current-head CI pending. No Gemini/Groq smoke request was sent.
