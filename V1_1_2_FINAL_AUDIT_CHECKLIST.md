@@ -1151,3 +1151,18 @@ The Cloud AI validation upload-step label remains stale: it says APK publication
 - [ ] Carry the #138 client classifier for 408/425/429, 5xx, explicit quota details and transient network exceptions; continue excluding TLS trust and auth/permission/model/client failures.
 - [ ] Reconcile only the overlapping router callbacks in `MainActivity.kt`; preserve 1.1.2 voice/Test Center/telemetry behavior. Do not wholesale replace the 1.1.2 dispatcher.
 - [ ] Focused validation after reconciliation: `CloudTutorProviderClientTest`, `CloudProviderFailoverPolicyTest`, `CloudAiRouterPolicyTest`, plus main/instrumentation Kotlin compilation as applicable.
+
+
+## 2026-12-18 latest upstream source validation and sync status
+
+- [x] PR #138 current exact PR head `c0756cdb74b7398dd92f2cabb8979a6ef960dd92` has completed successful Cloud AI validation Run [50288632940](https://github.com/bolo40130/ai/actions/runs/50288632940). Its source/test checkpoint is `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; the descendant `c0756cdb` is docs-only. Logs confirm `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin`, `:app:testDebugUnitTest`, and `BUILD SUCCESSFUL`.
+- [x] Confirmed Run `50288632940` does not assemble APKs or run emulator instrumentation; artifact `17222462391` contains JVM test XML only. Native workflow was skipped.
+- [x] Corrected evidence interpretation: Run `50288184503` is overall `cancelled` despite its successful Gradle step; it is not counted as a green workflow.
+- [x] PR #139 current HEAD is `a6ebe23f724393a3860f9e0780699174a3cc4f30`; compare against its upstream base reports 826 ahead / 30 behind and diverged from merge base `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
+- [x] Source review confirms #139 still lacks typed `CloudProviderFailure.fallbackEligible` and the upstream provider-settings single-flight/lifecycle guard.
+- [ ] Serially reconcile `MainActivity.kt`, `CloudTutorProviderClient.kt`, and `CloudProviderSettingsActivity.kt`, preserving 1.1.2 behavior and carrying upstream typed failover eligibility, HTTP 408/425 compatibility, one-shot Groq guard, lifecycle-safe single-flight test and quota pause protections.
+- [ ] Run only focused affected JVM tests and Kotlin compilation after reconciliation; preserve unchanged passing evidence.
+- [ ] Execute Stage 1/2 emulator instrumentation and complete actual UI screenshots/theme/font/TalkBack/keyboard/navigation/task-continuity acceptance.
+- [ ] Only after Stage 1/2 gates pass, integrate #138 then #139. Record exact integrated SHA and stop for user confirmation. No APK, ARM64 packaging, signing, release or performance branch before the user's subsequent explicit authorizations.
+
+Evidence boundary: Run 50288632940 is source/JVM validation only. It does not establish emulator execution, APK/native packaging, live provider calls or physical-device acceptance. The workflow's artifact-upload step label is stale; it uploads XML results only.
