@@ -106,7 +106,7 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 ## 7. Next bounded task — refreshed 2026-12-18
 
 1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each bounded batch.
-2. Live branch HEAD is `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b`. PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
+2. Current branch HEAD is docs-only commit `3a69526264236a0f99192ee7d10b43fc3b61dad3`; latest application-source SHA remains `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` (validated by Run `50190988993`). PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
 3. Exact-head focused Run `50190988993` passed on `cc040b6`: bounded JVM regressions and Android instrumentation Kotlin-source compilation. The previous chat-model LinkageError recovery source checkpoint also passed focused Run `50180176470` (source/test content from `b786ef7`, docs-only descendants afterward).
 4. Runtime recovery fixes now cover both local chat-model loading and Whisper JNI linkage failures. Chat model failure cleanup/terminal callback is covered by `ModelLoadFailurePolicyTest`; Whisper now reports a terminal ASR error while retaining its existing PCM wipe and AppWorkGate release in `finally`.
 5. Source review covered chat model load/unload, Whisper engine close/idle eviction, TTS runtime load/unload, cloned-audio generation/playback and model-switch state. No additional deterministic source defect was established in those paths.
