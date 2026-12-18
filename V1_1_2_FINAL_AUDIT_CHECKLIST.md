@@ -1209,3 +1209,9 @@ Evidence boundary: Run 50354265566 is source-only validation. It cannot establis
 - [x] Updated `.github/workflows/android-build.yml` at commit `72a26184d76172f5a828b16c258bb9fcf97a6316`: standard APK creation and emulator execution both require manual dispatch on `integration/v1.1-final` with `authorize_android_validation=true`.
 - [x] Removed automatic push and PR-merge triggers from the standard APK workflow. The only remaining entry is the explicit, guarded dispatch.
 - [ ] Do not dispatch this workflow before the performance phase is complete and the user separately authorizes APK/device validation.
+
+### Validation and Test Center exception-safety update
+
+- [x] Run [50354265566](https://github.com/bolo40130/ai/actions/runs/50354265566) passed at exact checkpoint `c04aa3e21d5f76836e67fd35a59111ec7afaac24`: JVM unit tests and both Android Kotlin source-set compilations succeeded. Scope is source-only; no APK or emulator instrumentation was produced.
+- [x] `TestCenterOrchestrator.executeRunner` now catches `Exception` rather than `Throwable`; fatal errors must not be silently downgraded into ordinary test-case failures. Added regression test `fatalErrorFromRunnerIsNotConvertedIntoAnOrdinaryFailedCase`.
+- [ ] Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) is pending/in progress for exact scheduler source+test head `a370262a475c5aa237b771cb5e78fc2efea401f9`. Confirm final conclusion before marking this fix validated.
