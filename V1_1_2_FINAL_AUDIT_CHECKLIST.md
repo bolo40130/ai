@@ -2,12 +2,13 @@
 
 # Current source-validation checkpoint — 2026-12-18
 
-- Latest application-source SHA: `c259df223a35fcdd747e01cc8fdd344a9d1baf65`.
-- Exact-head focused CI: [Run 50265295408](https://github.com/bolo40130/ai/actions/runs/50265295408) — completed successfully.
-- Verified steps: instrumentation script syntax; bounded JVM regression tests; Android instrumentation Kotlin-source compilation.
+- Latest application/test source SHA: `11f4e145809a2c4913467eb2868a83bc1a8644fd`.
+- Latest PR-head focused CI: [Run 50278011006](https://github.com/bolo40130/ai/actions/runs/50278011006) on exact PR HEAD `4d2b278cb2e2ef5893c53863f1217951be6fefbb` — completed successfully.
+- Verified steps: selected bounded JVM regressions; Android instrumentation Kotlin-source compilation; emulator script syntax validation.
+- The focused emulator filter script was updated at `1c51bb765fa8c0ceeae8f917c4337cc15f729a95`; its own Run `50269032715` was cancelled before jobs executed. The later exact PR-head Run `50278011006` passed the script syntax and source-compilation steps, but did not execute emulator tests.
 - Evidence classification: source/CI validation only. This does **not** check off emulator instrumentation execution, standard APK build, ARM64 native APK packaging, or ROG Phone 7 acceptance.
-- Voice Center Chinese/Italian profile-card refresh after stale PCM validation is included in this source checkpoint.
-- Do not rerun this unchanged focused suite. Reuse this evidence only while its tested source/configuration/test inputs remain unchanged.
+- Voice Center bilingual profile cards, Test Center navigation/module/history coverage, accessibility helper and theme-focused test selection are included in the tested PR-head contents.
+- Do not rerun unchanged bounded JVM/source-compilation checks. Reuse this evidence only while tested source/configuration/test inputs remain unchanged.
 
 
 
@@ -1086,3 +1087,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Run the expanded focused instrumentation on the controlled integration emulator; the successful source-validation run did not execute instrumentation.
 - [ ] Complete actual screenshot, large-font, TalkBack, keyboard/insets and navigation/task-continuity review.
 - Evidence boundary: `1c51bb7` filter addition was not covered by a new GitHub Gradle run, though its shell syntax was checked locally. No APK, ARM64 packaging or ROG Phone 7 acceptance is claimed.
+
+## Exact PR-head source validation — 2026-12-18 refresh
+
+- [x] Run `50278011006` passed on exact PR HEAD `4d2b278`; bounded JVM regressions, Android instrumentation Kotlin-source compilation and instrumentation script syntax passed.
+- [ ] Execute the focused instrumentation filter on the API 34 emulator. CI source compilation is not emulator execution.
+- [ ] Review actual screenshots and runtime behavior for Light/Dark/Follow system, Tool Center, Voice Center, Test Center, keyboard/insets, large fonts and TalkBack.
+- [ ] Verify back navigation and task continuity across model loading, download, recording, extraction and tests.
+- [ ] Complete current-candidate Stage 1/2 exit gates before source integration.
+- [ ] After ordered #138/#139 integration, stop and ask the user. No APK build, package, signing or publication at this checkpoint.
