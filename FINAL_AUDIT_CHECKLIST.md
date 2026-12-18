@@ -391,3 +391,12 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Emulator/runtime UI, screenshot/accessibility, native ARM64 and ROG Phone 7 acceptance remain open. No live Gemini/Groq requests were made.
 
 **CI label correction required:** the upload step is still named `Publish installable debug APK and test APK`, but its configured path is only `app/build/test-results/testDebugUnitTest/*.xml`; do not infer an APK exists from the step name.
+
+
+## 2026-12-18 transient HTTP failover compatibility
+
+- [x] Preserved the existing 1.1.2 policy for HTTP 408 and 425 as transient service/request failures eligible for guarded Gemini-to-Groq failover.
+- [x] Typed eligibility still rejects authentication, permission, ordinary client/model/request errors and TLS trust failures; quota/429, 5xx and transient socket/DNS/connectivity remain eligible.
+- [x] Added HTTP 408 and 425 regression cases to `CloudTutorProviderClientTest`.
+- [ ] Validate the new exact PR #138 HEAD with the focused JVM/Kotlin CI run.
+- Evidence boundary: source/test update only until the new run completes; no live provider call, emulator, APK or device acceptance.
