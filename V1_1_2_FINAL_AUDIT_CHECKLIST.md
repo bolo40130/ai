@@ -1096,3 +1096,17 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Verify back navigation and task continuity across model loading, download, recording, extraction and tests.
 - [ ] Complete current-candidate Stage 1/2 exit gates before source integration.
 - [ ] After ordered #138/#139 integration, stop and ask the user. No APK build, package, signing or publication at this checkpoint.
+
+
+## 2026-12-18 exact-head validation and stacked dependency refresh
+
+- [x] Reconfirmed PR #139 is Open/Draft/unmerged at `c177d24ce2f1ced140d4633286289e30deb5f1f7`; PR #138 is Open/Draft/unmerged at `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. Required integration order remains #138 then #139.
+- [x] Exact current PR #139 HEAD Run [50279668673](https://github.com/bolo40130/ai/actions/runs/50279668673) passed bounded JVM regressions, Android instrumentation Kotlin-source compilation and instrumentation script syntax validation.
+- [x] Confirmed current PR #139 HEAD is five documentation-only commits beyond `4d2b278`; the latest run validates the current PR HEAD and the focused test workflow.
+- [x] Audited current `VoiceAudioPreprocessorTest` coverage: PCM16/float/8-bit conversion/downmix, invalid float and frame/encoding rejection, size bounds, resampler passband/alias checks at 16 kHz and 44.1 kHz, identity/short input and quality-gate boundaries are covered by the bounded JVM suite.
+- [ ] Execute the expanded focused Android instrumentation selection on the controlled API 34 emulator candidate; the latest CI compiled instrumentation sources and checked shell syntax only.
+- [ ] Inspect actual MediaCodec decode and prepared WAV output for supported PCM formats, malformed/truncated audio, bounds and temporary-file cleanup on Android.
+- [ ] Complete Light/Dark/Follow system screenshots, large-font, TalkBack, keyboard/insets, back navigation and task-continuity runtime review.
+- [ ] Validate PR #138 at its current HEAD `d1c27af`: its latest source is 66 commits beyond the last explicitly documented passing checkpoint `d1bbfc0`; do not treat the older Cloud AI/native runs as current-head validation.
+- [ ] Run Gemini/Groq live smoke tests only after the user supplies/chooses the API credentials and explicitly confirms the provider requests; no billable cloud calls are authorized by this audit.
+- Evidence boundary: Run 50279668673 is bounded source/JVM + instrumentation-source compilation + script syntax only. No emulator instrumentation, APK build, ARM64 packaging, merge or ROG Phone 7 acceptance is claimed.
