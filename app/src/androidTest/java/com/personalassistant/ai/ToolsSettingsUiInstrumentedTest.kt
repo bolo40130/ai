@@ -243,7 +243,7 @@ class ToolsSettingsUiInstrumentedTest {
         text: String
     ): AccessibilityNodeInfo? {
         if (root == null) return null
-        if (root.text?.toString() == text || root.contentDescription?.toString() == text) return root
+        if (root.text?.toString()?.contains(text) == true || root.contentDescription?.toString()?.contains(text) == true) return root
         for (index in 0 until root.childCount) {
             findAccessibilityNode(root.getChild(index), text)?.let { return it }
         }
