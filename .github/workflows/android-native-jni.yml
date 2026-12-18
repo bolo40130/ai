@@ -31,7 +31,8 @@ jobs:
     concurrency:
       group: native-prepare-${{ github.ref }}
       cancel-in-progress: false
-    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && ((github.event.pull_request.base.ref == 'integration/v1.1-final' && github.event.action != 'closed') || (github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))))) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip-native]'))
+    # Native preparation is reserved for an explicitly authorized stable integration dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -154,6 +155,8 @@ jobs:
 
   build-native-apk:
     needs: prepare-native
+    # Do not package an APK from feature-branch or pull-request validation.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final'
     concurrency:
       # Lock only duplicate attempts for the same commit. A stale commit waiting on
       # standard CI must not block a newer commit's native APK packaging.
