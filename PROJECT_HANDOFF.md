@@ -87,21 +87,21 @@ Close the frozen WP-A/WP-B screen-family review, including:
 
 Do not claim app-wide UI completion from design tokens or isolated source inspection.
 
-### Stage 3 — controlled integration and delivery
+### Stage 3 — controlled source integration and pause
 Only after Stage 1 and Stage 2 exit gates pass:
 1. Reconcile and review the exact #138 dependency head/checks.
 2. Integrate #138 first, then #139, preserving dependency history and recording the exact resulting integration SHA.
-3. From that coherent integration commit, run the planned standard + ARM64 native-enabled build gates once.
-4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
-5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
+3. Verify source/CI evidence and integration metadata only.
+4. Do not build, package, sign or publish any APK.
+5. Stop and ask the user before proceeding.
 
-**Not currently verified for latest application source `c259df2` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Focused CI success is source validation only; older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest application source `c259df2` and its descendants:** fresh emulator instrumentation execution, final standard APK, ARM64 native-enabled APK and ROG Phone 7 physical acceptance. Focused CI success is source validation only; older APK/build evidence is not current-head release evidence.
 
-## 6. Deferred post-integration performance branch
+## 6. User-authorized post-integration performance branch
 
 Planned branch: `perf/ai-response-latency-model-feasibility`.
 
-Create it only after 1.1.2 integration, candidate APK delivery and device acceptance, from the exact stable integration commit. Follow the benchmark methodology in the development plan/checklist: fixed prompts, cold/warm separation, repeated runs, latency, throughput, memory/PSS, thermal state, quality and cost. Do not delay 1.1.2 with these experiments and do not create the branch early.
+After source integration is complete, pause for the user's confirmation. Once authorized, create the performance branch from the exact stable integration commit and perform the planned fixed-prompt cold/warm, backend/model feasibility and optimization work before final APK packaging. Any benchmark APK or device-install build requires explicit user authorization. Keep experiments isolated and retain negative results; do not assume a speedup or NPU path without measurements.
 
 ## 7. Next bounded task — refreshed 2026-12-18
 
@@ -113,7 +113,7 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 6. Voice Center renders independent status text inside the Chinese and Italian profile cards. `voiceSampleStatusText(language)` is shared with the existing global process/status line; both cards refresh independently. Follow-up commit `c259df223a35fcdd747e01cc8fdd344a9d1baf65` refreshes the cards after stale PCM validation and profile state transitions. Exact-head focused Run `50265295408` passed (bounded JVM regressions, instrumentation-source compilation and script syntax). This is source/CI evidence only, not UI runtime acceptance. Next high-value work: continue the frozen WP-C/WP-E evidence audit only where a concrete acceptance item can be closed; prioritize Android runtime evidence for native load failure/retry and then the consolidated emulator UI/instrumentation pass. Do not invent more source changes to replace missing device evidence.
 7. Model downloads are user-confirmed working normally. Do not add a persistent WorkManager transfer subsystem or reopen download implementation without a reproducible failure.
 8. Keep shared `MainActivity.kt` ownership serial. Do not rerun unaffected tests or launch overlapping CI runs. Documentation-only updates do not require application builds.
-9. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G exit gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
+9. Do not merge PR #138/#139 until WP-A/WP-B and WP-C–WP-F exit gates are satisfied. After ordered integration, stop and ask the user; do not build/package/sign/publish an APK. Performance optimization on `perf/ai-response-latency-model-feasibility` is the next user-authorized stage before final APK work. Any benchmark APK also requires explicit authorization.
 
 ## 8. New-chat startup instruction
 
