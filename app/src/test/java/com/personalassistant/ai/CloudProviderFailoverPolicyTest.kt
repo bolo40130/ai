@@ -8,14 +8,15 @@ class CloudProviderFailoverPolicyTest {
     private fun failure(
         provider: CloudTutorProvider = CloudTutorProvider.GEMINI,
         status: Int? = 503,
-        quota: Boolean = false
-    ) = CloudProviderFailure(provider, status, quota, "failure")
+        quota: Boolean = false,
+        eligible: Boolean = false
+    ) = CloudProviderFailure(provider, status, quota, "failure", eligible)
 
     @Test fun permitsExplicitQuotaAndTransientServiceFailures() {
-        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 429, quota = true), false, false))
-        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 503), false, false))
-        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 408), false, false))
-        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = null, quota = true), false, false))
+        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 429, quota = true, eligible = true), false, false))
+        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 503, eligible = true), false, false))
+        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 408, eligible = true), false, false))
+        assertTrue(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = null, quota = true, eligible = true), false, false))
     }
 
     @Test fun rejectsAuthenticationConfigurationAndClientErrors() {
@@ -26,6 +27,8 @@ class CloudProviderFailoverPolicyTest {
             )
         }
         assertFalse(CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = null), false, false))
+        assertFalse("HTTP status alone must not grant failover eligibility",
+            CloudProviderFailoverPolicy.mayFailoverToGroq(failure(status = 503), false, false))
     }
 
     @Test fun rejectsPartialImageAndNonGeminiFailures() {
