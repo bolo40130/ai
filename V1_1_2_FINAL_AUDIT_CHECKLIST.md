@@ -43,23 +43,28 @@
 
 ## Deferred post-integration branch — local chat performance baseline and tuning
 
-> User-directed sequencing (2026-12-16): these benchmark and tuning items are not pre-integration 1.1.2 blockers. Keep existing truthful telemetry visible in 1.1.2; execute the fixed-prompt comparisons, model/runtime experiments and tuning only on the dedicated performance branch cut from the stable integrated commit.
+> User-directed sequencing (2026-12-18): these benchmark and tuning items remain outside the frozen 1.1.2 scope. After #138/#139 source integration, pause and ask the user; do not build an APK. Once authorized, cut the dedicated performance branch from the exact integration SHA and complete performance feasibility/optimization before final APK packaging. Any benchmark APK/device build requires explicit authorization.
 - [ ] Fixed short/medium/long benchmark prompts and a scoring rubric are versioned with the plan.
 - [ ] Cold model-load time and warm-turn latency are measured separately.
 - [ ] At least five warm repetitions per prompt/backend/configuration after a separate cold-load sample, under comparable thermal and battery conditions; report median and slowest run.
 - [ ] Record backend, CPU thread count, prompt/context size, end-to-end first chunk, inference first chunk, total response time, characters/second, PSS/peak PSS and thermal state.
 - [ ] GPU and CPU configurations are compared; CPU threadCount sweep uses only supported LiteRT-LM API.
+- [ ] Qualcomm QNN / AI Engine Direct / HTP NPU feasibility is investigated against the exact ROG Phone 7 chipset, pinned LiteRT-LM version and Qwen3-0.6B artifact; compare NPU only if a supported compatible path is proven, otherwise record a clear no-go rather than claiming NPU acceleration.
 - [ ] MTP/speculative decoding is tested only if exact model artifact/runtime supports it; default remains unchanged otherwise.
 - [ ] Compare answer correctness, Chinese explanations, Italian grammar corrections and context continuity before/after tuning.
 - [ ] No default output-token or context truncation is introduced without paired quality evidence.
 - [ ] Adopt only repeatable improvements meeting the plan threshold; document negative experiments and retain the safest configuration when gains are inconclusive.
-- [ ] Re-run changed JVM tests and the single planned integration build; do not launch overlapping Gradle packaging jobs.
+- [ ] Re-run changed JVM tests and only the user-authorized benchmark/final build gate; do not launch overlapping Gradle packaging jobs.
 
-## Integration and delivery
+## Integration, performance-first sequencing and delivery
 - [ ] Re-read development handbook, 1.1.1 dependency status and this plan before integration.
-- [x] Android Debug CI, JVM tests and ARM64 native build pass on the same integration commit `e0a2b0fc8631d827d58f8d888782128b728b71d4` (standard Run `49555423184`; native Run `49555423304`).
-- [x] Artifact metadata, ARM64 ABI, SHA-256 and included native libraries are verified (native APK SHA-256 `4fc15dbdae61f65716a15a067f92b966c62e09d8d7969787fcfcb569ae90295b`).
-- [ ] Install the correct native-enabled APK on ROG Phone 7 and complete the physical-device checks above.
+- [x] Historical intermediate Android Debug CI, JVM tests and ARM64 native build passed on integration commit `e0a2b0fc8631d827d58f8d888782128b728b71d4` (standard Run `49555423184`; native Run `49555423304`). This is not current-head release evidence.
+- [x] Historical intermediate artifact metadata, ARM64 ABI, SHA-256 and included native libraries were verified (native APK SHA-256 `4fc15dbdae61f65716a15a067f92b966c62e09d8d7969787fcfcb569ae90295b`). This is not the final integrated candidate.
+- [ ] Complete ordered #138/#139 source integration and record exact integration SHA.
+- [ ] Pause after integration and obtain user authorization before any APK build.
+- [ ] After authorization, create the performance branch and complete the benchmark/CPU/GPU/QNN-NPU feasibility plan before final APK packaging.
+- [ ] Obtain explicit authorization for any benchmark APK/device-install build and again before final APK packaging.
+- [ ] Install the final authorized ARM64 native-enabled APK on ROG Phone 7 and complete the physical-device checks above.
 - [ ] Report source review, unit tests, instrumentation, CI build, emulator and physical-device acceptance as separate statuses.
 
 
