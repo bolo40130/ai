@@ -452,3 +452,12 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - No exact-current-head CI result is available yet for the upstream changes. The older PR #139 Run 50280463954 remains valid only for the unchanged PR #139 source/test checkpoint; it does not validate the upstream fix.
 - PR #139 still has base SHA `d1c27af` and is not mergeable against the advanced PR #138 head. Do not merge; synchronize only after upstream validation/acceptance and resolve shared MainActivity changes serially.
 - Pre-existing native run `50281384529` is still in the native-enabled APK Gradle step under the old workflow policy. Treat this as an unintended in-flight build, not a release artifact; the updated workflow prevents future automatic PR packaging.
+
+
+## 2026-12-18 final workflow guard and historical artifact status
+
+- Upstream PR #138 latest source/docs HEAD is now `d500b00b178aa25149d96e662e94a4ca7dc2d641`. The current branch contains the Gemini failover eligibility fix, its HTTP/quota/socket regression cases, and a single-flight/lifecycle-safe real-provider test screen. Exact-current-head CI has not yet been returned.
+- The old pre-guard native workflow Run `50281384529` completed and uploaded artifact `personal-ai-native-tts-debug-apk` (ID `17220336016`). It predates the final lifecycle-safe provider-test and socket-timeout test changes, and it was produced by the previous automatic PR workflow condition. It is not the authorized post-performance release APK and must not be used for final user acceptance.
+- After the workflow guard, Run `50282071889` skipped both native preparation and APK packaging on the PR event. Automatic Cloud AI PR validation no longer assembles APKs; the pending follow-up validation run was cancelled during workflow update churn, not reported as a test failure.
+- Future native APK packaging requires explicit `workflow_dispatch` against `integration/v1.1-final`. User's order remains: 1.1.2 integration → pause and ask → performance feasibility/optimization → separate APK authorization.
+- PR #139 still uses base SHA `d1c27af` and is not mergeable against the advanced upstream branch. The upstream changes are not part of this PR's tree yet; keep #139 open/draft and synchronize only after PR #138 current-head validation and acceptance.
