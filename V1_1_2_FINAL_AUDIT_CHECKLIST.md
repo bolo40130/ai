@@ -1174,7 +1174,21 @@ Evidence boundary: Run 50288632940 is source/JVM validation only. It does not es
 - [x] Add client regression coverage for 400/401/403/404 rejection, HTTP 408/425/429/5xx and quota detail eligibility, plus SocketTimeout eligibility.
 - [x] Adapt the 1.1.2 `CloudProviderFailoverPolicy` to consume typed eligibility, preserving its image/partial-response/provider guards.
 - [x] Make MainActivity consume the Gemini-to-Groq eligibility token exactly once via `compareAndSet`; preserve the 1.1.2 router, local-Qwen fallback and Test Center paths.
-- [ ] Port provider-settings single-flight, lifecycle cancellation, quota pause guard and button restoration while retaining 1.1.2 local fallback and free-tier consent UI.
+- [x] Port provider-settings single-flight, lifecycle cancellation, quota pause guard and button restoration while retaining 1.1.2 local fallback and free-tier consent UI. Source commit: `93f62adffc4a2dd88fd6b44a41daa8c163a89f2c`.
 - [ ] Run focused JVM tests and Kotlin compilation for the reconciled client/policy/MainActivity/settings changes; no validation pass is claimed yet.
 - [ ] Complete Stage 1/2 runtime and visual acceptance before any integration merge.
 - [ ] Preserve the user's release order: no APK/native packaging or performance branch before integration and explicit user authorization.
+
+
+## 2026-12-18 provider-settings lifecycle reconciliation — validation pending
+
+- [x] Add per-provider test-button tracking and one-active-client single-flight guard.
+- [x] Disable both provider test buttons while a test is active; restore buttons according to each provider's quota-pause state after settlement.
+- [x] Re-check API key, consent, free-tier confirmation and quota pause after the confirmation dialog, immediately before dispatch.
+- [x] Guard asynchronous callbacks by active-client identity and Activity lifecycle; close active client during settlement and Activity destruction.
+- [x] Preserve 1.1.2 local-Qwen fallback setting, free-tier confirmation UI and data-disclosure wording.
+- [ ] Exact-head CI for `93f62adffc4a2dd88fd6b44a41daa8c163a89f2c`: no pull_request or push workflow run was returned. Do not mark compilation or JVM tests passed.
+- [ ] Run bounded JVM regressions and `:app:compileDebugKotlin` / `:app:compileDebugAndroidTestKotlin` through the existing focused validation workflow; inspect exact checked-out SHA.
+- [ ] Continue Stage 1/2 runtime and visual acceptance; no integration merge until both gates pass.
+
+Evidence boundary: this checkpoint is source-only. It is not a build, JVM test, instrumentation, APK, ARM64 native packaging or device acceptance result. No APK/native build, signing, release, performance branch creation or PR merge is authorized at this stage.
