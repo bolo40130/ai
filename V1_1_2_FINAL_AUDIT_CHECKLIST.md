@@ -1073,3 +1073,11 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Run `50269032715` (`1c51bb7`, includes theme tests in the emulator filter) was Cancelled while queued; cancellation reason unavailable.
 - Current branch HEAD `5fa598e` is documentation-only; no new application validation is implied.
 - Do not claim the expanded emulator tests ran. Decide on a fresh focused source-validation run after the active Gradle job completes.
+## 2026-12-18 focused source validation final result
+
+- [x] Run `50268858419` succeeded at exact source `11f4e14`; job log confirms bounded selected JVM regressions, Android instrumentation Kotlin-source compilation and `BUILD SUCCESSFUL in 1m 57s`.
+- [x] The new Voice Center/Test Center instrumentation source and substring case-ID lookup helper are included in that successful run.
+- [x] The focused filter's two additional existing theme checks (Light/Dark semantic palette + WCAG AA, Follow system) passed a local `bash -n` syntax check after Run `50269032715` was cancelled while queued.
+- [ ] Run the expanded focused instrumentation on the controlled integration emulator; the successful source-validation run did not execute instrumentation.
+- [ ] Complete actual screenshot, large-font, TalkBack, keyboard/insets and navigation/task-continuity review.
+- Evidence boundary: `1c51bb7` filter addition was not covered by a new GitHub Gradle run, though its shell syntax was checked locally. No APK, ARM64 packaging or ROG Phone 7 acceptance is claimed.
