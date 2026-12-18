@@ -1,17 +1,30 @@
 name: Cloud AI PR validation
 
 on:
-  # Controlled integration checkpoint: workflow/CI gate changes only.
+  # Source-only validation for the stacked 1.1.2 feature branch.
   push:
-    branches: [integration/v1.1-final]
+    branches: [feat/v1.1.2-speaker-perf]
     paths:
-      - ".github/workflows/**"
-      - ".github/scripts/**"
-  # Final Android validation is reserved for an approved release-ready merge.
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/src/androidTest/**"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/cloud-ai-pr-validation.yml"
   pull_request:
-    branches: [main]
-    types: [closed]
-  workflow_dispatch:
+    branches: [feat/v1.1.1-gemini-groq-router]
+    paths:
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/src/androidTest/**"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/cloud-ai-pr-validation.yml"
+
 permissions:
   contents: read
 
@@ -21,7 +34,6 @@ concurrency:
 
 jobs:
   android:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'release-ready'))
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -39,20 +51,17 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
-      - name: Run unit tests and compile Android debug/test APKs
+      - name: Run bounded JVM tests and compile Android source sets
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+          arguments: testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin --no-daemon --stacktrace
 
-      - name: Publish installable debug APK and test APK
+      - name: Upload JVM test reports only
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: italian-ai-v1.1-debug-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/androidTest/debug/*.apk
-            app/build/test-results/testDebugUnitTest/*.xml
-          if-no-files-found: error
+          name: v1.1.2-source-validation-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
           retention-days: 14
