@@ -1583,7 +1583,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(3))
         })
         voiceCenterCard.addView(TextView(this).apply {
-            text = "分别建立中文和意大利语声音档案。朗读只使用对应的克隆声音；音频和档案仅保存在本机。"
+            text = "请仅导入你本人或已获明确授权的清晰人声音频。中文与意大利语档案独立保存；朗读只使用对应的克隆声音，缺少档案时会停止，不切换系统声音。音频仅保存在本机，无需在应用内录音。"
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
         })
