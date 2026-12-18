@@ -1135,3 +1135,11 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - Evidence boundary: both PRs have bounded source/JVM validation at their recorded source checkpoints. No emulator instrumentation execution, APK, ARM64 native packaging, merge or ROG Phone 7 acceptance is established.
 
 The Cloud AI validation upload-step label remains stale: it says APK publication but uploads JVM XML only. Do not infer an APK artifact from that label.
+
+
+## 2026-12-18 upstream transient-status alignment follow-up
+
+- [x] PR #138 source/test update adds HTTP 408 and 425 to the typed transient failover classification to preserve the pre-existing 1.1.2 policy.
+- [x] Added regression cases for both status codes.
+- [ ] Exact-head CI for PR #138 HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f` is pending; Run `50282668119` predates this delta and must not be used as proof for it.
+- [ ] Carry the updated classifier into PR #139 during serial dependency reconciliation; the current 1.1.2 source still lacks the upstream typed field.
