@@ -567,3 +567,11 @@ This rule applies across the user's active software projects, not only AI Italia
 - Evidence boundary: exact-head JVM tests and Kotlin compilation passed. This is not emulator execution, native ARM64 build, APK validation or physical-device acceptance.
 
 CI naming note: the workflow step currently labelled `Publish installable debug APK and test APK` actually uploads only JVM test XML. Its label is stale and must not be interpreted as APK publication.
+
+
+## 2026-12-18 stacked-router policy compatibility
+
+- Preserved the existing 1.1.2 transient HTTP failover policy while retaining the typed upstream `fallbackEligible` gate: HTTP 408 (request timeout) and 425 (too early/retry-later) are classified as transient and may use the separately consented Groq backup when no content has been emitted.
+- HTTP 429, HTTP 5xx, provider quota details and transient socket/DNS/connectivity exceptions remain eligible. Authentication/permission/client/model errors, malformed/empty responses and TLS trust failures remain ineligible unless the provider explicitly reports quota exhaustion.
+- Added deterministic HTTP 408/425 classification cases to `CloudTutorProviderClientTest`; rerun exact-head focused validation after this source/test delta.
+- This preserves the pre-existing 1.1.2 `CloudProviderFailoverPolicy` intent during #138 → #139 reconciliation rather than silently narrowing transient-failure recovery.
