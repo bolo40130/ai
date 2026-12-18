@@ -1607,7 +1607,7 @@ class MainActivity : Activity() {
                 elevation = 0f
             }
             profileCard.addView(TextView(this).apply {
-                text = "$title声音档案"
+                text = "${title}声音档案"
                 textSize = 15f
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -1624,7 +1624,7 @@ class MainActivity : Activity() {
             }
             actions.addView(Button(this).apply {
                 text = "导入并创建档案"
-                contentDescription = "导入本人或已获授权的$title语音参考音频并创建声音档案"
+                contentDescription = "导入本人或已获授权的${title}语音参考音频并创建声音档案"
                 AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
                 setOnClickListener {
                     selectedVoiceLanguage = language
@@ -1634,7 +1634,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f))
             actions.addView(Button(this).apply {
                 text = "删除"
-                contentDescription = "删除已保存的$title声音档案"
+                contentDescription = "删除已保存的${title}声音档案"
                 AppDesignSystem.styleToolButton(this@MainActivity, this, destructive = true)
                 setOnClickListener {
                     selectedVoiceLanguage = language
