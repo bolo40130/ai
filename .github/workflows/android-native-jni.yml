@@ -2,17 +2,14 @@ name: Android native voice and TTS build
 # 2026-12-15: final ARM64 rebuild after PR #143 Test Center cancellation fix was integrated.
 
 on:
-  # Controlled integration checkpoint: CI/workflow files only, never application-source pushes.
-  push:
-    branches: [integration/v1.1-final]
-    paths:
-      - .github/workflows/**
-      - .github/scripts/**
-  # Release gate only; ordinary PR updates must remain build-free.
-  pull_request:
-    branches: [main]
-    types: [closed]
+  # Native APK packaging requires an explicit affirmative dispatch on the frozen integration branch.
   workflow_dispatch:
+    inputs:
+      authorize_native_apk:
+        description: "Explicitly authorize the ARM64 native APK packaging run"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -26,7 +23,7 @@ jobs:
     concurrency:
       group: native-prepare-${{ github.ref }}
       cancel-in-progress: false
-    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip-native]'))
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final' && inputs.authorize_native_apk == true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -149,6 +146,7 @@ jobs:
 
   build-native-apk:
     needs: prepare-native
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final' && inputs.authorize_native_apk == true
     concurrency:
       # Lock only duplicate attempts for the same commit. A stale commit waiting on
       # standard CI must not block a newer commit's native APK packaging.
