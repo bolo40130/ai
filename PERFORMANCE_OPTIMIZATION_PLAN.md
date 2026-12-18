@@ -105,3 +105,35 @@ A baseline report is reproducible and includes P50/P90 for cold and warm runs, v
 - No broad test-suite repetition for documentation-only or unaffected code.
 - No APK build, signing, publishing or device-install build is authorized by this workstream start. Ask separately before any benchmark/device APK build.
 - This branch is not 1.1.3. At completion, provide exact commit, changed files, test evidence, benchmark results, device limitations and a go/no-go recommendation. The user decides whether to create a PR or include any subset in 1.1.3.
+
+
+## Stage 1 feasibility findings — 2026-12-18
+
+### Exact current app inputs
+- App dependency: `com.google.ai.edge.litertlm:litertlm-android:0.18.0`.
+- Android NDK pin: `27.2.12479018`.
+- Current downloaded model: `litert-community/Qwen3-0.6B/Qwen3-0.6B.litertlm`, Hugging Face revision `e6687177e00897731e7716267eebd4eba0dde7c2`, expected size 613,722,264 bytes, SHA-256 `c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108`.
+- Current model artifact is the general dynamic-INT8 LiteRT-LM file, not a Qualcomm SM8550-targeted NPU bundle.
+
+### Public compatibility evidence
+- LiteRT-LM's Kotlin API documents `Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)`; the API entry point alone does not provide the Qualcomm dispatch runtime or a model compiled for that backend.
+- The current public `litert-community/Qwen3-0.6B` model card lists a generic INT8 artifact, a generic GPU-oriented INT4 artifact, and a MediaTek MT6993 NPU artifact. It does not list an SM8550/Qualcomm Qwen3 NPU artifact.
+- An open LiteRT Torch report documents Qwen3-0.6B generating unusable output on SM8550/Hexagon v73 after successful NPU dispatch, while CPU output remains coherent. This is a model/runtime correctness risk, not merely an initialization issue.
+- A related LiteRT-LM KV-cache dtype bug was fixed in PR #4093 and verified by its reporter on SM8850 with LiteRT-LM 0.19.1. That is useful evidence of runtime progress, but it does not prove Qwen3 correctness on SM8550; the SM8550 report remains unresolved in the evidence reviewed here.
+- The Kotlin API documentation states that 0.18.x uses Kotlin metadata 2.4.0; this project already uses a Kotlin 2.4.x plugin. A runtime upgrade still requires a focused dependency/API compatibility check.
+
+### Current gate status
+**NPU code change is blocked pending a valid model/runtime pairing.** Do not add `Backend.NPU()` as the first attempt for the current generic model and call it NPU support. A backend constructor can initialize while unsupported or malformed model partitions still produce invalid output.
+
+Next compatibility batch:
+1. Compare the pinned model revision's model metadata/artifact sections with the Qualcomm NPU export requirements for SM8550.
+2. Check whether a supported Qwen3-0.6B SM8550 export exists on a maintained LiteRT Torch/LiteRT-LM toolchain; otherwise reproduce a supported export recipe only if the required toolchain is practical and license-compatible.
+3. Check LiteRT-LM 0.19.1+ and Qualcomm Dispatch/QAIRT pairing against SM8550 and the app's Android packaging/NDK constraints.
+4. Require deterministic prompt parity on the device (Chinese, Italian, mixed language, multi-turn and long-prefill tests) before NPU can be enabled by default.
+5. If no correct Qwen3 SM8550 path exists, keep NPU as an experimental no-go and continue Stages 0/2/3 without weakening the user's selected model or teaching quality.
+
+References:
+- LiteRT-LM Kotlin API: https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md
+- Qwen3-0.6B LiteRT model card: https://huggingface.co/litert-community/Qwen3-0.6B
+- SM8550 Qwen3 NPU correctness report: https://github.com/google-ai-edge/litert-torch/issues/1290
+- Related LiteRT-LM KV-cache fix discussion: https://github.com/google-ai-edge/LiteRT-LM/issues/3846
