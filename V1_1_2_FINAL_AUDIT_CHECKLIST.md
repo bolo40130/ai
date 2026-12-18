@@ -1166,3 +1166,15 @@ The Cloud AI validation upload-step label remains stale: it says APK publication
 - [ ] Only after Stage 1/2 gates pass, integrate #138 then #139. Record exact integrated SHA and stop for user confirmation. No APK, ARM64 packaging, signing, release or performance branch before the user's subsequent explicit authorizations.
 
 Evidence boundary: Run 50288632940 is source/JVM validation only. It does not establish emulator execution, APK/native packaging, live provider calls or physical-device acceptance. The workflow's artifact-upload step label is stale; it uploads XML results only.
+
+
+## 2026-12-18 typed failover source reconciliation
+
+- [x] Add `CloudProviderFailure.fallbackEligible` with fail-closed default and explicit quota/outage/transient-network classification.
+- [x] Add client regression coverage for 400/401/403/404 rejection, HTTP 408/425/429/5xx and quota detail eligibility, plus SocketTimeout eligibility.
+- [x] Adapt the 1.1.2 `CloudProviderFailoverPolicy` to consume typed eligibility, preserving its image/partial-response/provider guards.
+- [x] Make MainActivity consume the Gemini-to-Groq eligibility token exactly once via `compareAndSet`; preserve the 1.1.2 router, local-Qwen fallback and Test Center paths.
+- [ ] Port provider-settings single-flight, lifecycle cancellation, quota pause guard and button restoration while retaining 1.1.2 local fallback and free-tier consent UI.
+- [ ] Run focused JVM tests and Kotlin compilation for the reconciled client/policy/MainActivity/settings changes; no validation pass is claimed yet.
+- [ ] Complete Stage 1/2 runtime and visual acceptance before any integration merge.
+- [ ] Preserve the user's release order: no APK/native packaging or performance branch before integration and explicit user authorization.
