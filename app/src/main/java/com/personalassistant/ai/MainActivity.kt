@@ -9478,6 +9478,16 @@ class MainActivity : Activity() {
                                 }
                             }
                         }
+                    } catch (error: LinkageError) {
+                        // Sherpa/ONNX JNI linkage failures are Errors, not Exceptions.
+                        // Keep the worker's finally path (PCM wipe + gate release), but
+                        // report a terminal UI state instead of leaving "识别中" visible.
+                        runOnUiThread {
+                            if (!activityDestroyed) {
+                                asrStatus.text = "Whisper 原生运行库加载失败（${error.javaClass.simpleName}）。请检查应用安装完整性后重试。"
+                                updateVoiceStatusFromAsr()
+                            }
+                        }
                     } catch (error: Exception) {
                         runOnUiThread {
                             if (!activityDestroyed) {
