@@ -435,3 +435,12 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Exact PR #139 head Run [50280463954](https://github.com/bolo40130/ai/actions/runs/50280463954) completed successfully. Its bounded JVM suite and Android instrumentation Kotlin-source compilation passed; log confirms `:app:testDebugUnitTest`, `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` and `BUILD SUCCESSFUL`. It did not run emulator instrumentation or create an APK/native package.
 - Next dependency-safe action: validate the new upstream PR #138 source/test changes. Once PR #138 is accepted/merged, synchronize PR #139 onto the exact new base, serially reconcile the shared `MainActivity.kt` change, then run focused source checks before considering further integration. Do not force-update or merge the stacked branch while the upstream validation gate is open.
 - No cloud provider request, merge, APK build, signing, performance branch or device acceptance was performed.
+
+
+## 2026-12-18 upstream workflow guard and in-flight native build note
+
+- Upstream PR #138 current HEAD advanced to `5e7221fddfe816fcd5a719aaa3ff49e6d20abd7c`. It includes the typed Gemini failover eligibility fix, regression tests and workflow changes that remove APK assembly from automatic Cloud AI PR validation and require explicit stable-branch `workflow_dispatch` for future native APK packaging.
+- PR #139 still uses base SHA `d1c27af8a6dd62460fc85f9629d2921a8fbda780`; the upstream source fix/workflow guard are not yet in its tree. Preserve the stacked dependency and do not merge or force-update while PR #138 validation is unresolved.
+- A native PR workflow run `50281384529` was started before the workflow guard was committed. It completed native preparation and is currently executing the native-enabled ARM64 Debug APK Gradle step. The connected GitHub controls in this session do not expose a workflow-cancel operation. Do not treat any resulting artifact as a release candidate or as authorized user acceptance; the new workflow prevents future automatic PR APK builds.
+- The standard APK validation run `50281384559` was cancelled. The updated Cloud AI workflow now runs source/unit validation only; the updated native workflow requires an explicit dispatch against `integration/v1.1-final`.
+- User's sequencing remains unchanged: complete 1.1.2 integration, pause for confirmation, then performance feasibility/optimization, and only after that separate authorization may any APK be built.
