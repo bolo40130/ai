@@ -1559,56 +1559,104 @@ class MainActivity : Activity() {
         })
         toolsContent.addView(asrCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
-        toolsContent.addView(TextView(this).apply {
-            text = "我的声音（仅保存在本机）"
-            textSize = 18f
-            setPadding(0, 12, 0, 2)
+        val voiceCenterCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+            elevation = 0f
+        }
+        voiceCenterCard.addView(TextView(this).apply {
+            text = "VOICE CENTER  ·  PRIVATE ON-DEVICE PROFILES"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        })
+        voiceCenterCard.addView(TextView(this).apply {
+            text = "我的声音"
+            textSize = 20f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(4), 0, dp(3))
+        })
+        voiceCenterCard.addView(TextView(this).apply {
+            text = "分别建立中文和意大利语声音档案。朗读只使用对应的克隆声音；音频和档案仅保存在本机。"
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
         })
         voiceStatus = TextView(this).apply {
             textSize = 13f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             text = "尚未导入声音文件"
+            setPadding(0, dp(10), 0, dp(8))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        toolsContent.addView(voiceStatus)
-        toolsContent.addView(TextView(this).apply {
-            text = "朗读只使用克隆声音，不会切换普通系统声音。请导入你本人或已获明确授权的清晰人声音频：意大利语档案用于意大利语朗读；中文档案用于中文朗读及中文辅助解释。缺少对应语言档案时会明确提示并停止朗读。建议选择单人连续说话、无背景音乐和明显噪声的音频；无需在应用内录制。"
-            textSize = 12f
-            setPadding(0, 2, 0, 6)
-        })
+        voiceCenterCard.addView(voiceStatus)
+
         fun addLanguageVoiceControls(language: String, title: String) {
-            toolsContent.addView(TextView(this).apply {
-                text = "$title 声音档案"
+            val profileCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                background = AppDesignSystem.roundedSurface(
+                    this@MainActivity, AppDesignSystem.Radius.controlDp,
+                    AppDesignSystem.Colors.surfaceSoft.toInt(), AppDesignSystem.Colors.border.toInt()
+                )
+                elevation = 0f
+            }
+            profileCard.addView(TextView(this).apply {
+                text = "$title声音档案"
                 textSize = 15f
-                setPadding(0, 8, 0, 0)
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             })
-            val importAndPrepare = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            importAndPrepare.addView(Button(this).apply {
-                text = "导入并自动创建${title}声音档案"
+            profileCard.addView(TextView(this).apply {
+                text = if (language == "zh") "用于中文朗读和中文辅助解释" else "用于意大利语朗读"
+                textSize = 11f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, dp(2), 0, dp(8))
+            })
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            actions.addView(Button(this).apply {
+                text = "导入并创建档案"
+                contentDescription = "导入本人或已获授权的$title语音参考音频并创建声音档案"
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
                 setOnClickListener {
                     selectedVoiceLanguage = language
                     refreshVoiceSampleStatus()
                     chooseVoiceAudioFile(language)
                 }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            toolsContent.addView(importAndPrepare)
-
-            val profileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            profileActions.addView(Button(this).apply {
-                text = "删除${title}档案"
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f))
+            actions.addView(Button(this).apply {
+                text = "删除"
+                contentDescription = "删除已保存的$title声音档案"
+                AppDesignSystem.styleToolButton(this@MainActivity, this, destructive = true)
                 setOnClickListener {
                     selectedVoiceLanguage = language
                     refreshVoiceSampleStatus()
                     deleteVoiceSample(language)
                 }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            toolsContent.addView(profileActions)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f).apply {
+                marginStart = dp(8)
+            })
+            profileCard.addView(actions)
+            voiceCenterCard.addView(profileCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
         }
         // Mixed speech selects the matching zh/it embedding at language-segment boundaries.
         // The user imports one source audio file for each language; no in-app voice recording is needed.
         addLanguageVoiceControls("zh", "中文")
         addLanguageVoiceControls("it", "意大利语")
-        toolsContent.addView(Button(this).apply {
+        voiceCenterCard.addView(Button(this).apply {
             text = "声音音色对照试听（CFG 1.0 / 1.5）"
             contentDescription = "使用同一声音档案、文本和随机种子，先后试听两种合成参数"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
             setOnClickListener {
                 val languages = listOf("zh", "it").filter { hasUsableVoiceEmbedding(it) }
                 if (languages.isEmpty()) {
@@ -1635,26 +1683,70 @@ class MainActivity : Activity() {
                         .show()
                 }
             }
-        })
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        toolsContent.addView(voiceCenterCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
 
-        toolsContent.addView(TextView(this).apply { text = "语音模型管理"; textSize = 16f; setPadding(0, dp(8), 0, dp(4)) })
+        val voiceModelCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+            elevation = 0f
+        }
+        voiceModelCard.addView(TextView(this).apply {
+            text = "MODEL LIFECYCLE"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+        })
+        voiceModelCard.addView(TextView(this).apply {
+            text = "语音模型"
+            textSize = 17f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            setPadding(0, dp(3), 0, dp(3))
+        })
+        voiceModelCard.addView(TextView(this).apply {
+            text = "说话人特征模型用于创建档案；ZONOS3 模型用于本机克隆语音合成。两者可分别管理。"
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            setPadding(0, 0, 0, dp(8))
+        })
         speakerEncoderButton = Button(this).apply {
             text = if (speakerEncoderFile.isFile) "检查说话人特征模型" else "下载说话人特征模型（约 45 MB）"
+            contentDescription = "检查或下载说话人特征提取模型，约 45 MB"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
             setOnClickListener { installSpeakerEncoder() }
         }
-        toolsContent.addView(speakerEncoderButton)
-
+        voiceModelCard.addView(speakerEncoderButton)
         ttsModelButton = Button(this).apply {
             val backboneExists = TtsModelStore.file(this@MainActivity, TtsModelStore.backbone).isFile
             val decoderExists = TtsModelStore.file(this@MainActivity, TtsModelStore.decoder).isFile
             text = if (backboneExists && decoderExists) "检查并加载本地语音模型" else "下载语音合成模型（约 1.12 GB）"
+            contentDescription = "检查、加载或下载 ZONOS3 本地语音合成模型，约 1.12 GB"
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             setOnClickListener { installTtsModels() }
         }
-        toolsContent.addView(ttsModelButton)
-        toolsContent.addView(Button(this).apply {
+        voiceModelCard.addView(ttsModelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        voiceModelCard.addView(Button(this).apply {
             text = "模型管理 · 查看空间 / 删除 / 重新下载"
+            contentDescription = "打开模型管理，查看占用空间、删除或重新下载模型"
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
             setOnClickListener { showModelManagement() }
-        })
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        toolsContent.addView(voiceModelCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
 
         toolsContent.addView(TextView(this).apply {
             text = "长期记忆与总结"
