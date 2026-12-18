@@ -368,3 +368,13 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [x] Confirmed automatic Cloud AI PR workflow no longer contains APK assembly tasks.
 - [ ] Obtain focused current-head source/JVM validation for provider failover classification, socket timeout and single-flight/lifecycle-safe settings test.
 - Evidence boundary: the older native APK build is verified but not a user acceptance artifact. Current latest source/test changes are not yet CI-validated; no ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 manual provider-test quota guard
+
+- [x] Disable real-provider smoke test for a provider with an active quota pause.
+- [x] Require the existing explicit quota-recovery confirmation before another test request can be sent.
+- [x] Recheck quota state after the confirmation dialog to prevent stale-dialog bypass.
+- [x] Restore each provider's test button according to its own quota state after the request settles.
+- [ ] Verify current-head focused CI after the quota guard source change.
+- Evidence boundary: implementation/source review only; no live provider call or device acceptance.
