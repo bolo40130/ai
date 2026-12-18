@@ -516,3 +516,13 @@ This rule applies across the user's active software projects, not only AI Italia
 - Added bounded JVM regression cases for HTTP 400/401/403/404 (no failover), 429/500/503 (failover allowed) and provider-reported quota details.
 - Source commits: `dedb0051c699ada4573e793d604aac404fd44c38` (classification), `77a4034287e153913cab0757c673743de8b13a24` (MainActivity gate), `6eeda5ab36d74157765e5c8e27d5a05f274488c8` / `a0c9fbfefa42efc64ce11fa5ff202075eb8e4d8b8` (test and fixture), `3951c74e465357eec0f034e8a310d6b6c2dbdf97` (exclude TLS trust failures).
 - Validation boundary: source review and test authoring only; exact-head CI is pending. No real Gemini/Groq requests were made. Do not trigger provider smoke tests without user credentials and explicit confirmation.
+
+
+## 2026-12-18 release-build authorization guard
+
+- Updated `.github/workflows/cloud-ai-pr-validation.yml` so automatic PR validation runs bounded JVM tests and Kotlin source compilation only; it no longer assembles standard Debug APKs or Android test APKs and uploads only test-result XML.
+- Updated `.github/workflows/android-native-jni.yml` so ARM64 native preparation and native-enabled APK packaging are reserved for an explicit `workflow_dispatch` against `integration/v1.1-final`. Feature-branch/PR events no longer authorize native APK packaging.
+- Reason: the user explicitly requires 1.1.2 integration to pause for confirmation, then performance feasibility/optimization to finish before any APK build. A feature-branch validation run must not create an installable APK ahead of that approval sequence.
+- One native workflow run was already started under the previous condition before this workflow guard took effect: Run `50281384529`. Its ARM64 preparation job completed and its dependent native APK job started; the latest observed state was Android SDK/NDK setup, before the Gradle APK build step. The connected GitHub controls available in this session do not expose workflow cancellation. Monitor this existing run and do not treat any resulting artifact as a release candidate or user acceptance build.
+- The earlier standard APK workflow run `50281384559` was cancelled. Future workflow revisions are gated as above.
+- No user API-key smoke test or device acceptance was performed.
