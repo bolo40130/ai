@@ -378,3 +378,16 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [x] Restore each provider's test button according to its own quota state after the request settles.
 - [ ] Verify current-head focused CI after the quota guard source change.
 - Evidence boundary: implementation/source review only; no live provider call or device acceptance.
+
+
+## 2026-12-18 exact-head PR #138 validation result
+
+- [x] Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119) passed on exact PR #138 HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c`.
+- [x] Gradle 8.9 executed `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` and `:app:testDebugUnitTest`; final result `BUILD SUCCESSFUL`.
+- [x] Includes current failover eligibility, transient socket timeout and cloud provider test lifecycle/quota guard source and unit-test changes.
+- [x] Artifact `17220053008` contains JVM XML test results only. No APK assembly, ARM64 native packaging or emulator instrumentation was run.
+- [x] PR #138 remains Open / Draft / unmerged; branch head equals the validated SHA.
+- [ ] Synchronize PR #139 to the accepted #138 base, serially reconcile MainActivity, then validate the exact updated PR #139 head.
+- [ ] Emulator/runtime UI, screenshot/accessibility, native ARM64 and ROG Phone 7 acceptance remain open. No live Gemini/Groq requests were made.
+
+**CI label correction required:** the upload step is still named `Publish installable debug APK and test APK`, but its configured path is only `app/build/test-results/testDebugUnitTest/*.xml`; do not infer an APK exists from the step name.
