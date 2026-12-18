@@ -157,7 +157,7 @@ internal class TestCenterOrchestrator(
                     advance()
                 }
             }
-        } catch (failure: Throwable) {
+        } catch (failure: Exception) {
             if (once.compareAndSet(false, true)) {
                 // A runner can request cancellation and then throw while unwinding.
                 // Only record startup failure if this runner still owns the active
