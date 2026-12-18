@@ -1,5 +1,16 @@
 # Version 1.1.2 Final Audit Checklist
 
+# Current source-validation checkpoint — 2026-12-18
+
+- Latest application-source SHA: `c259df223a35fcdd747e01cc8fdd344a9d1baf65`.
+- Exact-head focused CI: [Run 50265295408](https://github.com/bolo40130/ai/actions/runs/50265295408) — completed successfully.
+- Verified steps: instrumentation script syntax; bounded JVM regression tests; Android instrumentation Kotlin-source compilation.
+- Evidence classification: source/CI validation only. This does **not** check off emulator instrumentation execution, standard APK build, ARM64 native APK packaging, or ROG Phone 7 acceptance.
+- Voice Center Chinese/Italian profile-card refresh after stale PCM validation is included in this source checkpoint.
+- Do not rerun this unchanged focused suite. Reuse this evidence only while its tested source/configuration/test inputs remain unchanged.
+
+
+
 ## Speaker extraction — source and automated validation
 - [ ] Foreground/background policy covers every peer-runtime eviction and the transition into encoder loading.
 - [ ] Speaker preparation re-checks foreground ownership before decrypt, checksum, native library/model load and JNI start; a background transition before JNI start pauses cleanly.
