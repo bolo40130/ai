@@ -1067,3 +1067,9 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Execute expanded focused instrumentation on the controlled integration emulator; feature-branch source validation does not run an emulator.
 - [ ] Complete actual screenshot, large-font, TalkBack, keyboard/insets and navigation/task-continuity review.
 - Evidence boundary: no APK build, ARM64 packaging, emulator execution or ROG Phone 7 acceptance is claimed by these focused-source runs.
+## 2026-12-18 CI queue status correction
+
+- [ ] Run `50268858419` (`11f4e14`) is still In Progress at the latest poll; await its final result.
+- [ ] Run `50269032715` (`1c51bb7`, includes theme tests in the emulator filter) was Cancelled while queued; cancellation reason unavailable.
+- Current branch HEAD `5fa598e` is documentation-only; no new application validation is implied.
+- Do not claim the expanded emulator tests ran. Decide on a fresh focused source-validation run after the active Gradle job completes.
