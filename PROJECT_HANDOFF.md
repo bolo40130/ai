@@ -1,9 +1,9 @@
 # AI Italian App — Current Project Handoff
 
-**Verified:** 2026-12-17 (Europe/Rome)  
+**Verified:** 2026-12-18 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
 **Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Latest application-source commit:** `c7e6f15a0e455768f766224adc59d5134172dabf` (vocabulary answer-context leak fix and accessibility announcement; focused validation passed)  
+**Latest application-source commit:** `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` (Whisper native `LinkageError` terminal-state handling; exact-head focused CI Run `50190988993` passed)  
 **Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
 **Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
 
@@ -25,13 +25,13 @@ Do not create a replacement development rule set. Existing handbook and continui
 | Item | Verified state |
 |---|---|
 | 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source | `c7e6f15a0e455768f766224adc59d5134172dabf` (latest application-source checkpoint; vocabulary answer-context fix/accessibility; focused Run `50158062422` passed) |
+| 1.1.2 source | `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` (latest application-source checkpoint; Whisper native-linkage failure UI recovery; exact-head Run `50190988993` passed) |
 | PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
 | PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
 | Specialist PR #141 | Merged into 1.1.2 branch |
 | Specialist PR #142 | Merged into 1.1.2 branch |
 | Specialist PR #143 | Merged into 1.1.2 branch |
-| Latest focused CI | Run `50158062422` passed on application-source SHA `c7e6f15`; explicitly includes `VocabularyReviewTest`, bounded JVM regressions and Android instrumentation Kotlin-source compilation |
+| Latest focused CI | Run `50190988993` passed on exact application-source SHA `cc040b6`; bounded JVM regressions and Android instrumentation Kotlin-source compilation |
 
 PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
 
@@ -95,7 +95,7 @@ Only after Stage 1 and Stage 2 exit gates pass:
 4. Verify downloadable APK artifacts, package/version, ABI/JNI contents, signature, ZIP integrity and SHA-256.
 5. Perform only the necessary emulator checks, then one consolidated ROG Phone 7 acceptance pass. Keep device-only/manual outcomes explicit.
 
-**Not currently verified for latest application source `c7e6f15` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Older APK/build evidence is not current-head release evidence.
+**Not currently verified for latest application source `cc040b6` and its descendants:** final standard APK, ARM64 native-enabled APK, fresh emulator instrumentation execution, and ROG Phone 7 physical acceptance. Focused CI success is source validation only; older APK/build evidence is not current-head release evidence.
 
 ## 6. Deferred post-integration performance branch
 
@@ -103,15 +103,17 @@ Planned branch: `perf/ai-response-latency-model-feasibility`.
 
 Create it only after 1.1.2 integration, candidate APK delivery and device acceptance, from the exact stable integration commit. Follow the benchmark methodology in the development plan/checklist: fixed prompts, cold/warm separation, repeated runs, latency, throughput, memory/PSS, thermal state, quality and cost. Do not delay 1.1.2 with these experiments and do not create the branch early.
 
-## 7. Next bounded task — refreshed 2026-12-17
+## 7. Next bounded task — refreshed 2026-12-18
 
-1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each new batch.
-2. Current application-source checkpoint is `c7e6f15a0e455768f766224adc59d5134172dabf`; current branch HEAD may be newer because only handoff/checklist documentation has been committed since that source checkpoint. PR #139 remains Open/Draft, stacked on PR #138; both are unmerged.
-3. Exact-source focused Run `50158062422` passed on `c7e6f15`, explicitly including `VocabularyReviewTest`. It ran bounded JVM regressions and compiled Android instrumentation sources; it did not execute instrumentation or build an APK.
-4. Source audits now cover speaker import/preprocessing/vault, speaker extraction lifecycle/native cleanup, profile-generation/recovery, TTS PCM/JNI/segmentation/playback and the vocabulary answer-context fix. No additional concrete TTS/profile correctness defect was established in the latest bounded reviews.
-5. Next high-value work is to continue the remaining WP-C/WP-E call-path and evidence audit only where a specific acceptance item can be closed, then consolidate current-candidate emulator instrumentation/visual checks. Keep cloud AI tests consent-gated and backup/restore user-led.
-6. Keep shared `MainActivity.kt` ownership serial. Do not launch overlapping CI runs for documentation-only changes or repeat checks whose impact set is unchanged.
-7. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
+1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each bounded batch.
+2. Live branch HEAD is `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b`. PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
+3. Exact-head focused Run `50190988993` passed on `cc040b6`: bounded JVM regressions and Android instrumentation Kotlin-source compilation. The previous chat-model LinkageError recovery source checkpoint also passed focused Run `50180176470` (source/test content from `b786ef7`, docs-only descendants afterward).
+4. Runtime recovery fixes now cover both local chat-model loading and Whisper JNI linkage failures. Chat model failure cleanup/terminal callback is covered by `ModelLoadFailurePolicyTest`; Whisper now reports a terminal ASR error while retaining its existing PCM wipe and AppWorkGate release in `finally`.
+5. Source review covered chat model load/unload, Whisper engine close/idle eviction, TTS runtime load/unload, cloned-audio generation/playback and model-switch state. No additional deterministic source defect was established in those paths.
+6. Next high-value work: continue the frozen WP-C/WP-E failure-path and evidence audit only where a concrete acceptance item can be closed; prioritize Android runtime evidence for native load failure/retry and then the consolidated emulator UI/instrumentation pass. Do not invent more source changes to replace missing device evidence.
+7. Model downloads are user-confirmed working normally. Do not add a persistent WorkManager transfer subsystem or reopen download implementation without a reproducible failure.
+8. Keep shared `MainActivity.kt` ownership serial. Do not rerun unaffected tests or launch overlapping CI runs. Documentation-only updates do not require application builds.
+9. Do not merge PR #138/#139 or produce the final APK until WP-A–WP-G exit gates are satisfied. Final delivery still requires the integrated ARM64 native-voice APK and ROG Phone 7 acceptance.
 
 ## 8. New-chat startup instruction
 
@@ -320,3 +322,13 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Added `ModelLoadFailurePolicyTest` for ordinary backend fallback, no fallback on linkage/OOM/fatal errors, actionable diagnostics, missing-message fallback and removal of private `/data/app` install paths. Added the test to the bounded focused CI selection.
 - Exact source checkpoint: `b786ef7506d86fedb47e97a6be2733bd6f76714a`. Focused workflow Run `50180068466` was pending at documentation time; earlier intermediate runs were cancelled by subsequent PR-head updates and are not validation evidence. Verify the exact-head run before claiming a pass.
 - Scope boundary: no download code changed; no model architecture, model artifact, GPU/CPU tuning, thread count or performance behavior changed. No APK, ARM64 native packaging, emulator instrumentation or physical-device acceptance is claimed.
+
+
+## Whisper native-linkage failure recovery — 2026-12-18
+
+- Exact source commit: `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b`.
+- `MainActivity` offline ASR worker now catches `LinkageError` separately from ordinary `Exception` and posts an actionable terminal Whisper native-runtime failure state instead of leaving the UI at “recognizing”.
+- The new catch remains inside the existing worker `try/finally`; the established PCM zeroing and offline-ASR lease release path is preserved.
+- Exact-head focused CI Run `50190988993` passed. It ran the bounded JVM regressions and compiled Android instrumentation Kotlin sources; it did not execute instrumentation, build an APK, package ARM64 JNI or test a physical device.
+- No change was made to model downloads, native model assets, decoder behavior or retry policy. User confirmed downloads are currently working.
+- Remaining evidence: induce a native linkage failure on an Android build/device, verify the terminal UI state, resource release and successful subsequent retry. No such runtime/device test is claimed.

@@ -910,3 +910,13 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 - The Performance & Test Center now exposes one history action instead of separate “shared run history” and “case evidence” actions. The latest full-run summary remains separate and clearly labelled; recent case counts are explicitly not represented as a single-run result.
 - Focused validation Run `50015859246` passed on the exact source commit: bounded JVM regression suite and Android instrumentation-source compilation. It did not execute instrumentation on an emulator or build an APK.
 - This is source-level WP-D progress only. Installed APK navigation, accessibility and display behavior remain for the consolidated build/emulator/device acceptance gates.
+
+
+## Runtime failure recovery follow-up — 2026-12-18
+
+- Chat-model native linkage recovery was implemented across `LocalModelEngine`, `ModelLoadFailurePolicy` and its focused JVM tests. The worker now cleans partially initialized candidates, avoids CPU fallback for fatal linkage/OOM/Error cases, emits a terminal sanitized load status and allows the existing MainActivity callback to release its model-load lease. Focused Run `50180176470` passed on docs-only descendant `37e1d9f`; the tested application/test source content is from `b786ef7`.
+- Whisper offline ASR now catches `LinkageError` separately and reports a terminal native-runtime error. The catch is within the existing worker `try/finally`, preserving PCM wipe and offline-ASR lease release. Exact source commit `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` passed focused Run `50190988993`.
+- A bounded source review also covered Whisper engine close/idle eviction, TTS native runtime load/unload, cloned-audio generation/playback and chat-model unload/switch state. No further deterministic source defect was established in this pass.
+- User confirmed model downloads work normally; do not expand the frozen scope with a new persistent WorkManager downloader absent a reproducible failure.
+- Still open: induced Android native-linkage failure/retry, actual emulator instrumentation, ARM64 native-enabled integrated APK, and ROG Phone 7 acceptance. Focused CI is not evidence for those runtime gates.
+- Scope review: these changes close failure-reporting/resource-release gaps without changing models, normal fallback behavior, download architecture, performance tuning or the frozen WP-A–WP-G deliverable.

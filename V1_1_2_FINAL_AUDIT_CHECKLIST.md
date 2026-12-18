@@ -994,7 +994,7 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Reviewed existing focused JVM tests for directory recovery, publication rollback, model inventory states, integrity-cache metadata, storage arithmetic, release manifest parsing, content-range parsing and retry classification.
 - [ ] Run deterministic HTTP transfer/fault-injection tests for 200/206, ignored Range, invalid Content-Range, truncated/oversized bodies, checksum mismatch and cancellation/resume.
 - [ ] Execute full Whisper archive download/verification/extraction/resume on ROG Phone 7; verify ZONOS3 and MECT-B2 DownloadManager completion/reconciliation after process death and low-storage conditions.
-- [ ] Decide/evaluate persistent foreground WorkManager transfer for Whisper if the product requires download continuity while the app process is killed; current custom transfer retains partial bytes but is not a persistent foreground worker.
+- [x] User confirmed model downloads currently work normally; no persistent foreground WorkManager transfer expansion is required for 1.1.2 absent a reproducible download failure.
 - Evidence boundary: source-only audit. No tests were run, no network transfer, APK build, emulator instrumentation or physical-device acceptance is claimed. Keep global model-download acceptance unchecked.
 
 ## 2026-12-18 runtime load failure recovery checkpoint
@@ -1002,7 +1002,17 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [x] Source-reviewed the chat model load and runtime residency path, including the interaction between partial GPU initialization cleanup, CPU fallback, terminal status callbacks and the `AppWorkGate` model-load lease.
 - [x] Fixed fatal native `LinkageError` handling so partial candidates are closed, fatal linkage failures do not trigger CPU fallback, and the outer load operation reports a terminal sanitized error rather than leaving the load state/lease pending.
 - [x] Added `ModelLoadFailurePolicyTest` and included it in the focused JVM CI selection.
-- [ ] Verify exact-head focused CI Run `50180068466` for source SHA `b786ef7506d86fedb47e97a6be2733bd6f76714a`; intermediate runs `50179994765`, `50180037812` and `50180052721` were cancelled and provide no pass evidence.
+- [x] Chat-model LinkageError recovery source/test checkpoint passed focused CI Run `50180176470` on docs-only descendant `37e1d9f` (tested application/test content is from `b786ef7`); cancelled intermediate runs are not evidence.
 - [ ] Validate an induced native-linkage failure on an Android build/device and confirm the UI exits loading state, the lease is released, and a later normal load can be retried.
 - User clarification: model downloads are working normally; do not add persistent WorkManager download infrastructure or treat download continuity as a current blocker without a reproducible failure.
 - Evidence boundary: source fix and regression-test source added; CI result pending. No APK/native packaging, emulator instrumentation or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 Whisper native-linkage failure recovery
+
+- [x] Added a dedicated `LinkageError` catch to the offline Whisper worker so Sherpa/ONNX JNI linkage failures produce a terminal, actionable ASR UI state rather than leaving “recognizing” visible.
+- [x] Confirmed the new catch remains within the existing worker cleanup boundary; PCM clearing and `AppWorkGate` lease release remain in `finally`.
+- [x] Exact source commit `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` passed focused CI Run `50190988993` (bounded JVM regressions and Android instrumentation Kotlin-source compilation).
+- [ ] Induce a native-linkage failure on an Android build/device; verify terminal UI state, PCM cleanup, lease release and successful subsequent retry.
+- [ ] Execute Android instrumentation on an emulator/current integrated candidate; compilation is not execution.
+- Evidence boundary: no APK build, ARM64 JNI packaging, emulator execution, or ROG Phone 7 acceptance is claimed. No model-download code changed.
