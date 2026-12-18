@@ -340,3 +340,11 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Monitor pre-existing native workflow Run `50281384529`, which was launched under the previous PR condition. Preparation passed; the dependent APK job had begun environment setup at the latest poll. Cancellation is not available through the connected GitHub controls in this session.
 - [ ] Do not build, distribute or use any artifact from Run 50281384529 as the post-performance acceptance APK. The user's explicit authorization sequence remains controlling.
 - Evidence boundary: workflow files are updated and fetched back; no new APK is authorized by the updated workflows.
+
+
+## 2026-12-18 transient network failover regression addition
+
+- [x] Added a deterministic socket-timeout test proving transient connectivity failures are classified as eligible for guarded Groq failover.
+- [x] Confirmed the source-level classification still excludes TLS trust failures and non-transient authentication/client/model errors.
+- [ ] Execute the updated `CloudTutorProviderClientTest` on the exact current PR #138 HEAD `49046a80c378392d3d7117595f80152be224f4c4`; no current-head CI run has been returned yet.
+- Evidence boundary: test source only; no live Gemini/Groq requests or emulator/device acceptance.
