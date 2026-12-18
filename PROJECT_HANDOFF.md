@@ -419,3 +419,10 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Dependency blocker: PR #138's current head `d1c27af` is 66 commits ahead of the last explicitly documented successful validation checkpoint `d1bbfc0`. The current head includes later provider-settings/MainActivity and policy changes; the only runs returned for the current PR head are the earlier Cloud AI and ARM64 runs associated with the older checkpoint. Treat PR #138 current-head validation as **not established** until its latest source is validated. Its own description also states that real Gemini/Groq smoke tests have not been run and require the user's API keys and explicit confirmation; do not trigger billable provider calls without that consent.
 - No source defect was established in this bounded preprocessing review. No source change, merge, performance branch, APK build, signing or publication was performed.
 - Next: obtain exact-current-head validation for PR #138 (including the post-`d1bbfc0` provider/settings changes); continue only concrete Stage 1/2 gaps on #139; then run the expanded focused emulator selection and actual screen-family/theme/accessibility review at the controlled integration candidate. Keep user-led cloud/device acceptance explicitly gated.
+
+
+## Documentation synchronization after the 2026-12-18 audit
+
+- The exact-head audit above was recorded in handoff commit `fef5c2ea4f00ac043572ed3d073567e61779ec82` and checklist commit `ccede50527a9418489158ffea2970611596c640e`.
+- Current branch HEAD is now `ccede50527a9418489158ffea2970611596c640e`; the two documentation updates are present. No application or instrumentation source changed after the validated PR #139 source/test checkpoint, so Run `50279668673` remains reusable for unchanged source/test inputs.
+- PR #139 remains Open/Draft/unmerged and stacked on PR #138. Do not treat this documentation-only head movement as a new application validation or as a release-gate pass.
