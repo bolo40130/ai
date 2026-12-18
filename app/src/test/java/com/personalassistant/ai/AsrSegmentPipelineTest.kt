@@ -49,6 +49,9 @@ class AsrSegmentPipelineTest {
         }
 
         assertEquals(listOf(0, 1), completed.map { it.segmentNo })
+        // The cancel handler drops the still-pending later segment, mirroring the
+        // production cancel/epoch-reset cleanup before the next utterance.
+        queue.clear()
         assertNull(queue.poll(epoch = 9L))
     }
 

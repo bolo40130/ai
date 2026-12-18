@@ -44,10 +44,12 @@ class PerformanceTimelineTest {
         timeline.mark(PerformanceTimeline.Milestone.WORKER_START)
         clock = 500L
         timeline.mark(PerformanceTimeline.Milestone.WORKER_START)
-        assertEquals(0L, timeline.elapsed(
+        // A missing endpoint milestone stays null; the repeated mark keeps the first timestamp.
+        assertNull(timeline.elapsed(
             PerformanceTimeline.Milestone.WORKER_START,
             PerformanceTimeline.Milestone.REQUEST_QUEUED
         ))
+        assertEquals(0L, timeline.absolute(PerformanceTimeline.Milestone.WORKER_START))
         assertTrue(timeline.present(PerformanceTimeline.Milestone.WORKER_START))
     }
 

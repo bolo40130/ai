@@ -56,7 +56,8 @@ internal object LocalBackendPolicy {
         ),
         UnavailableDelegate(
             "NPU",
-            "The NPU wrapper backend exists in the 0.18.0 API (`Backend.NPU(nativeLibraryDir: String = "")`), " +
+            "The NPU wrapper backend exists in the 0.18.0 API (Backend.NPU with an empty default native " +
+                "library dir), " +
                 "but on this Snapdragon 8 Gen2 baseline no vendor NPU native library dir is bundled or verified, " +
                 "`ModelInfo.supportedBackends` has not been probed for NPU, and Qwen3-0.6B INT8 operator coverage " +
                 "on the NPU is unverified; NPU therefore remains off and a non-active candidate."

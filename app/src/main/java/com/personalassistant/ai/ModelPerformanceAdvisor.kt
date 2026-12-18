@@ -1,7 +1,7 @@
 package com.personalassistant.ai
 
 /** Small, user-facing interpretation of live Android memory and thermal signals. */
-internal data class ModelDeviceSnapshot(
+data class ModelDeviceSnapshot(
     val processPssMb: Int,
     val availableMemoryMb: Int,
     val lowMemory: Boolean,
