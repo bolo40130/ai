@@ -575,3 +575,11 @@ CI naming note: the workflow step currently labelled `Publish installable debug 
 - HTTP 429, HTTP 5xx, provider quota details and transient socket/DNS/connectivity exceptions remain eligible. Authentication/permission/client/model errors, malformed/empty responses and TLS trust failures remain ineligible unless the provider explicitly reports quota exhaustion.
 - Added deterministic HTTP 408/425 classification cases to `CloudTutorProviderClientTest`; rerun exact-head focused validation after this source/test delta.
 - This preserves the pre-existing 1.1.2 `CloudProviderFailoverPolicy` intent during #138 → #139 reconciliation rather than silently narrowing transient-failure recovery.
+
+
+## 2026-12-18 HTTP 408/425 follow-up CI status
+
+- Exact source/test HEAD: `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`.
+- Focused PR validation Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) is currently In Progress. The Android job is executing `testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin`; no final result is available yet.
+- The paired native workflow Run `50288183241` completed with both `prepare-native` and `build-native-apk` skipped.
+- Do not mark the 408/425 regression additions as passed until Run 50288184503 completes and its job log is inspected. The previous successful Run 50282668119 applies only to source SHA `e05bd17a`.
