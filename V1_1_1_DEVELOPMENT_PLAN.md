@@ -553,3 +553,17 @@ This rule applies across the user's active software projects, not only AI Italia
 - After a test settles, each provider button is restored according to its own current quota state; a quota failure leaves that provider's test button disabled.
 - Source commit: `ed2143e1de41467289e328f35d3bfd79668fc004`.
 - Validation boundary: source review only; current-head CI pending. No real provider test was sent.
+
+
+## 2026-12-18 exact-head validation closeout — PR #138
+
+- [x] Exact PR #138 HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c` validated by GitHub Actions Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119).
+- [x] Job log confirms Gradle 8.9 ran exactly `testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin --no-daemon --stacktrace`; all tasks completed and Gradle reported `BUILD SUCCESSFUL`.
+- [x] This validates MainActivity/Android Kotlin compilation, Android instrumentation Kotlin-source compilation and the JVM unit-test suite at the exact current PR head, including the typed Gemini-to-Groq failover eligibility, transient socket timeout and provider test single-flight/lifecycle/quota guard changes.
+- [x] The workflow uploaded only `app/build/test-results/testDebugUnitTest/*.xml` (artifact `17220053008`). No `assembleDebug`, `assembleDebugAndroidTest`, APK, native ARM64 packaging or emulator instrumentation task ran.
+- [x] Confirmed branch `feat/v1.1.1-gemini-groq-router` points to the exact validated SHA; PR #138 remains Open / Draft / unmerged.
+- [ ] Real Gemini/Groq smoke tests remain opt-in and require user credentials plus explicit confirmation. No provider request was made.
+- [ ] PR #139 must be synchronized to this accepted upstream base and its shared MainActivity changes reconciled serially before its own exact-head validation.
+- Evidence boundary: exact-head JVM tests and Kotlin compilation passed. This is not emulator execution, native ARM64 build, APK validation or physical-device acceptance.
+
+CI naming note: the workflow step currently labelled `Publish installable debug APK and test APK` actually uploads only JVM test XML. Its label is stale and must not be interpreted as APK publication.
