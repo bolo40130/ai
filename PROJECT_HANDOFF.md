@@ -497,3 +497,11 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - New deterministic cases were added to `CloudTutorProviderClientTest`. The preceding Run `50282668119` passed at `e05bd17a` but predates this delta; no workflow run has yet been returned for `b7d9c0d`.
 - PR #139 remains based on `d1c27af` and does not contain the new classifier. Its source checkpoint `83acb169` remains separately validated by Run `50280463954`.
 - Do not synchronize/merge until the new #138 validation is available and the Stage 1/2 gates are complete. No APK or device acceptance is implied.
+
+
+## 2026-12-18 router reconciliation implementation note
+
+- When the #138 dependency is synchronized, preserve the 1.1.2 `CloudProviderFailoverPolicy` abstraction rather than replacing the entire 1.1.2 chat dispatcher with the upstream MainActivity implementation.
+- Carry `CloudProviderFailure.fallbackEligible` and the transport classifier (HTTP 408/425/429, HTTP 5xx, explicit quota details, transient socket/DNS/connectivity; TLS/auth/permission/model/client failures excluded) into the 1.1.2 client model.
+- Adapt `CloudProviderFailoverPolicy.mayFailoverToGroq` to require `failure.fallbackEligible` in addition to its existing Gemini-only, no-partial-output and no-image guards. Keep `geminiFailoverAllowed` one-shot state in MainActivity or equivalent; do not duplicate status-code policy in the Activity.
+- Retain 1.1.2's current Test Center, voice, task lifecycle, and response telemetry behavior in MainActivity. Resolve only the overlapping router callback/eligibility sections serially, then run focused client/policy/router JVM tests and Kotlin compilation.
