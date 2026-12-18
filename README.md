@@ -28,7 +28,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Optional learning-mode switch; ordinary chat remains available.
 - Seven topics cover restaurant work, daily life, shopping and ordering, public services/residence procedures, transport/driving, grammar correction, and vocabulary review.
 - Selected topic and mode are stored locally.
-- Learner CEFR level (A1/A2/B1/B2) is selectable and stored locally; both local and DeepSeek tutor prompts use it to adapt vocabulary, sentence length, grammar explanations and exercise difficulty.
+- Learner CEFR level (A1/A2/B1/B2) is selectable and stored locally; both local and cloud-provider tutor prompts use it to adapt vocabulary, sentence length, grammar explanations and exercise difficulty.
 - Learning instructions prioritize natural everyday Italian, gentle correction, concise Chinese explanations, and one role-play exercise at a time.
 - This is prompt-guided tutoring, not a fine-tuned teaching model.
 - A CEFR vocabulary library is organized into A1, A2, B1 and B2, with high-frequency groups for daily words, verbs, nouns, adjectives, adverbs, connectors, prepositions and fixed expressions. The current curated catalog contains 276 entries (80 A1, 66 A2, 65 B1 and 65 B2); it is a curated starting set, not a claim to be an exhaustive official frequency list. Each entry includes an Italian word or expression, Chinese meaning, part of speech and short contextual example. Each level can be practiced as a Chinese-to-Italian typing quiz with progress, answer reveal and shuffled practice.
@@ -69,7 +69,7 @@ The 0.6B model is a compact compatibility baseline. It can make mistakes and is 
 - Three independent profiles: Chinese (`zh`), Italian (`it`), and mixed (`mix`).
 - Voice-clone reference audio is imported through Android's document picker; the app does not record voice-cloning samples. Imported audio is limited to 5 minutes and 100 MB per language profile.
 - Local MediaCodec decoding, mono conversion, resampling, voice-activity analysis, and quality scoring prepare a reference segment.
-- The reference sent to the speaker encoder is capped at **60 seconds** and converted to 16 kHz mono PCM WAV. The five-minute source is never sent whole to the encoder.
+- The reference sent to the speaker encoder is capped at **60 seconds** and stored as mono PCM16. An already-16-kHz source stays at 16 kHz; other source rates are prepared at 44.1 kHz so the pinned MECT-B2 encoder can apply its model-resident torchaudio-derived 44.1-to-16-kHz resampling kernel. The five-minute source is never sent whole to the encoder.
 - TEN VAD is downloaded as a pinned ARM64 native library on first use and checked against its expected Git blob hash. If unavailable, the app falls back to energy-based activity detection.
 - The speaker encoder, ZONOS3 backbone and Keep2 decoder are pinned to source revision d78708d60375ab377501bad854bfe111b0b28d63, with independent SHA-256 pins and exact expected file sizes.
 - The native-enabled ARM64 Debug build includes ZONOS3-Mini speaker-encoder/TTS JNI and GGML runtime libraries. Mandarin (cmn) and Italian (it) text normalization use the pinned upstream ZONOS3 normalizer before synthesis; mixed-script segments preserve both scripts without forcing one grammar.

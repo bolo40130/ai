@@ -8,7 +8,7 @@ The app uses one on-device router to coordinate exactly three inference paths:
 2. Groq — backup cloud provider.
 3. Local Qwen3-0.6B — offline fallback.
 
-No other provider is part of the 1.1.1 active path. DeepSeek, Cloudflare Workers AI, OpenRouter and OpenAI API/Realtime are excluded.
+These are the only three inference paths in the active product architecture.
 
 ## Runtime topology
 
@@ -54,14 +54,7 @@ Map authentication/permission errors, quota/rate limits, timeout/network loss, s
 
 ## Migration from the 1.1 baseline
 
-The current 1.1 code contains Cloudflare Workers AI settings/client code and a managed DeepSeek tutor client/settings path. These are legacy implementation paths, not the 1.1.1 target.
-
-- Reuse the proven Keystore encryption pattern and bounded HTTP/SSE transport tests where appropriate.
-- Extract the reusable teaching prompt policy from the old DeepSeek-specific naming into provider-neutral tutor policy.
-- Replace provider-specific settings with Gemini/Groq credential and preference storage.
-- Remove old Cloudflare/DeepSeek consumer-facing controls and prevent old preferences from selecting an excluded provider.
-- Do not silently transmit or convert legacy credentials. Legacy credentials may be deleted through an explicit migration/cleanup path.
-- Keep a compatibility migration test so app upgrade does not crash or corrupt unrelated local learning/chat data.
+The obsolete legacy-provider runtime paths were removed from the 1.1.2 personal-app source. There is no legacy-provider compatibility layer. On upgrade, the app deletes only the retired Cloudflare credential file, its dedicated Android Keystore alias and its old preference namespace; local learning/chat data and the current Gemini/Groq credential stores are untouched. The active application uses only Gemini, Groq and local Qwen3.
 
 ## Security and test requirements
 

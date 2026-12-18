@@ -21,16 +21,19 @@ import javax.crypto.spec.GCMParameterSpec
  * Profile and asset kind are authenticated as AAD to prevent cross-profile swaps.
  * File operations stream in bounded buffers; imports can be up to 100 MB.
  */
-class VoiceSampleVault(context: Context) {
-    private val appContext = context.applicationContext
-    private val alias = "personal_ai_voice_samples_aes_gcm_v1"
-
+class VoiceSampleVault(
+    context: Context,
+    private val alias: String = DEFAULT_KEY_ALIAS,
+    private val keyGuardDirectory: File = File(context.applicationContext.filesDir, "voice")
+) {
     fun encryptFile(source: File, target: File, profile: String, kind: String) {
         require(source.isFile && source.length() in 1L..MAX_VOICE_ASSET_BYTES) {
             "声音文件为空或超过 100 MB，无法加密。"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val guardDirectory = target.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("声音文件目标目录无效。")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(guardDirectory))
         cipher.updateAAD(aad(profile, kind))
         writeAtomically(target) { output ->
             output.write(MAGIC)
@@ -75,7 +78,7 @@ class VoiceSampleVault(context: Context) {
                 offset += count
             }
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, iv))
             cipher.updateAAD(aad(profile, kind))
             writeAtomically(target) { output ->
                 val buffer = ByteArray(BUFFER_BYTES)
@@ -103,7 +106,7 @@ class VoiceSampleVault(context: Context) {
             "声音数据为空或超过安全大小上限。"
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(keyGuardDirectory))
         cipher.updateAAD(aad(profile, kind))
         val encrypted = cipher.doFinal(plaintext)
         return MAGIC + byteArrayOf(VERSION) + cipher.iv + encrypted
@@ -119,7 +122,7 @@ class VoiceSampleVault(context: Context) {
         require(envelope[MAGIC.size] == VERSION) { "加密声音文件版本不受支持。" }
         val iv = envelope.copyOfRange(MAGIC.size + 1, HEADER_BYTES)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, iv))
         cipher.updateAAD(aad(profile, kind))
         return cipher.doFinal(envelope, HEADER_BYTES, envelope.size - HEADER_BYTES)
     }
@@ -174,10 +177,42 @@ class VoiceSampleVault(context: Context) {
         return "com.personalassistant.ai:voice:v1:$profile:$kind".toByteArray(Charsets.UTF_8)
     }
 
-    @Synchronized
-    private fun getOrCreateKey(): SecretKey {
+    fun hasExistingKey(): Boolean = try {
+        val key = getExistingKey()
+        Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun getExistingKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        keyStore.getKey(alias, null) as? SecretKey
+            ?: throw IllegalStateException(
+                "本机声音档案加密密钥不存在；已有加密文件已保留，未创建替代密钥。"
+            )
+    }
+
+    private fun getOrCreateKey(guardDirectory: File): SecretKey = synchronized(KEY_LOCK) {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
+        val encryptedAssets = if (guardDirectory.exists()) {
+            check(guardDirectory.isDirectory) { "无法安全检查声音档案目录；拒绝创建替代密钥。" }
+            guardDirectory.listFiles()
+                ?: throw IllegalStateException("无法读取声音档案目录；拒绝创建替代密钥。")
+        } else {
+            val parent = guardDirectory.absoluteFile.parentFile
+            check(parent?.isDirectory == true && parent.canRead()) {
+                "无法确认声音档案目录为空；拒绝创建替代密钥。"
+            }
+            emptyArray()
+        }
+        val hasEncryptedAssets = encryptedAssets.any { file ->
+            file.isFile && file.name.endsWith(".venc", ignoreCase = true)
+        }
+        check(!hasEncryptedAssets) {
+            "本机声音档案加密密钥不存在；已有加密文件已保留，拒绝创建无法解密旧档案的替代密钥。"
+        }
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
         )
@@ -192,10 +227,12 @@ class VoiceSampleVault(context: Context) {
                 .setRandomizedEncryptionRequired(true)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     companion object {
+        private const val DEFAULT_KEY_ALIAS = "personal_ai_voice_samples_aes_gcm_v1"
+        private val KEY_LOCK = Any()
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val VERSION: Byte = 1
         private const val IV_BYTES = 12

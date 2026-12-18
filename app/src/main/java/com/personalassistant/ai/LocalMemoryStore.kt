@@ -1951,9 +1951,7 @@ class LocalMemoryStore(context: Context) {
             }
         }
         // The current user message is supplied separately in the API request.
-        val priorTurns = if (all.lastOrNull()?.let { it.role == "user" && it.content == query } == true) {
-            all.dropLast(1)
-        } else all
+        val priorTurns = conversationHistoryBeforeCurrentTurn(all, query)
         val recent = priorTurns.takeLast(RECENT_MESSAGES)
         val older = priorTurns.dropLast(recent.size)
         val relevant = if (query.isBlank()) emptyList() else MemorySearch.rank(
@@ -1988,6 +1986,8 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        // The current user message is already sent as the request body; never echo it in history.
+        val priorTurns = conversationHistoryBeforeCurrentTurn(all, query)
         val factsArray = root.optJSONArray("facts") ?: JSONArray()
         val facts = (0 until factsArray.length()).map { factsArray.optString(it) }.filter { it.isNotBlank() }
         val expandedQuery = if (query.isBlank()) query else {
@@ -1995,8 +1995,8 @@ class LocalMemoryStore(context: Context) {
             val vocabulary = (0 until cards.length()).mapNotNull { cards.optJSONObject(it)?.let(::parseVocabularyCard) }
             MemorySearch.expandQuery(query, vocabulary)
         }
-        val recent = all.takeLast(RECENT_MESSAGES)
-        val older = all.dropLast(recent.size)
+        val recent = priorTurns.takeLast(RECENT_MESSAGES)
+        val older = priorTurns.dropLast(recent.size)
         val relevantIndexes = if (query.isBlank()) emptyList() else MemorySearch.rank(
             older.map { MemorySearch.Candidate(it.content, it.timestamp) },
             expandedQuery,
@@ -2005,7 +2005,7 @@ class LocalMemoryStore(context: Context) {
         // Keep the recent conversation window even when older messages are ranked.
         // Select by original history index so legacy timestamps cannot reorder the dialogue.
         val relevantIndexSet = relevantIndexes.toSet()
-        val selected = if (query.isBlank()) recent else all.filterIndexed { index, _ ->
+        val selected = if (query.isBlank()) recent else priorTurns.filterIndexed { index, _ ->
             index >= older.size || index in relevantIndexSet
         }
         val rankedFacts = if (query.isBlank()) facts.takeLast(MAX_RELEVANT_FACTS) else {

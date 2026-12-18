@@ -50,10 +50,18 @@ private:
     std::vector<T> &values_;
 };
 
-constexpr uint32_t kMaxReferencePcmBytes = 16000u * 2u * 60u;
+constexpr uint32_t kMaxReferencePcmBytes = 44100u * 2u * 60u;
 spk_model g_model;
 bool g_loaded = false;
 std::string g_model_path;
+
+void reset_speaker_model_locked() {
+    // spk_free() is null-safe and also releases partially initialized backend
+    // state. This matters when upstream spk_load() exits via an exception.
+    spk_free(g_model);
+    g_loaded = false;
+    g_model_path.clear();
+}
 
 class ScopedUtfChars {
 public:
@@ -96,7 +104,7 @@ void throw_java_oom(JNIEnv *env, const char *message) {
     }
 }
 
-bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio) {
+bool read_pcm16_mono_speaker_wav(const std::string &path, std::vector<float> &audio, uint32_t &sample_rate_out) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return false;
     unsigned char header[12];
@@ -132,9 +140,13 @@ bool read_pcm16_mono_16k_wav(const std::string &path, std::vector<float> &audio)
         }
         if (size & 1u) file.seekg(1, std::ios::cur);
     }
+    const bool supported_rate = sample_rate == 16000 || sample_rate == 44100;
+    const uint64_t minimum_pcm_bytes = ((static_cast<uint64_t>(sample_rate) + 39u) / 40u) * 2u;
+    const uint64_t maximum_pcm_bytes = static_cast<uint64_t>(sample_rate) * 2u * 60u;
     if (!have_fmt || !have_data || format != 1 || channels != 1 ||
-        sample_rate != 16000 || bits != 16 || pcm.size() < 800) return false;
-    if (pcm.size() % 2 != 0) return false;
+        !supported_rate || bits != 16 || pcm.size() < minimum_pcm_bytes ||
+        pcm.size() > maximum_pcm_bytes || pcm.size() % 2 != 0) return false;
+    sample_rate_out = sample_rate;
 
     audio.resize(pcm.size() / 2);
     for (size_t i = 0; i < audio.size(); ++i) {
@@ -153,12 +165,9 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     if (path.empty()) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_loaded && g_model_path == path) return JNI_TRUE;
-    if (g_loaded) {
-        spk_free(g_model);
-        g_loaded = false;
-        g_model_path.clear();
-    }
+    if (g_loaded) reset_speaker_model_locked();
     if (!spk_load(g_model, path.c_str(), false)) {
+        reset_speaker_model_locked();
         LOGE("Failed to load MECT-B2 speaker encoder: %s", path.c_str());
         return JNI_FALSE;
     }
@@ -167,13 +176,25 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeLoadSpeakerEncoder(
     LOGI("MECT-B2 speaker encoder loaded (CPU)");
     return JNI_TRUE;
     } catch (const std::bad_alloc &) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load ran out of native memory");
         throw_java_oom(env, "Not enough native memory to load the speaker encoder");
         return JNI_FALSE;
     } catch (const std::exception &error) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load threw an exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            reset_speaker_model_locked();
+        }
         LOGE("Speaker encoder load failed with an unknown native exception");
         return JNI_FALSE;
     }
@@ -183,12 +204,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_personalassistant_ai_NativeVoiceEngine_nativeUnloadSpeakerEncoder(
     JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_loaded) {
-        spk_free(g_model);
-        g_loaded = false;
-        g_model_path.clear();
-        LOGI("MECT-B2 speaker encoder unloaded");
-    }
+    const bool was_loaded = g_loaded;
+    reset_speaker_model_locked();
+    if (was_loaded) LOGI("MECT-B2 speaker encoder unloaded");
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL
@@ -199,8 +217,9 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     if (path.empty()) return nullptr;
     std::vector<float> audio;
     ScopedVectorWipe<float> wipe_audio(audio);
-    if (!read_pcm16_mono_16k_wav(path, audio)) {
-        LOGE("Speaker reference audio is not a valid mono PCM16 16 kHz WAV");
+    uint32_t sample_rate = 0;
+    if (!read_pcm16_mono_speaker_wav(path, audio, sample_rate)) {
+        LOGE("Speaker reference audio is not a valid mono PCM16 16/44.1 kHz WAV");
         return nullptr;
     }
 
@@ -212,7 +231,7 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeExtractSpeakerEmbedding(
     std::vector<float> embedding;
     ScopedVectorWipe<float> wipe_embedding(embedding);
     if (!spk_embed(g_model, audio.data(), static_cast<int64_t>(audio.size()),
-                   16000, embedding) || embedding.size() != 192) {
+                   static_cast<int>(sample_rate), embedding) || embedding.size() != 192) {
         LOGE("MECT-B2 embedding extraction failed");
         return nullptr;
     }

@@ -12,7 +12,8 @@ capture_failure_diagnostics() {
     adb devices -l > "$diag/adb-devices-failure.txt" 2>&1 || true
     timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/failure-logcat.txt" 2>&1 || true
     timeout 30s adb -s "$serial" shell dumpsys package > "$diag/failure-package-service.txt" 2>&1 || true
-    timeout 30s adb -s "$serial" shell dumpsys activity > "$diag/failure-activity.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys activity activities > "$diag/failure-activities.txt" 2>&1 || true
+    timeout 30s adb -s "$serial" shell dumpsys meminfo com.personalassistant.ai > "$diag/failure-app-meminfo.txt" 2>&1 || true
   fi
   return "$status"
 }
@@ -78,8 +79,8 @@ set +e
 test_scope="${ANDROID_INSTRUMENTATION_TEST_SCOPE:-focused}"
 case "$test_scope" in
   focused)
-    # Fast push gate: the four focused regressions for the current integration baseline.
-    test_filter="com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolsSettingsControlsPersistChangesThroughVisibleUi,com.personalassistant.ai.DeepSeekTutorSettingsStoreInstrumentedTest#legacyOwnerTokenIsRemovedWhenOldSettingsAreLoaded,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
+    # Fast emulator gate: six Tool Center cards, provider settings, bilingual Voice Center cards, Test Center navigation/module/history, chat touch targets, and bounded learning-data regressions.
+    test_filter="com.personalassistant.ai.AppDesignSystemInstrumentedTest#lightAndDarkSelectionsResolveTheirOwnSemanticPalettes,com.personalassistant.ai.AppDesignSystemInstrumentedTest#followSystemUsesTheCurrentAndroidNightConfiguration,com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolCategoryCardsCanGrowBeyondTheirMinimumHeight,com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#toolsCenterOpensCurrentGeminiGroqSettings,com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#voiceCenterShowsIndependentChineseAndItalianProfileCards,com.personalassistant.ai.ToolsSettingsUiInstrumentedTest#testCenterIsReachableAndShowsUnifiedModuleAndHistoryEntries,com.personalassistant.ai.MainActivityNavigationInstrumentedTest#chatMessageActionsMeetMinimumTouchTarget,com.personalassistant.ai.MainActivityNavigationInstrumentedTest#chatComposerActionsMeetMinimumTouchTarget,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#dueVocabularyExcludesCardsThatHaveBeenSuccessfullyRescheduled,com.personalassistant.ai.LocalMemoryStoreInstrumentedTest#lessonStageStartAndCompletionPersistAndEnforcePrerequisites"
     echo "Running focused Android instrumentation regressions."
     timeout --signal=TERM --kill-after=30s 20m adb -s "$serial" shell am instrument -w -r -e class "$test_filter" com.personalassistant.ai.test/androidx.test.runner.AndroidJUnitRunner > "$diag/instrumentation.txt" 2>&1
     ;;
@@ -102,6 +103,9 @@ fi
 
 adb devices -l > "$diag/adb-devices.txt" 2>&1 || true
 timeout 30s adb -s "$serial" logcat -b all -d -v threadtime > "$diag/logcat.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys activity instrumentation > "$diag/instrumentation-state.txt" 2>&1 || true
-timeout 30s adb -s "$serial" shell dumpsys meminfo > "$diag/meminfo.txt" 2>&1 || true
+# Capture supported, targeted state dumps. "dumpsys activity instrumentation" is not
+# a valid subcommand on the API 34 emulator; unrestricted meminfo can also time out.
+timeout 30s adb -s "$serial" shell dumpsys activity activities > "$diag/activity-activities.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys activity processes > "$diag/activity-processes.txt" 2>&1 || true
+timeout 30s adb -s "$serial" shell dumpsys meminfo com.personalassistant.ai > "$diag/app-meminfo.txt" 2>&1 || true
 exit "$test_status"

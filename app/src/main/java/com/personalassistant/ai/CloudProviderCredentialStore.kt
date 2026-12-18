@@ -67,6 +67,13 @@ class CloudProviderCredentialStore(context: Context) {
         preferences.edit().putBoolean(key(provider, "enabled"), enabled).apply()
     }
 
+    /** Local Qwen fallback preference; independent from retired provider settings. */
+    fun setFallbackToLocal(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_FALLBACK_TO_LOCAL, enabled).apply()
+    }
+
+    fun shouldFallbackToLocal(): Boolean = preferences.getBoolean(KEY_FALLBACK_TO_LOCAL, false)
+
     /** User confirmation only; the app cannot inspect the provider's billing tier. */
     fun setFreeTierOnlyConfirmed(provider: CloudTutorProvider, confirmed: Boolean) {
         require(provider != CloudTutorProvider.LOCAL_QWEN)
@@ -247,6 +254,7 @@ class CloudProviderCredentialStore(context: Context) {
         private const val FILE_NAME = "cloud_provider_credentials.enc"
         private const val PREFERENCES = "cloud_provider_preferences"
         private const val KEY_ALIAS = "personal_ai_cloud_provider_keys_v1"
+        private const val KEY_FALLBACK_TO_LOCAL = "fallback_to_local"
         private const val IV_BYTES = 12
         private const val TAG_BYTES = 16
         private const val MAX_API_KEY_CHARS = 8192

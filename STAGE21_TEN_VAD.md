@@ -43,6 +43,6 @@ TEN VAD is distributed under the upstream project's Apache 2.0 license with addi
 3. Test Chinese, Italian, and code-switched recordings, as well as silence, music, TV, traffic, clipping, quiet speech, and background voices.
 4. Compare selected segments against Stage 20's energy-only results.
 5. Measure runtime, memory, and battery impact on the ROG Phone 7.
-6. Confirm that the MECT-B2 encoder still receives only a mono PCM16 16 kHz WAV no longer than 60 seconds.
+6. Confirm that TEN VAD receives 16 kHz mono PCM, while MECT-B2 receives a mono PCM16 WAV at 16 kHz or 44.1 kHz (maximum 60 seconds); the 44.1-kHz path must use the model-resident upstream resampler.
 
 No device-level validation is claimed by this change.

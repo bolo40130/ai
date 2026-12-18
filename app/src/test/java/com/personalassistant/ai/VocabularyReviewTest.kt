@@ -19,6 +19,37 @@ class VocabularyReviewTest {
     )
 
     @Test
+    fun reviewQueueOrdersDueWordsBeforeFutureWordsAndKeepsLapsePriority() {
+        val dueFewLapses = fresh.copy(id = "due-few", isCatalogEntry = true, repetitions = 1,
+            dueAt = now - 1_000L, lapses = 1)
+        val dueManyLapses = fresh.copy(id = "due-many", isCatalogEntry = true, repetitions = 1,
+            dueAt = now - 1_000L, lapses = 3)
+        val future = fresh.copy(id = "future", isCatalogEntry = true, repetitions = 1,
+            dueAt = now + 60_000L, lapses = 9)
+
+        val ordered = VocabularyReview.orderQueue(listOf(future, dueFewLapses, dueManyLapses), now)
+
+        assertEquals(listOf("due-many", "due-few", "future"), ordered.map { it.id })
+    }
+
+    @Test
+    fun masteryCountsRecoveredMistakesButNotActiveMistakesOrUnpracticedWords() {
+        assertEquals(false, VocabularyReview.isMastered(fresh.copy(repetitions = 2)))
+        assertEquals(false, VocabularyReview.isMastered(
+            fresh.copy(repetitions = 4, lapses = 2, mistakeActive = true)
+        ))
+        assertEquals(true, VocabularyReview.isMastered(
+            fresh.copy(repetitions = 3, lapses = 1, mistakeActive = false, correctStreak = 3)
+        ))
+    }
+
+    @Test
+    fun italianExampleContextStaysHiddenUntilAnswerIsSubmittedOrRevealed() {
+        assertEquals(false, VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = false))
+        assertEquals(true, VocabularyReview.shouldShowItalianContext(answerSubmittedOrRevealed = true))
+    }
+
+    @Test
     fun freshCatalogWordsAreNotMisreportedAsDueReviews() {
         assertEquals(false, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = true), now))
         assertEquals(true, VocabularyReview.isDueForReview(fresh.copy(isCatalogEntry = false), now))

@@ -8,6 +8,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
+import java.security.KeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,10 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PortableAppBackupInstrumentedTest {
+    private companion object {
+        const val TEST_KEY_ALIAS = "personal_ai_portable_backup_test_aes_gcm_v1"
+    }
+
     private lateinit var context: Context
     private lateinit var directory: File
     private lateinit var cache: File
@@ -42,7 +47,11 @@ class PortableAppBackupInstrumentedTest {
         }
         store = LocalMemoryStore(context)
         store.clear()
-        vault = VoiceSampleVault(context)
+        KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            if (containsAlias(TEST_KEY_ALIAS)) deleteEntry(TEST_KEY_ALIAS)
+        }
+        vault = VoiceSampleVault(context, TEST_KEY_ALIAS, voice)
     }
 
     @After
@@ -52,6 +61,10 @@ class PortableAppBackupInstrumentedTest {
         File(context.filesDir, "private_memory_v2.json").delete()
         directory.deleteRecursively()
         prefs.edit().clear().commit()
+        KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            if (containsAlias(TEST_KEY_ALIAS)) deleteEntry(TEST_KEY_ALIAS)
+        }
     }
 
     @Test

@@ -59,6 +59,9 @@ object NativeVoiceEngine {
         text: String, speakerEmbedding: FloatArray, languageCode: String, generationId: Long
     ): FloatArray?
 
+    /** Set the serialized Voice Center A/B diagnostic configuration; accepts CFG 1.0 or 1.5. */
+    @JvmStatic external fun nativeSetTtsGenerationConfig(cfgScale: Float, seed: Int): Boolean
+
     /** Request cancellation of one active generation without waiting for the native inference lock. */
     @JvmStatic external fun nativeCancelSpeechGeneration(generationId: Long)
 

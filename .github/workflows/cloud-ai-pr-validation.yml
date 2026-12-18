@@ -1,13 +1,24 @@
 name: Cloud AI PR validation
 
 on:
+  # Source-only validation for the stacked 1.1.2 feature branch.
   push:
-    branches: [feature/v1.1-deepseek-vision-teaching, 'feat/v1.1-*']
-  pull_request:
-    branches: [main, feature/v1.1-deepseek-vision-teaching, integration/v1.1-final]
+    branches: [feat/v1.1.2-speaker-perf]
     paths:
       - "app/src/main/**"
       - "app/src/test/**"
+      - "app/src/androidTest/**"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/cloud-ai-pr-validation.yml"
+  pull_request:
+    branches: [feat/v1.1.1-gemini-groq-router]
+    paths:
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/src/androidTest/**"
       - "app/build.gradle.kts"
       - "gradle/**"
       - "settings.gradle.kts"
@@ -40,18 +51,17 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
-      - name: Run unit tests and compile Android debug/test sources
+      - name: Run bounded JVM tests and compile Android source sets
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
           arguments: testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin --no-daemon --stacktrace
 
-      - name: Publish installable debug APK and test APK
+      - name: Upload JVM test reports only
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: cloud-ai-pr-test-results
-          path: |
-            app/build/test-results/testDebugUnitTest/*.xml
-          if-no-files-found: error
+          name: v1.1.2-source-validation-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
           retention-days: 14

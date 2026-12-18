@@ -58,6 +58,22 @@ object VocabularyReview {
      * queue. Personal cards and previously attempted catalog cards enter spaced
      * repetition as soon as they have a review history or an active mistake.
      */
+    /** Keep queue display order and the card selected by a visible row identical. */
+    fun orderQueue(cards: List<VocabularyCard>, now: Long): List<VocabularyCard> =
+        cards.sortedWith(
+            compareBy<VocabularyCard> { if (isDueForReview(it, now)) 0 else 1 }
+                .thenBy { it.dueAt }
+                .thenByDescending { it.lapses }
+        )
+
+    /** Italian example context must not appear until the learner submits or reveals an answer. */
+    fun shouldShowItalianContext(answerSubmittedOrRevealed: Boolean): Boolean =
+        answerSubmittedOrRevealed
+
+    /** A word is mastered after three reviews only when it is no longer an active mistake. */
+    fun isMastered(card: VocabularyCard): Boolean =
+        card.repetitions >= 3 && !card.mistakeActive
+
     fun isDueForReview(card: VocabularyCard, now: Long): Boolean =
         card.dueAt <= now &&
             (!card.isCatalogEntry || card.repetitions > 0 || card.mistakeActive || card.lapses > 0)

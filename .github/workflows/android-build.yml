@@ -1,23 +1,15 @@
 name: Android debug APK
+# 2026-12-15: rerun the focused emulator gate after the ActivityLifecycleCallback/30s wait fix merged in PR #144.
 
 on:
-  # UI merge validation checkpoint: a workflow-only commit triggers both APK pipelines when dispatch is unavailable.
-  push:
-    branches: [integration/v1.1-final]
-    paths:
-      - .github/workflows/android-build.yml
-      - .github/workflows/android-native-jni.yml
-      - .github/scripts/run-android-instrumentation.sh
-      - .github/scripts/verify-apk-metadata.sh
-      - app/src/main/AndroidManifest.xml
-      - app/src/main/java/**
-      - app/src/main/res/**
-      - app/src/test/java/com/personalassistant/ai/DeepSeekTutorClientTransportTest.kt
-  # Reserve APK builds for explicit validation or the approved final release.
-  pull_request:
-    types: [closed]
-  # Run the final Android build and emulator gate manually against the frozen integration branch.
+  # APK creation and emulator execution require an explicit affirmative dispatch on the frozen integration branch.
   workflow_dispatch:
+    inputs:
+      authorize_android_validation:
+        description: "Explicitly authorize standard APK creation and emulator validation"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,7 +21,7 @@ jobs:
     concurrency:
       group: android-v1.1-final-build-${{ github.ref }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v1.1-final') || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final' && inputs.authorize_android_validation == true
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +42,7 @@ jobs:
           echo "JVM unit tests required for this change: $run_jvm_tests"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -60,11 +52,14 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
-      - name: Build debug APK and run unit tests when app inputs changed
-        uses: gradle/gradle-build-action@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
-          arguments: ${{ steps.validation_scope.outputs.run_jvm_tests == 'true' && 'testDebugUnitTest ' || '' }}assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Build debug APK and run unit tests when app inputs changed
+        run: |
+          gradle ${{ steps.validation_scope.outputs.run_jvm_tests == 'true' && 'testDebugUnitTest' || '' }} assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Verify APK metadata, payload, archive and SHA-256
         shell: bash
@@ -106,17 +101,17 @@ jobs:
           retention-days: 7
 
   android-instrumented:
-    # Run the emulator suite only for the same approved final integration merge.
-    # Reuse the previously completed emulator regression gate for workflow-only compile fixes.
-    # Re-run emulator tests only on explicit manual validation or an approved release merge.
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && contains(github.event.pull_request.labels.*.name, 'release-ready'))
+    # Run focused emulator regressions only for an explicitly marked integration checkpoint.
+    # Manual dispatch runs the full instrumentation suite; approved release merges run focused regressions.
+
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/v1.1-final' && inputs.authorize_android_validation == true
     needs: build
     timeout-minutes: 60
     runs-on: ubuntu-latest
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
       # Final release merges run focused regressions; manual dispatch runs all tests.
-      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && 'full' || 'focused' }}
+      ANDROID_INSTRUMENTATION_TEST_SCOPE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'focused' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4

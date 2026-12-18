@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -52,6 +53,75 @@ class MainActivityNavigationInstrumentedTest {
         }
         if (::voicePrefs.isInitialized) {
             voicePrefs.edit().putBoolean("italian_mode", originalItalianMode).commit()
+        }
+    }
+
+    @Test
+    fun chatMessageActionsMeetMinimumTouchTarget() {
+        val addMessage = MainActivity::class.java.getDeclaredMethod(
+            "addViewMessage", String::class.java, java.lang.Boolean.TYPE
+        ).apply { isAccessible = true }
+        instrumentation.runOnMainSync {
+            addMessage.invoke(activity, "First assistant fixture.", false)
+            addMessage.invoke(activity, "A user message must not expose assistant actions.", true)
+            addMessage.invoke(activity, "Second assistant fixture.", false)
+        }
+        instrumentation.waitForIdleSync()
+
+        val minimum = (44f * context.resources.displayMetrics.density).toInt()
+        val copyActions = findViews {
+            it.isShown && it.contentDescription?.toString() == "复制 AI 回复"
+        }
+        val readActions = findViews {
+            it.isShown && it.contentDescription?.toString() == "朗读 AI 回复"
+        }
+        assertTrue("Each assistant message must expose a copy action", copyActions.size >= 2)
+        assertTrue("Each assistant message must expose a read-aloud action", readActions.size >= 2)
+
+        val userBubble = requireNotNull(findView {
+            it is TextView && it.text?.toString() == "A user message must not expose assistant actions."
+        }) { "User-message fixture must be present" }
+        val userMessageRow = requireNotNull(userBubble.parent?.parent as? View) {
+            "User-message row must be present"
+        }
+        val userMessageGroup = userMessageRow.tag
+        assertNotNull("User-message group tag must be present", userMessageGroup)
+        assertEquals(
+            "User messages must not create an assistant action row",
+            1,
+            findViews { it.tag === userMessageGroup }.size
+        )
+
+        (copyActions + readActions).forEach { action ->
+            assertTrue("Chat action width must be at least 44dp", action.width >= minimum)
+            assertTrue("Chat action height must be at least 44dp", action.height >= minimum)
+            assertTrue("Chat action must be clickable", action.isClickable)
+            assertTrue("Chat action must be keyboard/TalkBack focusable", action.isFocusable)
+        }
+    }
+
+    @Test
+    fun chatComposerActionsMeetMinimumTouchTarget() {
+        val expectedActions = setOf(
+            "添加图片或拍摄学习内容",
+            "语音听写：点按开始或结束录音，识别文字填入输入框",
+            "启动语音聊天"
+        )
+        val actions = findViews {
+            it.isShown && it.contentDescription?.toString() in expectedActions
+        }
+        assertEquals("All three primary composer actions must be present", 3, actions.size)
+
+        val minimum = (44f * context.resources.displayMetrics.density).toInt()
+        actions.forEach { action ->
+            assertTrue("Composer action width must be at least 44dp: ${action.contentDescription}",
+                action.width >= minimum)
+            assertTrue("Composer action height must be at least 44dp: ${action.contentDescription}",
+                action.height >= minimum)
+            assertTrue("Composer action must be clickable: ${action.contentDescription}",
+                action.isClickable)
+            assertTrue("Composer action must be keyboard/TalkBack focusable: ${action.contentDescription}",
+                action.isFocusable)
         }
     }
 
@@ -121,6 +191,28 @@ class MainActivityNavigationInstrumentedTest {
     }
 
     @Test
+    fun tappingUnlockedCourseOpensLessonWorkspaceDirectly() {
+        clickText("学习")
+        assertTrue(waitUntil { isVisibleText("循序渐进课程") })
+        clickText("循序渐进课程")
+        assertTrue(waitUntil { isVisibleText("A1 — B2 课程地图") })
+
+        val firstLesson = ItalianCurriculum.lessons.first()
+        val title = findView {
+            it.isShown && it is TextView && it.text?.toString() == firstLesson.title
+        }
+        assertNotNull("First unlocked lesson must be visible in the curriculum map", title)
+        val courseTile = title!!.parent as? View
+        assertNotNull("Lesson title must belong to a clickable course tile", courseTile)
+        assertTrue("Unlocked course tile must be clickable", courseTile!!.isClickable)
+        click(courseTile)
+
+        assertTrue(waitUntil { isVisibleText("本课学习目标") })
+        assertTrue(isVisibleText("学习环节"))
+        assertTrue(isVisibleText(firstLesson.title))
+    }
+
+    @Test
     fun modelManagementEntryOpensTheInventoryDialog() {
         clickText("工具")
         assertTrue(waitUntil { isVisibleText("模型与工具中心") })
@@ -173,6 +265,19 @@ class MainActivityNavigationInstrumentedTest {
         return findView {
             it is TextView && it.text?.toString() == value && it.isShown
         } != null
+    }
+
+    private fun findViews(predicate: (View) -> Boolean): List<View> {
+        val matches = mutableListOf<View>()
+        val root = activity.window.decorView
+        fun visit(view: View) {
+            if (predicate(view)) matches += view
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) visit(view.getChildAt(index))
+            }
+        }
+        visit(root)
+        return matches
     }
 
     private fun findView(predicate: (View) -> Boolean): View? {

@@ -77,6 +77,23 @@ private:
 };
 
 constexpr size_t kMaxTtsInputUtf8Bytes = 4096;
+// Runtime-configurable only for the explicit Voice Center A/B diagnostic.
+// Normal synthesis always returns to CFG 1.5 with the upstream default seed (0).
+constexpr float kDefaultSpeakerCfgScale = 1.5f;
+constexpr float kBaselineSpeakerCfgScale = 1.0f;
+constexpr uint32_t kDefaultSamplingSeed = 0u;
+
+// Reaching the hard frame budget without an EOS marker means the utterance was
+// cut off by the mobile safety cap, not naturally completed.
+constexpr bool tts_generation_was_truncated(int generated_frames, int max_frames, int eos_frame) noexcept {
+    return generated_frames >= max_frames && eos_frame < 0;
+}
+static_assert(tts_generation_was_truncated(180, 180, -1));
+static_assert(!tts_generation_was_truncated(90, 180, -1));
+static_assert(!tts_generation_was_truncated(180, 180, 179));
+
+float g_speaker_cfg_scale = kDefaultSpeakerCfgScale;
+uint32_t g_sampling_seed = kDefaultSamplingSeed;
 
 zonos3_model g_backbone;
 zac_model g_decoder;
@@ -138,6 +155,11 @@ void unload_locked() {
         zonos3_model_free(g_backbone);
         g_backbone_loaded = false;
     }
+    // A/B settings are process-global. Reset them whenever the runtime is
+    // unloaded or reloaded so an interrupted diagnostic cannot leak its
+    // temporary seed/configuration into the next normal synthesis session.
+    g_speaker_cfg_scale = kDefaultSpeakerCfgScale;
+    g_sampling_seed = kDefaultSamplingSeed;
 }
 
 // Loading can throw after one runtime has already been initialized. Roll back
@@ -229,6 +251,24 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeCancelSpeechGeneration(
     g_cancelled_generations.mark(generation_id);
 }
 
+/** Configure the serialized Voice Center A/B probe; production resets to CFG 1.5 / seed 0. */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_personalassistant_ai_NativeVoiceEngine_nativeSetTtsGenerationConfig(
+    JNIEnv *, jclass, jfloat cfg_scale, jint seed) {
+    if (!std::isfinite(cfg_scale) ||
+        (std::fabs(cfg_scale - kBaselineSpeakerCfgScale) > 0.0001f &&
+         std::fabs(cfg_scale - kDefaultSpeakerCfgScale) > 0.0001f) ||
+        seed < 0) {
+        return JNI_FALSE;
+    }
+    std::lock_guard<std::mutex> lock(g_tts_mutex);
+    g_speaker_cfg_scale = cfg_scale;
+    g_sampling_seed = static_cast<uint32_t>(seed);
+    TTS_LOGI("TTS diagnostic config set: speaker CFG %.2f, seed %u",
+             g_speaker_cfg_scale, g_sampling_seed);
+    return JNI_TRUE;
+}
+
 /**
  * Generate one utterance from text and a 192-d MECT-B2 speaker embedding.
  * Returns mono float32 PCM at 44.1 kHz. Call from a worker thread.
@@ -294,11 +334,15 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
 
     zonos3_sampling sampling;
+    sampling.seed = g_sampling_seed;
+    const float speaker_cfg_scale = g_speaker_cfg_scale;
     std::vector<int32_t> generated;
     ScopedVectorWipe<int32_t> wipe_generated(generated);
     int eos_frame = -1;
+    TTS_LOGI("Using speaker CFG scale %.2f and sampling seed %u for embedding-conditioned clone output",
+             speaker_cfg_scale, sampling.seed);
     const int generated_frames = zonos3_generate(
-        g_backbone, prompt, max_frames, sampling, 1.0f,
+        g_backbone, prompt, max_frames, sampling, speaker_cfg_scale,
         generated, eos_frame, true, nullptr,
         [generation_id](int, const int32_t *, int) {
             // ZONOS3 calls this after every generated audio frame. Returning false
@@ -312,6 +356,11 @@ Java_com_personalassistant_ai_NativeVoiceEngine_nativeGenerateSpeech(
     }
     if (generated_frames <= 0) {
         TTS_LOGE("ZONOS3 text-to-audio generation failed or returned no frames");
+        return nullptr;
+    }
+    if (tts_generation_was_truncated(generated_frames, max_frames, eos_frame)) {
+        TTS_LOGE("ZONOS3 reached the %d-frame safety limit without an end-of-audio marker; refusing truncated speech",
+                 max_frames);
         return nullptr;
     }
 

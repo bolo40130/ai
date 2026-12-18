@@ -580,6 +580,6 @@ CI naming note: the workflow step currently labelled `Publish installable debug 
 ## 2026-12-18 HTTP 408/425 follow-up CI status
 
 - Exact source/test HEAD: `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`.
-- Focused PR validation Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) is currently In Progress. The Android job is executing `testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin`; no final result is available yet.
-- The paired native workflow Run `50288183241` completed with both `prepare-native` and `build-native-apk` skipped.
-- Do not mark the 408/425 regression additions as passed until Run 50288184503 completes and its job log is inspected. The previous successful Run 50282668119 applies only to source SHA `e05bd17a`.
+- Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) ended `cancelled`; it is not a pass.
+- Later exact-head Run [50288632940](https://github.com/bolo40130/ai/actions/runs/50288632940) for `c0756cdb74b7398dd92f2cabb8979a6ef960dd92` completed successfully with `testDebugUnitTest`, `compileDebugKotlin`, and `compileDebugAndroidTestKotlin`, including the HTTP 408/425 regression cases.
+- The paired native workflow Run `50288183241` skipped native preparation and APK packaging. The successful cloud validation was source-only and did not execute emulator instrumentation.

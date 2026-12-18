@@ -19,6 +19,10 @@ internal object AppStorageCoordinator {
     @Volatile var restoreRecoveryInProgress: Boolean = false
         private set
     @Volatile var backupRecoveryFailed: Boolean = false
+    /** All data/profile operations stay blocked until backup/restore and crash recovery are safe. */
+    val storageOperationsBlocked: Boolean
+        get() = backupRestoreInProgress || restoreRecoveryInProgress || backupRecoveryFailed
+
     @Volatile var voiceImportInProgress: Boolean = false
     @Volatile var voicePrepareInProgress: Boolean = false
     @Volatile var nativeTtsInProgress: Boolean = false

@@ -138,3 +138,39 @@ The following MainActivity screen families were inspected at source level agains
 - MainActivity contains no remaining hard-coded hexadecimal color literals or legacy green brand color references in the inspected source.
 
 This is a source review only. It does not certify screenshots, dynamic-state rendering, TalkBack behavior, or real-device touch/keyboard behavior. The required visual acceptance set in Section 7 remains open for emulator/ROG Phone 7 verification. OCR result presentation, voice/model runtime states and AI provider settings still require focused cross-state screenshot and interaction review.
+
+
+## 9. User-approved refinement — crisp, low-shadow surfaces (2026-12-14)
+
+The user approved the pale-blue/white rounded-card visual concept and clarified that the current app's card edges look hazy because of white-grey shadowing. Refine the same design language as follows:
+
+- Ordinary content cards: white surface, thin cool-blue 1dp border, 0dp elevation by default. Use spacing and border definition instead of ambient shadow.
+- Avoid broad grey/white shadows, glow, blur, halo, stacked borders and tonal surface overlays that make edges look washed out.
+- Floating menus, dialogs and bottom sheets may use restrained elevation because they need to separate from underlying content; keep it subtle and localized.
+- Inspect Material3 tonalElevation/surfaceTintColor and component defaults as likely sources of the pale halo; set explicit values where needed rather than layering compensating colors.
+- Keep existing pale-blue canvas (#F4F8FC), white surfaces (#FFFFFF), cool-blue border (#DFE9F3), blue-grey text and blue action palette. Do not revert to green or use dark heavy outlines.
+- Prefer crisp typography and icon strokes, consistent corner radii and clean 1dp boundaries. Do not make the interface look hard-edged; the intended result remains soft in shape but precise at the edges.
+- Apply to actual screens, not just tokens. Review chat, learning home, vocabulary, OCR, voice/model management and settings screenshots side-by-side, including pressed/selected/disabled states and real interaction.
+
+
+## 10. User-approved 1.1.2 tool-center layout and appearance modes (2026-12-14)
+
+### Tool Center navigation
+- The Tool Center landing page uses a responsive two-column grid of rounded category cards, adapting to available screen width. Each card has one consistent line icon, a concise category name and at most one short helper line.
+- Approved categories: AI and models; Voice Center; Image and OCR; Data and storage; App appearance/settings; Performance and Test Center.
+- Category pages use concise vertical lists of feature entries. Each feature opens its own functional page. Avoid unnecessary nested navigation.
+- Keep the pale-blue/white visual language, 20–24dp corners, crisp 1dp cool-blue borders and default 0dp elevation on ordinary cards. No grey haze, glow, blur or broad shadows.
+
+### Theme modes
+- Provide three persisted appearance choices: Light, Dark and Follow system. Light remains the default for new installs unless an existing user preference dictates otherwise.
+- Follow system tracks Android's current night mode. Explicit Light/Dark choices remain selected across process restart and app update.
+- Dark theme must use a deliberately designed dark palette with readable text, semantic status colors, clear card boundaries and accessible contrast. Do not implement it by simply inverting light-theme colors.
+- Apply theme tokens consistently to chat, learning home, curriculum/lesson, vocabulary/review, OCR, voice/model management, Tool Center, performance/test center and app settings, including dialogs, menus, inputs, selected/pressed/disabled states and system-bar/icon contrast.
+- Theme changes must not interrupt active recording, playback, model downloads, model inference, speaker extraction or background tests. Preserve navigation and task state across a theme change.
+- Verify font scaling, contrast, TalkBack labels, touch targets and keyboard/insets in both themes and follow-system transitions.
+
+### Visual acceptance
+- Light mode must retain the approved pale-blue canvas (#F4F8FC), white surfaces (#FFFFFF), cool-blue border (#DFE9F3) and restrained blue accents.
+- Dark mode requires its own approved surface, border and text tokens; no hard black/white inversion and no washed-out halo around cards.
+- Capture and inspect the required screen families in Light and Dark, plus Follow system transitions on a real Android environment. Theme preference persistence and task continuity must be interaction-tested.
+- These are implementation and acceptance requirements, not a claim that theme support is already complete.

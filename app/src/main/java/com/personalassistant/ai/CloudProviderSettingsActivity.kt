@@ -57,6 +57,33 @@ class CloudProviderSettingsActivity : Activity() {
         content.addView(providerCard(CloudTutorProvider.GROQ))
         content.addView(card().apply {
             addView(TextView(this@CloudProviderSettingsActivity).apply {
+                text = "云端失败后的本地回退"
+                textSize = 16f
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            addView(TextView(this@CloudProviderSettingsActivity).apply {
+                text = "Gemini 或 Groq 的文字请求失败、且尚未收到部分回复时，可选择由本机 Qwen 重新回答。不会把内容发送给其他云端服务商；图片请求和已有部分回复不会自动重放。"
+                textSize = 12.5f
+                setTextColor(AppDesignSystem.Colors.textSecondary)
+                setPadding(0, dp(5), 0, dp(5))
+            })
+            addView(CheckBox(this@CloudProviderSettingsActivity).apply {
+                text = "云端文字请求失败后，自动改用本地 Qwen"
+                setTextColor(AppDesignSystem.Colors.textPrimary)
+                isChecked = store.shouldFallbackToLocal()
+                setOnCheckedChangeListener { _, checked ->
+                    store.setFallbackToLocal(checked)
+                    status.text = if (checked) {
+                        "已允许云端文字请求失败后回退到本地 Qwen。"
+                    } else {
+                        "已关闭自动本地回退；云端请求失败时会保留错误提示，不会自动切换。"
+                    }
+                }
+            })
+        })
+        content.addView(card().apply {
+            addView(TextView(this@CloudProviderSettingsActivity).apply {
                 text = "费用保护说明"
                 textSize = 16f
                 setTextColor(AppDesignSystem.Colors.textPrimary)
@@ -143,7 +170,7 @@ class CloudProviderSettingsActivity : Activity() {
             text = if (gemini) {
                 "数据说明：使用 Gemini 免费层时，你发送的提示词、对话内容和图片会传给 Google；免费层数据可能被 Google 用于改进产品，并可能由人工审核。请勿发送密码、证件号或其他敏感信息。"
             } else {
-                "数据说明：Groq 仅作为备用模型。Gemini 请求失败且尚未输出回复，或 Gemini 已被服务商限额暂停时，只有 Groq 已单独启用并获授权，文字请求才可能转发给 Groq；Gemini 未配置或未启用时不会把 Groq 当作默认主模型。Groq 可能为安全与滥用调查临时保留部分输入/输出，最长可达 30 天（具体以账户的数据保留设置和政策为准）。"
+                "数据说明：Groq 仅作为备用模型。只有 Gemini 明确报告额度/速率限制或临时服务故障，且尚未输出任何回复时，文字请求才可能转发给 Groq；API Key、权限、模型名称或其他配置错误不会触发切换。Groq 必须由你单独启用、授权并确认免费方案；Gemini 未配置或未启用时不会把 Groq 当作默认主模型。Groq 可能为安全与滥用调查临时保留部分输入/输出，最长可达 30 天（具体以账户的数据保留设置和政策为准）。"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -224,7 +251,7 @@ class CloudProviderSettingsActivity : Activity() {
             text = if (gemini) {
                 "Gemini 可处理文字和图片。图片只会发送给 Gemini，不会转发给 Groq 或本地文本模型。"
             } else {
-                "Groq 只作为备用服务。Gemini 出现服务商限额、服务端故障或暂时性网络故障，且尚未输出回复时，只有你单独启用并授权后才可能切换；API Key、权限、模型或请求错误不会转发给 Groq。Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
+                "Groq 只作为备用服务。仅当 Gemini 明确报告额度/速率限制或临时服务故障，且尚未输出回复时，才可能切换；API Key、权限或模型配置错误不会触发切换。Groq 仍须由你单独启用、授权并确认免费方案；Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
@@ -304,16 +331,25 @@ class CloudProviderSettingsActivity : Activity() {
             .setTitle("真实模型连接测试")
             .setMessage("测试会向 ${providerLabel(provider)} 发送一条简短消息并调用一次模型，可能消耗该账户的免费额度。应用无法核验账户账单方案。确定继续？")
             .setNegativeButton("取消", null)
-            .setPositiveButton("开始测试") { _, _ -> performTest(provider, key) }
+            .setPositiveButton("开始测试") { _, _ -> performTest(provider) }
             .show()
     }
 
-    private fun performTest(provider: CloudTutorProvider, apiKey: String) {
+    private fun performTest(provider: CloudTutorProvider) {
         if (activeTestClient != null) {
             status.text = "已有真实模型测试正在进行，请等待完成后再测试。"
             return
         }
         if (isProviderTestQuotaBlocked(provider)) return
+        val apiKey = runCatching { store.loadApiKey(provider) }.getOrNull()
+        if (apiKey.isNullOrBlank()) {
+            status.text = "API Key 已不可用，请重新保存后再测试。"
+            return
+        }
+        if (!store.hasDataConsent(provider) || !store.isFreeTierOnlyConfirmed(provider)) {
+            status.text = "测试授权或免费方案确认已撤回，未发送请求。"
+            return
+        }
         status.text = "正在向 ${providerLabel(provider)} 发送真实推理测试…"
         val client = CloudTutorProviderClient()
         activeTestClient = client
