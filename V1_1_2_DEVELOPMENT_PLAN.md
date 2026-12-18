@@ -920,3 +920,11 @@ The user's latest sequencing decision supersedes earlier pre-integration benchma
 - User confirmed model downloads work normally; do not expand the frozen scope with a new persistent WorkManager downloader absent a reproducible failure.
 - Still open: induced Android native-linkage failure/retry, actual emulator instrumentation, ARM64 native-enabled integrated APK, and ROG Phone 7 acceptance. Focused CI is not evidence for those runtime gates.
 - Scope review: these changes close failure-reporting/resource-release gaps without changing models, normal fallback behavior, download architecture, performance tuning or the frozen WP-A–WP-G deliverable.
+
+
+## Voice Center bilingual status card checkpoint — 2026-12-18
+
+- Application-source commit `f50e4394804c637b577fa586fa03a1a384d2b630` adds independent live status text to the Chinese and Italian profile cards.
+- The extracted `voiceSampleStatusText(language)` preserves the existing per-language diagnostics: imported source file, prepared 16 kHz reference, encryption-key availability, 192-dimensional embedding freshness, profile invalidation and TTS PCM validation. The global status line remains for operation-level progress.
+- Exact-head focused CI Run `50263083239` passed the bounded JVM regressions, Android instrumentation Kotlin-source compilation and shell syntax validation.
+- This closes the source implementation gap for per-language status visibility only. WP-A/WP-C visual, accessibility and lifecycle acceptance remains open until verified on the integrated runtime candidate; no APK, ARM64 or physical-device evidence is implied.
