@@ -401,7 +401,7 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 
 ## 2026-12-18 latest exact PR-head validation refresh
 
-- Live branch HEAD: `4d2b278cb2e2ef5893c53863f1217951be6fefbb`; PR #139 remains Open/Draft/unmerged and PR #138 remains Open/Draft/unmerged. The stacked dependency is unchanged: #138 → #139.
+- Current branch / PR #139 HEAD: `be4190174b3361a5894bf1bce6b99cf843009a1b`; this is a documentation-only descendant of exact CI-tested PR HEAD `4d2b278cb2e2ef5893c53863f1217951be6fefbb`. PR #139 remains Open/Draft/unmerged and PR #138 remains Open/Draft/unmerged. The stacked dependency is unchanged: #138 → #139.
 - Latest focused CI [Run 50278011006](https://github.com/bolo40130/ai/actions/runs/50278011006) completed successfully on exact PR HEAD `4d2b278`. Job `focused-tests` passed the bounded selected JVM regressions, `:app:compileDebugAndroidTestKotlin`, and instrumentation script `bash -n` syntax validation.
 - Latest app/test source checkpoint remains `11f4e145`; the focused instrumentation selection script is at `1c51bb7`. Run `50269032715` for the script-filter commit was cancelled with no jobs; the later PR-head run `50278011006` revalidated script syntax and test-source compilation. Neither run executed the emulator test cases.
 - Source review of Test Center confirms one serial orchestrator, explicit cloud consent gating, physical-device cases marked for manual checks, and missing runners reported as `NOT_TESTED`. Existing runner coverage is partial; the unimplemented cases must remain visibly NOT_TESTED rather than being represented as passed.
