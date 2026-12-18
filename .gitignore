@@ -2,6 +2,7 @@
 .gradle/
 .kotlin/
 **/build/
+**/.cxx/
 .ci/android-test-diagnostics/
 local.properties
 
