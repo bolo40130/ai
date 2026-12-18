@@ -4980,7 +4980,7 @@ class MainActivity : Activity() {
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             // Only a zero-token text failure may fail over to independently consented Groq.
-            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && geminiFailoverAllowed.get() && cloudPartial.isBlank() &&
+            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && geminiFailoverAllowed.compareAndSet(true, false) && cloudPartial.isBlank() &&
                 !imageAttached && !activityDestroyed && !localFallbackStarted.get()
             ) {
                 val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
