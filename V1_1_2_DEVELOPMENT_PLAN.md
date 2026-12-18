@@ -18,7 +18,7 @@ Close the frozen 1.1.2 product scope with emphasis on speaker-profile reliabilit
 
 ### Explicitly deferred to a separate post-integration branch
 - Fixed-prompt A/B benchmarking, cold/warm model comparisons, local/cloud/hybrid model feasibility, Qwen artifact or runtime changes, CPU/GPU/thread tuning, speculative decoding, model replacement and deep answer-latency optimization.
-- These activities must start only after 1.1.2 integration and acceptance gates pass, on a new branch cut from the exact stable integration commit. Planned branch: `perf/ai-response-latency-model-feasibility`.
+- After the Stage 1 and Stage 2 exit gates pass, integrate PR #138 first and PR #139 second, then stop and ask the user before building any APK. After the user's explicit go-ahead, create `perf/ai-response-latency-model-feasibility` from that exact stable integration commit and perform performance feasibility/optimization before final APK packaging. Any benchmark APK or device-install build also requires explicit user authorization. The performance work remains outside the frozen 1.1.2 feature scope.
 
 ### Excluded from 1.1.2
 - Replacing the speaker encoder, ZONOS3 or Qwen model.
@@ -449,9 +449,9 @@ Precedence: this handbook defines the release outcome and work packages; the sco
 ### WP-G — Integrated build and delivery
 - Reconcile the stacked 1.1.1 dependency; do not merge 1.1.2 directly onto an incompatible baseline.
 - Complete source review and focused tests per work package. Reuse prior evidence only if the exact affected inputs/runtime assumptions are unchanged and recorded.
-- At one coherent checkpoint, run required JVM/unit, Android packaging and ARM64 native packaging gates. Serialize Gradle packaging; do not trigger builds for every small commit.
-- Verify package/version metadata, installable APK, ARM64 native library/ELF, APK signature/integrity and SHA-256. Publish the exact source SHA and artifact link.
-- The required deliverable is the **ARM64 native-enabled APK**, not a standard-only APK. Report CI, emulator and ROG Phone 7 acceptance separately.
+- At one coherent source-integration checkpoint, reconcile and integrate the stacked PRs in dependency order, record the exact integration SHA, verify source/CI evidence, and stop for user confirmation. Do not run standard or ARM64 APK packaging at this checkpoint.
+- After user authorization, perform the dedicated post-integration performance branch work first. Build benchmark/test APKs only when explicitly authorized for the required device measurements.
+- After performance work and its acceptance decision, obtain explicit authorization before final standard/ARM64 native APK packaging. Verify package/version metadata, ARM64 native library/ELF, signature/integrity and SHA-256. The required final deliverable remains the **ARM64 native-enabled APK**; report CI, emulator and ROG Phone 7 acceptance separately.
 
 ## 4. Explicitly excluded from 1.1.2
 
@@ -464,18 +464,18 @@ No new product capabilities beyond WP-A through WP-G. In particular, do not add 
 3. Parallelize only independent read-only review, test-gap analysis, documentation and non-conflicting module work. Serialize edits to shared files and Gradle packaging. Do not create merge conflicts or redundant CI runs for artificial parallelism.
 4. Implement real behavior first for critical gaps: module tests, model activation checks, task continuity/recovery and functional UI controls. Complete UI screen-family work alongside features when ownership is separable; otherwise do it at the next integration boundary without compromising correctness.
 5. After each batch, record exact commit, changed files, behavior, checks actually run, reusable evidence and open risks in the plan/checklist. Never mark source-only work as tested.
-6. At the final integration checkpoint, run the required test/build gates once, inspect reports and APK contents, and deliver the ARM64 native artifact.
-7. User performs ROG Phone 7 acceptance. Collect failures and fix them within frozen scope. Do not start 1.1.3 feature work before the 1.1.2 test feedback is assessed.
+6. At the integration checkpoint, merge PR #138 first and PR #139 second only after the Stage 1/2 gates pass; record the exact integration SHA and CI evidence, then pause and ask the user. Do not build, package, sign or publish an APK.
+7. After the user's explicit go-ahead, create the dedicated performance branch from that integration SHA and perform the planned model/runtime feasibility and optimization work before final APK packaging. Any benchmark APK needed for ROG Phone 7 measurements requires explicit authorization. Final APK packaging and physical-device acceptance happen only after the user approves that next stage.
 
 ## 6. Completion definition — all gates required
 
 1. **Scope gate:** every frozen WP-A–WP-G criterion is implemented; no excluded feature has slipped in.
 2. **Functional gate:** every visible control works; no placeholder/demo-only page; navigation, persistence, cancellation and recovery work.
 3. **Automated gate:** required focused JVM/unit/instrumentation checks pass; unified module/full-system test architecture is implemented; no skipped test is reported as passed.
-4. **Build gate:** standard Android and ARM64 native build gates pass on the same integration source commit; native library and APK integrity/checksum verified.
+4. **Source-integration gate:** PR #138 then PR #139 are integrated on the correct dependency chain, exact SHA is recorded, and applicable source/CI checks pass. Pause for user confirmation; no APK is built at this gate.
 5. **Visual gate:** required screen families have actual screenshot review in Light/Dark/Follow system as applicable; interactions and accessibility remain functional.
-6. **Device gate:** install and exercise the ARM64 APK on ROG Phone 7, including voice import/extraction, native PCM, playback/listening, model behavior, task lifecycle, memory and thermal behavior. This gate remains pending until physically performed.
-7. **Delivery gate:** publish APK, exact source SHA, APK SHA-256, build/test evidence, installation notes and known limitations. Do not use the words “1.1.2 complete/accepted” until all required gates are accounted for.
+6. **Performance gate:** after user authorization, the dedicated performance branch completes repeatable baseline/feasibility/optimization work and records whether any change is accepted or rejected. Any benchmark APK/device build requires authorization.
+7. **Final build/device/delivery gates:** only after user approval, build and verify the ARM64 native APK, then perform ROG Phone 7 acceptance and publish exact source SHA, APK SHA-256, evidence, installation notes and limitations. Do not use “1.1.2 complete/accepted” until all required gates are accounted for.
 
 ## 7. Current implementation ledger — do not mistake partial progress for completion
 
@@ -532,22 +532,23 @@ This section turns the WP-A–WP-G scope into explicit development stages. It do
 - Review empty/loading/error/success states, accessibility, keyboard/insets, touch targets and screenshots.
 - Exit gate: all in-scope screens are visually coherent and every visible control has a real action or an explicit disabled reason.
 
-### Stage 3 — Integrated regression checkpoint (WP-G)
+### Stage 3 — Source integration checkpoint (WP-G)
 - Freeze one candidate source SHA after Stages 1 and 2.
-- Run focused JVM/Android checks first, then one controlled standard Android + ARM64 native integration build for that same SHA.
-- Verify module integration, native libraries, package/version, ABI, signing and APK integrity.
-- Do not repeatedly build intermediate APKs during ordinary feature work. Avoid duplicate or concurrent Gradle builds. PR workflows that run automatically after a branch update are tracked as CI evidence, not treated as a reason to launch another build.
-- Exit gate: all applicable automated checks pass on the same candidate SHA, with failures fixed before release packaging.
+- Reconcile PR #138 and PR #139, integrate #138 first and #139 second, and record the exact resulting integration SHA.
+- Verify the source diff, dependency chain, focused CI evidence and integration metadata. Do not start APK packaging, signing or artifact publication.
+- Exit gate: source integration is coherent and applicable source/CI checks pass. Stop and ask the user before any APK build or next-stage work.
 
-### Stage 4 — Final APK and evidence delivery
-- Publish the integrated ARM64 native-enabled APK only after artifact retrieval and verification.
-- Report source SHA, CI run/job URLs, artifact URL, APK SHA-256, package/version, ABI, signature status, automated results and known limitations.
-- Exit gate: the exact APK artifact and its provenance are reproducible and verifiable.
+### Stage 4 — Post-integration performance branch (user-authorized)
+- After the user's explicit go-ahead, create `perf/ai-response-latency-model-feasibility` from the exact stable integration SHA.
+- Run the fixed-prompt cold/warm baseline, backend/model feasibility and optimization plan before final APK packaging.
+- A benchmark APK or device-install build is allowed only after the user explicitly authorizes that build.
+- Keep performance experiments isolated; adopt only measured improvements that preserve answer quality, memory, thermal behavior and reliability.
+- Exit gate: performance findings and accepted/rejected changes are documented with exact source and device evidence.
 
-### Stage 5 — ROG Phone 7 physical-device acceptance
-- Verify install/upgrade, microphone permission and recording, Italian/Chinese ASR, TTS generation/playback/listening, speaker-profile import/readback, model downloads, background/foreground transitions, memory/thermal behavior and all visible UI interactions.
-- Record device model, Android version, test date, outcomes and evidence for each physical-device-only case.
-- Exit gate: every physical-device-only checklist item is either passed with evidence or explicitly remains open. Emulator/CI success cannot substitute for this stage.
+### Stage 5 — Final APK and ROG Phone 7 acceptance (user-authorized)
+- Only after the performance phase and a further user go-ahead, build the standard and ARM64 native-enabled APK from the selected exact source SHA.
+- Verify package/version, ABI/native libraries, signature/integrity and SHA-256; then perform the consolidated ROG Phone 7 install, voice, model, lifecycle, memory and thermal acceptance.
+- Exit gate: the exact artifact and device results are reproducible and explicitly reported. CI/emulator success cannot substitute for physical-device acceptance.
 
 ### Batch and build cadence
 - Work stage by stage; do not jump ahead when an earlier stage has unresolved dependencies.
