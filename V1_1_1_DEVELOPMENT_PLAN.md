@@ -544,3 +544,12 @@ This rule applies across the user's active software projects, not only AI Italia
 - Cloud AI PR validation workflow now omits APK assembly. Its follow-up Run `50282071890` was cancelled during queue/update churn; no test failure was reported.
 - Latest PR #138 source checkpoint after the lifecycle-safe provider test and transient socket test is `49046a80c378392d3d7117595f80152be224f4c4`; documentation head is `35130220e1d493ed68d6b7bb12f292a99b9788cc`. No exact-current-head CI run has been returned. The added source/test changes remain pending focused CI.
 - Future native APK packaging requires explicit `workflow_dispatch` on `integration/v1.1-final`, preserving the user's post-integration confirmation and post-performance authorization sequence.
+
+
+## 2026-12-18 provider quota guard for manual smoke tests
+
+- Follow-up review found the explicit real-provider test button could bypass a provider's persisted quota pause, even though normal routing correctly blocked that provider. This could spend additional quota while the app was intentionally paused.
+- The settings UI now disables the affected provider's test button while its quota block is active, explains that the user must first explicitly clear the local pause via the existing recovery confirmation, and rechecks the quota state when a confirmation dialog is accepted to close the stale-dialog race.
+- After a test settles, each provider button is restored according to its own current quota state; a quota failure leaves that provider's test button disabled.
+- Source commit: `ed2143e1de41467289e328f35d3bfd79668fc004`.
+- Validation boundary: source review only; current-head CI pending. No real provider test was sent.
