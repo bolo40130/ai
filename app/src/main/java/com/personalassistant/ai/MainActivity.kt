@@ -10335,6 +10335,7 @@ class MainActivity : Activity() {
                 .putBoolean("speaker_pcm_validation_pending_$language", false)
                 .putString("speaker_pcm_validation_status_$language", "档案与当前参考音频不匹配，未执行原生语音验证。")
                 .apply()
+            refreshVoiceSampleStatus()
             runPendingVoiceProfilePcmValidations()
             return
         }
