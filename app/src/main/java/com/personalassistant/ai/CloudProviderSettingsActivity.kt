@@ -290,6 +290,7 @@ class CloudProviderSettingsActivity : Activity() {
             status.text = "已有真实模型测试正在进行，请等待完成后再测试。"
             return
         }
+        if (isProviderTestQuotaBlocked(provider)) return
         val key = runCatching { store.loadApiKey(provider) }.getOrNull()
         if (key.isNullOrBlank()) {
             status.text = "请先保存 API Key，再进行真实模型测试。"
@@ -312,6 +313,7 @@ class CloudProviderSettingsActivity : Activity() {
             status.text = "已有真实模型测试正在进行，请等待完成后再测试。"
             return
         }
+        if (isProviderTestQuotaBlocked(provider)) return
         status.text = "正在向 ${providerLabel(provider)} 发送真实推理测试…"
         val client = CloudTutorProviderClient()
         activeTestClient = client
@@ -356,9 +358,17 @@ class CloudProviderSettingsActivity : Activity() {
     private fun finishTest(client: CloudTutorProviderClient) {
         if (activeTestClient === client) {
             activeTestClient = null
-            testButtons.values.forEach { it.isEnabled = true }
+            testButtons.forEach { (provider, button) ->
+                button.isEnabled = !store.isQuotaExhausted(provider)
+            }
         }
         client.close()
+    }
+
+    private fun isProviderTestQuotaBlocked(provider: CloudTutorProvider): Boolean {
+        if (!store.isQuotaExhausted(provider)) return false
+        status.text = "${providerLabel(provider)} 已被额度保护暂停。请先确认服务商额度可能已恢复，并使用上方的恢复按钮解除本机暂停后再测试。"
+        return true
     }
 
     override fun onDestroy() {
@@ -426,6 +436,7 @@ class CloudProviderSettingsActivity : Activity() {
             }
             enableButtons[provider]?.text = if (enabled) "关闭服务" else "启用服务"
             quotaRetryButtons[provider]?.visibility = if (quota) View.VISIBLE else View.GONE
+            testButtons[provider]?.isEnabled = activeTestClient == null && !quota
         }
     }
 
