@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -100,6 +101,93 @@ class ToolsSettingsUiInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun voiceCenterShowsIndependentChineseAndItalianProfileCards() {
+        val root = activity.window.decorView
+        val toolsTab = findTextView(root) { it == "工具" }
+        assertNotNull("Tools navigation tab should be visible", toolsTab)
+        instrumentation.runOnMainSync { toolsTab!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val voiceCategory = findView(root) {
+            it.contentDescription?.toString() == "语音中心。识别、合成和声音克隆"
+        }
+        assertNotNull("Voice Center category should be visible", voiceCategory)
+        instrumentation.runOnMainSync { voiceCategory!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val voiceFeature = findView(root) {
+            it.contentDescription?.toString() == "声音克隆。管理中文和意大利语声音档案。"
+        }
+        assertNotNull("Voice profile feature should be listed under Voice Center", voiceFeature)
+        instrumentation.runOnMainSync { voiceFeature!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        assertNotNull("Voice Center title should be visible", findTextView(root) { it == "我的声音" })
+        assertNotNull("Chinese profile card should be visible", findTextView(root) { it == "中文声音档案" })
+        assertNotNull("Italian profile card should be visible", findTextView(root) { it == "意大利语声音档案" })
+
+        val chineseStatus = findTextView(root) { it.startsWith("中文声音档案：") }
+        val italianStatus = findTextView(root) { it.startsWith("意大利语声音档案：") }
+        assertNotNull("Chinese profile must expose its own live status", chineseStatus)
+        assertNotNull("Italian profile must expose its own live status", italianStatus)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, chineseStatus!!.accessibilityLiveRegion)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, italianStatus!!.accessibilityLiveRegion)
+    }
+
+    @Test
+    fun testCenterIsReachableAndShowsUnifiedModuleAndHistoryEntries() {
+        val root = activity.window.decorView
+        val toolsTab = findTextView(root) { it == "工具" }
+        assertNotNull("Tools navigation tab should be visible", toolsTab)
+        instrumentation.runOnMainSync { toolsTab!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val testCategory = findView(root) {
+            it.contentDescription?.toString() == "性能与测试中心。设备状态和系统测试"
+        }
+        assertNotNull("Performance and Test Center category should be visible", testCategory)
+        instrumentation.runOnMainSync { testCategory!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val diagnosticsFeature = findView(root) {
+            it.contentDescription?.toString() == "系统测试与诊断报告。查看设备资源、模型驻留和运行诊断。"
+        }
+        assertNotNull("System diagnostics feature should be listed", diagnosticsFeature)
+        instrumentation.runOnMainSync { diagnosticsFeature!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val openCenter = findView(root) {
+            it is android.widget.Button && it.text?.toString() == "性能与测试中心"
+        }
+        assertNotNull("The category feature should open the single Test Center entry", openCenter)
+        instrumentation.runOnMainSync { openCenter!!.performClick() }
+        instrumentation.waitForIdleSync()
+
+        val activeRoot = instrumentation.uiAutomation.rootInActiveWindow
+        assertNotNull("Test Center diagnostics dialog should be the active window", activeRoot)
+        assertNotNull("Unified full-system runner should be visible",
+            findAccessibilityNode(activeRoot, "运行统一测试流程"))
+        assertNotNull("AI routing module selector should be visible",
+            findAccessibilityNode(activeRoot, "AI 与服务商"))
+        assertNotNull("Unified shared history entry should be visible",
+            findAccessibilityNode(activeRoot, "查看统一历史与问题定位"))
+
+        val aiModule = findAccessibilityNode(activeRoot, "AI 与服务商")
+        assertNotNull("AI module selector should be clickable", aiModule)
+        instrumentation.runOnMainSync {
+            aiModule!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        instrumentation.waitForIdleSync()
+        val moduleRoot = instrumentation.uiAutomation.rootInActiveWindow
+        assertNotNull("AI module detail dialog should be active", moduleRoot)
+        assertNotNull("AI module detail should show registered fixed test cases",
+            findAccessibilityNode(moduleRoot, "AI-T01"))
+        assertNotNull("Cloud tests should remain separately consent-gated",
+            findAccessibilityNode(moduleRoot, "选择服务商并运行云端 T01–T04"))
+    }
+
     @Test
     fun toolsCenterOpensCurrentGeminiGroqSettings() {
         val root = activity.window.decorView
@@ -147,6 +235,19 @@ class ToolsSettingsUiInstrumentedTest {
         assertNotNull("Cloud AI settings title should be visible", findTextView(settingsRoot) { it == "云端 AI" })
         assertNotNull("Gemini provider card should be visible", findTextView(settingsRoot) { it.contains("Gemini") })
         assertNotNull("Groq provider card should be visible", findTextView(settingsRoot) { it.contains("Groq") })
+    }
+
+
+    private fun findAccessibilityNode(
+        root: AccessibilityNodeInfo?,
+        text: String
+    ): AccessibilityNodeInfo? {
+        if (root == null) return null
+        if (root.text?.toString() == text || root.contentDescription?.toString() == text) return root
+        for (index in 0 until root.childCount) {
+            findAccessibilityNode(root.getChild(index), text)?.let { return it }
+        }
+        return null
     }
 
     private fun findTextView(root: View, predicate: (String) -> Boolean): TextView? {
