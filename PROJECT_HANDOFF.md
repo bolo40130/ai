@@ -426,3 +426,12 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - The exact-head audit above was recorded in handoff commit `fef5c2ea4f00ac043572ed3d073567e61779ec82` and checklist commit `ccede50527a9418489158ffea2970611596c640e`.
 - Current branch HEAD is now `ccede50527a9418489158ffea2970611596c640e`; the two documentation updates are present. No application or instrumentation source changed after the validated PR #139 source/test checkpoint, so Run `50279668673` remains reusable for unchanged source/test inputs.
 - PR #139 remains Open/Draft/unmerged and stacked on PR #138. Do not treat this documentation-only head movement as a new application validation or as a release-gate pass.
+
+
+## 2026-12-18 stacked PR dependency refresh after cloud failover audit
+
+- Upstream PR #138 advanced from `d1c27af8a6dd62460fc85f9629d2921a8fbda780` to `1324f2db32a29fbcbafc4bcdfc47812c53befeef` with a bounded Gemini-to-Groq failover eligibility fix and regression test source. The upstream fix allows Groq only for provider quota, HTTP 5xx or transient socket/DNS/connectivity failures; invalid credentials, permission/client/model errors, malformed output and TLS trust failures do not qualify.
+- PR #139 still reports base SHA `d1c27af` and head SHA `83acb169548d4d37eb65d1ae186eb0e1e1566e5b`; comparison shows the head is 7 commits behind the advanced upstream branch and the PR is currently not mergeable. The upstream code fix is **not yet part of PR #139's tree** and must not be reported as integrated or validated there.
+- Exact PR #139 head Run [50280463954](https://github.com/bolo40130/ai/actions/runs/50280463954) completed successfully. Its bounded JVM suite and Android instrumentation Kotlin-source compilation passed; log confirms `:app:testDebugUnitTest`, `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` and `BUILD SUCCESSFUL`. It did not run emulator instrumentation or create an APK/native package.
+- Next dependency-safe action: validate the new upstream PR #138 source/test changes. Once PR #138 is accepted/merged, synchronize PR #139 onto the exact new base, serially reconcile the shared `MainActivity.kt` change, then run focused source checks before considering further integration. Do not force-update or merge the stacked branch while the upstream validation gate is open.
+- No cloud provider request, merge, APK build, signing, performance branch or device acceptance was performed.
