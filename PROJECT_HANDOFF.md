@@ -461,3 +461,12 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - After the workflow guard, Run `50282071889` skipped both native preparation and APK packaging on the PR event. Automatic Cloud AI PR validation no longer assembles APKs; the pending follow-up validation run was cancelled during workflow update churn, not reported as a test failure.
 - Future native APK packaging requires explicit `workflow_dispatch` against `integration/v1.1-final`. User's order remains: 1.1.2 integration → pause and ask → performance feasibility/optimization → separate APK authorization.
 - PR #139 still uses base SHA `d1c27af` and is not mergeable against the advanced upstream branch. The upstream changes are not part of this PR's tree yet; keep #139 open/draft and synchronize only after PR #138 current-head validation and acceptance.
+
+
+## 2026-12-18 final provider-settings hardening checkpoint
+
+- Upstream PR #138 advanced to `6d5cdc2e5c5bb283c3bc1ffe4098205e4a21ee0b`. Since the previous checkpoint it adds a single-flight/lifecycle-safe provider smoke-test screen (one test at a time, both test buttons disabled during execution, client cancelled on Activity destruction) and clearer UI disclosure that invalid credentials/permissions/model/request errors are not sent to Groq.
+- The current upstream source also contains typed fallback eligibility for quota/HTTP 5xx/transient socket/DNS/connectivity errors, excludes TLS trust failures, and includes JVM test source for HTTP status/quota/socket-timeout classification.
+- Exact-current-head CI is still not available. Do not mark the latest provider settings/test changes as CI-passed until the focused source/JVM workflow logs are available.
+- Historical native APK artifact from Run 50281384529 remains explicitly non-release/non-acceptance; the updated native workflow was observed skipping both jobs on PR Run 50282071889.
+- PR #139 remains stacked on old base SHA `d1c27af` and not mergeable against the advanced PR #138 branch. No source from this upstream fix has been synchronized into PR #139 yet.
