@@ -73,6 +73,8 @@ class MainActivity : Activity() {
     private lateinit var navigateToChatTab: () -> Unit
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
+    private lateinit var chineseVoiceProfileStatus: TextView
+    private lateinit var italianVoiceProfileStatus: TextView
     private var voiceImportInProgress: Boolean
         get() = AppStorageCoordinator.voiceImportInProgress
         set(value) { AppStorageCoordinator.voiceImportInProgress = value }
@@ -1618,6 +1620,16 @@ class MainActivity : Activity() {
                 setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
                 setPadding(0, dp(2), 0, dp(8))
             })
+            val profileStatus = TextView(this).apply {
+                text = voiceSampleStatusText(language)
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+                setPadding(0, 0, 0, dp(8))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            if (language == "zh") chineseVoiceProfileStatus = profileStatus
+            else italianVoiceProfileStatus = profileStatus
+            profileCard.addView(profileStatus)
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -10840,20 +10852,16 @@ class MainActivity : Activity() {
         }
         return null
     }
-    private fun refreshVoiceSampleStatus() {
+    private fun voiceSampleStatusText(language: String): String {
         if (AppStorageCoordinator.restoreRecoveryInProgress || AppStorageCoordinator.backupRestoreInProgress) {
-            voiceStatus.text = "正在备份或恢复本机数据，声音档案暂不可用。"
-            return
+            return "正在备份或恢复本机数据，声音档案暂不可用。"
         }
         if (AppStorageCoordinator.backupRecoveryFailed) {
-            voiceStatus.text = "本机数据恢复未完成，声音档案操作已锁定；请先解决恢复问题。"
-            return
+            return "本机数据恢复未完成，声音档案操作已锁定；请先解决恢复问题。"
         }
-        val language = selectedVoiceLanguage
         val imported = importedVoiceFile(language)
         if (voicePrefs.getString("imported_file_name_$language", null) != null && imported == null) {
-            voiceStatus.text = "导入音频记录无效或文件缺失；应用未读取其他路径，请重新导入该语言的参考音频。"
-            return
+            return "导入音频记录无效或文件缺失；应用未读取其他路径，请重新导入该语言的参考音频。"
         }
         if (imported != null) {
             val displayName = voicePrefs.getString("imported_display_name_$language", imported.name) ?: imported.name
@@ -10885,11 +10893,21 @@ class MainActivity : Activity() {
             val pcmValidation = voicePrefs.getString("speaker_pcm_validation_status_$language", null)
                 ?.takeIf { it.isNotBlank() }?.let { "；TTS 检查：$it" }.orEmpty()
             val sizeMb = imported.length().toDouble() / (1024.0 * 1024.0)
-            voiceStatus.text = "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel$keyLabel$pcmValidation。"
-        } else if (language == "it" && isValidVoiceSample()) {
-            voiceStatus.text = "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
-        } else {
-            voiceStatus.text = "${voiceLanguageLabel(language)}声音档案：尚未导入音频。"
+            return "已导入${voiceLanguageLabel(language)}：$displayName（${formatDuration(duration)}，${"%.1f".format(sizeMb)} MB），仅保存在本机$preparedLabel$embeddingLabel$keyLabel$pcmValidation。"
+        }
+        if (language == "it" && isValidVoiceSample()) {
+            return "检测到旧版本的单一声音样本（16 kHz WAV）。它不会自动分配到中文或意大利语档案；请按语言重新导入对应音频。"
+        }
+        return "${voiceLanguageLabel(language)}声音档案：尚未导入音频。"
+    }
+
+    private fun refreshVoiceSampleStatus() {
+        voiceStatus.text = voiceSampleStatusText(selectedVoiceLanguage)
+        if (::chineseVoiceProfileStatus.isInitialized) {
+            chineseVoiceProfileStatus.text = voiceSampleStatusText("zh")
+        }
+        if (::italianVoiceProfileStatus.isInitialized) {
+            italianVoiceProfileStatus.text = voiceSampleStatusText("it")
         }
     }
 
