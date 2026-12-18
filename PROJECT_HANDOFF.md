@@ -519,3 +519,16 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Three shared source paths require serial reconciliation: `MainActivity.kt`, `CloudTutorProviderClient.kt`, `CloudProviderSettingsActivity.kt`. Preserve the 1.1.2 Test Center, voice, task lifecycle and telemetry behavior; carry upstream failover eligibility, 408/425 compatibility, one-shot Groq gate, provider smoke-test single-flight/lifecycle and quota pause protections.
 - Stage 1/2 emulator instrumentation execution, screenshots/theme/font/TalkBack/keyboard/navigation/task-continuity acceptance remain open. No live cloud-provider tests, APK build, ARM64 packaging, merge or ROG Phone 7 acceptance is established.
 - Continue with documentation/source review and focused serial reconciliation planning only. Do not merge until Stage 1/2 gates pass. After ordered #138 then #139 integration, record exact SHA and pause for user confirmation; do not build APK or create the performance branch before that confirmation.
+
+
+
+## 2026-12-18 typed failover reconciliation — source changes
+
+- Ported the upstream `CloudTutorProviderClient` typed failure classification into 1.1.2 without replacing 1.1.2 routing architecture. `CloudProviderFailure.fallbackEligible` defaults false; quota/temporary outage HTTP 408/425/429/5xx and transient socket/DNS/connect exceptions are explicitly eligible; TLS, authentication, permission, model/client and other non-transient failures remain ineligible.
+- Ported the upstream focused `CloudTutorProviderClientTest` additions, retaining the existing 1.1.2 quota single-request and no-synthetic-cancellation coverage. New cases cover HTTP 400/401/403/404 rejection, 408/425/429/500/503 and quota-detail acceptance, plus SocketTimeout eligibility.
+- Adapted 1.1.2 `CloudProviderFailoverPolicy` to require `failure.fallbackEligible` rather than independently inferring eligibility from status codes. Updated policy tests to prove an HTTP 503 status alone is insufficient without the typed classifier flag.
+- Updated MainActivity's existing 1.1.2 Gemini failover token to `compareAndSet(true, false)`, so eligibility is consumed once when the fallback attempt begins. Preserved the existing 1.1.2 `TutorPromptPolicy`, image guard, local-Qwen fallback and Test Center wiring.
+- Commits: `33a1b09` client classifier; `62f2a95` client regression tests; `30fa0b6` policy adapter; `c88c4fc` policy tests; `06c667a` one-shot MainActivity gate.
+- Current PR #139 HEAD: `06c667adf9b1c8f262e8dfb9c7e91076b6dd243d`. No workflow run was returned for this commit via push or pull_request event at the time of this checkpoint. These changes are source-only until focused JVM tests and Kotlin compilation pass.
+- Remaining upstream reconciliation: `CloudProviderSettingsActivity.kt` single-flight, quota-pause test guard, lifecycle cancellation and button-state restoration. Port these into 1.1.2 while preserving its additional local-Qwen fallback controls and free-tier consent. Then run focused tests and Android source compilation.
+- PR #139 still diverges from PR #138; no branch merge/rebase, PR merge, APK build, native packaging or performance branch creation has occurred.
