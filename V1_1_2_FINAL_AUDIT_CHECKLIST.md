@@ -1215,3 +1215,11 @@ Evidence boundary: Run 50354265566 is source-only validation. It cannot establis
 - [x] Run [50354265566](https://github.com/bolo40130/ai/actions/runs/50354265566) passed at exact checkpoint `c04aa3e21d5f76836e67fd35a59111ec7afaac24`: JVM unit tests and both Android Kotlin source-set compilations succeeded. Scope is source-only; no APK or emulator instrumentation was produced.
 - [x] `TestCenterOrchestrator.executeRunner` now catches `Exception` rather than `Throwable`; fatal errors must not be silently downgraded into ordinary test-case failures. Added regression test `fatalErrorFromRunnerIsNotConvertedIntoAnOrdinaryFailedCase`.
 - [ ] Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) is pending/in progress for exact scheduler source+test head `a370262a475c5aa237b771cb5e78fc2efea401f9`. Confirm final conclusion before marking this fix validated.
+
+### Stacked branch ancestry reconciliation
+
+- [x] Created non-force two-parent merge commit `c42f0a73bb388778cb46b38ecf502353641c977a`, with feature checkpoint `036fd6163a65409f9dfb5e22caee08f0d87046b4` and current #138 upstream head `c0756cdb74b7398dd92f2cabb8979a6ef960dd92` as parents.
+- [x] Kept 1.1.2-specific stricter workflow guards and implementation; imported current upstream `FINAL_AUDIT_CHECKLIST.md` and `V1_1_1_DEVELOPMENT_PLAN.md`. Verified upstream client/test source files byte-identical and verified 1.1.2 MainActivity/settings variants retain typed failover and lifecycle-safe provider test behavior.
+- [x] PR #139 compare now reports ahead 852 / behind 0, merge base `c0756cdb74b7398dd92f2cabb8979a6ef960dd92`; GitHub reports mergeable=true.
+- [ ] PR #139 remains Draft/unmerged. Do not merge until all Stage 1/2 emulator, visual, accessibility and navigation evidence is complete.
+- [ ] Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) remains the exact source/test validation for scheduler hardening checkpoint `a370262a475c5aa237b771cb5e78fc2efea401f9`; final conclusion pending. The later two-parent merge commit changed docs/ancestry only.
