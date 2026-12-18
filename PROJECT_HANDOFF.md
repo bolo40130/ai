@@ -444,3 +444,11 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - A native PR workflow run `50281384529` was started before the workflow guard was committed. It completed native preparation and is currently executing the native-enabled ARM64 Debug APK Gradle step. The connected GitHub controls in this session do not expose a workflow-cancel operation. Do not treat any resulting artifact as a release candidate or as authorized user acceptance; the new workflow prevents future automatic PR APK builds.
 - The standard APK validation run `50281384559` was cancelled. The updated Cloud AI workflow now runs source/unit validation only; the updated native workflow requires an explicit dispatch against `integration/v1.1-final`.
 - User's sequencing remains unchanged: complete 1.1.2 integration, pause for confirmation, then performance feasibility/optimization, and only after that separate authorization may any APK be built.
+
+
+## 2026-12-18 latest upstream source checkpoint
+
+- Upstream PR #138 advanced again to `332f5f58f460aeaf1e1eeb2b10cd50419d514be4`. Its current source includes the guarded Gemini-to-Groq fallback classifier and regression cases for client/auth/model errors, quota, HTTP 5xx and socket timeout. Its workflow changes keep automatic PR validation source-only and reserve native APK packaging for explicit stable-branch dispatch.
+- No exact-current-head CI result is available yet for the upstream changes. The older PR #139 Run 50280463954 remains valid only for the unchanged PR #139 source/test checkpoint; it does not validate the upstream fix.
+- PR #139 still has base SHA `d1c27af` and is not mergeable against the advanced PR #138 head. Do not merge; synchronize only after upstream validation/acceptance and resolve shared MainActivity changes serially.
+- Pre-existing native run `50281384529` is still in the native-enabled APK Gradle step under the old workflow policy. Treat this as an unintended in-flight build, not a release artifact; the updated workflow prevents future automatic PR packaging.
