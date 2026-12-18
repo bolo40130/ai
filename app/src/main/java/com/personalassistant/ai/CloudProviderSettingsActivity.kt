@@ -224,7 +224,7 @@ class CloudProviderSettingsActivity : Activity() {
             text = if (gemini) {
                 "Gemini 可处理文字和图片。图片只会发送给 Gemini，不会转发给 Groq 或本地文本模型。"
             } else {
-                "Groq 只作为备用服务。Gemini 请求失败且没有输出回复，或已达到服务商限额时，只有你单独启用并授权后才可能切换；Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
+                "Groq 只作为备用服务。Gemini 出现服务商限额、服务端故障或暂时性网络故障，且尚未输出回复时，只有你单独启用并授权后才可能切换；API Key、权限、模型或请求错误不会转发给 Groq。Gemini 未启用或未配置时，不会把 Groq 当作默认主模型。"
             }
             textSize = 12f
             setTextColor(AppDesignSystem.Colors.textSecondary)
