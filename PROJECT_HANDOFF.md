@@ -532,3 +532,16 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Current PR #139 HEAD: `06c667adf9b1c8f262e8dfb9c7e91076b6dd243d`. No workflow run was returned for this commit via push or pull_request event at the time of this checkpoint. These changes are source-only until focused JVM tests and Kotlin compilation pass.
 - Remaining upstream reconciliation: `CloudProviderSettingsActivity.kt` single-flight, quota-pause test guard, lifecycle cancellation and button-state restoration. Port these into 1.1.2 while preserving its additional local-Qwen fallback controls and free-tier consent. Then run focused tests and Android source compilation.
 - PR #139 still diverges from PR #138; no branch merge/rebase, PR merge, APK build, native packaging or performance branch creation has occurred.
+
+
+
+## 2026-12-18 provider-settings lifecycle reconciliation — source only
+
+- PR #139 current exact head after this work: `93f62adffc4a2dd88fd6b44a41daa8c163a89f2c`. The updated settings file blob is `5bfb1befa2c2a359f0d0bcfbedaf9ce0fe9bb32b`.
+- Adapted the upstream provider-test single-flight and lifecycle protections into the 1.1.2 `CloudProviderSettingsActivity.kt` without replacing the 1.1.2 local-Qwen fallback controls, free-tier confirmation controls or provider data-disclosure copy.
+- Both provider test buttons are tracked and disabled during an active test. A second test is rejected; quota-paused providers cannot be tested until the user clears the local pause.
+- The positive confirmation action re-reads the current API key and revalidates consent, free-tier confirmation and quota state immediately before sending. This prevents a stale confirmation dialog from bypassing a subsequently withdrawn authorization or quota pause.
+- Completion/error/cancellation callbacks are guarded by active-client identity and Activity lifecycle state. A single settled path closes the client and restores eligible buttons; `onDestroy` cancels/closes an active client.
+- This is source-only. The GitHub Actions lookup returned no pull_request or push run for exact source SHA `93f62ad`. The available GitHub connector exposes no workflow-dispatch action, so no CI run was manually dispatched. Do not mark compile/JVM tests passed.
+- PR #139 remains Open/Draft/unmerged and currently reports mergeable=false. PR #138 remains Open/Draft/unmerged. Latest compare of #139 against its upstream branch is diverged: 836 ahead / 30 behind, merge base `d1c27af8a6dd62460fc85f9629d2921a8fbda780`. No merge/rebase has been attempted.
+- Next: trigger the existing focused PR validation through a normal GitHub PR synchronize event or an authorized repository workflow dispatch; inspect the exact run SHA and run the bounded JVM suite plus Kotlin source compilation. Do not build an APK, native package, sign, release, create the performance branch or merge before Stage 1/2 gates and the user's explicit authorization sequence.
