@@ -506,3 +506,13 @@ This rule applies across the user's active software projects, not only AI Italia
 - Source fetch-back confirms the dialog, stage callbacks, total/current-stage timer, 120-second long-stage warning, explicit indeterminate native phase and completion state.
 - No Android compile/test result is yet claimed for these latest commits. The previous successful CI/APK artifacts predate this change and must not be presented as containing the progress UI. Reuse prior unchanged tests; use the PR-triggered CI for this changed MainActivity revision and do not start a duplicate build.
 - ROG Phone 7 acceptance remains required: observe each actual eviction stage, long native extraction behavior, hide/reopen behavior, success/error state, and verify no duplicate extraction or lease leak.
+
+
+## 2026-12-18 Gemini-to-Groq failover eligibility correction
+
+- Bounded source review found that MainActivity attempted Groq failover after any zero-output Gemini error, including invalid API key, permission denial, missing model and malformed request. This contradicted the documented Gemini-primary / Groq-backup policy and could send user content to Groq when the Gemini failure was not an outage/quota event.
+- `CloudProviderFailure` now carries an explicit `fallbackEligible` classification. Only provider quota responses, HTTP 5xx service failures and transient socket/DNS/connectivity failures qualify. Authentication/permission/client/model errors, malformed/empty responses and TLS trust failures do not.
+- MainActivity consumes this eligibility flag once before starting Groq; the existing zero-output, text-only, independent Groq consent/configuration and single-fallback guards remain in force. Partial responses never fail over.
+- Added bounded JVM regression cases for HTTP 400/401/403/404 (no failover), 429/500/503 (failover allowed) and provider-reported quota details.
+- Source commits: `dedb0051c699ada4573e793d604aac404fd44c38` (classification), `77a4034287e153913cab0757c673743de8b13a24` (MainActivity gate), `6eeda5ab36d74157765e5c8e27d5a05f274488c8` / `a0c9fbfefa42efc64ce11fa5ff202075eb8e4d8b8` (test and fixture), `3951c74e465357eec0f034e8a310d6b6c2dbdf97` (exclude TLS trust failures).
+- Validation boundary: source review and test authoring only; exact-head CI is pending. No real Gemini/Groq requests were made. Do not trigger provider smoke tests without user credentials and explicit confirmation.
