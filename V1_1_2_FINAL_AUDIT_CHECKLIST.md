@@ -1037,3 +1037,15 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] On the integrated emulator/device candidate, verify both cards display independent states after import, extraction, delete, failed replacement, process recreation and backup/restore lock transitions.
 - [ ] Verify TalkBack announces each card's status updates without duplicate or misleading announcements; inspect Light/Dark/Follow system layouts, font scaling and narrow-screen wrapping.
 - Evidence boundary: source implementation and focused CI only. No emulator instrumentation execution, screenshot review, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
+
+## 2026-12-18 Test Center, routing and UI-runtime audit clarification
+
+- [x] Rechecked current Test Center case registry, real runner map, shared evidence ledger and cancellation/late-callback behavior. Ten real runner entries are wired; AI-T05 and LOCAL-MODEL-INFERENCE share one cached local inference.
+- [x] Confirmed AI-T01–T04 remain separately provider-selected and explicitly confirmed; no cloud requests are silently launched by the full-system suite.
+- [x] Confirmed microphone, audible-quality, playback acceptance and backup/recovery remain user-led/physical-device gates; missing runners remain NOT_TESTED.
+- [x] Rechecked Gemini-primary / consent-gated Groq fallback / local-Qwen routing, image-only Gemini handling, no failover after partial output and no automatic transport retries. No deterministic source defect found in this bounded pass.
+- [x] Rechecked native workflow toolchain pins and controlled trigger policy. No current integrated ARM64 build is implied.
+- [ ] Add/execute emulator coverage for the Tool Center category sizing/navigation path, Voice Center Chinese/Italian status cards and Test Center navigation/module selection/progress/cancel/shared history.
+- [ ] Execute Light/Dark/Follow system, large-font, TalkBack and screenshot review on the coherent integrated candidate.
+- [ ] Run emulator instrumentation; source compilation is not execution.
+- Evidence boundary: exact-head focused Run 50265295408 remains bounded JVM + instrumentation-source compilation + script syntax only. No emulator execution, integrated APK, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
