@@ -4,7 +4,7 @@
 **Repository:** `bolo40130/ai`  
 **Integrated release baseline:** `integration/v1.1-final` @ `d5bdc37bc00ba485c14b9090f6387958ff09e4ea`  
 **Active work branch:** `perf/ai-response-latency-model-feasibility`  
-**Performance branch HEAD:** `f31ce2584a922565bec4b059e174b13616f34aa9` (performance workstream plan added; no application source changed yet).  
+**Performance branch HEAD:** `5af62d75f17689cdd085c65fb094a3443f44a4ed` (workstream plan plus Qwen3/SM8550 NPU feasibility findings; no application source changed yet).  
 **Release relationship:** isolated performance research/implementation. It is not 1.1.3, is not merged into the release branch, and creates no commitment to ship in 1.1.3.
 
 > GitHub live refs, commits, PRs and CI are authoritative. The previous pre-integration snapshot below contains stale PR #138/#139 status and must not be used as current release status. Sections 3–7 are retained as historical 1.1.2 context; the current performance workstream and acceptance state are in Section 8 and `PERFORMANCE_OPTIMIZATION_PLAN.md`.
@@ -590,11 +590,11 @@ Read `PERFORMANCE_OPTIMIZATION_PLAN.md` for the detailed four-stage plan and mea
 
 ### Work completed
 - Created the isolated branch from exact integration SHA `d5bdc37bc00ba485c14b9090f6387958ff09e4ea`.
-- Added `PERFORMANCE_OPTIMIZATION_PLAN.md` at commit `f31ce2584a922565bec4b059e174b13616f34aa9`.
+- Added `PERFORMANCE_OPTIMIZATION_PLAN.md` at commit `f31ce2584a922565bec4b059e174b13616f34aa9`; recorded exact app dependency/model revision and Qualcomm NPU correctness blocker at `5af62d75f17689cdd085c65fb094a3443f44a4ed`.
 - No application source changes, tests, APK builds, device installs or performance measurements have been performed in this workstream yet.
 
 ### Next bounded batch
-Complete Stage 0 source instrumentation design and Qualcomm compatibility audit using the exact pinned LiteRT-LM version, Qwen3 artifact, Android NDK and supported SM8550/QNN/HTP runtime. Do not start broad code changes until exact dependencies and supported backend API are confirmed. Device baseline remains pending until an explicitly authorized test build/device run is available.
+Continue the bounded Stage 0 observability design and investigate a supported Qwen3-0.6B SM8550 model/runtime pairing. Current public evidence reports Qwen3 NPU output corruption on SM8550; related KV-cache fix was verified on SM8850 only. Do not add a one-line NPU backend switch to the current generic model. Device baseline remains pending until an explicitly authorized test build/device run is available.
 
 ### Authorization boundaries
 - The user authorized creation and development of this isolated performance branch.
