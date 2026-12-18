@@ -1223,3 +1223,10 @@ Evidence boundary: Run 50354265566 is source-only validation. It cannot establis
 - [x] PR #139 compare now reports ahead 852 / behind 0, merge base `c0756cdb74b7398dd92f2cabb8979a6ef960dd92`; GitHub reports mergeable=true.
 - [ ] PR #139 remains Draft/unmerged. Do not merge until all Stage 1/2 emulator, visual, accessibility and navigation evidence is complete.
 - [ ] Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) remains the exact source/test validation for scheduler hardening checkpoint `a370262a475c5aa237b771cb5e78fc2efea401f9`; final conclusion pending. The later two-parent merge commit changed docs/ancestry only.
+
+### Test Center cancellation exception-safety follow-up
+
+- [x] `cancel()` catches ordinary `Exception` from the runner cancellation hook, not fatal `Throwable`; schedules cancellation remainder finalization in `finally` so a fatal error can propagate without leaving the test run unfinalized.
+- [x] Added regression coverage for ordinary cancellation-hook exceptions and fatal cancellation-hook error propagation after the cancellation remainder is finalized.
+- [ ] Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) was cancelled when a newer source commit superseded it; it is not evidence of success.
+- [ ] Run [50369746249](https://github.com/bolo40130/ai/actions/runs/50369746249) is queued for exact source/test checkpoint `62fd997f0261821e77c9f461c34c06390ca0ca0c`. Do not mark the scheduler changes validated until this run succeeds.
