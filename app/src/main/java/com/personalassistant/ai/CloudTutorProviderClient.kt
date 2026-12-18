@@ -5,8 +5,12 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -15,7 +19,9 @@ data class CloudProviderFailure(
     val provider: CloudTutorProvider,
     val httpStatus: Int?,
     val quotaLimited: Boolean,
-    val message: String
+    val message: String,
+    /** True only for provider quota/outage or a transient network failure. */
+    val fallbackEligible: Boolean = false
 )
 
 /**
@@ -166,7 +172,11 @@ class CloudTutorProviderClient(
                                 provider = provider,
                                 httpStatus = http?.status,
                                 quotaLimited = http?.status == 429 || http?.detail?.let(::looksQuotaLimited) == true,
-                                message = safeMessage
+                                message = safeMessage,
+                                fallbackEligible = http?.let {
+                                    it.status == 408 || it.status == 425 || it.status == 429 ||
+                                    it.status in 500..599 || looksQuotaLimited(it.detail)
+                                } ?: isTransientNetworkFailure(error)
                             )
                         )
                     }
@@ -287,6 +297,18 @@ class CloudTutorProviderClient(
             lower.contains("blocked_api_access") -> "$name 账户阻止了 API 请求，请检查账户方案和账单状态。"
             else -> "$name 请求失败（HTTP $status），请检查 API 配置。"
         }
+    }
+
+    private fun isTransientNetworkFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        repeat(8) {
+            when (current) {
+                is SocketTimeoutException, is ConnectException, is UnknownHostException,
+                is SocketException -> return true
+            }
+            current = current?.cause
+        }
+        return false
     }
 
     private fun looksQuotaLimited(detail: String): Boolean {
