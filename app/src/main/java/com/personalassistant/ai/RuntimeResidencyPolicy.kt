@@ -11,6 +11,21 @@ internal object RuntimeResidencyPolicy {
     enum class Runtime { CHAT, TTS, ASR }
     enum class Target { CHAT, TTS, ASR, SPEAKER_ENCODER }
 
+    /** Chat-model initialization is foreground work; never start it from a stale queued grant. */
+    fun mayContinueChatLoad(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
+        !activityDestroyed && activityForeground
+
+    /** Stop TTS preparation when its load request loses foreground ownership. */
+    fun mayContinueTtsPreparation(activityDestroyed: Boolean, activityForeground: Boolean): Boolean =
+        !activityDestroyed && activityForeground
+
+    /** Stop ASR preparation when its capture request is cancelled or the Activity backgrounds. */
+    fun mayContinueAsrPreparation(
+        activityDestroyed: Boolean,
+        activityForeground: Boolean,
+        asrCancelled: Boolean
+    ): Boolean = !activityDestroyed && activityForeground && !asrCancelled
+
     fun evictionsFor(target: Target, snapshot: ModelDeviceSnapshot): List<Runtime> = when (target) {
         Target.CHAT, Target.ASR -> {
             if (snapshot.ttsResident && !ModelPerformanceAdvisor.canKeepChatAndAsrResident(snapshot)) {

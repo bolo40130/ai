@@ -155,6 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var tutorOcrImage: PreparedTutorImage? = null
     @Volatile private var tutorOcrText: String = ""
     @Volatile private var tutorOcrInProgress = false
+    @Volatile private var tutorOcrSendPending = false
     @Volatile private var tutorOcrRequestImage: PreparedTutorImage? = null
     @Volatile private var tutorImageEditing = false
     private var pendingTutorCameraFile: File? = null
@@ -192,6 +193,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var cancelAsrOnGrant = false
     private var pendingTtsRequest: AppWorkGate.Request? = null
     private var pendingTtsModelLoadRequest: AppWorkGate.Request? = null
+    @Volatile private var pendingBackgroundTtsEvictionRequest: AppWorkGate.Request? = null
     private var queuedTtsLease: AppWorkGate.Lease? = null
     private var cancelTtsOnGrant = false
     @Volatile private var asrCancelled = false
@@ -307,6 +309,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var cloudAiSettingsStore: CloudAiSettingsStore
     private lateinit var cloudflareWorkersAiClient: CloudflareWorkersAiClient
     private lateinit var deepSeekTutorClient: DeepSeekTutorClient
+    private lateinit var cloudProviderCredentialStore: CloudProviderCredentialStore
+    private lateinit var cloudTutorProviderClient: CloudTutorProviderClient
     private lateinit var deepSeekSettingsStore: DeepSeekTutorSettingsStore
     private lateinit var deepSeekStatus: TextView
     private lateinit var deepSeekModeButton: Button
@@ -518,6 +522,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         localEngine = LocalModelEngine(this)
         cloudAiSettingsStore = CloudAiSettingsStore(this)
         cloudflareWorkersAiClient = CloudflareWorkersAiClient()
+        cloudProviderCredentialStore = CloudProviderCredentialStore(this)
+        cloudTutorProviderClient = CloudTutorProviderClient()
         deepSeekSettingsStore = DeepSeekTutorSettingsStore(this)
         runCatching { deepSeekSettingsStore.load() }
         deepSeekSettingsStore.clearProxyConfiguration()
@@ -997,7 +1003,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ))
         learningLevelButton = Button(this).apply {
             text = "等级：$learningLevel"
-            contentDescription = "选择本地和 DeepSeek 意大利语教师等级 A1、A2、B1 或 B2"
+            contentDescription = "选择本地和云端意大利语教师等级 A1、A2、B1 或 B2"
             setOnClickListener {
                 if (localEngine.isGenerating || cloudflareWorkersAiClient.isGenerating ||
                     (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
@@ -1018,7 +1024,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 learningModeEnabled, learningFocus, level = learningLevel
                             ) { status -> runOnUiThread { if (!activityDestroyed) engineStatus.text = status } }
                         } else {
-                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和 DeepSeek 教师都会按该等级调整教学难度。"
+                            engineStatus.text = "已保存学习等级 $learningLevel；开启学习模式后，本地教师和云端教师都会按该等级调整教学难度。"
                         }
                     }
                     .setNegativeButton("取消", null)
@@ -1073,73 +1079,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         toolsContent.addView(cloudModeButton)
 
+
+        // New BYOK settings are isolated from the retired managed/legacy provider UI.
         toolsContent.addView(TextView(this).apply {
-            text = "AI 意大利语教师 · DeepSeek"
+            text = "个人云端模型"
             textSize = 16f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setPadding(dp(14), dp(12), dp(14), dp(8))
+            setPadding(dp(14), dp(14), dp(14), dp(6))
         })
-        deepSeekStatus = TextView(this).apply {
-            textSize = 13f
-            text = "DeepSeek 使用项目托管的云端服务，无需填写 API Key。首次使用前可检查服务清单和设备授权状态。"
-        }
-        toolsContent.addView(deepSeekStatus)
+        toolsContent.addView(TextView(this).apply {
+            text = "Gemini 主力 · Groq 备用 · 本地 Qwen 兜底。聊天已接入本地路由：按独立授权使用云端模型，云端不可用时回退本地 Qwen。未配置或未授权的云端服务不会收到对话。"
+            textSize = 12.5f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+            setPadding(dp(14), 0, dp(14), dp(6))
+        })
         toolsContent.addView(Button(this).apply {
-            text = "检查云端连接"
-            contentDescription = "检查 DeepSeek 托管服务是否已启用，并验证本机授权"
+            text = "管理 Gemini / Groq 设置"
+            contentDescription = "打开 Gemini 和 Groq API 密钥、隐私授权、免费方案确认和连接测试"
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
             setOnClickListener {
-                isEnabled = false
-                deepSeekStatus.text = "正在验证签名服务配置和本机授权…"
-                Thread({
-                    val result = runCatching {
-                        val managedService = ManagedTutorServiceConnector(applicationContext)
-                        val baseUrl = managedService.resolveBaseUrl()
-                        managedService.ensureSession()
-                        baseUrl
-                    }
-                    runOnUiThread {
-                        isEnabled = true
-                        if (activityDestroyed) return@runOnUiThread
-                        deepSeekStatus.text = result.fold(
-                            onSuccess = {
-                                "托管服务配置有效，本机授权已建立。首次聊天请求仍会验证模型推理服务。"
-                            },
-                            onFailure = {
-                                "云端连接不可用：" + (it.message ?: "未知错误")
-                            }
-                        )
-                    }
-                }, "deepseek-connection-check").start()
+                startActivity(Intent(this@MainActivity, CloudProviderSettingsActivity::class.java))
             }
         })
-        deepSeekModeButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.isPreferred()) "DeepSeek 教师：已选择" else "启用 DeepSeek 意大利语教师"
-            setOnClickListener {
-                if (deepSeekSettingsStore.isPreferred()) {
-                    deepSeekSettingsStore.setPreferred(false)
-                    text = "启用 DeepSeek 意大利语教师"
-                    deepSeekStatus.text = "已关闭 DeepSeek；聊天将使用当前本地模式。"
-                } else {
-                    deepSeekSettingsStore.setPreferred(true)
-                    cloudAiSettingsStore.setCloudPreferred(false)
-                    cloudModeButton.text = "聊天模式：本地备用"
-                    text = "DeepSeek 教师：已选择（待连接验证）"
-                    deepSeekStatus.text = "已选择 DeepSeek 云端回答，但尚未验证连接。请先点击“检查云端连接”。"
-                }
-            }
-        }
-        toolsContent.addView(deepSeekModeButton)
-        deepSeekDepthButton = Button(this).apply {
-            text = if (deepSeekSettingsStore.depth() == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-            setOnClickListener {
-                val next = if (deepSeekSettingsStore.depth() == TutorDepth.FAST) TutorDepth.DEEP else TutorDepth.FAST
-                deepSeekSettingsStore.setDepth(next)
-                text = if (next == TutorDepth.DEEP) "讲解深度：深入" else "讲解深度：快速"
-                deepSeekStatus.text = "当前模式：${if (next == TutorDepth.DEEP) "深入讲解（启用思考）" else "快速回答（关闭思考）"}"
-            }
-        }
-        toolsContent.addView(deepSeekDepthButton)
 
         val asrCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1949,15 +1911,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun prepareRuntimeFor(
         target: RuntimeResidencyPolicy.Target,
         onReady: () -> Unit,
-        onFailure: (String) -> Unit
+        onFailure: (String) -> Unit,
+        onProgress: (String) -> Unit = {}
     ) {
         val initialSnapshot = captureModelDeviceSnapshot()
         val evictions = RuntimeResidencyPolicy.evictionsFor(target, initialSnapshot).toMutableList()
         var memoryPressurePolicyApplied = false
         fun evictAt(index: Int) {
+            if (target == RuntimeResidencyPolicy.Target.TTS &&
+                !RuntimeResidencyPolicy.mayContinueTtsPreparation(activityDestroyed, asrActivityForeground)
+            ) {
+                onFailure("应用已切到后台，已停止后续 ZONOS3 模型准备；返回前台后可重新加载。")
+                return
+            }
+            if (target == RuntimeResidencyPolicy.Target.ASR &&
+                !RuntimeResidencyPolicy.mayContinueAsrPreparation(
+                    activityDestroyed,
+                    asrActivityForeground,
+                    asrCancelled
+                )
+            ) {
+                onFailure("应用已切到后台或本轮离线识别已取消，已停止后续模型准备。")
+                return
+            }
+            if (target == RuntimeResidencyPolicy.Target.CHAT &&
+                !RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)
+            ) {
+                onFailure("应用已切到后台，已暂停聊天模型加载。返回前台后可重新加载。")
+                return
+            }
             if (activityDestroyed) {
                 onFailure("应用正在关闭")
                 return
+            }
+            if (target == RuntimeResidencyPolicy.Target.SPEAKER_ENCODER) {
+                if (index < evictions.size) {
+                    val stage = when (evictions[index]) {
+                        RuntimeResidencyPolicy.Runtime.CHAT -> "聊天模型"
+                        RuntimeResidencyPolicy.Runtime.TTS -> "ZONOS3 语音模型"
+                        RuntimeResidencyPolicy.Runtime.ASR -> "Whisper 离线识别模型"
+                    }
+                    onProgress("正在释放$stage（${index + 1}/${evictions.size}）…")
+                } else {
+                    onProgress("其他模型已释放，正在准备说话人编码器…")
+                }
             }
             if (index >= evictions.size) {
                 if (!memoryPressurePolicyApplied &&
@@ -2076,8 +2073,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 onGranted = { grantedLease ->
                     mainHandler.post {
                         pendingModelLoadRequest = null
-                        if (activityDestroyed) grantedLease.close()
-                        else {
+                        if (!RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)) {
+                            grantedLease.close()
+                        } else {
                             queuedModelLoadLease = grantedLease
                             loadLocalModelWithLease(memoryContext, onStatus)
                         }
@@ -2097,10 +2095,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.CHAT,
             onReady = {
-                if (activityDestroyed) {
+                if (!RuntimeResidencyPolicy.mayContinueChatLoad(activityDestroyed, asrActivityForeground)) {
                     modelLoadInProgress = false
                     if (activeModelLoadLease === lease) activeModelLoadLease = null
                     lease.close()
+                    if (!activityDestroyed) onStatus("应用已切到后台，聊天模型加载已暂停；返回前台后可重新加载。")
                 } else {
                     try {
                         localEngine.load(modelFile.absolutePath, memoryContext) { status ->
@@ -2109,7 +2108,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             } finally {
                                 if (!status.contains("正在加载本地模型")) {
                                     modelLoadInProgress = false
-                                    if (!activityDestroyed) {
+                                    if (!activityDestroyed && !asrActivityForeground && localEngine.isReady) {
+                                        // A native load that already started cannot be interrupted safely.
+                                        // Keep the MODEL_LOAD lease until the serialized worker unloads it.
+                                        localEngine.unload { unloaded ->
+                                            mainHandler.post {
+                                                if (!activityDestroyed) {
+                                                    engineStatus.text = if (unloaded) {
+                                                        "应用在后台完成了模型加载，已释放模型内存；返回后可重新加载。"
+                                                    } else {
+                                                        "应用在后台完成模型加载，但未能确认释放；模型状态请重新检查。"
+                                                    }
+                                                    if (::downloadButton.isInitialized && unloaded) {
+                                                        downloadButton.text = "本地模型已下载（未加载）"
+                                                    }
+                                                }
+                                                lease.close()
+                                                if (activeModelLoadLease === lease) activeModelLoadLease = null
+                                            }
+                                        }
+                                    } else if (!activityDestroyed) {
                                         lease.close()
                                         if (activeModelLoadLease === lease) activeModelLoadLease = null
                                         resumePendingUserSendAfterModelLoad()
@@ -3075,11 +3093,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onFailure = { reason ->
                 nativeTtsLoadInProgress = false
-                if (!activityDestroyed) voicePrefs.edit().putBoolean("tts_auto_load_pending", false).apply()
-                loadLease.close()
-                ttsModelButton.isEnabled = true
-                ttsModelButton.text = "重新加载本地语音模型"
                 if (!activityDestroyed) {
+                    // A background lifecycle stop is a pause, not a user cancellation.
+                    voicePrefs.edit().putBoolean("tts_auto_load_pending", !asrActivityForeground).apply()
+                }
+                loadLease.close()
+                if (!activityDestroyed && asrActivityForeground) {
+                    ttsModelButton.isEnabled = true
+                    ttsModelButton.text = "重新加载本地语音模型"
                     engineStatus.text = "加载语音模型前无法释放聊天模型：" + reason
                 }
             }
@@ -3199,9 +3220,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     clearTutorImagePreview()
                     tutorImageButton.text = "📷 识别图片"
                     engineStatus.text = "已移除待识别图片。"
-                } else if (!deepSeekSettingsStore.isPreferred()) {
-                    engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
                 } else {
+                    // Attachment is local-only until Send. sendMessage() verifies Gemini
+                    // consent, enablement and quota before any image can leave the device.
                     if (which == 0) captureTutorImage() else chooseTutorGalleryImage()
                 }
             }
@@ -3210,10 +3231,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun chooseTutorImage() {
-        if (!deepSeekSettingsStore.isPreferred()) {
-            engineStatus.text = "请先配置并启用 DeepSeek 意大利语教师，再使用图片识别。"
-            return
-        }
+        // Let the user select or capture an image even before configuring Gemini.
+        // The image stays local; sendMessage() enforces Gemini authorization before upload.
         AlertDialog.Builder(this)
             .setTitle("添加学习图片")
             .setItems(arrayOf("📷 现在拍摄", "🖼 从相册选择")) { _, choice ->
@@ -3272,6 +3291,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tutorOcrText = ""
         tutorOcrRequestImage = null
         tutorOcrInProgress = false
+        tutorOcrSendPending = false
     }
 
     private fun clearTutorImagePreview() {
@@ -3541,6 +3561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             tutorOcrInProgress = true
+            tutorOcrSendPending = true
             tutorOcrRequestImage = selectedTutorImage
             engineStatus.text = "正在本机识别图片文字（离线 OCR）…"
             try {
@@ -3555,24 +3576,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         // Only the currently-owned request may publish OCR text or
                         // restart chat. Removal, replacement, editing, or teardown
                         // invalidates ownership before this callback can run.
-                        if (!TutorOcrRequestPolicy.mayPublish(
+                        // A backgrounded Activity still owns this image request. Store its
+                        // result so it cannot remain stuck in "recognizing" forever; defer
+                        // automatic chat dispatch until the Activity returns to foreground.
+                        if (!TutorOcrRequestPolicy.ownsRequest(
                                 requestedImage = selectedTutorImage,
                                 activeRequestImage = tutorOcrRequestImage,
                                 pendingImage = pendingTutorImage,
-                                activityDestroyed = activityDestroyed,
-                                activityForeground = asrActivityForeground
+                                activityDestroyed = activityDestroyed
                             )) return@post
                         tutorOcrRequestImage = null
                         tutorOcrInProgress = false
                         if (!activityDestroyed && pendingTutorImage === selectedTutorImage) {
                             tutorOcrImage = selectedTutorImage
                             tutorOcrText = recognized
-                            engineStatus.text = if (recognized.isBlank()) {
-                                "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                            if (asrActivityForeground) {
+                                tutorOcrSendPending = false
+                                engineStatus.text = if (recognized.isBlank()) {
+                                    "本地 OCR 未识别到文字，将继续使用图片视觉分析。"
+                                } else {
+                                    "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                                }
+                                sendMessage()
                             } else {
-                                "本地 OCR 已提取文字，正在交给意大利语教师分析…"
+                                tutorOcrSendPending = true
                             }
-                            sendMessage()
                         }
                     }
                 }
@@ -3580,6 +3608,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (tutorOcrRequestImage === selectedTutorImage) {
                     tutorOcrRequestImage = null
                     tutorOcrInProgress = false
+                    tutorOcrSendPending = false
                     tutorOcrImage = selectedTutorImage
                     tutorOcrText = ""
                     engineStatus.text = "本地 OCR 暂不可用，将继续使用图片视觉分析。"
@@ -3645,37 +3674,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshCancelButtonState()
             return
         }
-        val deepSeekPreferred = deepSeekSettingsStore.isPreferred()
-        // Managed tutor discovery owns the endpoint and device session now.
-        // Do not gate requests on the retired, user-entered proxy credential store.
-        val deepSeekEnabled = deepSeekPreferred
-        if (selectedTutorImage != null && !deepSeekEnabled) {
-            closeChatLease(chatLease)
-            engineStatus.text = "图片识别仅通过已启用的 DeepSeek 教师发送；请启用 DeepSeek，或先移除图片。图片不会发送给其他服务。"
-            refreshCancelButtonState()
-            finishVoiceConversationTurn()
-            return
-        }
-        val cloudPreferred = !deepSeekPreferred && cloudAiSettingsStore.isCloudPreferred()
-        val cloudCredentials = if (cloudPreferred) {
-            try {
-                cloudAiSettingsStore.load()
-            } catch (error: Exception) {
+        // New tutor requests use the local Gemini/Groq router; legacy transports are retained but no longer selected.
+        val deepSeekEnabled = false
+        val cloudCredentials: CloudAiCredentials? = null
+        val cloudProviderState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GEMINI) }
+            .getOrElse { error ->
                 closeChatLease(chatLease)
-                engineStatus.text = error.message ?: "联网 AI 凭据读取失败，请重新配置。"
+                engineStatus.text = error.message ?: "Gemini 配置读取失败；消息未发送。"
                 refreshCancelButtonState()
                 finishVoiceConversationTurn()
                 return
             }
-        } else null
-        if (cloudPreferred && cloudCredentials == null) {
+        val groqProviderState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }
+            .getOrElse { error ->
+                closeChatLease(chatLease)
+                engineStatus.text = error.message ?: "Groq 配置读取失败；消息未发送。"
+                refreshCancelButtonState()
+                finishVoiceConversationTurn()
+                return
+            }
+        val cloudProviderRoute = CloudAiRouterPolicy.select(
+            gemini = cloudProviderState, groq = groqProviderState,
+            localQwenReady = localEngine.isReady, imageAttached = selectedTutorImage != null
+        ).provider
+        if (selectedTutorImage != null && cloudProviderRoute != CloudTutorProvider.GEMINI) {
             closeChatLease(chatLease)
-            engineStatus.text = "联网 AI 尚未配置，请先在工具设置中完成服务连接。"
+            engineStatus.text = "图片教学需要已启用并授权的 Gemini。图片不会发送给 Groq 或本地文本模型；图片已保留，可在启用 Gemini 后重试。"
             refreshCancelButtonState()
             finishVoiceConversationTurn()
             return
         }
-        if (cloudCredentials == null && !deepSeekEnabled && !localEngine.isReady) {
+        if (cloudProviderRoute == null && selectedTutorImage == null && !localEngine.isReady) {
             closeChatLease(chatLease)
             if (modelFile.isFile) {
                 queuedChatMessage = message
@@ -3703,7 +3732,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val requestStartedAt = SystemClock.elapsedRealtime()
         mainHandler.removeCallbacks(chatDraftPersistRunnable)
         chatDraftWritePending = false
-        addViewMessage(if (selectedTutorImage != null) "📷 图片识别：$message" else message, true)
+        val visibleUserMessage = if (selectedTutorImage != null) {
+            buildString {
+                append("📷 图片识别：")
+                append(message)
+                // Keep device-side OCR distinct from the tutor's interpretation so
+                // the learner can verify transcription errors against the source image.
+                val ocrPreview = tutorOcrText.trim()
+                if (tutorOcrImage === selectedTutorImage && ocrPreview.isNotBlank()) {
+                    append("\n\n本地 OCR 原文（供核对，非 AI 结论）\n")
+                    append(ocrPreview.take(1200))
+                    if (ocrPreview.length > 1200) {
+                        append("\n…（预览已截断；完整识别文本已用于本次分析）")
+                    }
+                }
+            }
+        } else message
+        addViewMessage(visibleUserMessage, true)
         if (input.text.toString().trim() == message) {
             suppressChatDraftPersistence = true
             input.text.clear()
@@ -3799,7 +3844,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runMemoryTask(
             operation = {
                 memoryStore.addUserMessageForTurn(message)
-                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled) && !cloudAiSettingsStore.shouldShareMemory()) {
+                val memoryContext = if ((cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ) && !cloudAiSettingsStore.shouldShareMemory()) {
                     memoryStore.recentConversationContextForModel(message)
                 } else {
                     memoryStore.contextForModel(message)
@@ -3836,7 +3881,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, tutorContext, replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
-                    pendingLessonStage
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
                 )
             },
             onFailure = {
@@ -3857,7 +3902,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startStreamingMessage(
                     messageWithOcr, "", replyBubble, requestStartedAt,
                     memoryPreparationStartedAt, contextReadyAt, chatLease, cloudCredentials, deepSeekEnabled, selectedTutorImage,
-                    pendingLessonStage
+                    pendingLessonStage, cloudProviderRoute = cloudProviderRoute
                 )
             }
         )
@@ -3879,9 +3924,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudCredentials: CloudAiCredentials? = null,
         deepSeekEnabled: Boolean = false,
         deepSeekImage: PreparedTutorImage? = null,
-        pendingLessonStage: Pair<String, ItalianLessonStage>? = null
+        pendingLessonStage: Pair<String, ItalianLessonStage>? = null,
+        cloudProviderRoute: CloudTutorProvider? = null
     ) {
         engineStatus.text = when {
+            cloudProviderRoute == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师正在生成…"
+            cloudProviderRoute == CloudTutorProvider.GROQ -> "Groq 备用教师正在生成…"
             deepSeekEnabled -> "DeepSeek 意大利语教师正在生成…"
             cloudCredentials != null -> "Cloudflare 联网 AI 正在生成…"
             else -> "本地模型正在生成…"
@@ -3971,8 +4019,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
-        val remoteProvider = cloudCredentials != null || deepSeekEnabled
+        // Groq may receive this request only after Gemini reports a quota/outage or transient network failure.
+        val groqFailoverEligible = AtomicBoolean(false)
+        val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
+        val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
         val imageAttached = deepSeekImage != null
+        val cloudTutorPrompt = if (cloudProviderRoute != null) DeepSeekTutorPolicy.build(
+            userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
+            focus = learningFocus, memoryContext = memoryContext, imageTask = imageAttached
+        ) else null
         if (imageAttached) tutorImageButton.isEnabled = false
         val releaseTutorImage = {
             deepSeekImage?.clear()
@@ -4123,6 +4178,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else "AI 回复为空，已保留消息草稿；重新发送即可重试。"
                 } else when {
                     localFallbackStarted.get() -> "本地 AI 已就绪"
+                    activeCloudProvider.get() == CloudTutorProvider.GEMINI -> "Gemini 意大利语教师回复完成"
+                    activeCloudProvider.get() == CloudTutorProvider.GROQ -> "Groq 备用模型回复完成"
                     deepSeekEnabled -> "DeepSeek 意大利语教师回复完成"
                     cloudCredentials != null -> "Cloudflare 联网 AI 回复完成"
                     else -> "本地 AI 已就绪"
@@ -4138,7 +4195,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         onError = onError@{ error ->
             if (imageAttached) retainTutorImageForRetry()
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
-            val fallbackEnabled = cloudAiSettingsStore.shouldFallbackToLocal()
+            // Only a zero-token text failure may fail over to independently consented Groq.
+            if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && cloudPartial.isBlank() &&
+                groqFailoverEligible.compareAndSet(true, false) &&
+                !imageAttached && !activityDestroyed && !localFallbackStarted.get()
+            ) {
+                val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
+                val groqKey = runCatching { cloudProviderCredentialStore.loadApiKey(CloudTutorProvider.GROQ) }.getOrNull()
+                if (groqState?.isEligible() == true && !groqKey.isNullOrBlank() &&
+                    activeCloudProvider.compareAndSet(CloudTutorProvider.GEMINI, CloudTutorProvider.GROQ)
+                ) {
+                    runOnUiThread { if (!activityDestroyed) engineStatus.text = "Gemini 暂不可用，正在按独立授权切换 Groq 备用模型…" }
+                    cloudTutorProviderClient.stream(
+                        provider = CloudTutorProvider.GROQ, apiKey = groqKey,
+                        cancelPrevious = false,
+                        prompt = cloudTutorPrompt ?: DeepSeekTutorPolicy.build(
+                            userMessage = message, depth = TutorDepth.FAST, learnerLevel = learningLevel,
+                            focus = learningFocus, memoryContext = memoryContext
+                        ),
+                        callbacks = CloudTutorProviderClient.Callbacks(
+                            onChunk = onChunk, onComplete = onDone,
+                            onError = { failure ->
+                                if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(CloudTutorProvider.GROQ)
+                                onError(IllegalStateException(failure.message))
+                            },
+                            onCancelled = onCancelled,
+                            onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                        )
+                    )
+                    return@onError
+                }
+            }
+            val fallbackEnabled = cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ || cloudAiSettingsStore.shouldFallbackToLocal()
             if (RemoteFallbackPolicy.shouldFallback(
                     remoteProvider = remoteProvider,
                     imageAttached = imageAttached,
@@ -4221,7 +4309,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val failureMessage = when {
                     !remoteProvider -> "本地推理出错：${error.message ?: "未知错误"}"
                     localFallbackStarted.get() -> "本地回退失败：${error.message ?: "未知错误"}"
-                    imageAttached -> "图片教学需要可用的 DeepSeek 云端服务；本地聊天模型不支持图片识别。图片未转交给其他服务。"
+                    imageAttached -> "图片教学需要可用的 Gemini 云端服务；本地聊天模型不支持图片识别。图片未转交给 Groq 或本地文本模型。"
                     fallbackEnabled && !localEngine.isReady && modelFile.isFile -> "联网教学失败；本地模型文件存在但尚未就绪。请到工具页检查完整性并加载后重试。"
                     fallbackEnabled && !localEngine.isReady -> "联网教学失败；本地模型尚未下载。请到工具页下载并加载本地聊天模型后重试。"
                     !fallbackEnabled -> "联网教学请求失败；自动本地回退已关闭。可在工具页开启后重试。"
@@ -4306,19 +4394,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        if (cloudCredentials != null) {
+        if (cloudProviderRoute != null && cloudProviderRoute != CloudTutorProvider.LOCAL_QWEN) {
+            val provider = cloudProviderRoute
+            val apiKey = runCatching { cloudProviderCredentialStore.loadApiKey(provider) }.getOrNull()
+            if (apiKey.isNullOrBlank()) {
+                onError(IllegalStateException("云端 API Key 无法读取，请重新配置。"))
+                return
+            }
+            cloudTutorProviderClient.stream(
+                provider = provider, apiKey = apiKey,
+                prompt = cloudTutorPrompt ?: error("Cloud tutor prompt missing"),
+                image = if (provider == CloudTutorProvider.GEMINI) deepSeekImage else null,
+                callbacks = CloudTutorProviderClient.Callbacks(
+                    onChunk = onChunk,
+                    onComplete = {
+                        cloudProviderCredentialStore.clearQuotaBlockAfterSuccessfulRequest(activeCloudProvider.get() ?: provider)
+                        onDone()
+                    },
+                    onError = { failure ->
+                        if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(provider)
+                        if (provider == CloudTutorProvider.GEMINI) {
+                            groqFailoverEligible.set(failure.fallbackEligible)
+                        }
+                        onError(IllegalStateException(failure.message))
+                    },
+                    onCancelled = onCancelled,
+                    onSettled = { mainHandler.post { refreshCancelButtonState() } }
+                )
+            )
+        } else if (cloudCredentials != null) {
             cloudAiSettingsStore.recordCloudRequestStarted(message.length + memoryContext.length)
             refreshCloudAiUsageStatus()
             cloudflareWorkersAiClient.sendStreaming(
-                credentials = cloudCredentials,
-                text = message,
-                memoryContext = memoryContext,
-                learningModeEnabled = learningModeEnabled,
-                learningFocus = learningFocus,
-                onChunk = onChunk,
-                onDone = onDone,
-                onError = onError,
-                onCancelled = onCancelled
+                credentials = cloudCredentials, text = message, memoryContext = memoryContext,
+                learningModeEnabled = learningModeEnabled, learningFocus = learningFocus,
+                onChunk = onChunk, onDone = onDone, onError = onError, onCancelled = onCancelled
             )
         } else if (deepSeekEnabled) {
             val tutorPrompt = DeepSeekTutorPolicy.build(
@@ -4365,7 +4475,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activityDestroyed) return
         val engineGenerating = (::localEngine.isInitialized && localEngine.isGenerating) ||
             (::cloudflareWorkersAiClient.isInitialized && cloudflareWorkersAiClient.isGenerating) ||
-            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating)
+            (::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating) ||
+            (::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating)
         // A message waiting for model verification/download is cancellable too;
         // otherwise the Stop control stays disabled during the longest wait.
         val chatActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
@@ -4389,9 +4500,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cloudflareWorkersAiClient.cancelActive()
         val deepSeekCancelled = ::deepSeekTutorClient.isInitialized && deepSeekTutorClient.isGenerating
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.cancelActive()
+        val providerCancelled = ::cloudTutorProviderClient.isInitialized && cloudTutorProviderClient.isGenerating
+        if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.cancelActive()
         cancelSpeechPlayback()
-        if (modelCancelled || cloudCancelled || deepSeekCancelled) {
+        if (modelCancelled || cloudCancelled || deepSeekCancelled || providerCancelled) {
             engineStatus.text = when {
+                providerCancelled -> "正在停止 Gemini/Groq 云端请求…"
                 deepSeekCancelled -> "正在停止 DeepSeek 教师请求…"
                 cloudCancelled -> "正在停止联网 AI 请求…"
                 else -> "正在取消本地模型推理并恢复对话会话…"
@@ -5216,7 +5330,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             max = 100
             this.progress = dashboard.progressPercent.coerceIn(0, 100)
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7)).apply {
             topMargin = dp(11)
         })
@@ -5422,7 +5536,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             max = stages.size
             progress = doneCount
             progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
         hero.addView(text("$doneCount / ${stages.size} 个教学环节已完成", 11f,
             AppDesignSystem.Colors.accentSoft.toInt(), true).apply { setPadding(0, dp(8), 0, 0) })
@@ -6347,7 +6461,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     max = 100
                     progress = course.progressPercent.coerceIn(0, 100)
                     progressTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.surface.toInt())
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x6688B6A0.toInt())
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.progressTrack)
                     setPadding(0, dp(8), 0, dp(4))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9)).apply {
                     topMargin = dp(10)
@@ -9283,22 +9397,105 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceStatus.text = "另一个高负载任务正在使用设备资源，请稍后提取特征。"
             return
         }
+
         voicePrepareInProgress = true
-        voiceStatus.text = "正在释放其他模型并提取${voiceLanguageLabel(language)}说话人特征…"
+        val startedAt = SystemClock.elapsedRealtime()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val progressPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(16))
+        }
+        val progressStage = TextView(this).apply {
+            text = "正在检查设备模型状态…"
+            textSize = 14f
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+        }
+        val progressElapsed = TextView(this).apply {
+            textSize = 12f
+            setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
+        }
+        progressPanel.addView(progressStage)
+        progressPanel.addView(progressBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(8)
+        ).apply { topMargin = dp(16); bottomMargin = dp(12) })
+        progressPanel.addView(progressElapsed)
+
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle("提取${voiceLanguageLabel(language)}说话人特征")
+            .setView(progressPanel)
+            .setPositiveButton("隐藏进度", null)
+            .create()
+        progressDialog.setCancelable(false)
+        progressDialog.setCanceledOnTouchOutside(false)
+        var stageStartedAt = startedAt
+        val elapsedTicker = object : Runnable {
+            override fun run() {
+                if (!progressDialog.isShowing || activityDestroyed) return
+                val now = SystemClock.elapsedRealtime()
+                val elapsedSeconds = ((now - startedAt) / 1000L).toInt()
+                val stageSeconds = ((now - stageStartedAt) / 1000L).toInt()
+                val total = "${elapsedSeconds / 60}:${"%02d".format(elapsedSeconds % 60)}"
+                val stage = "${stageSeconds / 60}:${"%02d".format(stageSeconds % 60)}"
+                val warning = if (stageSeconds >= 120) " · 本阶段已持续较久，尚未收到完成回调" else ""
+                progressElapsed.text = "总耗时 $total · 当前阶段 $stage$warning"
+                mainHandler.postDelayed(this, 1_000L)
+            }
+        }
+        progressDialog.setOnDismissListener { mainHandler.removeCallbacks(elapsedTicker) }
+        progressDialog.show()
+        progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            progressDialog.dismiss()
+        }
+        mainHandler.post(elapsedTicker)
+
+        fun updateProgress(message: String, percent: Int? = null) {
+            mainHandler.post {
+                if (activityDestroyed) return@post
+                stageStartedAt = SystemClock.elapsedRealtime()
+                voiceStatus.text = message
+                if (progressDialog.isShowing) {
+                    progressStage.text = message
+                    if (percent == null) {
+                        progressBar.isIndeterminate = true
+                    } else {
+                        progressBar.isIndeterminate = false
+                        progressBar.progress = percent.coerceIn(0, 100)
+                    }
+                }
+            }
+        }
+        fun finishProgress(dismiss: Boolean = false) {
+            mainHandler.post {
+                mainHandler.removeCallbacks(elapsedTicker)
+                if (dismiss && progressDialog.isShowing) progressDialog.dismiss()
+            }
+        }
+
+        updateProgress("正在检查设备模型状态…")
         prepareRuntimeFor(
             target = RuntimeResidencyPolicy.Target.SPEAKER_ENCODER,
+            onProgress = { stage -> updateProgress(stage) },
             onReady = {
                 if (activityDestroyed) {
                     voicePrepareInProgress = false
                     embeddingLease.close()
+                    finishProgress()
                 } else {
+                    updateProgress("其他模型已释放，正在启动本地说话人编码器…", 30)
                     try {
                         verifyExecutor.execute {
-                            val wavPlain = File(voiceDirectory, "voice_encoder_input_$language.tmp.wav")
+                            val wavPlain = File(voiceDirectory, "voice_encoder_input_${language}.tmp.wav")
                             var extractedEmbedding: FloatArray? = null
                             var plainEmbeddingBytes: ByteArray? = null
                             try {
+                                updateProgress("正在解密并准备参考音频…", 38)
                                 voiceVault.decryptFile(wav, wavPlain, language, "prepared")
+                                updateProgress("正在校验 MECT-B2 模型文件…", 48)
                                 val validModel = speakerEncoderFile.length() == SPEAKER_ENCODER_BYTES &&
                                     (speakerEncoderIntegrityCache.isVerified() || run {
                                         val actualSha = sha256(speakerEncoderFile)
@@ -9314,23 +9511,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 if (!NativeVoiceEngine.ensureLibraryLoaded()) {
                                     throw IllegalStateException("原生语音库加载失败：${NativeVoiceEngine.errorMessage()}")
                                 }
+                                updateProgress("正在加载 MECT-B2 说话人编码器…", 60)
                                 if (!NativeVoiceEngine.nativeLoadSpeakerEncoder(speakerEncoderFile.absolutePath)) {
                                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                                     throw IllegalStateException("MECT-B2 模型无法加载，请检查模型文件和设备日志。")
                                 }
                                 val embedding = try {
+                                    updateProgress(
+                                        "正在提取说话人特征…\n原生编码器正在分析音频；此阶段暂不提供内部百分比，请勿重复点击。",
+                                        null
+                                    )
                                     NativeVoiceEngine.nativeExtractSpeakerEmbedding(wavPlain.absolutePath)
                                         ?: throw IllegalStateException("原生编码器无法处理该 WAV 音频。")
                                 } finally {
                                     runCatching { NativeVoiceEngine.nativeUnloadSpeakerEncoder() }
                                 }
                                 extractedEmbedding = embedding
+                                updateProgress("特征已生成，正在检查 192 维数据…", 84)
                                 if (embedding.size != 192 || embedding.any { !it.isFinite() }) {
                                     throw IllegalStateException("说话人特征格式异常（要求 192 个有限浮点数）。")
                                 }
                                 val output = voiceEmbeddingFile(language)
-                                val plainEmbedding = File(output.parentFile, "voice_embedding_$language.tmp")
+                                val plainEmbedding = File(output.parentFile, "voice_embedding_${language}.tmp")
                                 try {
+                                    updateProgress("正在加密并保存本机声音档案…", 94)
                                     val bytes = ByteBuffer.allocate(192 * 4).order(ByteOrder.LITTLE_ENDIAN)
                                     embedding.forEach { bytes.putFloat(it) }
                                     plainEmbeddingBytes = bytes.array()
@@ -9339,36 +9543,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } finally {
                                     plainEmbedding.delete()
                                 }
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
                                     voiceStatus.text = "${voiceLanguageLabel(language)}说话人特征已提取并保存在本机：192 维（768 字节）。为控制内存，聊天和语音模型均已释放；需要时可重新加载。"
+                                    if (progressDialog.isShowing) {
+                                        progressStage.text = "提取完成，声音档案已安全保存。"
+                                        progressBar.isIndeterminate = false
+                                        progressBar.progress = 100
+                                        progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "完成"
+                                    }
                                 }
                             } catch (_: OutOfMemoryError) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
                                     voiceStatus.text = "设备内存不足，${voiceLanguageLabel(language)}说话人特征提取已停止。请关闭其他应用后重试。"
                                 }
                             } catch (error: Exception) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
                                     voiceStatus.text = "提取失败（其他推理模型已释放）：${error.message ?: "原生声音引擎错误"}"
+                                    if (progressDialog.isShowing) progressStage.text = voiceStatus.text
                                 }
                             } catch (error: UnsatisfiedLinkError) {
-                                runOnUiThread {
+                                mainHandler.post {
                                     voicePrepareInProgress = false
                                     voiceStatus.text = "原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}"
+                                    if (progressDialog.isShowing) progressStage.text = voiceStatus.text
                                 }
                             } finally {
                                 extractedEmbedding?.fill(0.0f)
                                 plainEmbeddingBytes?.fill(0)
                                 wavPlain.delete()
                                 embeddingLease.close()
+                                finishProgress()
                             }
                         }
                     } catch (error: java.util.concurrent.RejectedExecutionException) {
                         embeddingLease.close()
                         voicePrepareInProgress = false
-                        voiceStatus.text = "无法启动特征提取任务：" + (error.message ?: "任务队列已关闭")
+                        voiceStatus.text = "无法启动特征提取任务：${error.message ?: "任务队列已关闭"}"
+                        finishProgress()
                     }
                 }
             },
@@ -9376,6 +9590,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 embeddingLease.close()
                 voicePrepareInProgress = false
                 if (!activityDestroyed) voiceStatus.text = "提取说话人特征前无法释放其他模型：" + reason
+                finishProgress()
             }
         )
     }
@@ -10695,23 +10910,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val testButton = Button(this).apply {
             text = if (modelPerformanceTestInProgress) "正在测试…" else "开始一键测试"
             isEnabled = !modelPerformanceTestInProgress
-            isAllCaps = false
-            setTextColor(AppDesignSystem.Colors.surface.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accent.toInt())
-            minHeight = dp(48)
+            AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
         }
         val cancelButton = Button(this).apply {
             text = "取消"
-            isAllCaps = false
             visibility = if (modelPerformanceTestInProgress) View.VISIBLE else View.GONE
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.dangerSoft)
-            setTextColor(AppDesignSystem.Colors.statusDanger)
+            AppDesignSystem.styleToolButton(this@MainActivity, this, destructive = true)
         }
         val refreshButton = Button(this).apply {
             text = "刷新"
-            isAllCaps = false
-            backgroundTintList = android.content.res.ColorStateList.valueOf(AppDesignSystem.Colors.accentSoft.toInt())
-            setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
+            AppDesignSystem.styleToolButton(this@MainActivity, this)
         }
         buttonRow.addView(testButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
         buttonRow.addView(cancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
@@ -10723,7 +10931,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addGap(root, 8)
         root.addView(buttonRow)
 
-        fun renderSnapshot() {
+        fun renderSnapshot(updateReport: Boolean = true) {
             val snapshot = captureModelDeviceSnapshot()
             val memoryLabel = ModelPerformanceAdvisor.memoryLabel(snapshot)
             memoryValue.text = memoryLabel
@@ -10747,13 +10955,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             asrRow.second.setTextColor(if (snapshot.asrResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
             ttsRow.second.text = if (snapshot.ttsResident) "● 已驻留" else "○ 未加载"
             ttsRow.second.setTextColor(if (snapshot.ttsResident) AppDesignSystem.Colors.success else AppDesignSystem.Colors.textSecondary.toInt())
-            report.text = lastModelPerformanceReport
-                ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
-            reportMeta.text = if (lastModelPerformanceAt > 0L) {
-                "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
-                    " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
-            } else {
-                "测试结果会保存在本机，不会上传。"
+            if (updateReport) {
+                report.text = lastModelPerformanceReport
+                    ?: "尚未进行性能测试。点击下方按钮，检查聊天模型、Whisper 和语音合成的共存情况。"
+                reportMeta.text = if (lastModelPerformanceAt > 0L) {
+                    "上次测试：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastModelPerformanceAt)) +
+                        " · " + if (modelPerformancePrefs.contains("last_report")) "已保存到本机" else "仅当前运行期间保留"
+                } else {
+                    "测试结果会保存在本机，不会上传。"
+                }
             }
         }
         renderSnapshot()
@@ -10792,10 +11002,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 report.text = "已请求取消。正在等待当前模型操作安全结束并释放资源…"
             }
         }
+        // Keep the "real-time" device snapshot current while this panel is visible,
+        // without leaving a periodic callback alive after the dialog is dismissed.
+        val snapshotRefresh = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing || activityDestroyed) return
+                // Do not overwrite in-flight test progress in the report card.
+                renderSnapshot(updateReport = false)
+                mainHandler.postDelayed(this, 3_000L)
+            }
+        }
         dialog.setOnDismissListener {
+            mainHandler.removeCallbacks(snapshotRefresh)
             if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         }
         dialog.show()
+        mainHandler.postDelayed(snapshotRefresh, 3_000L)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(284)),
             (resources.displayMetrics.heightPixels * 0.86f).toInt()
@@ -11368,6 +11590,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Mark the Activity inactive before stopping AudioRecord. Its completion
         // callback can race with this lifecycle transition on another thread.
         asrActivityForeground = false
+        // The one-tap runtime probe can load Whisper and ZONOS3 while holding an
+        // exclusive device lease. Cancel it on backgrounding so hidden UI work does
+        // not continue heavy inference or model residency after the user leaves.
+        if (modelPerformanceTestInProgress) cancelModelPerformanceProbe()
         // Invalidate callbacks before cancelling the recognizer so late results from
         // a backgrounded session cannot overwrite a newer draft in the composer.
         systemSpeechSessionId += 1
@@ -11384,15 +11610,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runCatching { recognizer.destroy() }
         }
         activeRecognizer = null
-        // Do not let an OCR completion callback auto-send an AI request after the
-        // user has left the screen. The worker may finish, but its ownership is
-        // invalidated and the next foreground send can safely retry OCR.
-        if (tutorOcrInProgress) invalidateTutorOcrState()
+        // Keep the current OCR request owned while the Activity is merely stopped.
+        // Its worker may safely store the result in the background, but dispatch is
+        // deferred until onResume(). onDestroy() and image replacement/removal still
+        // invalidate ownership, so stale callbacks cannot publish into a dead screen.
         asrCancelled = true
+        // A queued chat-model load must not acquire the process-wide gate while
+        // the Activity is stopped. The grant callback also checks foreground state
+        // for the narrow grant-to-main-thread handoff race.
+        pendingModelLoadRequest?.cancel()
+        pendingModelLoadRequest = null
         // A queued ZONOS3 load must not occupy the process-wide gate while the
         // Activity is stopped. Keep its persisted auto-load intent for onResume.
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         val chatWorkActive = pendingChatRequest != null || pendingUserSendAfterModelLoad ||
             chatContextPreparationInProgress ||
             (activeChatLease != null && !memorySendInProgress) ||
@@ -11402,6 +11635,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voiceConversationTurnActive || chatWorkActive) cancelCurrentResponse()
         else stopSpeechOutputForBackground()
         finishVoiceConversationTurn()
+        // ZONOS3 is much larger than Whisper; release it after any active synthesis lease drains.
+        scheduleBackgroundTtsEviction()
         // Do not let a queued model installation acquire the exclusive device
         // lease after the Activity moves to the background. The grant callback
         // also checks foreground state for the grant-to-main-thread race.
@@ -11436,6 +11671,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onStop()
     }
 
+    /**
+     * Release the large native TTS weights after speech has been stopped in the
+     * background. The exclusive gate waits for any in-flight synthesis to finish;
+     * a quick return to the foreground cancels a still-queued eviction.
+     */
+    private fun scheduleBackgroundTtsEviction() {
+        if (!nativeTtsReady) return
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = AppWorkGate.request(
+            task = AppWorkGate.Task.EXCLUSIVE,
+            onRejected = {
+                mainHandler.post { pendingBackgroundTtsEvictionRequest = null }
+            },
+            onGranted = { lease ->
+                mainHandler.post {
+                    pendingBackgroundTtsEvictionRequest = null
+                    if (activityDestroyed || asrActivityForeground || nativeTtsBusy || !nativeTtsReady) {
+                        lease.close()
+                        return@post
+                    }
+                    try {
+                        verifyExecutor.execute {
+                            val shouldUnload = !activityDestroyed && !asrActivityForeground &&
+                                !nativeTtsBusy && nativeTtsReady
+                            val unloaded = shouldUnload && runCatching {
+                                if (!NativeVoiceEngine.ensureLibraryLoaded()) {
+                                    throw IllegalStateException(NativeVoiceEngine.errorMessage())
+                                }
+                                NativeVoiceEngine.nativeUnloadTtsRuntime()
+                                true
+                            }.getOrDefault(false)
+                            if (unloaded) nativeTtsReady = false
+                            mainHandler.post {
+                                if (!activityDestroyed && ::ttsModelButton.isInitialized && unloaded) {
+                                    // The user may have resumed while native unload was already in flight.
+                                    // Keep the visible button in sync even if the Activity is foreground again.
+                                    ttsModelButton.isEnabled = true
+                                    ttsModelButton.text = "检查并加载本地语音模型"
+                                    if (asrActivityForeground) {
+                                        engineStatus.text = "ZONOS3 已释放；需要朗读时可重新加载本地语音模型。"
+                                    }
+                                }
+                                lease.close()
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        lease.close()
+                    }
+                }
+            }
+        )
+    }
+
     private fun releaseOfflineAsrEngineAfterCurrentWork() {
         mainHandler.removeCallbacks(asrIdleEvictionRunnable)
         mainHandler.removeCallbacks(asrInstallUiRefreshRunnable)
@@ -11452,6 +11740,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         asrActivityForeground = true
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         if (::speechInputButton.isInitialized && !asrBusy && !asrRecorder.isCaptureActive()) {
             speechInputButton.text = "◉ 语音聊天"
         }
@@ -11521,6 +11811,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         refreshAsrRuntimeStatus()
         scheduleAutomaticSummary()
+        if (tutorOcrSendPending && !tutorOcrInProgress && pendingTutorImage != null) {
+            tutorOcrSendPending = false
+            sendMessage()
+        }
     }
 
     private fun refreshRestoredConversationIfNeeded() {
@@ -11680,6 +11974,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingTtsRequest = null
         pendingTtsModelLoadRequest?.cancel()
         pendingTtsModelLoadRequest = null
+        pendingBackgroundTtsEvictionRequest?.cancel()
+        pendingBackgroundTtsEvictionRequest = null
         queuedTtsLease?.close()
         queuedTtsLease = null
         cancelTtsOnGrant = false
@@ -11698,6 +11994,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (isFinishing && !isChangingConfigurations) asrModelManager.cancel()
         cloudflareWorkersAiClient.close()
         if (::deepSeekTutorClient.isInitialized) deepSeekTutorClient.close()
+        if (::cloudTutorProviderClient.isInitialized) cloudTutorProviderClient.close()
         pendingTutorImage?.clear()
         pendingTutorImage = null
         invalidateTutorOcrState()

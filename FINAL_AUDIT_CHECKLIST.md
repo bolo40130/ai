@@ -188,3 +188,222 @@ This entry supersedes the earlier workflow-trigger notes above for the current i
 - Continue functional implementation, source review, test coverage and visual integration first. Run the standard Debug APK, emulator suite and native ARM64 APK together at the next agreed integration checkpoint.
 - Fixed lesson-stage launch: entering a lesson stage now persists the started state, rejects an invalid prerequisite state, and dismisses the lesson workspace before switching to the tutor conversation. This allows the learner to return and explicitly confirm completion.
 - Applied shared AppDesignSystem spacing, rounded-card and action-button styling to the curriculum lesson workspace. No new APK build is claimed for these source changes.
+
+
+## 2026-12-13 — 1.1.1 Gemini/Groq local-router and visual acceptance gates
+
+This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 1.1.1 candidate. The original 1.1 history remains useful for earlier evidence, but must not be interpreted as validation of the new provider architecture.
+
+### Source and architecture
+- [ ] Local router is the only AI tutor entry point used by app screens.
+- [ ] Gemini adapter is primary; Groq adapter is backup; local Qwen3-0.6B is offline fallback.
+- [ ] No active DeepSeek, Cloudflare Workers AI, OpenRouter or OpenAI API/Realtime consumer route remains.
+- [ ] Legacy settings migration cannot silently enable an excluded provider or transmit old credentials.
+- [ ] Gemini→Groq and Gemini→Groq→Qwen fallback behavior is covered, including cancellation, quota, timeout and partial-stream cases.
+
+### Credential, privacy and cost
+- [ ] Gemini/Groq keys are masked and Android Keystore encrypted; replace/delete/restart behavior verified.
+- [ ] No key appears in logs, crash reports, APK constants, exported backups or diagnostics.
+- [ ] Cloud use requires explicit opt-in and a clear disclosure of transmitted data.
+- [ ] No long-term memory, voice sample, speaker embedding or backup is sent by default.
+- [ ] No exact remaining quota is claimed without authoritative provider usage data.
+- [ ] Managed cloud mode remains unavailable unless a real service has been deployed and separately audited.
+
+### Learning and UI
+- [ ] A1–B2 lesson quality and course-to-vocabulary coverage reviewed dynamically; current catalog counts are not treated as completion proof.
+- [ ] Learning progress, course mastery, daily plan, due review and mistakes remain independent and persist after restart.
+- [ ] OCR original text and AI interpretation are distinguishable; uncertain recognition is not presented as verified.
+- [ ] Chat, learning home, curriculum, vocabulary/review, OCR, voice/model management, AI settings and general settings follow the shared visual specification.
+- [ ] Chat keyboard avoidance, blue centered send action, copy/read icons, touch targets, TalkBack labels, font scaling and screen states are checked on device.
+- [ ] Visual acceptance includes real rendered screenshots and interaction checks, not only design-token changes.
+
+### Final routing/device acceptance
+- [ ] Gemini real inference succeeds using an explicitly configured key.
+- [ ] Gemini failure triggers Groq once and clearly reports the switch.
+- [ ] Both cloud providers failing returns a truthful local Qwen response or a clear local-unavailable error.
+- [ ] Cloud-disabled and offline flows remain usable.
+- [ ] ROG Phone 7 validates settings persistence, chat UI, OCR, ASR, native JNI TTS/PCM playback, model resource scheduling, backup/restore and sustained-session behavior.
+- [ ] Final ARM64 Native Voice/TTS APK SHA-256, source commit, workflow run and artifact identity are recorded.
+
+
+### Provider-specific consent and cost controls
+- [ ] Gemini Free-tier data-use disclosure is shown and consent is separately recorded before any Free-tier prompt is transmitted.
+- [ ] Gemini Paid-tier use requires a distinct cost acknowledgement; no account billing upgrade or paid usage is initiated automatically.
+- [ ] Groq retention and Zero Data Retention behavior is disclosed; paid Developer tier usage is not assumed to be free.
+- [ ] Provider consent flags are independent; router fallback skips any provider without explicit consent.
+- [ ] Gemini x-goog-api-key and Groq Bearer authentication are implemented against their respective official endpoints.
+- [ ] Candidate model IDs are centrally configured and verified against live provider availability; deprecated model IDs are rejected.
+
+
+- [ ] AI settings disclose that Keystore encryption protects API keys at rest but cannot guarantee protection from runtime extraction on a rooted/debugged/instrumented device.
+
+## 1.1.1 cloud provider credential and routing acceptance
+
+- [ ] On a supported Android device, save Gemini and Groq keys independently; force-stop/restart the app and confirm each key remains decryptable without ever being displayed in full.
+- [ ] Replace and delete each key independently; confirm deleting one provider does not corrupt or remove the other provider's key and always disables the deleted provider.
+- [ ] Verify first-install defaults: both providers disabled, both consents absent, and no cloud request is sent before explicit provider-specific consent and free-tier confirmation.
+- [ ] Revoke consent or free-tier confirmation and confirm that provider is disabled for subsequent requests; document that an already transmitted in-flight request cannot be recalled.
+- [ ] Exercise corrupted ciphertext, missing Keystore alias and Keystore invalidation/recovery. The app must report that the key needs reconfiguration; it must not silently generate a replacement key and pretend the old credential survived.
+- [ ] Verify Gemini 429/quota pause persists across process restart; no automatic retry occurs. User-confirmed resume only clears the local pause and the next ordinary request is the availability check.
+- [ ] Verify Groq receives no request unless independently enabled, consented and free-tier-confirmed; image payloads must never be sent to Groq.
+- [ ] Verify Gemini zero-output failure can switch to Groq once only when Groq is eligible; partial Gemini output must not be duplicated or silently replaced.
+- [ ] Verify Groq failure or both cloud providers being unavailable produces a truthful local Qwen fallback when ready, otherwise preserves the user's draft and reports unavailability.
+- [ ] Verify API keys never appear in logs, URLs, analytics, crash text, exported backup or UI status labels.
+
+**Coverage note:** `CloudAiRouterPolicyTest` and `CloudTutorProviderClientTest` cover routing decisions, request headers/SSE parsing, quota response handling and the Gemini-to-Groq failover cancellation edge. There is currently no dedicated automated `CloudProviderCredentialStore` test in the app JVM test source set. Android Keystore encryption, persistence, invalidation and restart behavior therefore remain explicit device acceptance gates; do not mark them complete based on source review or a successful APK build.
+
+### Credential recovery UI — source fix added, runtime validation pending
+
+- [x] Add an explicit destructive reset action that clears both local cloud-provider keys, provider preferences/consents/quota pauses and the Android Keystore alias after user confirmation.
+- [x] Surface credential decryption/Keystore read failures as an actionable error instead of misreporting the provider as simply unconfigured.
+- [ ] On device, simulate/verify a missing or invalidated Keystore key and confirm the error is visible and the confirmed reset restores the settings page to the safe disabled/unconsented default state.
+- [ ] Confirm ordinary per-provider key deletion still works when the credential file is healthy and does not affect the other provider.
+
+
+
+### Background native-model residency — source fix added, device validation pending
+
+- [x] On backgrounding, stop speech output and cancel queued TTS requests.
+- [x] Queue an exclusive, process-wide resource lease to unload resident ZONOS3 weights only after active synthesis has released its lease; cancel the queued eviction when the Activity resumes.
+- [ ] Verify on device that backgrounding during synthesis stops playback, waits for synthesis teardown, then unloads ZONOS3 without racing JNI calls.
+- [ ] Verify a quick foreground return cancels a queued eviction; if eviction has already started, the UI must accurately show the unloaded state and allow a fresh load.
+- [ ] Verify unload failure leaves the runtime marked resident and does not report a false release.
+- [ ] Recheck TTS/Whisper/chat admission and model-residency status after background/foreground transitions.
+
+**Coverage note:** this is source-level lifecycle/resource coordination only. It has not been compiled or run on a device; include it in the single planned integration JVM/Debug gate and ROG Phone 7 acceptance. No native source or CMake input changed.
+
+
+### OCR lifecycle / background acceptance
+
+- [ ] Start image OCR, background the app before recognition completes, then return after completion; verify the current image's OCR result is stored, the request does not remain stuck as “recognizing”, and the pending chat send resumes exactly once.
+- [ ] Return to foreground before OCR completes; verify the callback sends once after completion without duplicate dispatch.
+- [ ] Replace or remove the selected image while OCR is in flight; verify the stale result cannot attach to the replacement or trigger a chat send.
+- [ ] Destroy/recreate the Activity during OCR; verify the old Activity callback cannot publish into stale UI or trigger a duplicate request.
+- [ ] Confirm background OCR completion does not transmit a cloud request until the app returns to foreground and the existing user-initiated send resumes.
+
+**Coverage note:** `TutorOcrRequestPolicyTest` now covers background request ownership independently from foreground dispatch. The asynchronous Activity/executor behavior still requires integration and ROG Phone 7 validation; do not mark these device gates complete based on the unit policy test alone.
+
+- [ ] Start the one-tap model performance probe, background the app during Whisper inference and during TTS load/generation; verify cancellation is observed, test-only TTS unload is attempted, the exclusive AppWorkGate lease is released, and no new heavy inference begins while backgrounded.
+
+
+### Chat model background-load lifecycle
+
+- [ ] Queue local chat-model loading behind another gate owner, background the Activity before grant, and verify the pending request is cancelled or the granted lease is immediately released without starting model load.
+- [ ] Background after the grant but before its main-thread callback; verify the foreground guard closes the lease and no peer model is evicted.
+- [ ] Background while `prepareRuntimeFor(Target.CHAT)` is releasing another runtime; verify the next step aborts and no further model eviction or chat initialization begins.
+- [ ] Background during LiteRT chat-model initialization; verify the serialized engine worker unloads the model after initialization, the MODEL_LOAD lease remains held through unload completion, and the UI reports the confirmed residency state.
+- [ ] Return to foreground after each cancellation path; verify a user can reload the chat model and send a message normally.
+
+**Coverage note:** `RuntimeResidencyPolicyTest.chatModelLoadRequiresLiveForegroundActivity` covers the pure foreground gate. Queue handoff, asynchronous native initialization/unload ordering, and real-device memory behavior remain integration/ROG Phone 7 gates.
+
+
+## ASR preparation lifecycle — background cancellation gate
+- [ ] If the Activity backgrounds after ASR has acquired `AppWorkGate` but before Whisper recording/inference begins, stop subsequent peer-runtime eviction/preparation.
+- [ ] Allow an already-started native unload to finish safely, then release the ASR lease exactly once and do not start Whisper capture/inference.
+- [ ] Return to foreground and start a fresh ASR request; verify no stale cancellation flag, stranded lease, duplicate recording or unnecessary runtime unload.
+
+
+## TTS preparation lifecycle — background cancellation gate
+- [ ] Background the Activity after ZONOS3 acquires MODEL_LOAD but during peer-runtime eviction; verify no subsequent CHAT/ASR eviction begins.
+- [ ] Verify any already-started native unload completes safely, the TTS MODEL_LOAD lease is released exactly once, and the persisted auto-load intent remains set.
+- [ ] Return to foreground; verify one retry occurs, no duplicate TTS load is queued, and the resulting runtime status reflects actual residency.
+
+**Coverage note:** RuntimeResidencyPolicyTest.ttsPreparationRequiresLiveForegroundActivity covers the pure foreground gate. Asynchronous gate handoff, peer unload ordering, persisted resume and actual native TTS loading remain integration/ROG Phone 7 gates.
+
+
+
+## Speaker embedding extraction progress UI — ROG Phone 7 acceptance
+- [ ] Start Chinese and Italian speaker-profile extraction separately; verify the dialog identifies CHAT, ZONOS3 and Whisper eviction stages accurately, skipping runtimes that are not resident.
+- [ ] Verify WAV preparation/decryption, MECT-B2 integrity check, encoder load, native extraction, 192-dimension validation and encrypted save stage labels.
+- [ ] During native JNI extraction, verify the progress indicator is indeterminate (no fabricated percent) and total/current-stage elapsed times continue updating.
+- [ ] At 120 seconds in one stage, verify the long-stage/no-completion-callback warning appears without falsely marking the operation failed.
+- [ ] Hide the dialog while work continues; verify voice status keeps updating and the operation is not duplicated by another tap.
+- [ ] Verify success reaches 100% and persists the encrypted 192-float profile; verify OOM, invalid model, JNI and executor failures show an actionable error and release the exclusive lease exactly once.
+
+
+## 2026-12-18 cloud failover privacy/correctness gate
+
+- [x] Corrected unconditional Gemini-to-Groq failover: only quota, HTTP 5xx or transient network failures are eligible.
+- [x] Authentication, permission, client/model errors, malformed/empty output and TLS trust failures do not trigger cross-provider transmission.
+- [x] Existing zero-output/text-only/independent Groq-consent/one-fallback guards remain required; partial output never fails over.
+- [x] Added JVM cases for HTTP 400/401/403/404 (ineligible), 429/500/503 (eligible) and quota-detail classification.
+- [ ] Verify exact current PR #138 HEAD focused CI and inspect Gradle test logs before marking the new tests passed.
+- [ ] Only run real Gemini/Groq smoke tests after the user provides credentials and explicitly confirms provider requests.
+- Evidence boundary: implementation and test source are committed; CI pending. No live provider request, emulator, APK or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 APK build authorization guard
+
+- [x] Automatic Cloud AI PR validation changed to bounded JVM tests + Kotlin compilation only; standard APK and Android test APK assembly removed.
+- [x] ARM64 preparation and APK packaging changed to require explicit `workflow_dispatch` on `integration/v1.1-final`.
+- [x] Standard APK validation Run `50281384559` was cancelled after the workflow update.
+- [ ] Monitor pre-existing native workflow Run `50281384529`, which was launched under the previous PR condition. Preparation passed; the dependent APK job had begun environment setup at the latest poll. Cancellation is not available through the connected GitHub controls in this session.
+- [ ] Do not build, distribute or use any artifact from Run 50281384529 as the post-performance acceptance APK. The user's explicit authorization sequence remains controlling.
+- Evidence boundary: workflow files are updated and fetched back; no new APK is authorized by the updated workflows.
+
+
+## 2026-12-18 transient network failover regression addition
+
+- [x] Added a deterministic socket-timeout test proving transient connectivity failures are classified as eligible for guarded Groq failover.
+- [x] Confirmed the source-level classification still excludes TLS trust failures and non-transient authentication/client/model errors.
+- [ ] Execute the updated `CloudTutorProviderClientTest` on the exact current PR #138 HEAD `49046a80c378392d3d7117595f80152be224f4c4`; no current-head CI run has been returned yet.
+- Evidence boundary: test source only; no live Gemini/Groq requests or emulator/device acceptance.
+
+
+## 2026-12-18 cloud provider test lifecycle gate
+
+- [x] Add a single-flight guard to prevent concurrent real-provider smoke tests from repeated taps or stacked confirmation dialogs.
+- [x] Disable both provider test buttons while a test is active and restore them after the request settles.
+- [x] Own the test client in the Activity and cancel/close it from `onDestroy()` so a test does not continue after its screen is destroyed.
+- [x] Preserve explicit confirmation, independent provider data consent and free-tier acknowledgement; no live provider call was made during this change.
+- [ ] Verify current PR #138 HEAD CI compiles and runs the provider transport tests and MainActivity changes.
+- Evidence boundary: implementation/source review only; no emulator or device acceptance.
+
+
+## 2026-12-18 workflow authorization outcome
+
+- [x] Confirmed pre-guard Run `50281384529` completed native ARM64 APK build, metadata/ELF/signature/dependency verification and uploaded artifact ID `17220336016`; it is a historical development artifact only, not the authorized post-performance release candidate.
+- [x] Confirmed standard APK run `50281384559` was cancelled.
+- [x] Confirmed post-guard native run `50282071889` skipped both native preparation and APK packaging on the PR event.
+- [x] Confirmed automatic Cloud AI PR workflow no longer contains APK assembly tasks.
+- [ ] Obtain focused current-head source/JVM validation for provider failover classification, socket timeout and single-flight/lifecycle-safe settings test.
+- Evidence boundary: the older native APK build is verified but not a user acceptance artifact. Current latest source/test changes are not yet CI-validated; no ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 manual provider-test quota guard
+
+- [x] Disable real-provider smoke test for a provider with an active quota pause.
+- [x] Require the existing explicit quota-recovery confirmation before another test request can be sent.
+- [x] Recheck quota state after the confirmation dialog to prevent stale-dialog bypass.
+- [x] Restore each provider's test button according to its own quota state after the request settles.
+- [ ] Verify current-head focused CI after the quota guard source change.
+- Evidence boundary: implementation/source review only; no live provider call or device acceptance.
+
+
+## 2026-12-18 exact-head PR #138 validation result
+
+- [x] Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119) passed on exact PR #138 HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c`.
+- [x] Gradle 8.9 executed `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` and `:app:testDebugUnitTest`; final result `BUILD SUCCESSFUL`.
+- [x] Includes current failover eligibility, transient socket timeout and cloud provider test lifecycle/quota guard source and unit-test changes.
+- [x] Artifact `17220053008` contains JVM XML test results only. No APK assembly, ARM64 native packaging or emulator instrumentation was run.
+- [x] PR #138 remains Open / Draft / unmerged; branch head equals the validated SHA.
+- [ ] Synchronize PR #139 to the accepted #138 base, serially reconcile MainActivity, then validate the exact updated PR #139 head.
+- [ ] Emulator/runtime UI, screenshot/accessibility, native ARM64 and ROG Phone 7 acceptance remain open. No live Gemini/Groq requests were made.
+
+**CI label correction required:** the upload step is still named `Publish installable debug APK and test APK`, but its configured path is only `app/build/test-results/testDebugUnitTest/*.xml`; do not infer an APK exists from the step name.
+
+
+## 2026-12-18 transient HTTP failover compatibility
+
+- [x] Preserved the existing 1.1.2 policy for HTTP 408 and 425 as transient service/request failures eligible for guarded Gemini-to-Groq failover.
+- [x] Typed eligibility still rejects authentication, permission, ordinary client/model/request errors and TLS trust failures; quota/429, 5xx and transient socket/DNS/connectivity remain eligible.
+- [x] Added HTTP 408 and 425 regression cases to `CloudTutorProviderClientTest`.
+- [ ] Validate the new exact PR #138 HEAD with the focused JVM/Kotlin CI run.
+- Evidence boundary: source/test update only until the new run completes; no live provider call, emulator, APK or device acceptance.
+
+
+## 2026-12-18 latest failover-classifier CI run
+
+- [ ] Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) validates exact source/test HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; it is still In Progress at the latest poll. Inspect final job logs before marking the HTTP 408/425 additions passed.
+- [x] Paired Native workflow Run `50288183241` skipped both native preparation and APK packaging.
+- Evidence boundary: previous Run `50282668119` passed only the earlier source SHA `e05bd17a`; it does not cover the current 408/425 delta.

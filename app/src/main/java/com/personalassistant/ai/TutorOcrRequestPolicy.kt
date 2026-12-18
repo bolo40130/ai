@@ -6,13 +6,21 @@ package com.personalassistant.ai
  * are still separate user requests.
  */
 internal object TutorOcrRequestPolicy {
+    fun ownsRequest(
+        requestedImage: PreparedTutorImage,
+        activeRequestImage: PreparedTutorImage?,
+        pendingImage: PreparedTutorImage?,
+        activityDestroyed: Boolean
+    ): Boolean = !activityDestroyed &&
+        activeRequestImage === requestedImage &&
+        pendingImage === requestedImage
+
     fun mayPublish(
         requestedImage: PreparedTutorImage,
         activeRequestImage: PreparedTutorImage?,
         pendingImage: PreparedTutorImage?,
         activityDestroyed: Boolean,
         activityForeground: Boolean = true
-    ): Boolean = !activityDestroyed && activityForeground &&
-        activeRequestImage === requestedImage &&
-        pendingImage === requestedImage
+    ): Boolean = activityForeground &&
+        ownsRequest(requestedImage, activeRequestImage, pendingImage, activityDestroyed)
 }

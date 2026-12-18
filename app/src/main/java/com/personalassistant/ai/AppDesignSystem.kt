@@ -7,22 +7,24 @@ import android.widget.Button
 
 /**
  * Shared visual tokens for the native app UI.
+ * 1.1.1 confirmed brand direction: pale blue, white surfaces and blue-grey text.
  * Keep spacing, radii, and surfaces consistent across chat, learning, and tools.
  */
 internal object AppDesignSystem {
     object Colors {
-        val canvas = 0xFFF4F7F4.toInt()
+        val canvas = 0xFFF4F8FC.toInt()
         val surface = 0xFFFFFFFF.toInt()
-        val surfaceSoft = 0xFFFAFBF9.toInt()
-        val surfaceMuted = 0xFFEDF3EE.toInt()
-        val surfaceSelected = 0xFFE2EEE5.toInt()
-        val border = 0xFFE2EAE4.toInt()
-        val textPrimary = 0xFF203A32.toInt()
-        val textSecondary = 0xFF74837B.toInt()
-        val accent = 0xFF39745D.toInt()
-        val accentStrong = 0xFF2F684F.toInt()
-        val chatSendBlue = 0xFF2563EB.toInt()
-        val accentSoft = 0xFFE7F1EA.toInt()
+        val surfaceSoft = 0xFFF9FBFE.toInt()
+        val surfaceMuted = 0xFFEEF5FC.toInt()
+        val surfaceSelected = 0xFFE2EFFB.toInt()
+        val border = 0xFFDFE9F3.toInt()
+        val textPrimary = 0xFF26394D.toInt()
+        val textSecondary = 0xFF718397.toInt()
+        val accent = 0xFF5B91C9.toInt()
+        val accentStrong = 0xFF3F7DBB.toInt()
+        val chatSendBlue = 0xFF4D8FE8.toInt()
+        val accentSoft = 0xFFEAF3FC.toInt()
+        val progressTrack = 0x668EBBE6.toInt()
         val danger = 0xFF9B3D36.toInt()
         val success = 0xFF18794E.toInt()
         val warning = 0xFFB45309.toInt()
@@ -31,11 +33,11 @@ internal object AppDesignSystem {
         val warningSoft = 0xFFFFF1D6.toInt()
         val dangerSoft = 0xFFFCEBE8.toInt()
         val dangerBorder = 0xFFF0D7D1.toInt()
-        val stopSoft = 0xFFF7F1E9.toInt()
-        val stopBorder = 0xFFECE1D2.toInt()
-        val textMuted = 0xFF84948B.toInt()
-        val heroStart = 0xFF245746.toInt()
-        val heroEnd = 0xFF39785E.toInt()
+        val stopSoft = 0xFFF0F5FA.toInt()
+        val stopBorder = 0xFFE0EAF3.toInt()
+        val textMuted = 0xFF8799AD.toInt()
+        val heroStart = 0xFF5E91C5.toInt()
+        val heroEnd = 0xFF7BAEDB.toInt()
     }
 
     object Spacing {

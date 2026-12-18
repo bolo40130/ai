@@ -27,6 +27,13 @@ class TutorOcrRequestPolicyTest {
     }
 
     @Test
+    fun backgroundCompletionStillOwnsCurrentRequestForSafeResultStorage() {
+        val requested = image()
+        assertTrue(TutorOcrRequestPolicy.ownsRequest(requested, requested, requested, false))
+        assertFalse(TutorOcrRequestPolicy.mayPublish(requested, requested, requested, false, false))
+    }
+
+    @Test
     fun stoppedActivityCannotPublish() {
         val requested = image()
         assertFalse(TutorOcrRequestPolicy.mayPublish(requested, requested, requested, false, false))

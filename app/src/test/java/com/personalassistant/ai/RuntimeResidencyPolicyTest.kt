@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RuntimeResidencyPolicyTest {
+    @Test
+    fun chatModelLoadRequiresLiveForegroundActivity() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueChatLoad(false, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueChatLoad(false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueChatLoad(true, true))
+    }
+
     private fun snapshot(
         available: Int = 8_000,
         lowMemory: Boolean = false,
@@ -20,6 +27,21 @@ class RuntimeResidencyPolicyTest {
         asrResident = asrResident,
         ttsResident = ttsResident
     )
+
+    @Test
+    fun ttsPreparationRequiresLiveForegroundActivity() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueTtsPreparation(false, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueTtsPreparation(false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueTtsPreparation(true, true))
+    }
+
+    @Test
+    fun asrPreparationRequiresForegroundLiveUncancelledRequest() {
+        assertEquals(true, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, true, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, false, false))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(false, true, true))
+        assertEquals(false, RuntimeResidencyPolicy.mayContinueAsrPreparation(true, true, false))
+    }
 
     @Test
     fun loadingChatKeepsTtsAndWhisperWhenThreeRuntimeHeadroomIsSafe() {

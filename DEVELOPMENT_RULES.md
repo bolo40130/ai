@@ -75,3 +75,85 @@ Applies to `integration/v1.1-final`. The deliverable remains the integrated ARM6
 - Keep upstream model revisions, checksums, ABI filters and toolchain versions pinned. Never weaken validation to make a build green.
 - Do not bundle large model weights in the APK. Keep voice reference and embedding data encrypted at rest and wipe temporary plaintext/buffers.
 - Debug APKs are test artifacts, not production-signed releases. Do not call a build a phone acceptance pass or a production release.
+
+
+## 6. 1.1.1 local AI routing and provider security
+
+- The active cloud/local topology is one on-device router, Gemini primary, Groq backup and local Qwen3-0.6B offline fallback. DeepSeek, Cloudflare Workers AI, OpenRouter and OpenAI API/Realtime are not active 1.1.1 providers.
+- Tutor screens call only the provider-neutral local router; provider-specific clients must remain behind adapters.
+- Cloud use is opt-in. Never initiate potentially billable requests before explicit user enablement.
+- Store BYOK secrets using Android Keystore-backed authenticated encryption. Never log, export, back up, hardcode or expose secrets in UI status text.
+- Distinguish saved credentials, credential validation, successful live inference and provider availability. A base URL/session check is not a successful model inference test.
+- Bound fallback to Gemini → Groq → local Qwen. Cancellation is terminal; do not retry quota errors immediately; do not silently concatenate partial streams from different providers.
+- Never claim exact provider quota remaining without an authoritative usage endpoint. Provider-reported token usage and app-local diagnostics must be labelled separately.
+- A managed endpoint is not available until it is actually deployed and its security, privacy, cost and runtime behavior are verified. Do not expose a fake toggle or placeholder connection status.
+- Do not send long-term memory, voice samples, speaker embeddings, local backups or the full vocabulary database to cloud providers by default.
+
+## 7. 1.1.1 visual design and screen acceptance
+
+- Use docs/UI_DESIGN_SYSTEM_V1_1_1.md as the shared visual contract. The previously approved soft rounded-card AI settings concept is the reference for the full app, not just the provider settings screen.
+- Apply shared tokens and reusable components to actual screens; token-only changes do not count as visual completion.
+- Review screen families in batches: chat, learning home, curriculum/lesson, vocabulary/review, camera/OCR, voice/model management, AI settings and general settings.
+- For each changed screen, inspect normal/loading/empty/error/disabled states and exercise its main interactions. Preserve working click handlers, persistence, keyboard/focus behavior and accessibility.
+- Keep the chat composer above the IME; use the approved blue centered send action and compact line-icon copy/read actions.
+- Keep touch targets at least 44dp (prefer 48dp for primary actions), provide content descriptions for icon-only controls, and check font scaling/scrolling on the target device.
+- Record actual screenshots and tested paths. A static mockup, a successful compile or a shared token migration is not visual acceptance.
+
+
+## 8. Provider-specific privacy and billing consent
+
+- Treat Gemini and Groq as independent consent boundaries. A router failover is still a new provider disclosure and must not run without that provider's explicit enablement.
+- Gemini Free-tier prompts may be used to improve Google products; disclose this and obtain separate consent before sending. Paid-tier prompts are not used for product improvement according to current provider pricing terms, but require a separate billing acknowledgement.
+- Groq inference is not retained by default, but reliability/abuse monitoring may temporarily retain customer inputs/outputs for up to 30 days unless Zero Data Retention is enabled. Disclose this before first use.
+- Never describe Groq as unconditionally free. Keep Free and Developer tier distinctions visible and never automatically upgrade an account or initiate paid use.
+- Keep provider model IDs centralized and verify the selected model with a live inference test. Recheck official endpoints, authentication and deprecation status before a release.
+
+
+## 9. 1.1.1 confirmed pale-blue visual direction
+
+- The user selected the previously shown chat-screen visual concept and explicitly rejected the former green palette.
+- App-wide brand palette is pale/light blue with white rounded surfaces and blue-grey typography. Green must not remain as the brand accent, selected navigation, hero gradient or primary action; semantic success/warning/error colors remain semantic.
+- The chat screen is the visual reference for the entire app. Apply the same design language to learning home, lessons, vocabulary/review, OCR, voice/model management and settings.
+- AppDesignSystem.kt is the single source for shared palette tokens. Do not reintroduce the old green palette in individual screens or hardcoded color literals.
+- UI work must update actual screens and preserve functionality; a token-only update is an intermediate step, not completion.
+
+
+## 10. 用户确认的 UI 与成本执行补充（2026-12-13）
+
+- 全应用必须以此前展示并获用户认可的聊天页面示意图为整体美术标准：浅蓝/淡蓝底色、白色圆角卡片、柔和蓝灰文字、蓝色主操作、简洁线性图标、轻量边框/阴影和充足留白。不能仅替换颜色而保留生硬、拥挤的旧布局。
+- 聊天页作为视觉基准，其他屏幕按功能迁移同一设计语言；逐页验证真实控件、状态和交互，不以 mockup 或 token 更新宣称完成。
+- 本项目按个人本地应用定位，采用免费优先策略。Gemini 免费额度优先；额度耗尽后暂停该服务请求，不立即重试，等待刷新或在用户已单独启用并同意 Groq 的前提下切换备用。
+- Groq 达到限额后也暂停，等待额度刷新；不得自动升级付费层、不得静默产生费用。云端均不可用时可回退本地 Qwen。
+- 不得伪造剩余额度或刷新时间；仅展示供应商权威返回的数据，其他情况只显示“额度受限/等待恢复/备用服务未启用”等状态。
+
+## 11. Integration regression policy — reuse evidence, test changed boundaries
+
+The purpose of final regression is to detect integration defects, not to repeat every module test.
+
+- A module test that passed remains reusable when its implementation, callers/contracts, dependencies, build inputs, test configuration and runtime assumptions have not changed. Record the exact commit/run and affected-input scope; do not rerun it merely because another unrelated module changed.
+- During development, keep proportionate module-level checks: source review and focused unit tests for the changed behavior. Fix discovered defects immediately. Do not defer obvious defects to the final integration stage.
+- At integration, run a change-impact review across module boundaries: changed APIs/contracts, dependency injection, lifecycle/cancellation, threading, persistence, permissions, model/resource ownership, network/provider routing and navigation/state restoration. Test the boundaries actually touched.
+- The final integration regression is a compact, risk-based pass over cross-module user journeys and changed code paths. It is not a second full manual test of every unchanged feature.
+- Required final CI gates are determined by changed inputs:
+  - Production Kotlin/Java, Android resources, Gradle/dependency configuration or relevant tests: run the applicable JVM suite and standard Debug packaging at the authorized integration checkpoint.
+  - JNI, C/C++, CMake, native packaging, ABI, NDK or pinned native inputs: run the native ARM64 build plus ELF/APK integrity checks.
+  - Workflow-only changes: run the affected workflow/integrity gate; reuse unrelated application test evidence only when application inputs are unchanged.
+  - Documentation-only changes: no application build or test is required.
+  - UI-only changes: review the changed screen family and its interactions; run JVM/build checks only when the changed source/resources or build inputs require them. Do not rerun native packaging for a UI-only change.
+- Run the full JVM suite once at the planned coherent integration checkpoint, not after every small commit. Run instrumentation only at the defined manual/release gate or when a changed behavior requires it. Do not launch overlapping suites that cover the same tests.
+- A final integration gate is required even when all module tests passed, because integration can introduce regressions. Keep it bounded to one coherent checkpoint and the affected cross-module paths; do not turn it into an unlimited full retest.
+- After a fix, rerun the smallest failed/affected checks and required downstream gates. Reuse every unaffected passing result with traceable evidence.
+- Never describe a reused result as a fresh test on the latest commit. State the tested commit, what changed afterward and why the evidence remains applicable.
+- Physical-device checks remain separate. CI and emulator success do not establish ROG Phone 7 acceptance.
+
+## 12. Project-goal review and development handbook maintenance
+
+- DEVELOPMENT_RULES.md is the canonical, durable handbook for workflow, quality, security, UI, test reuse and delivery rules. When a user confirms a new project-wide rule, update this file in the active development branch in the same work batch; do not leave the decision only in chat history.
+- Keep the product scope, phase plan, UI design system, architecture documents and final audit checklist aligned with this handbook. If a rule changes, update the relevant companion document as well; avoid contradictory duplicate instructions.
+- At each coherent milestone, and periodically during long development sessions, perform a short goal review against V1_1_1_DEVELOPMENT_PLAN.md and FINAL_AUDIT_CHECKLIST.md: current phase, completed acceptance evidence, remaining blockers, out-of-scope requests and next smallest deliverable batch.
+- **Recurring handbook checkpoint (user-requested):** before each new bounded work batch, reread the relevant handbook section(s), current phase plan and applicable audit gates. During long sessions, repeat this check at module/task boundaries and at least every 3–5 implementation commits. Before integration or any proposed scope/architecture change, perform a full handbook/plan/audit reconciliation. If work starts drifting from the frozen goal or a rule is unclear, pause implementation and realign first; do not rely on chat memory alone.
+- Goal reviews are status checks, not permission to expand scope. Do not add new features merely because a review finds unfinished work; prioritize the frozen 1.1.1 scope and delivery gates.
+- Maintain a concise execution record with date, branch, exact HEAD SHA, changed files, checks run/reused, outcomes, artifact identifiers and unresolved device-only acceptance. Separate verified facts from estimates and planned work.
+- Before continuing after a branch/window/context change, inspect the live repository branch, HEAD, PR and workflow state, then reconcile them with the handbook. A chat summary is navigation context, not repository evidence.
+- Keep the user informed at meaningful milestones: what is actually complete, what is being worked on, what remains, and whether an APK is genuinely available. Avoid repetitive progress narration and do not claim a deliverable before its artifact and source SHA are verified.
+- Preserve the frozen 1.1.1 scope: Gemini primary, independently consented Groq backup, local Qwen fallback; approved pale-blue UI; existing learning/OCR/ASR/TTS functions; privacy, cost and credential protections; integrated ARM64 native-voice Debug APK and explicit device acceptance. Any proposed scope change must be called out before implementation.
