@@ -1016,3 +1016,13 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Induce a native-linkage failure on an Android build/device; verify terminal UI state, PCM cleanup, lease release and successful subsequent retry.
 - [ ] Execute Android instrumentation on an emulator/current integrated candidate; compilation is not execution.
 - Evidence boundary: no APK build, ARM64 JNI packaging, emulator execution, or ROG Phone 7 acceptance is claimed. No model-download code changed.
+
+
+## Independent bilingual Voice Center status — 2026-12-18
+
+- [x] Add separate live status text to the Chinese and Italian profile cards; each card queries its own language-specific import, preparation, encryption, embedding and TTS validation state.
+- [x] Preserve the existing global selected-language status line for operation-level progress and feedback.
+- [x] Exact-source focused CI Run `50263083239` passed on application-source commit `f50e4394804c637b577fa586fa03a1a384d2b630`: bounded JVM regressions, Android instrumentation Kotlin-source compilation and shell syntax validation.
+- [ ] On the integrated emulator/device candidate, verify both cards display independent states after import, extraction, delete, failed replacement, process recreation and backup/restore lock transitions.
+- [ ] Verify TalkBack announces each card's status updates without duplicate or misleading announcements; inspect Light/Dark/Follow system layouts, font scaling and narrow-screen wrapping.
+- Evidence boundary: source implementation and focused CI only. No emulator instrumentation execution, screenshot review, APK build, ARM64 native packaging or ROG Phone 7 acceptance is claimed.
