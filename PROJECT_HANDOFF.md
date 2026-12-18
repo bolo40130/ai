@@ -2,10 +2,12 @@
 
 **Verified:** 2026-12-18 (Europe/Rome)  
 **Repository:** `bolo40130/ai`  
-**Active release branch:** `feat/v1.1.2-speaker-perf`  
-**Latest application-source/test checkpoint:** `11f4e145809a2c4913467eb2868a83bc1a8644fd` (Voice Center/Test Center UI instrumentation and accessibility helper; exact PR-head validation Run `50278011006` passed on docs-only descendant `4d2b278`). Focused emulator filter script checkpoint: `1c51bb765fa8c0ceeae8f917c4337cc15f729a95`; its separate run `50269032715` was cancelled, but the latest PR-head run revalidated script syntax and test-source compilation.  
-**Current PR:** [#139 — 1.1.2 integrated product, voice, Test Center and UI](https://github.com/bolo40130/ai/pull/139) — Open / Draft / unmerged  
-**Required dependency:** [PR #138](https://github.com/bolo40130/ai/pull/138), branch `feat/v1.1.1-gemini-groq-router`, Open / Draft / unmerged. Preserve the stacked order: #138 before #139.
+**Integrated release baseline:** `integration/v1.1-final` @ `d5bdc37bc00ba485c14b9090f6387958ff09e4ea`  
+**Active work branch:** `perf/ai-response-latency-model-feasibility`  
+**Performance branch HEAD:** `f31ce2584a922565bec4b059e174b13616f34aa9` (performance workstream plan added; no application source changed yet).  
+**Release relationship:** isolated performance research/implementation. It is not 1.1.3, is not merged into the release branch, and creates no commitment to ship in 1.1.3.
+
+> GitHub live refs, commits, PRs and CI are authoritative. The previous pre-integration snapshot below contains stale PR #138/#139 status and must not be used as current release status. Sections 3–7 are retained as historical 1.1.2 context; the current performance workstream and acceptance state are in Section 8 and `PERFORMANCE_OPTIMIZATION_PLAN.md`.
 
 > This is the concise live navigation and status file. GitHub branch/PR/CI/artifact state is authoritative. Historical detail is preserved verbatim in [PROJECT_HANDOFF_HISTORY_2026-12-17.md](PROJECT_HANDOFF_HISTORY_2026-12-17.md). Do not use the archive as current status.
 
@@ -20,20 +22,19 @@
 
 Do not create a replacement development rule set. Existing handbook and continuity protocol remain binding.
 
-## 2. Live repository and PR state
+## 2. Live repository and branch state
 
 | Item | Verified state |
 |---|---|
-| 1.1.2 branch | `feat/v1.1.2-speaker-perf` |
-| 1.1.2 source/test | `11f4e145809a2c4913467eb2868a83bc1a8644fd` (latest application/test source checkpoint; Voice Center/Test Center instrumentation additions and accessibility helper) |
-| PR #139 | Open, Draft, unmerged; base is `feat/v1.1.1-gemini-groq-router` |
-| PR #138 | Open, Draft, unmerged; base is `integration/v1.1-final` |
-| Specialist PR #141 | Merged into 1.1.2 branch |
-| Specialist PR #142 | Merged into 1.1.2 branch |
-| Specialist PR #143 | Merged into 1.1.2 branch |
-| Latest focused CI | [Run `50278011006`](https://github.com/bolo40130/ai/actions/runs/50278011006) passed on exact PR HEAD `4d2b278` (documentation-only descendant containing app/test source `11f4e14` and script filter `1c51bb7`); bounded JVM regressions, Android instrumentation Kotlin-source compilation and script syntax |
+| Integrated baseline | `integration/v1.1-final` @ `d5bdc37bc00ba485c14b9090f6387958ff09e4ea` |
+| Performance branch | `perf/ai-response-latency-model-feasibility` |
+| Performance branch base | Exact integrated baseline SHA above |
+| Current performance HEAD | `f31ce2584a922565bec4b059e174b13616f34aa9` |
+| Performance PR | Not created; keep work isolated until the user decides |
+| 1.1.3 | Not started / no inclusion decision |
+| APK build, signing, publishing | Not authorized |
 
-PR #141 voice regression hardening, #142 AI routing regression hardening and #143 Test Center regression hardening are closed/merged. Do not treat them as still-active Draft workstreams.
+PR #138 and #139 were merged into `integration/v1.1-final` before this performance branch was created. Their old Open/Draft status in the historical text below is superseded by the live integrated baseline above.
 
 ## 3. Latest source checkpoint and CI evidence
 
@@ -567,3 +568,36 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 
 - Test Center cancellation cleanup hardening: `cancel()` now catches only ordinary `Exception` from the runner hook and schedules `finishCancelledRemainder()` in `finally`, so fatal errors propagate without skipping cancellation finalization. Added tests for ordinary cancellation exceptions and fatal error propagation after finalization. Source commit `ec7d3c7955ba6b311de89c2a8850acfad2e2a5bc`; test/current code checkpoint `62fd997f0261821e77c9f461c34c06390ca0ca0c`.
 - Earlier scheduler validation Run [50369314715](https://github.com/bolo40130/ai/actions/runs/50369314715) was cancelled by the workflow's `cancel-in-progress` concurrency policy when a newer source commit arrived; it is not a pass. Run [50369746249](https://github.com/bolo40130/ai/actions/runs/50369746249) is queued for the latest source/test checkpoint `62fd997f0261821e77c9f461c34c06390ca0ca0c`; await its final result.
+
+
+## 8. Current authorized performance workstream
+
+Read `PERFORMANCE_OPTIMIZATION_PLAN.md` for the detailed four-stage plan and measurable exit gates.
+
+### User-confirmed priority order
+1. Stage 0 baseline measurement and observability.
+2. Stage 1 Qualcomm QNN/HTP NPU-first Qwen3 inference, with GPU then CPU fallback.
+3. Stage 2 measure and optimize the existing streamed sentence-level TTS pipeline.
+4. Stage 3 incremental Whisper Tiny chunk recognition and safe overlap with prompt/context preparation.
+
+### Source facts verified at the performance branch base
+- `LocalModelEngine.kt`: backend state is currently a Boolean; load path tries GPU and then CPU. Existing performance metrics count callback chunks/characters, not true tokenizer tokens.
+- `ModelLoadFailurePolicy.kt`: current fallback predicate is GPU-to-CPU and must be generalized without masking fatal runtime/linkage errors or OOM.
+- `ModelPerformanceAdvisor.kt`: memory and thermal gates exist, but the current policy can permit chat + ASR + TTS residency in some conditions; reconcile this with the approved two-heavy-runtime limit.
+- `SpeechSegmenter.kt`: safe streaming sentence boundaries already exist. Preserve unless measurements demonstrate a concrete defect.
+- `OfflineWhisperEngine.kt`: currently accepts a complete recording, computes VAD ranges and decodes serially. Incremental recorder-to-ASR delivery is not yet implemented.
+- No current baseline benchmark values are established in this branch.
+
+### Work completed
+- Created the isolated branch from exact integration SHA `d5bdc37bc00ba485c14b9090f6387958ff09e4ea`.
+- Added `PERFORMANCE_OPTIMIZATION_PLAN.md` at commit `f31ce2584a922565bec4b059e174b13616f34aa9`.
+- No application source changes, tests, APK builds, device installs or performance measurements have been performed in this workstream yet.
+
+### Next bounded batch
+Complete Stage 0 source instrumentation design and Qualcomm compatibility audit using the exact pinned LiteRT-LM version, Qwen3 artifact, Android NDK and supported SM8550/QNN/HTP runtime. Do not start broad code changes until exact dependencies and supported backend API are confirmed. Device baseline remains pending until an explicitly authorized test build/device run is available.
+
+### Authorization boundaries
+- The user authorized creation and development of this isolated performance branch.
+- This does **not** authorize APK builds, signing, publishing or device-install packages.
+- No PR or merge to `integration/v1.1-final` or 1.1.3 without a later user decision.
+- Keep Qwen3 0.6B as the fast resident tier; do not make three complete model runtimes resident by default.
