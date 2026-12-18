@@ -348,3 +348,13 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [x] Confirmed the source-level classification still excludes TLS trust failures and non-transient authentication/client/model errors.
 - [ ] Execute the updated `CloudTutorProviderClientTest` on the exact current PR #138 HEAD `49046a80c378392d3d7117595f80152be224f4c4`; no current-head CI run has been returned yet.
 - Evidence boundary: test source only; no live Gemini/Groq requests or emulator/device acceptance.
+
+
+## 2026-12-18 cloud provider test lifecycle gate
+
+- [x] Add a single-flight guard to prevent concurrent real-provider smoke tests from repeated taps or stacked confirmation dialogs.
+- [x] Disable both provider test buttons while a test is active and restore them after the request settles.
+- [x] Own the test client in the Activity and cancel/close it from `onDestroy()` so a test does not continue after its screen is destroyed.
+- [x] Preserve explicit confirmation, independent provider data consent and free-tier acknowledgement; no live provider call was made during this change.
+- [ ] Verify current PR #138 HEAD CI compiles and runs the provider transport tests and MainActivity changes.
+- Evidence boundary: implementation/source review only; no emulator or device acceptance.
