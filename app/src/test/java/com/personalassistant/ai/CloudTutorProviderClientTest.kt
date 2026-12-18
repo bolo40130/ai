@@ -131,6 +131,8 @@ class CloudTutorProviderClientTest {
             Triple(401, "invalid API key", false),
             Triple(403, "permission denied", false),
             Triple(404, "model not found", false),
+            Triple(408, "request timeout", true),
+            Triple(425, "too early; retry later", true),
             Triple(429, "rate limit exceeded", true),
             Triple(500, "internal server error", true),
             Triple(503, "temporarily unavailable", true),
