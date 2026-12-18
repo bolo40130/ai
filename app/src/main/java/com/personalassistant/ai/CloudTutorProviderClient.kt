@@ -11,7 +11,6 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
-import javax.net.ssl.SSLException
 import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -304,7 +303,7 @@ class CloudTutorProviderClient(
         repeat(8) {
             when (current) {
                 is SocketTimeoutException, is ConnectException, is UnknownHostException,
-                is SocketException, is SSLException -> return true
+                is SocketException -> return true
             }
             current = current?.cause
         }
