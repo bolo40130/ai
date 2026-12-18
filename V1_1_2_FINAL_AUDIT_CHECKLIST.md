@@ -1058,3 +1058,12 @@ Evidence boundary: the existing Test Center UI, per-case evidence ledger and sha
 - [ ] Verify exact-head focused validation Run `50267588931` final conclusion and logs.
 - [ ] Execute the expanded instrumentation selection on the coherent integrated emulator candidate; compilation is not execution.
 - Evidence boundary: instrumentation source commits `2eb5f71` and `b6c0abd` are authored; Run `50267588931` was pending at the latest check. No emulator execution, APK, ARM64 packaging or ROG Phone 7 acceptance is claimed.
+## 2026-12-18 latest focused UI gate correction and theme coverage
+
+- [x] Run `50267588931` succeeded for bounded JVM regressions, instrumentation source compilation and script syntax; no emulator execution.
+- [x] Corrected the Test Center accessibility-node test helper to find case IDs inside longer evidence-row text (`11f4e145`).
+- [x] Added existing Light/Dark semantic palette + WCAG AA and Follow system instrumentation tests to the focused emulator selection (`1c51bb7`).
+- [ ] Verify Run `50268858419` (source `11f4e14`) and Run `50269032715` (source `1c51bb7`) final conclusions.
+- [ ] Execute expanded focused instrumentation on the controlled integration emulator; feature-branch source validation does not run an emulator.
+- [ ] Complete actual screenshot, large-font, TalkBack, keyboard/insets and navigation/task-continuity review.
+- Evidence boundary: no APK build, ARM64 packaging, emulator execution or ROG Phone 7 acceptance is claimed by these focused-source runs.
