@@ -358,3 +358,13 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [x] Preserve explicit confirmation, independent provider data consent and free-tier acknowledgement; no live provider call was made during this change.
 - [ ] Verify current PR #138 HEAD CI compiles and runs the provider transport tests and MainActivity changes.
 - Evidence boundary: implementation/source review only; no emulator or device acceptance.
+
+
+## 2026-12-18 workflow authorization outcome
+
+- [x] Confirmed pre-guard Run `50281384529` completed native ARM64 APK build, metadata/ELF/signature/dependency verification and uploaded artifact ID `17220336016`; it is a historical development artifact only, not the authorized post-performance release candidate.
+- [x] Confirmed standard APK run `50281384559` was cancelled.
+- [x] Confirmed post-guard native run `50282071889` skipped both native preparation and APK packaging on the PR event.
+- [x] Confirmed automatic Cloud AI PR workflow no longer contains APK assembly tasks.
+- [ ] Obtain focused current-head source/JVM validation for provider failover classification, socket timeout and single-flight/lifecycle-safe settings test.
+- Evidence boundary: the older native APK build is verified but not a user acceptance artifact. Current latest source/test changes are not yet CI-validated; no ROG Phone 7 acceptance is claimed.
