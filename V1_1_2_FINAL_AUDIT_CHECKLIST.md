@@ -1203,3 +1203,9 @@ Evidence boundary: this checkpoint is source-only. It is not a build, JVM test, 
 - [ ] After Stage 1/2 pass, integrate #138 then #139, record exact integration SHA and pause for the user's confirmation. No APK, signing, release or performance branch before the subsequent explicit authorizations.
 
 Evidence boundary: Run 50354265566 is source-only validation. It cannot establish APK/native packaging, emulator instrumentation execution, cloud live tests or ROG Phone 7 acceptance.
+
+### Additional standard APK workflow safeguard
+
+- [x] Updated `.github/workflows/android-build.yml` at commit `72a26184d76172f5a828b16c258bb9fcf97a6316`: standard APK creation and emulator execution both require manual dispatch on `integration/v1.1-final` with `authorize_android_validation=true`.
+- [x] Removed automatic push and PR-merge triggers from the standard APK workflow. The only remaining entry is the explicit, guarded dispatch.
+- [ ] Do not dispatch this workflow before the performance phase is complete and the user separately authorizes APK/device validation.
