@@ -489,3 +489,11 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - The 24 upstream commits change eight paths relative to the old base. Three source files overlap the 1.1.2 branch: `MainActivity.kt`, `CloudTutorProviderClient.kt`, and `CloudProviderSettingsActivity.kt`; the cloud client test and two workflow files also need to be carried forward. The current 1.1.2 tree still has the old `CloudProviderFailure` shape and does not contain `fallbackEligible`; do not claim the new failover privacy guard is present in PR #139.
 - Merge-base comparison confirms this is a real source reconciliation task, not just stale PR metadata. Preserve the 1.1.2 feature behavior, bring forward the #138 provider eligibility/single-flight/quota fixes, and resolve shared files serially. Do not overwrite the 1.1.2 MainActivity with the #138 version.
 - Stage 1/2 runtime and UI gates remain open. No source merge or APK build is authorized by this dependency validation alone. After all Stage 1/2 gates pass, integration order remains #138 then #139; after integration, record the exact SHA and pause for the user's confirmation.
+
+
+## 2026-12-18 follow-up upstream policy alignment
+
+- PR #138 now has a follow-up source/test delta at `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`: HTTP 408 and 425 are explicitly classified as transient failover-eligible responses, preserving the existing 1.1.2 `CloudProviderFailoverPolicy` behavior while retaining the typed `fallbackEligible` gate.
+- New deterministic cases were added to `CloudTutorProviderClientTest`. The preceding Run `50282668119` passed at `e05bd17a` but predates this delta; no workflow run has yet been returned for `b7d9c0d`.
+- PR #139 remains based on `d1c27af` and does not contain the new classifier. Its source checkpoint `83acb169` remains separately validated by Run `50280463954`.
+- Do not synchronize/merge until the new #138 validation is available and the Stage 1/2 gates are complete. No APK or device acceptance is implied.
