@@ -10170,6 +10170,7 @@ class MainActivity : Activity() {
                                     "${voiceLanguageLabel(language)}音频筛选通过（${result.vadEngine}）：使用原音频约第 ${result.selectedStartSeconds} 秒开始的 ${result.selectedDurationSeconds} 秒。" +
                                         "人声占比 ${"%.0f".format(result.voicedRatio * 100)}%，平均音量 ${"%.1f".format(result.averageRmsDbfs)} dBFS，" +
                                         "削波率 ${"%.2f".format(result.clippingRatio * 100)}%。处理耗时 ${result.elapsedMs} ms（原音频 ${result.decodedDurationMs / 1000.0} 秒）。已生成 ${preparedRateLabel} 单声道参考 WAV，最多 60 秒；旧说话人特征已失效，需要重新提取。"
+                                refreshVoiceSampleStatus()
                             }
                         }
                     } catch (_: OutOfMemoryError) {
@@ -10406,6 +10407,7 @@ class MainActivity : Activity() {
                                 "原生生成通过：${(System.nanoTime() - startedAt) / 1_000_000L} ms，PCM ${durationMs} ms；未播放音频。"
                             )
                             .apply()
+                        refreshVoiceSampleStatus()
                         if (::voiceStatus.isInitialized) {
                             voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已通过真实 ZONOS3 原生 PCM 生成检查；本次没有播放音频。"
                         }
@@ -10417,6 +10419,7 @@ class MainActivity : Activity() {
                             .putBoolean("speaker_pcm_validation_pending_$language", true)
                             .putString("speaker_pcm_validation_status_$language", "等待应用回到前台后继续验证。")
                             .apply()
+                        refreshVoiceSampleStatus()
                     } else {
                         appendSharedTestHistory(
                             "声音档案原生 PCM · ${voiceLanguageLabel(language)}",
@@ -10427,6 +10430,7 @@ class MainActivity : Activity() {
                             .putBoolean("speaker_pcm_validation_pending_$language", false)
                             .putString("speaker_pcm_validation_status_$language", "原生 PCM 验证失败：${failure ?: "未知错误"}")
                             .apply()
+                        refreshVoiceSampleStatus()
                         if (::voiceStatus.isInitialized) {
                             voiceStatus.text = "${voiceLanguageLabel(language)}档案已保存，但原生语音生成检查未通过：${failure ?: "未知错误"}"
                         }
@@ -10796,6 +10800,7 @@ class MainActivity : Activity() {
                                     voicePrepareInProgress = false
                                     if (activityDestroyed) return@post
                                     voiceStatus.text = "${voiceLanguageLabel(language)}声音档案已加密保存；192 维特征已解密回读并通过版本匹配检查。正在等待 ZONOS3 原生 PCM 验证。"
+                                    refreshVoiceSampleStatus()
                                     if (progressDialog.isShowing) {
                                         progressBar.isIndeterminate = false
                                         progressBar.progress = 100
@@ -10995,6 +11000,7 @@ class MainActivity : Activity() {
                         } catch (error: Exception) {
                             mainHandler.post {
                                 if (!activityDestroyed) {
+                                    refreshVoiceSampleStatus()
                                     voiceStatus.text = "删除未完整完成：${error.message ?: "文件清理失败"}。没有报告删除成功；请重启应用检查状态并重试，已持久记录的清理任务会自动恢复。"
                                 }
                             }
