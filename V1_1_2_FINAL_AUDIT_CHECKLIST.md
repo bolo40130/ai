@@ -1143,3 +1143,11 @@ The Cloud AI validation upload-step label remains stale: it says APK publication
 - [x] Added regression cases for both status codes.
 - [ ] Exact-head CI for PR #138 HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f` is pending; Run `50282668119` predates this delta and must not be used as proof for it.
 - [ ] Carry the updated classifier into PR #139 during serial dependency reconciliation; the current 1.1.2 source still lacks the upstream typed field.
+
+
+## 2026-12-18 serial router merge recipe
+
+- [ ] During dependency synchronization, keep the 1.1.2 `CloudProviderFailoverPolicy` abstraction and make it consume typed `CloudProviderFailure.fallbackEligible` plus the existing Gemini/no-partial/no-image guards.
+- [ ] Carry the #138 client classifier for 408/425/429, 5xx, explicit quota details and transient network exceptions; continue excluding TLS trust and auth/permission/model/client failures.
+- [ ] Reconcile only the overlapping router callbacks in `MainActivity.kt`; preserve 1.1.2 voice/Test Center/telemetry behavior. Do not wholesale replace the 1.1.2 dispatcher.
+- [ ] Focused validation after reconciliation: `CloudTutorProviderClientTest`, `CloudProviderFailoverPolicyTest`, `CloudAiRouterPolicyTest`, plus main/instrumentation Kotlin compilation as applicable.
