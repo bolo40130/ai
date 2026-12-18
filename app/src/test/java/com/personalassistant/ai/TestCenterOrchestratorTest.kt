@@ -304,6 +304,73 @@ class TestCenterOrchestratorTest {
     }
 
     @Test
+    fun ordinaryRunnerCancellationExceptionDoesNotPreventCancellationCompletion() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        lateinit var orchestrator: TestCenterOrchestrator
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                orchestrator.cancel()
+                completion(result(
+                    definition.id,
+                    definition.module,
+                    TestCenterOutcome.PASSED,
+                    TestCenterEvidence.AUTOMATED
+                ))
+            }
+
+            override fun cancel() {
+                throw IllegalStateException("cancel hook failed")
+            }
+        }
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        assertTrue(orchestrator.start(listOf(case), mapOf(case.id to runner)))
+
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.CANCELLED, collector.results.single().outcome)
+        assertEquals(1, collector.completionCount)
+        assertFalse(orchestrator.isRunning())
+    }
+
+    @Test
+    fun fatalErrorFromRunnerCancellationPropagatesAfterRemainderIsFinalized() {
+        val case = definition("STORAGE-PERSISTENCE")
+        val collector = Collector()
+        lateinit var orchestrator: TestCenterOrchestrator
+        val fatal = AssertionError("fatal cancel error")
+        val runner = object : TestCenterOrchestrator.Runner {
+            override fun run(
+                definition: TestCaseDefinition,
+                completion: (TestCaseResult) -> Unit
+            ) {
+                orchestrator.cancel()
+            }
+
+            override fun cancel() {
+                throw fatal
+            }
+        }
+        orchestrator = TestCenterOrchestrator(directExecutor, collector)
+
+        var propagated: AssertionError? = null
+        try {
+            orchestrator.start(listOf(case), mapOf(case.id to runner))
+        } catch (failure: AssertionError) {
+            propagated = failure
+        }
+
+        assertTrue(propagated === fatal)
+        assertEquals(1, collector.results.size)
+        assertEquals(TestCenterOutcome.CANCELLED, collector.results.single().outcome)
+        assertEquals(1, collector.completionCount)
+        assertFalse(orchestrator.isRunning())
+    }
+
+    @Test
     fun cancellationDuringRunnerInvalidatesLateCompletionAndCancelsRunner() {
         val case = definition("STORAGE-PERSISTENCE")
         val collector = Collector()
