@@ -535,3 +535,12 @@ This rule applies across the user's active software projects, not only AI Italia
 - No automatic test request was added. Existing explicit confirmation, provider-specific data consent and free-tier acknowledgement remain required before a real test call.
 - Source commit: `861fc710ddc972335292ad70a9e67bc0b79b6034`.
 - Validation boundary: source review only; current-head CI pending. No Gemini/Groq smoke request was sent.
+
+
+## 2026-12-18 workflow authorization outcome and current validation boundary
+
+- The pre-guard native workflow Run `50281384529` completed successfully and did build/upload artifact `personal-ai-native-tts-debug-apk` (artifact ID `17220336016`). It ran against the earlier PR #138 checkpoint before the manual-dispatch-only guard and before the later provider-test lifecycle/sockets tests. This artifact is **not authorized as the post-performance release APK** and must not be distributed or used as the user's final acceptance candidate.
+- Standard APK validation Run `50281384559` was cancelled. After the guard, native workflow Run `50282071889` completed with both `prepare-native` and `build-native-apk` skipped, confirming the new PR gate.
+- Cloud AI PR validation workflow now omits APK assembly. Its follow-up Run `50282071890` was cancelled during queue/update churn; no test failure was reported.
+- Latest PR #138 source checkpoint after the lifecycle-safe provider test and transient socket test is `49046a80c378392d3d7117595f80152be224f4c4`; documentation head is `35130220e1d493ed68d6b7bb12f292a99b9788cc`. No exact-current-head CI run has been returned. The added source/test changes remain pending focused CI.
+- Future native APK packaging requires explicit `workflow_dispatch` on `integration/v1.1-final`, preserving the user's post-integration confirmation and post-performance authorization sequence.
