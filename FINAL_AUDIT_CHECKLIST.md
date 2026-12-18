@@ -330,3 +330,13 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] Verify exact current PR #138 HEAD focused CI and inspect Gradle test logs before marking the new tests passed.
 - [ ] Only run real Gemini/Groq smoke tests after the user provides credentials and explicitly confirms provider requests.
 - Evidence boundary: implementation and test source are committed; CI pending. No live provider request, emulator, APK or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 APK build authorization guard
+
+- [x] Automatic Cloud AI PR validation changed to bounded JVM tests + Kotlin compilation only; standard APK and Android test APK assembly removed.
+- [x] ARM64 preparation and APK packaging changed to require explicit `workflow_dispatch` on `integration/v1.1-final`.
+- [x] Standard APK validation Run `50281384559` was cancelled after the workflow update.
+- [ ] Monitor pre-existing native workflow Run `50281384529`, which was launched under the previous PR condition. Preparation passed; the dependent APK job had begun environment setup at the latest poll. Cancellation is not available through the connected GitHub controls in this session.
+- [ ] Do not build, distribute or use any artifact from Run 50281384529 as the post-performance acceptance APK. The user's explicit authorization sequence remains controlling.
+- Evidence boundary: workflow files are updated and fetched back; no new APK is authorized by the updated workflows.
