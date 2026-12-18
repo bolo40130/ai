@@ -139,7 +139,7 @@ class CloudTutorProviderClientTest {
             val client = CloudTutorProviderClient { url ->
                 FakeConnection(
                     url, status, "",
-                    "{\\"error\\":{\\"message\\":\\"$detail\\"}}"
+                    "{\"error\":{\"message\":\"$detail\"}}"
                 )
             }
             val finished = CountDownLatch(1)
