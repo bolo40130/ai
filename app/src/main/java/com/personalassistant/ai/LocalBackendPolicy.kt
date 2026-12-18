@@ -4,11 +4,13 @@ package com.personalassistant.ai
  * Pure JVM backend candidate policy for the LiteRT-LM local chat model.
  *
  * The baseline depends on `com.google.ai.edge.litertlm:litertlm-android:0.18.0`.
- * The only backend delegates referenced in the real source imports are
- * [Backend.GPU] and [Backend.CPU]; this object deliberately keeps no LiteRT-LM
- * import so ordering and failure-classification rules remain unit-testable on
- * the plain JVM. The engine maps a candidate label onto the corresponding
- * `Backend` instance at native load time.
+ * The 0.18.0 `Backend` sealed hierarchy exposes CPU, GPU, NPU and GOOGLE_TENSOR
+ * variants, but this repo currently instantiates only GPU and CPU; those two
+ * are the active candidates in fixed GPU-to-CPU order. This object deliberately
+ * keeps no LiteRT-LM import so ordering and failure-classification rules remain
+ * unit-testable on the plain JVM. The engine maps a candidate label onto the
+ * corresponding `Backend` instance at native load time; NPU is not wired as a
+ * candidate and no NPU `Engine` is constructed here.
  *
  * Failure classification is reused from [ModelLoadFailurePolicy]: an ordinary
  * initialization `Exception` may fall back to CPU; a `LinkageError`, `Error`
@@ -54,18 +56,22 @@ internal object LocalBackendPolicy {
         ),
         UnavailableDelegate(
             "NPU",
-            "No generic NPU backend API is exposed by the pinned LiteRT-LM revision; chipset NPU capability " +
-                "alone does not make a runtime path available."
+            "The NPU wrapper backend exists in the 0.18.0 API (`Backend.NPU(nativeLibraryDir: String = "")`), " +
+                "but on this Snapdragon 8 Gen2 baseline no vendor NPU native library dir is bundled or verified, " +
+                "`ModelInfo.supportedBackends` has not been probed for NPU, and Qwen3-0.6B INT8 operator coverage " +
+                "on the NPU is unverified; NPU therefore remains off and a non-active candidate."
         ),
         UnavailableDelegate(
             "QNN",
-            "Qualcomm QNN SDK integration (model conversion, ABI, runtime packaging, license) is a separate " +
-                "heavy project and is not included; no QNN delegate class or dependency is referenced."
+            "There is no direct QNN delegate object or constructor in the 0.18.0 Kotlin API; Qualcomm appears only " +
+                "through the `NpuBrand.QUALCOMM` metadata label. QNN SDK model conversion, ABI, runtime packaging " +
+                "and licensing are a separate heavy project and are not referenced as a dependency here."
         ),
         UnavailableDelegate(
             "HTP",
-            "Hexagon Tensor Processor (HTP) execution would require QNN/HTP runtime support and verified " +
-                "operator coverage; neither exists on this baseline, so it stays fail-closed to GPU then CPU."
+            "There is no Hexagon Tensor Processor (HTP) delegate object or constructor in the 0.18.0 Kotlin API; it " +
+                "would require QNN/HTP runtime support and verified operator coverage, neither of which exists on " +
+                "this baseline, so execution stays fail-closed to GPU then CPU."
         )
     )
 }

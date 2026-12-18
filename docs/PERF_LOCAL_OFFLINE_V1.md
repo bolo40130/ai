@@ -86,8 +86,8 @@ on-device step.
 | `lowMemoryEnd` | Low-memory flag at turn end. | Boolean | `ModelDeviceSnapshot.lowMemory`, `snapshotEnd` | Same. |
 | `thermalStatusStart` | Thermal status code at turn start. | Integer (platform thermal enum code) | `ModelDeviceSnapshot.thermalStatus`, `snapshotStart` | Platform code; decode to readable state on device before display. |
 | `thermalStatusEnd` | Thermal status code at turn end. | Integer | `ModelDeviceSnapshot.thermalStatus`, `snapshotEnd` | Same. |
-| `tokenCount` | Real token usage when the runtime callback exposes it; otherwise null. | tokens | Reserved field; current 0.18.0 message callback exposes streamed text only, so this stays null. | Must not be fabricated from character count. |
-| `throughputBasis` | `character_per_second` or `token_per_second`. | enum string | `ThroughputPolicy` | Char basis is a proxy; never relabeled as token/s. |
+| `tokenCount` | Real token usage when a real runtime API supplies it; otherwise null. | tokens | The 0.18.0 callbacks (`MessageCallback.onMessage/onDone/onError`, `ResponseCallback.onNext/onDone/onError`) carry no usage/finish-reason metadata. Token totals are available only from `Conversation.getTokenCount(): Int` (cumulative KV-cache total, no prompt/completion split) or the experimental `Conversation.getBenchmarkInfo(): BenchmarkInfo`, gated by `ExperimentalFlags.enableBenchmark`. | Must not be fabricated from character count; any future token basis must read one of those real APIs. |
+| `throughputBasis` | `character_per_second` or `token_per_second`. | enum string | `ThroughputPolicy` | Char/s remains the default proxy and must never be relabeled as token/s; a future token basis may use `getTokenCount()` or enabled `getBenchmarkInfo()` only. |
 | `backendCandidateOrder` | Ordered backend labels attempted for the turn. | string list | `LocalBackendPolicy.candidateOrder()` | Static policy order; records attempted policy, not a per-run success log. |
 | `backendFailureReason` | Candidate failure classification when a backend fell back or aborted. | string, nullable | Reserved; populated by a future device wiring step | Null on a successful first-candidate load. |
 
@@ -132,8 +132,8 @@ file checksums, available free memory before the run, backend in use, app versio
 |---|---|---|
 | TTFT (`timeToFirstChunkMs`) | Worker start to first streamed model chunk. | ms |
 | End-to-end latency | Request queue admission to generation done. | ms |
-| Char throughput | Characters / second over generation; label `char/s (proxy)`. | char/s |
-| Token throughput | Only if a real token counter becomes available; otherwise leave null and do not estimate. | token/s |
+| Char throughput | Characters / second over generation; label `char/s (proxy)`. Char/s stays the default proxy on the callback text path. | char/s |
+| Token throughput | Only from a real API: cumulative `Conversation.getTokenCount()` or enabled experimental `getBenchmarkInfo()`; otherwise leave null and do not estimate from characters. | token/s |
 | PSS end, PSS delta, PSS peak | Existing process PSS path, unchanged. | KiB |
 | Java heap end / peak | New Stage 0 heap samples. | KiB |
 | Native heap end / peak | New Stage 0 native heap samples. | KiB |
@@ -191,19 +191,57 @@ adoption.
 ### 5.1 Backend / delegate no-go at LiteRT-LM 0.18.0
 
 Verified against the real source imports and usages: the only `Backend` references in main
-sources are `Backend.GPU()` and `Backend.CPU()` inside `LocalModelEngine.tryLoad`. No delegate
-class, dependency or SDK entry for the following exists in this baseline:
+sources are `Backend.GPU()` and `Backend.CPU()` inside `LocalModelEngine.tryLoad`. The 0.18.0
+API also exposes an `NPU` wrapper and a `GOOGLE_TENSOR` variant, but this branch instantiates
+neither; GPU then CPU remain the active candidates. No delegate class, dependency or SDK entry
+for the following exists in this baseline:
 
 | Delegate | Reason it is a no-go on this branch |
 |---|---|
-| NNAPI | No NNAPI delegate appears in the 0.18.0 imports used here; operator coverage for Qwen3-0.6B INT8 is unverified. No NNAPI `EngineConfig` backend is constructed. |
-| NPU | No generic NPU backend API is exposed by the pinned LiteRT-LM revision; chipset NPU capability does not create a runtime path. |
-| QNN | Qualcomm QNN SDK model conversion, ABI, runtime packaging and licensing are a separate heavy project; no QNN delegate class or dependency is referenced. |
-| HTP | Hexagon Tensor Processor execution requires QNN/HTP runtime support and verified operator coverage; neither exists on this baseline, so execution stays fail-closed to GPU then CPU. |
+| NNAPI | No NNAPI delegate, enum value, builder or config switch appears in the 0.18.0 Kotlin API; `BackendType` lists only CPU/GPU/NPU. Operator coverage for Qwen3-0.6B INT8 is unverified, and no NNAPI `EngineConfig` backend is constructed. |
+| NPU | The NPU wrapper backend exists in the 0.18.0 API (`Backend.NPU(nativeLibraryDir: String = "")`), but on this Snapdragon 8 Gen2 baseline no vendor NPU native library dir is bundled or verified, `ModelInfo.supportedBackends` has not been probed for NPU, and Qwen3-0.6B INT8 operator coverage on the NPU is unverified. NPU therefore remains off and a non-active candidate; no NPU `Engine` is built. |
+| QNN | There is no direct QNN delegate object or constructor in the 0.18.0 Kotlin API; Qualcomm appears only through the `NpuBrand.QUALCOMM` metadata label. QNN SDK model conversion, ABI, runtime packaging and licensing are a separate heavy project and are not referenced as a dependency here. |
+| HTP | There is no Hexagon Tensor Processor (HTP) delegate object or constructor in the 0.18.0 Kotlin API; it would require QNN/HTP runtime support and verified operator coverage, neither of which exists on this baseline, so execution stays fail-closed to GPU then CPU. |
 
 No Qualcomm SDK integration, forced delegate or invented class name was added.
 
-### 5.2 Device-only gates not covered by pure-JVM tests
+### 5.2 Confirmed 0.18.0 API constraints (verified by bytecode + tagged source)
+
+Source register: E1 Maven AAR, E4 tagged source root, E5 `Config.kt`, E6 `Engine.kt`,
+E7 `Conversation.kt`, E10 `ModelInfo.kt`, E12 `Benchmark.kt`.
+
+- **Backend variants** — `Backend.CPU(threadCount: Int? = null, deprecated numOfThreads)`,
+  `Backend.GPU()`, `Backend.NPU(nativeLibraryDir: String = "")`,
+  `Backend.GOOGLE_TENSOR()`; `BackendType` = CPU/GPU/NPU. There is no NNAPI delegate
+  class/enum and no QNN/HTP delegate constructor. Sources: E1, E4, E5, E10.
+  - E1: https://dl.google.com/dl/android/maven2/com/google/ai/edge/litertlm/litertlm-android/0.18.0/litertlm-android-0.18.0.aar
+  - E4: https://github.com/google-ai-edge/LiteRT-LM/tree/v0.18.0/kotlin/java/com/google/ai/edge/litertlm
+  - E5: https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+  - E10: https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/ModelInfo.kt
+- **EngineConfig** — fields: `modelPath`, `backend`, `visionBackend`, `audioBackend`,
+  `maxNumTokens`, `maxNumImages`, `cacheDir`, `activationDataType`. There is no thread-count
+  field on the config; threads live only on `Backend.CPU.threadCount`. `maxNumTokens` is KV-cache
+  capacity (input + output tokens). `cacheDir` is a filesystem cache (`":nocache"` disables it);
+  there is no prompt/prefix KV-persistence setting. Source: E5, E6.
+  - E6: https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+- **Callbacks carry no usage metadata** — `MessageCallback.onMessage/onDone/onError` and
+  `ResponseCallback.onNext/onDone/onError` deliver no token, usage or finish-reason data. Token
+  counts are available only from `Conversation.getTokenCount(): Int` (cumulative KV total, no
+  prompt/completion split) or experimental `Conversation.getBenchmarkInfo(): BenchmarkInfo`,
+  gated by `ExperimentalFlags.enableBenchmark`. Sources: E7, E12.
+  - E7: https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+  - E12: https://raw.githubusercontent.com/google-ai-edge/LiteRT-LM/v0.18.0/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+- **Threading / concurrency** — no public Executor, Dispatcher, thread-pool, thread-affinity or
+  parallel-decoding API exists. Treat one active inference per `Conversation`; multiple
+  Conversations are allowed per Engine. Sources: E6, E7.
+- **Fallback and lifecycle** — the API provides no automatic GPU→CPU fallback; fallback must be
+  app-level: catch init failure, close the partial candidate, then construct a new `Engine` with
+  another `Backend` (the path this policy models). There is no hot reload, no conversation/KV
+  persistence to disk, and `initialize()` runs once. Sources: E6, E7.
+- **Context budget** — `ConversationConfig` has no prompt/context-length setter; the context
+  ceiling is read-only `ModelInfo.maxContextTokens()`. Source: E10.
+
+### 5.3 Device-only gates not covered by pure-JVM tests
 
 - Real LiteRT-LM native load, GPU→CPU fallback timing, native resource release across fallback.
 - Real process PSS peak, Java heap and native heap peaks; actual available-memory and low-memory
@@ -219,7 +257,7 @@ No Qualcomm SDK integration, forced delegate or invented class name was added.
 - End-to-end 2–3 second response-class confirmation; cold/warm TTFT, latency and p95 distributions.
 - Activity destroy, background stop and system-voice-cancel native cleanup paths.
 
-### 5.3 Local execution note
+### 5.4 Local execution note
 
 This branch was developed on a machine without Android SDK, Gradle, kotlinc or an emulator.
 Unit tests are pure policy/helper classes with no Android framework and no native engine; they
