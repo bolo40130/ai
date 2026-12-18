@@ -1158,10 +1158,9 @@ The Cloud AI validation upload-step label remains stale: it says APK publication
 - [x] PR #138 current exact PR head `c0756cdb74b7398dd92f2cabb8979a6ef960dd92` has completed successful Cloud AI validation Run [50288632940](https://github.com/bolo40130/ai/actions/runs/50288632940). Its source/test checkpoint is `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; the descendant `c0756cdb` is docs-only. Logs confirm `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin`, `:app:testDebugUnitTest`, and `BUILD SUCCESSFUL`.
 - [x] Confirmed Run `50288632940` does not assemble APKs or run emulator instrumentation; artifact `17222462391` contains JVM test XML only. Native workflow was skipped.
 - [x] Corrected evidence interpretation: Run `50288184503` is overall `cancelled` despite its successful Gradle step; it is not counted as a green workflow.
-- [x] PR #139 current HEAD is `a6ebe23f724393a3860f9e0780699174a3cc4f30`; compare against its upstream base reports 826 ahead / 30 behind and diverged from merge base `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
-- [x] Source review confirms #139 still lacks typed `CloudProviderFailure.fallbackEligible` and the upstream provider-settings single-flight/lifecycle guard.
-- [ ] Serially reconcile `MainActivity.kt`, `CloudTutorProviderClient.kt`, and `CloudProviderSettingsActivity.kt`, preserving 1.1.2 behavior and carrying upstream typed failover eligibility, HTTP 408/425 compatibility, one-shot Groq guard, lifecycle-safe single-flight test and quota pause protections.
-- [ ] Run only focused affected JVM tests and Kotlin compilation after reconciliation; preserve unchanged passing evidence.
+- [x] PR #139 current HEAD after source and handoff updates is `e11f6b133e28b93667cc7c636f2b5ee99c611666`; compare against its upstream base reports 838 ahead / 30 behind and diverged from merge base `d1c27af8a6dd62460fc85f9629d2921a8fbda780`.
+- [x] Source review and serial reconciliation now cover `MainActivity.kt`, `CloudTutorProviderClient.kt`, `CloudProviderFailoverPolicy.kt`, tests and `CloudProviderSettingsActivity.kt`; preserve 1.1.2 router, Test Center, local-Qwen fallback, free-tier confirmation and disclosure behavior.
+- [ ] Run only focused affected JVM tests and Kotlin compilation after reconciliation; no exact-head validation run has been returned for the latest source commit.
 - [ ] Execute Stage 1/2 emulator instrumentation and complete actual UI screenshots/theme/font/TalkBack/keyboard/navigation/task-continuity acceptance.
 - [ ] Only after Stage 1/2 gates pass, integrate #138 then #139. Record exact integrated SHA and stop for user confirmation. No APK, ARM64 packaging, signing, release or performance branch before the user's subsequent explicit authorizations.
 
@@ -1175,7 +1174,7 @@ Evidence boundary: Run 50288632940 is source/JVM validation only. It does not es
 - [x] Adapt the 1.1.2 `CloudProviderFailoverPolicy` to consume typed eligibility, preserving its image/partial-response/provider guards.
 - [x] Make MainActivity consume the Gemini-to-Groq eligibility token exactly once via `compareAndSet`; preserve the 1.1.2 router, local-Qwen fallback and Test Center paths.
 - [x] Port provider-settings single-flight, lifecycle cancellation, quota pause guard and button restoration while retaining 1.1.2 local fallback and free-tier consent UI. Source commit: `93f62adffc4a2dd88fd6b44a41daa8c163a89f2c`.
-- [ ] Run focused JVM tests and Kotlin compilation for the reconciled client/policy/MainActivity/settings changes; no validation pass is claimed yet.
+- [ ] Run focused JVM tests and Kotlin compilation for the reconciled client/policy/MainActivity/settings changes; no validation pass is claimed yet. Exact provider-settings source commit `93f62ad` and latest PR #139 HEAD `e11f6b1` have no returned pull_request/push workflow run.
 - [ ] Complete Stage 1/2 runtime and visual acceptance before any integration merge.
 - [ ] Preserve the user's release order: no APK/native packaging or performance branch before integration and explicit user authorization.
 
