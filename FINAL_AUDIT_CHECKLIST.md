@@ -319,3 +319,91 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 - [ ] At 120 seconds in one stage, verify the long-stage/no-completion-callback warning appears without falsely marking the operation failed.
 - [ ] Hide the dialog while work continues; verify voice status keeps updating and the operation is not duplicated by another tap.
 - [ ] Verify success reaches 100% and persists the encrypted 192-float profile; verify OOM, invalid model, JNI and executor failures show an actionable error and release the exclusive lease exactly once.
+
+
+## 2026-12-18 cloud failover privacy/correctness gate
+
+- [x] Corrected unconditional Gemini-to-Groq failover: only quota, HTTP 5xx or transient network failures are eligible.
+- [x] Authentication, permission, client/model errors, malformed/empty output and TLS trust failures do not trigger cross-provider transmission.
+- [x] Existing zero-output/text-only/independent Groq-consent/one-fallback guards remain required; partial output never fails over.
+- [x] Added JVM cases for HTTP 400/401/403/404 (ineligible), 429/500/503 (eligible) and quota-detail classification.
+- [ ] Verify exact current PR #138 HEAD focused CI and inspect Gradle test logs before marking the new tests passed.
+- [ ] Only run real Gemini/Groq smoke tests after the user provides credentials and explicitly confirms provider requests.
+- Evidence boundary: implementation and test source are committed; CI pending. No live provider request, emulator, APK or ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 APK build authorization guard
+
+- [x] Automatic Cloud AI PR validation changed to bounded JVM tests + Kotlin compilation only; standard APK and Android test APK assembly removed.
+- [x] ARM64 preparation and APK packaging changed to require explicit `workflow_dispatch` on `integration/v1.1-final`.
+- [x] Standard APK validation Run `50281384559` was cancelled after the workflow update.
+- [ ] Monitor pre-existing native workflow Run `50281384529`, which was launched under the previous PR condition. Preparation passed; the dependent APK job had begun environment setup at the latest poll. Cancellation is not available through the connected GitHub controls in this session.
+- [ ] Do not build, distribute or use any artifact from Run 50281384529 as the post-performance acceptance APK. The user's explicit authorization sequence remains controlling.
+- Evidence boundary: workflow files are updated and fetched back; no new APK is authorized by the updated workflows.
+
+
+## 2026-12-18 transient network failover regression addition
+
+- [x] Added a deterministic socket-timeout test proving transient connectivity failures are classified as eligible for guarded Groq failover.
+- [x] Confirmed the source-level classification still excludes TLS trust failures and non-transient authentication/client/model errors.
+- [ ] Execute the updated `CloudTutorProviderClientTest` on the exact current PR #138 HEAD `49046a80c378392d3d7117595f80152be224f4c4`; no current-head CI run has been returned yet.
+- Evidence boundary: test source only; no live Gemini/Groq requests or emulator/device acceptance.
+
+
+## 2026-12-18 cloud provider test lifecycle gate
+
+- [x] Add a single-flight guard to prevent concurrent real-provider smoke tests from repeated taps or stacked confirmation dialogs.
+- [x] Disable both provider test buttons while a test is active and restore them after the request settles.
+- [x] Own the test client in the Activity and cancel/close it from `onDestroy()` so a test does not continue after its screen is destroyed.
+- [x] Preserve explicit confirmation, independent provider data consent and free-tier acknowledgement; no live provider call was made during this change.
+- [ ] Verify current PR #138 HEAD CI compiles and runs the provider transport tests and MainActivity changes.
+- Evidence boundary: implementation/source review only; no emulator or device acceptance.
+
+
+## 2026-12-18 workflow authorization outcome
+
+- [x] Confirmed pre-guard Run `50281384529` completed native ARM64 APK build, metadata/ELF/signature/dependency verification and uploaded artifact ID `17220336016`; it is a historical development artifact only, not the authorized post-performance release candidate.
+- [x] Confirmed standard APK run `50281384559` was cancelled.
+- [x] Confirmed post-guard native run `50282071889` skipped both native preparation and APK packaging on the PR event.
+- [x] Confirmed automatic Cloud AI PR workflow no longer contains APK assembly tasks.
+- [ ] Obtain focused current-head source/JVM validation for provider failover classification, socket timeout and single-flight/lifecycle-safe settings test.
+- Evidence boundary: the older native APK build is verified but not a user acceptance artifact. Current latest source/test changes are not yet CI-validated; no ROG Phone 7 acceptance is claimed.
+
+
+## 2026-12-18 manual provider-test quota guard
+
+- [x] Disable real-provider smoke test for a provider with an active quota pause.
+- [x] Require the existing explicit quota-recovery confirmation before another test request can be sent.
+- [x] Recheck quota state after the confirmation dialog to prevent stale-dialog bypass.
+- [x] Restore each provider's test button according to its own quota state after the request settles.
+- [ ] Verify current-head focused CI after the quota guard source change.
+- Evidence boundary: implementation/source review only; no live provider call or device acceptance.
+
+
+## 2026-12-18 exact-head PR #138 validation result
+
+- [x] Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119) passed on exact PR #138 HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c`.
+- [x] Gradle 8.9 executed `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` and `:app:testDebugUnitTest`; final result `BUILD SUCCESSFUL`.
+- [x] Includes current failover eligibility, transient socket timeout and cloud provider test lifecycle/quota guard source and unit-test changes.
+- [x] Artifact `17220053008` contains JVM XML test results only. No APK assembly, ARM64 native packaging or emulator instrumentation was run.
+- [x] PR #138 remains Open / Draft / unmerged; branch head equals the validated SHA.
+- [ ] Synchronize PR #139 to the accepted #138 base, serially reconcile MainActivity, then validate the exact updated PR #139 head.
+- [ ] Emulator/runtime UI, screenshot/accessibility, native ARM64 and ROG Phone 7 acceptance remain open. No live Gemini/Groq requests were made.
+
+**CI label correction required:** the upload step is still named `Publish installable debug APK and test APK`, but its configured path is only `app/build/test-results/testDebugUnitTest/*.xml`; do not infer an APK exists from the step name.
+
+
+## 2026-12-18 transient HTTP failover compatibility
+
+- [x] Preserved the existing 1.1.2 policy for HTTP 408 and 425 as transient service/request failures eligible for guarded Gemini-to-Groq failover.
+- [x] Typed eligibility still rejects authentication, permission, ordinary client/model/request errors and TLS trust failures; quota/429, 5xx and transient socket/DNS/connectivity remain eligible.
+- [x] Added HTTP 408 and 425 regression cases to `CloudTutorProviderClientTest`.
+- [ ] Validate the new exact PR #138 HEAD with the focused JVM/Kotlin CI run.
+- Evidence boundary: source/test update only until the new run completes; no live provider call, emulator, APK or device acceptance.
+
+
+## 2026-12-18 latest failover-classifier CI run
+
+- [ ] Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) validates exact source/test HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; it is still In Progress at the latest poll. Inspect final job logs before marking the HTTP 408/425 additions passed.
+- [x] Paired Native workflow Run `50288183241` skipped both native preparation and APK packaging.
+- Evidence boundary: previous Run `50282668119` passed only the earlier source SHA `e05bd17a`; it does not cover the current 408/425 delta.

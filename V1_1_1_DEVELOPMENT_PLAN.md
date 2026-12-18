@@ -31,7 +31,7 @@
 - Gemini 免费层存在内容用于改进 Google 产品的条款；首次启用免费层必须单独、明确告知并征得同意。付费层虽声明内容不用于产品改进，但可能产生费用。
 - Groq 推理默认不保留客户内容，但可靠性/滥用监控可能临时保留部分输入输出；必须向用户说明，可在 Groq 账户侧启用 ZDR。
 - “自动托管云端”仅作为可扩展接口：只有在服务真实部署、隐私/费用/授权/可用性验收完成后才允许在 UI 中启用。当前不得显示虚构的托管在线状态，也不要求用户部署服务器。
-- 旧托管代理、Cloudflare Workers AI、OpenRouter、OpenAI API/Realtime 不属于 1.1.1 当前模型入口。旧代码仅可在迁移期间作为兼容性参考，不能继续成为活动调用链。
+- DeepSeek、Cloudflare Workers AI、OpenRouter、OpenAI API/Realtime 不属于 1.1.1 当前模型入口。旧代码仅可在迁移期间作为兼容性参考，不能继续成为活动调用链。
 
 ## 3. 查漏补缺清单
 
@@ -48,7 +48,7 @@
 - [ ] 设置页说明本地 Keystore 加密的保护边界：不能抵御已 root/被调试设备上的运行时提取；需要更强密钥隔离时必须另行部署受保护的服务端代理。
 - [ ] 云端模式明确告知发送内容、供应商和可能产生的费用；Gemini 免费层数据改进条款单独取得同意；Groq 默认保留策略/ZDR 状态说明；云端关闭后立即停止新请求。
 - [ ] Gemini 与 Groq 的启用、付费使用许可和数据处理同意分别记录；未同意某个供应商时，不允许 Router 自动切换到该供应商。
-- [ ] 迁移旧 Cloudflare/旧托管代理 设置时，明确忽略旧供应商偏好；不得悄悄把旧凭据转发到新供应商。
+- [ ] 迁移旧 Cloudflare/DeepSeek 设置时，明确忽略旧供应商偏好；不得悄悄把旧凭据转发到新供应商。
 
 ### B. 意大利语教学完整性
 - [ ] 审查 A1–B2 课程的教学深度、顺序、语法、词汇、固定表达、练习和真实场景；现有 32 课是课程骨架，不自动等于完整课程。
@@ -100,7 +100,7 @@
 
 ### 阶段 0 — 基线与现状审计
 - 核对分支、提交、工作流、已有代码、测试和设备验收证据。
-- 标注旧 Cloudflare/旧托管代理 调用链、设置存储和 UI 入口。
+- 标注旧 Cloudflare/DeepSeek 调用链、设置存储和 UI 入口。
 - 对每个功能标记：已实现、静态审查、单元测试、CI 构建、模拟器验证、ROG Phone 7 实机验证。
 - 不重复运行未受影响且证据完整的测试。
 
@@ -112,7 +112,7 @@
 - 定义供应商无关接口和路由状态机。
 - 完成 Gemini/Groq 适配器、Keystore 凭据存储、设置 UI、真实推理测试、限额与错误处理。
 - 接通本地 Qwen 兜底并验证真实来源标记。
-- 删除活动 UI 中旧 Cloudflare/旧托管代理 入口；保留安全的数据迁移行为。
+- 删除活动 UI 中旧 Cloudflare/DeepSeek 入口；保留安全的数据迁移行为。
 
 ### 阶段 3 — 教学闭环与 UI 完善
 - 优先完善聊天、AI 设置、学习首页、课程、词库/错题、OCR、语音和模型状态页。
@@ -137,7 +137,7 @@
 
 ## 6. 1.1.1 不做的事
 
-- 不增加第三个云端供应商；不加入 旧托管代理、OpenRouter、OpenAI API/Realtime。
+- 不增加第三个云端供应商；不加入 DeepSeek、OpenRouter、OpenAI API/Realtime。
 - 不为尚未部署的托管服务伪造自动可用状态。
 - 不做全双工实时语音、C1/C2 课程、社交/订阅/账号同步和与意大利语学习无关的大型功能。
 - 不为美术而替换已工作的核心流程，不用静态页面代替真实功能。
@@ -169,8 +169,8 @@
 
 **Completed**
 - Confirmed integration baseline c374530dc2fe503b21210369b152a070d8294643 and created the isolated 1.1.1 branch from that exact commit.
-- Reviewed the real MainActivity implementation, AppDesignSystem, Cloudflare credential/client code, managed 旧托管代理 client/policy, and current product/acceptance documents.
-- Confirmed the source is still on the legacy route: the Tools screen exposes 旧托管代理 controls; Cloudflare controls are hidden; the chat dispatcher selects managed 旧托管代理 or Cloudflare before local inference; image requests are currently gated to the 旧托管代理 route. These are implementation facts to migrate, not already-fixed behavior.
+- Reviewed the real MainActivity implementation, AppDesignSystem, Cloudflare credential/client code, managed DeepSeek client/policy, and current product/acceptance documents.
+- Confirmed the source is still on the legacy route: the Tools screen exposes DeepSeek controls; Cloudflare controls are hidden; the chat dispatcher selects managed DeepSeek or Cloudflare before local inference; image requests are currently gated to the DeepSeek route. These are implementation facts to migrate, not already-fixed behavior.
 - Added this 1.1.1 plan and the shared UI design specification.
 - Replaced the legacy Cloudflare architecture document with the local-router/Gemini/Groq/Qwen target.
 - Synchronized DEVELOPMENT_RULES.md, docs/PROJECT_V1_1_SCOPE.md and FINAL_AUDIT_CHECKLIST.md.
@@ -188,7 +188,7 @@
 **Next implementation batch**
 1. Add encrypted Gemini/Groq provider settings and independent consent state.
 2. Implement provider-neutral streaming clients and local router with bounded failover.
-3. Replace the active 旧托管代理/Cloudflare chat dispatch and remove the legacy consumer controls.
+3. Replace the active DeepSeek/Cloudflare chat dispatch and remove the legacy consumer controls.
 4. Add router/provider unit and fake-transport regression tests before the next integration build.
 5. Apply the approved UI design to the real AI settings screen, then continue by screen family.
 
@@ -506,3 +506,80 @@ This rule applies across the user's active software projects, not only AI Italia
 - Source fetch-back confirms the dialog, stage callbacks, total/current-stage timer, 120-second long-stage warning, explicit indeterminate native phase and completion state.
 - No Android compile/test result is yet claimed for these latest commits. The previous successful CI/APK artifacts predate this change and must not be presented as containing the progress UI. Reuse prior unchanged tests; use the PR-triggered CI for this changed MainActivity revision and do not start a duplicate build.
 - ROG Phone 7 acceptance remains required: observe each actual eviction stage, long native extraction behavior, hide/reopen behavior, success/error state, and verify no duplicate extraction or lease leak.
+
+
+## 2026-12-18 Gemini-to-Groq failover eligibility correction
+
+- Bounded source review found that MainActivity attempted Groq failover after any zero-output Gemini error, including invalid API key, permission denial, missing model and malformed request. This contradicted the documented Gemini-primary / Groq-backup policy and could send user content to Groq when the Gemini failure was not an outage/quota event.
+- `CloudProviderFailure` now carries an explicit `fallbackEligible` classification. Only provider quota responses, HTTP 5xx service failures and transient socket/DNS/connectivity failures qualify. Authentication/permission/client/model errors, malformed/empty responses and TLS trust failures do not.
+- MainActivity consumes this eligibility flag once before starting Groq; the existing zero-output, text-only, independent Groq consent/configuration and single-fallback guards remain in force. Partial responses never fail over.
+- Added bounded JVM regression cases for HTTP 400/401/403/404 (no failover), 429/500/503 (failover allowed) and provider-reported quota details.
+- Source commits: `dedb0051c699ada4573e793d604aac404fd44c38` (classification), `77a4034287e153913cab0757c673743de8b13a24` (MainActivity gate), `6eeda5ab36d74157765e5c8e27d5a05f274488c8` / `a0c9fbfefa42efc64ce11fa5ff202075eb8e4d8b8` (test and fixture), `3951c74e465357eec0f034e8a310d6b6c2dbdf97` (exclude TLS trust failures).
+- Validation boundary: source review and test authoring only; exact-head CI is pending. No real Gemini/Groq requests were made. Do not trigger provider smoke tests without user credentials and explicit confirmation.
+
+
+## 2026-12-18 release-build authorization guard
+
+- Updated `.github/workflows/cloud-ai-pr-validation.yml` so automatic PR validation runs bounded JVM tests and Kotlin source compilation only; it no longer assembles standard Debug APKs or Android test APKs and uploads only test-result XML.
+- Updated `.github/workflows/android-native-jni.yml` so ARM64 native preparation and native-enabled APK packaging are reserved for an explicit `workflow_dispatch` against `integration/v1.1-final`. Feature-branch/PR events no longer authorize native APK packaging.
+- Reason: the user explicitly requires 1.1.2 integration to pause for confirmation, then performance feasibility/optimization to finish before any APK build. A feature-branch validation run must not create an installable APK ahead of that approval sequence.
+- One native workflow run was already started under the previous condition before this workflow guard took effect: Run `50281384529`. Its ARM64 preparation job completed and its dependent native APK job started; the latest observed state was Android SDK/NDK setup, before the Gradle APK build step. The connected GitHub controls available in this session do not expose workflow cancellation. Monitor this existing run and do not treat any resulting artifact as a release candidate or user acceptance build.
+- The earlier standard APK workflow run `50281384559` was cancelled. Future workflow revisions are gated as above.
+- No user API-key smoke test or device acceptance was performed.
+
+
+## 2026-12-18 cloud provider test single-flight and lifecycle hardening
+
+- Source review found the real-provider test action had no in-progress guard or Activity-owned client handle. Repeated taps or leaving the settings screen could leave multiple billable test requests running or allow a request to outlive its owner Activity.
+- `CloudProviderSettingsActivity` now allows only one real-provider test at a time, disables both provider test buttons while active, restores them from the request's settled callback, and closes/cancels the owned client in `onDestroy()`.
+- No automatic test request was added. Existing explicit confirmation, provider-specific data consent and free-tier acknowledgement remain required before a real test call.
+- Source commit: `861fc710ddc972335292ad70a9e67bc0b79b6034`.
+- Validation boundary: source review only; current-head CI pending. No Gemini/Groq smoke request was sent.
+
+
+## 2026-12-18 workflow authorization outcome and current validation boundary
+
+- The pre-guard native workflow Run `50281384529` completed successfully and did build/upload artifact `personal-ai-native-tts-debug-apk` (artifact ID `17220336016`). It ran against the earlier PR #138 checkpoint before the manual-dispatch-only guard and before the later provider-test lifecycle/sockets tests. This artifact is **not authorized as the post-performance release APK** and must not be distributed or used as the user's final acceptance candidate.
+- Standard APK validation Run `50281384559` was cancelled. After the guard, native workflow Run `50282071889` completed with both `prepare-native` and `build-native-apk` skipped, confirming the new PR gate.
+- Cloud AI PR validation workflow now omits APK assembly. Its follow-up Run `50282071890` was cancelled during queue/update churn; no test failure was reported.
+- Latest PR #138 source checkpoint after the lifecycle-safe provider test and transient socket test is `49046a80c378392d3d7117595f80152be224f4c4`; documentation head is `35130220e1d493ed68d6b7bb12f292a99b9788cc`. No exact-current-head CI run has been returned. The added source/test changes remain pending focused CI.
+- Future native APK packaging requires explicit `workflow_dispatch` on `integration/v1.1-final`, preserving the user's post-integration confirmation and post-performance authorization sequence.
+
+
+## 2026-12-18 provider quota guard for manual smoke tests
+
+- Follow-up review found the explicit real-provider test button could bypass a provider's persisted quota pause, even though normal routing correctly blocked that provider. This could spend additional quota while the app was intentionally paused.
+- The settings UI now disables the affected provider's test button while its quota block is active, explains that the user must first explicitly clear the local pause via the existing recovery confirmation, and rechecks the quota state when a confirmation dialog is accepted to close the stale-dialog race.
+- After a test settles, each provider button is restored according to its own current quota state; a quota failure leaves that provider's test button disabled.
+- Source commit: `ed2143e1de41467289e328f35d3bfd79668fc004`.
+- Validation boundary: source review only; current-head CI pending. No real provider test was sent.
+
+
+## 2026-12-18 exact-head validation closeout — PR #138
+
+- [x] Exact PR #138 HEAD `e05bd17a5b68aa243a32b791fb985f0d8d5a983c` validated by GitHub Actions Run [50282668119](https://github.com/bolo40130/ai/actions/runs/50282668119).
+- [x] Job log confirms Gradle 8.9 ran exactly `testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin --no-daemon --stacktrace`; all tasks completed and Gradle reported `BUILD SUCCESSFUL`.
+- [x] This validates MainActivity/Android Kotlin compilation, Android instrumentation Kotlin-source compilation and the JVM unit-test suite at the exact current PR head, including the typed Gemini-to-Groq failover eligibility, transient socket timeout and provider test single-flight/lifecycle/quota guard changes.
+- [x] The workflow uploaded only `app/build/test-results/testDebugUnitTest/*.xml` (artifact `17220053008`). No `assembleDebug`, `assembleDebugAndroidTest`, APK, native ARM64 packaging or emulator instrumentation task ran.
+- [x] Confirmed branch `feat/v1.1.1-gemini-groq-router` points to the exact validated SHA; PR #138 remains Open / Draft / unmerged.
+- [ ] Real Gemini/Groq smoke tests remain opt-in and require user credentials plus explicit confirmation. No provider request was made.
+- [ ] PR #139 must be synchronized to this accepted upstream base and its shared MainActivity changes reconciled serially before its own exact-head validation.
+- Evidence boundary: exact-head JVM tests and Kotlin compilation passed. This is not emulator execution, native ARM64 build, APK validation or physical-device acceptance.
+
+CI naming note: the workflow step currently labelled `Publish installable debug APK and test APK` actually uploads only JVM test XML. Its label is stale and must not be interpreted as APK publication.
+
+
+## 2026-12-18 stacked-router policy compatibility
+
+- Preserved the existing 1.1.2 transient HTTP failover policy while retaining the typed upstream `fallbackEligible` gate: HTTP 408 (request timeout) and 425 (too early/retry-later) are classified as transient and may use the separately consented Groq backup when no content has been emitted.
+- HTTP 429, HTTP 5xx, provider quota details and transient socket/DNS/connectivity exceptions remain eligible. Authentication/permission/client/model errors, malformed/empty responses and TLS trust failures remain ineligible unless the provider explicitly reports quota exhaustion.
+- Added deterministic HTTP 408/425 classification cases to `CloudTutorProviderClientTest`; rerun exact-head focused validation after this source/test delta.
+- This preserves the pre-existing 1.1.2 `CloudProviderFailoverPolicy` intent during #138 → #139 reconciliation rather than silently narrowing transient-failure recovery.
+
+
+## 2026-12-18 HTTP 408/425 follow-up CI status
+
+- Exact source/test HEAD: `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`.
+- Focused PR validation Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) is currently In Progress. The Android job is executing `testDebugUnitTest compileDebugKotlin compileDebugAndroidTestKotlin`; no final result is available yet.
+- The paired native workflow Run `50288183241` completed with both `prepare-native` and `build-native-apk` skipped.
+- Do not mark the 408/425 regression additions as passed until Run 50288184503 completes and its job log is inspected. The previous successful Run 50282668119 applies only to source SHA `e05bd17a`.
