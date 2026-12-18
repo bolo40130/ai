@@ -404,6 +404,7 @@ This section supersedes legacy Cloudflare/DeepSeek provider assumptions for the 
 
 ## 2026-12-18 latest failover-classifier CI run
 
-- [ ] Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) validates exact source/test HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f`; it is still In Progress at the latest poll. Inspect final job logs before marking the HTTP 408/425 additions passed.
+- [x] Run [50288184503](https://github.com/bolo40130/ai/actions/runs/50288184503) for source/test HEAD `b7d9c0d7a4d6c2c2073d53ed80f072d0a183488f` ended `cancelled`; it is not a pass.
+- [x] Later exact-head Run [50288632940](https://github.com/bolo40130/ai/actions/runs/50288632940) for `c0756cdb74b7398dd92f2cabb8979a6ef960dd92` completed successfully, validating JVM tests and both Android Kotlin source-set compilations including HTTP 408/425 regression coverage.
 - [x] Paired Native workflow Run `50288183241` skipped both native preparation and APK packaging.
-- Evidence boundary: previous Run `50282668119` passed only the earlier source SHA `e05bd17a`; it does not cover the current 408/425 delta.
+- Evidence boundary: the successful run is source-only; it did not build APKs or run emulator instrumentation.
