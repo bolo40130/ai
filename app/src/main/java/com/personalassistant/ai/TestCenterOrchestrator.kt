@@ -69,8 +69,14 @@ internal class TestCenterOrchestrator(
             activeRunner = null
             activeCompletion = null
         }
-        runCatching { runner?.cancel() }
-        executor.execute { finishCancelledRemainder() }
+        try {
+            runner?.cancel()
+        } catch (_: Exception) {
+            // Ordinary cancellation errors must not prevent the remaining cases from settling.
+        } finally {
+            // Also schedule completion if a fatal Error propagates from the runner's cancel hook.
+            executor.execute { finishCancelledRemainder() }
+        }
         return true
     }
 
