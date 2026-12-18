@@ -4019,6 +4019,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val cloudUsageRecorded = AtomicBoolean(false)
+        // Groq may receive this request only after Gemini reports a quota/outage or transient network failure.
+        val groqFailoverEligible = AtomicBoolean(false)
         val remoteProvider = cloudCredentials != null || deepSeekEnabled || cloudProviderRoute == CloudTutorProvider.GEMINI || cloudProviderRoute == CloudTutorProvider.GROQ
         val activeCloudProvider = java.util.concurrent.atomic.AtomicReference(cloudProviderRoute)
         val imageAttached = deepSeekImage != null
@@ -4195,6 +4197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val cloudPartial = synchronized(answer) { answer.toString().trim() }
             // Only a zero-token text failure may fail over to independently consented Groq.
             if (activeCloudProvider.get() == CloudTutorProvider.GEMINI && cloudPartial.isBlank() &&
+                groqFailoverEligible.compareAndSet(true, false) &&
                 !imageAttached && !activityDestroyed && !localFallbackStarted.get()
             ) {
                 val groqState = runCatching { cloudProviderCredentialStore.remoteState(CloudTutorProvider.GROQ) }.getOrNull()
@@ -4410,6 +4413,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     },
                     onError = { failure ->
                         if (failure.quotaLimited) cloudProviderCredentialStore.markQuotaExhausted(provider)
+                        if (provider == CloudTutorProvider.GEMINI) {
+                            groqFailoverEligible.set(failure.fallbackEligible)
+                        }
                         onError(IllegalStateException(failure.message))
                     },
                     onCancelled = onCancelled,
