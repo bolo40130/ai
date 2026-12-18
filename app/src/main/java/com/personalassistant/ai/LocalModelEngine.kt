@@ -34,10 +34,39 @@ data class ModelPerformanceMetrics(
     val workerQueueWaitMs: Long? = null,
     val backendName: String = "unknown",
     val modelLoadMs: Long? = null,
-    val promptCharacterCount: Int? = null
+    val promptCharacterCount: Int? = null,
+    // --- Stage 0: additive milestone, memory, thermal and throughput-basis fields.
+    // Existing fields above are retained unchanged in meaning and unit. New fields
+    // are nullable so a cancel, error or Activity-destroy path never fabricates a
+    // missing sample. They do not replace the existing PSS peak sampling.
+    val requestQueuedAtMs: Long? = null,
+    val workerStartedAtMs: Long? = null,
+    val generationDoneAtMs: Long? = null,
+    val heapUsedKb: Long? = null,
+    val heapPeakKb: Long? = null,
+    val nativeHeapKb: Long? = null,
+    val nativeHeapPeakKb: Long? = null,
+    val availableMemoryMbStart: Int? = null,
+    val availableMemoryMbEnd: Int? = null,
+    val lowMemoryStart: Boolean? = null,
+    val lowMemoryEnd: Boolean? = null,
+    val thermalStatusStart: Int? = null,
+    val thermalStatusEnd: Int? = null,
+    val tokenCount: Int? = null,
+    val throughputBasis: String = ThroughputPolicy.BASIS_CHARACTERS,
+    val backendCandidateOrder: List<String> = emptyList(),
+    val backendFailureReason: String? = null
 ) {
     val charactersPerSecond: Double
-        get() = if (totalMs <= 0L) 0.0 else characterCount * 1000.0 / totalMs
+        get() = ThroughputPolicy.charactersPerSecond(characterCount, totalMs)
+
+    /** Token throughput; null unless the runtime exposed a token count for this turn. */
+    val tokensPerSecond: Double?
+        get() = ThroughputPolicy.tokensPerSecond(tokenCount, totalMs)
+
+    /** True only when a real token usage figure was available; otherwise char proxy. */
+    val hasTokenUsage: Boolean
+        get() = (tokenCount ?: 0) > 0
 }
 
 class LocalModelEngine(context: Context) {
@@ -500,7 +529,9 @@ class LocalModelEngine(context: Context) {
         onMetrics: (ModelPerformanceMetrics) -> Unit = {},
         requestStartedAtElapsedMs: Long? = null,
         contextReadyAtElapsedMs: Long? = null,
-        memoryPreparationStartedAtElapsedMs: Long? = null
+        memoryPreparationStartedAtElapsedMs: Long? = null,
+        snapshotStart: ModelDeviceSnapshot? = null,
+        snapshotEnd: ModelDeviceSnapshot? = null
     ) {
         try {
             worker.execute {
@@ -514,12 +545,34 @@ class LocalModelEngine(context: Context) {
                 return@execute
             }
             val startedAt = SystemClock.elapsedRealtime()
+            val timeline = PerformanceTimeline()
+            timeline.mark(PerformanceTimeline.Milestone.WORKER_START)
             val startPssKb = runCatching { Debug.getPss().toLong() }.getOrNull()
             val peakPssKb = AtomicLong(startPssKb ?: -1L)
             val lastPssSampleAt = AtomicLong(startedAt)
             fun recordPeakPss(sampleKb: Long) {
                 peakPssKb.getAndUpdate { current ->
                     if (current < 0L || sampleKb > current) sampleKb else current
+                }
+            }
+            // Java heap and native heap supplemental sampling. The existing PSS peak
+            // sampling is unchanged; these run alongside it and stay nullable when a
+            // sample cannot be read (e.g. plain JVM test execution).
+            val heapRuntime = Runtime.getRuntime()
+            val startHeapKb = (heapRuntime.totalMemory() - heapRuntime.freeMemory()) / 1024L
+            val heapPeakKb = AtomicLong(startHeapKb)
+            val startNativeHeapKb = runCatching {
+                Debug.getNativeHeapAllocatedSize() / 1024L
+            }.getOrNull()
+            val nativeHeapPeakKb = AtomicLong(startNativeHeapKb ?: -1L)
+            fun recordHeapSamples() {
+                val heapUsedKb = (heapRuntime.totalMemory() - heapRuntime.freeMemory()) / 1024L
+                heapPeakKb.getAndUpdate { current -> if (heapUsedKb > current) heapUsedKb else current }
+                runCatching {
+                    val nativeKb = Debug.getNativeHeapAllocatedSize() / 1024L
+                    nativeHeapPeakKb.getAndUpdate { current ->
+                        if (current < 0L || nativeKb > current) nativeKb else current
+                    }
                 }
             }
             val firstChunkAt = AtomicLong(0L)
@@ -642,6 +695,13 @@ class LocalModelEngine(context: Context) {
                 activeConversationForGeneration = null
                 onDone.invoke()
                 val firstAt = firstChunkAt.get()
+                val doneAt = SystemClock.elapsedRealtime()
+                timeline.mark(PerformanceTimeline.Milestone.GENERATION_DONE)
+                recordHeapSamples()
+                val endHeapKb = (heapRuntime.totalMemory() - heapRuntime.freeMemory()) / 1024L
+                val endNativeHeapKb = runCatching {
+                    Debug.getNativeHeapAllocatedSize() / 1024L
+                }.getOrNull()
                 runCatching {
                     val endPssKb = Debug.getPss().toLong()
                     recordPeakPss(endPssKb)
@@ -650,7 +710,7 @@ class LocalModelEngine(context: Context) {
                             timeToFirstChunkMs = firstAt.takeIf { it > 0L }?.let {
                                 (it - (requestStartedAtElapsedMs ?: startedAt)).coerceAtLeast(0L)
                             },
-                            totalMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+                            totalMs = (doneAt - startedAt).coerceAtLeast(0L),
                             chunkCount = chunkCount.get(),
                             characterCount = characterCount.get(),
                             processPssKb = endPssKb,
@@ -668,7 +728,24 @@ class LocalModelEngine(context: Context) {
                             },
                             backendName = backendName,
                             modelLoadMs = lastModelLoadMs,
-                            promptCharacterCount = promptCharacterCount.get().takeIf { it > 0 }
+                            promptCharacterCount = promptCharacterCount.get().takeIf { it > 0 },
+                            requestQueuedAtMs = requestStartedAtElapsedMs ?: startedAt,
+                            workerStartedAtMs = startedAt,
+                            generationDoneAtMs = doneAt,
+                            heapUsedKb = endHeapKb,
+                            heapPeakKb = heapPeakKb.get(),
+                            nativeHeapKb = endNativeHeapKb,
+                            nativeHeapPeakKb = nativeHeapPeakKb.get().takeIf { it >= 0L },
+                            availableMemoryMbStart = snapshotStart?.availableMemoryMb,
+                            availableMemoryMbEnd = snapshotEnd?.availableMemoryMb,
+                            lowMemoryStart = snapshotStart?.lowMemory,
+                            lowMemoryEnd = snapshotEnd?.lowMemory,
+                            thermalStatusStart = snapshotStart?.thermalStatus,
+                            thermalStatusEnd = snapshotEnd?.thermalStatus,
+                            tokenCount = null,
+                            throughputBasis = ThroughputPolicy.BASIS_CHARACTERS,
+                            backendCandidateOrder = LocalBackendPolicy.candidateOrder(),
+                            backendFailureReason = null
                         )
                     )
                 }
@@ -680,10 +757,13 @@ class LocalModelEngine(context: Context) {
                     // Native runtimes may deliver a late token after onDone; ignore it once the turn is terminal.
                     if (chunk.isNotEmpty() && !cancelled.get() && !completed.get()) {
                         val now = SystemClock.elapsedRealtime()
-                        firstChunkAt.compareAndSet(0L, now)
+                        if (firstChunkAt.compareAndSet(0L, now)) {
+                            timeline.mark(PerformanceTimeline.Milestone.FIRST_CHUNK)
+                        }
                         val lastSample = lastPssSampleAt.get()
                         if (now - lastSample >= 1_000L && lastPssSampleAt.compareAndSet(lastSample, now)) {
                             runCatching { recordPeakPss(Debug.getPss().toLong()) }
+                            recordHeapSamples()
                         }
                         chunkCount.incrementAndGet()
                         characterCount.addAndGet(chunk.length)
