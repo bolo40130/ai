@@ -25,6 +25,8 @@ class CloudProviderSettingsActivity : Activity() {
     private val freeTierChecks = mutableMapOf<CloudTutorProvider, CheckBox>()
     private val enableButtons = mutableMapOf<CloudTutorProvider, Button>()
     private val quotaRetryButtons = mutableMapOf<CloudTutorProvider, Button>()
+    private val testButtons = mutableMapOf<CloudTutorProvider, Button>()
+    @Volatile private var activeTestClient: CloudTutorProviderClient? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -206,11 +208,13 @@ class CloudProviderSettingsActivity : Activity() {
         quotaRetryButtons[provider] = retryQuota
         card.addView(retryQuota)
 
-        card.addView(Button(this).apply {
+        val testButton = Button(this).apply {
             text = "真实模型连接测试"
             AppDesignSystem.styleToolButton(this@CloudProviderSettingsActivity, this)
             setOnClickListener { confirmAndTest(provider) }
-        })
+        }
+        testButtons[provider] = testButton
+        card.addView(testButton)
         card.addView(Button(this).apply {
             text = "删除本机密钥"
             AppDesignSystem.styleToolButton(this@CloudProviderSettingsActivity, this, destructive = true)
@@ -282,6 +286,10 @@ class CloudProviderSettingsActivity : Activity() {
     }
 
     private fun confirmAndTest(provider: CloudTutorProvider) {
+        if (activeTestClient != null) {
+            status.text = "已有真实模型测试正在进行，请等待完成后再测试。"
+            return
+        }
         val key = runCatching { store.loadApiKey(provider) }.getOrNull()
         if (key.isNullOrBlank()) {
             status.text = "请先保存 API Key，再进行真实模型测试。"
@@ -300,8 +308,14 @@ class CloudProviderSettingsActivity : Activity() {
     }
 
     private fun performTest(provider: CloudTutorProvider, apiKey: String) {
+        if (activeTestClient != null) {
+            status.text = "已有真实模型测试正在进行，请等待完成后再测试。"
+            return
+        }
         status.text = "正在向 ${providerLabel(provider)} 发送真实推理测试…"
         val client = CloudTutorProviderClient()
+        activeTestClient = client
+        testButtons.values.forEach { it.isEnabled = false }
         val answer = StringBuilder()
         val prompt = TutorPrompt(
             system = "You are a connection test. Reply with exactly: OK",
@@ -313,26 +327,46 @@ class CloudProviderSettingsActivity : Activity() {
             onComplete = {
                 store.clearQuotaBlockAfterSuccessfulRequest(provider)
                 runOnUiThread {
-                    if (!isFinishing) {
+                    if (!isFinishing && !isDestroyed && activeTestClient === client) {
                         status.text = "${providerLabel(provider)} 真实模型推理成功：${answer.toString().trim().take(80)}"
                         refreshStatuses()
                     }
-                    client.close()
                 }
             },
             onError = { failure ->
                 if (failure.quotaLimited) store.markQuotaExhausted(provider)
                 runOnUiThread {
-                    if (!isFinishing) {
+                    if (!isFinishing && !isDestroyed && activeTestClient === client) {
                         status.text = "${providerLabel(provider)} 测试失败：${failure.message}"
                         refreshStatuses()
                     }
-                    client.close()
                 }
             },
-            onCancelled = { client.close() },
-            onSettled = { }
+            onCancelled = {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && activeTestClient === client) {
+                        status.text = "真实模型测试已取消。"
+                    }
+                }
+            },
+            onSettled = { runOnUiThread { finishTest(client) } }
         ))
+    }
+
+    private fun finishTest(client: CloudTutorProviderClient) {
+        if (activeTestClient === client) {
+            activeTestClient = null
+            testButtons.values.forEach { it.isEnabled = true }
+        }
+        client.close()
+    }
+
+    override fun onDestroy() {
+        activeTestClient?.let { client ->
+            activeTestClient = null
+            client.close()
+        }
+        super.onDestroy()
     }
 
     private fun confirmResetAll() {
