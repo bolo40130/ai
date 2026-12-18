@@ -106,7 +106,7 @@ Create it only after 1.1.2 integration, candidate APK delivery and device accept
 ## 7. Next bounded task — refreshed 2026-12-18
 
 1. Re-read the governing handbook, frozen scope, test architecture and current audit checklist before each bounded batch.
-2. Current branch HEAD is docs-only commit `3a69526264236a0f99192ee7d10b43fc3b61dad3`; latest application-source SHA remains `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` (validated by Run `50190988993`). PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
+2. The current branch HEAD may include documentation-only descendants; latest application-source SHA remains `cc040b6e591ca8e40f0f55ac9aeadeeb43730e1b` (validated by Run `50190988993`). Always check the live branch ref before the next batch. PR #139 remains Open/Draft, stacked on PR #138; PR #138 remains Open/Draft and unmerged.
 3. Exact-head focused Run `50190988993` passed on `cc040b6`: bounded JVM regressions and Android instrumentation Kotlin-source compilation. The previous chat-model LinkageError recovery source checkpoint also passed focused Run `50180176470` (source/test content from `b786ef7`, docs-only descendants afterward).
 4. Runtime recovery fixes now cover both local chat-model loading and Whisper JNI linkage failures. Chat model failure cleanup/terminal callback is covered by `ModelLoadFailurePolicyTest`; Whisper now reports a terminal ASR error while retaining its existing PCM wipe and AppWorkGate release in `finally`.
 5. Source review covered chat model load/unload, Whisper engine close/idle eviction, TTS runtime load/unload, cloned-audio generation/playback and model-switch state. No additional deterministic source defect was established in those paths.
@@ -332,3 +332,9 @@ Continue the AI Italian app from the repository, not from chat assumptions. Read
 - Exact-head focused CI Run `50190988993` passed. It ran the bounded JVM regressions and compiled Android instrumentation Kotlin sources; it did not execute instrumentation, build an APK, package ARM64 JNI or test a physical device.
 - No change was made to model downloads, native model assets, decoder behavior or retry policy. User confirmed downloads are currently working.
 - Remaining evidence: induce a native linkage failure on an Android build/device, verify the terminal UI state, resource release and successful subsequent retry. No such runtime/device test is claimed.
+
+
+## Documentation consistency checkpoint — 2026-12-18
+
+- Resolved an outdated conflict in `docs/TEST_ARCHITECTURE_V1_1_2.md`: its 2026-12-16 portable-report/export request contradicted the later frozen 1.1.2 scope and current Test Center acceptance contract.
+- Current 1.1.2 behavior is in-app latest-run/per-case diagnostics only; TXT/JSON export, share sheet, document picker and report-generation workflow are out of scope.
