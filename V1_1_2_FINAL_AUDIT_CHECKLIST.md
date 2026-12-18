@@ -1191,3 +1191,15 @@ Evidence boundary: Run 50288632940 is source/JVM validation only. It does not es
 - [ ] Continue Stage 1/2 runtime and visual acceptance; no integration merge until both gates pass.
 
 Evidence boundary: this checkpoint is source-only. It is not a build, JVM test, instrumentation, APK, ARM64 native packaging or device acceptance result. No APK/native build, signing, release, performance branch creation or PR merge is authorized at this stage.
+
+## 2026-12-18 workflow guard and source-validation checkpoint
+
+- [x] Reviewed the 30 upstream-only commits: the delta touches eight paths. `CloudTutorProviderClient.kt` and `CloudTutorProviderClientTest.kt` now match upstream byte-for-byte; retain the deliberate 1.1.2-specific differences in `MainActivity.kt` and `CloudProviderSettingsActivity.kt`.
+- [x] Updated the 1.1.2 cloud validation workflow at checkpoint `c04aa3e21d5f76836e67fd35a59111ec7afaac24`: PR/feature-branch validation runs only `testDebugUnitTest`, `compileDebugKotlin`, and `compileDebugAndroidTestKotlin`; it uploads JVM XML only and contains no APK assembly task.
+- [x] Hardened native packaging workflow at commit `4abfd710d5e44139db72da45a4eb65e676f7c0e3`: both native jobs require manual dispatch on `integration/v1.1-final` and `authorize_native_apk=true`. No push or pull-request event can start native APK packaging. The required input is a technical guard, not user authorization to build at this stage.
+- [ ] Source-only validation Run [50354265566](https://github.com/bolo40130/ai/actions/runs/50354265566) for checkpoint `c04aa3e21d5f76836e67fd35a59111ec7afaac24` was in progress at the time of this update. Inspect final workflow conclusion and exact SHA before marking tests/compilation passed.
+- [ ] Complete Stage 1/2 actual emulator instrumentation, screenshot/theme/font/TalkBack/keyboard/navigation/task-continuity evidence.
+- [ ] Keep PR #139 Open/Draft and do not merge while it is diverged (842 ahead / 30 behind, merge base `d1c27af8a6dd62460fc85f9629d2921a8fbda780`) or while Stage 1/2 gates are open.
+- [ ] After Stage 1/2 pass, integrate #138 then #139, record exact integration SHA and pause for the user's confirmation. No APK, signing, release or performance branch before the subsequent explicit authorizations.
+
+Evidence boundary: Run 50354265566 is source-only validation. It cannot establish APK/native packaging, emulator instrumentation execution, cloud live tests or ROG Phone 7 acceptance.
