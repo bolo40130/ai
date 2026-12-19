@@ -64,4 +64,57 @@ class PerformanceTimelineTest {
         timeline.mark(PerformanceTimeline.Milestone.GENERATION_DONE)
         assertEquals(60L, timeline.firstChunkToDoneMs())
     }
+
+    @Test
+    fun stage0ColdLoadPhasesMeasureBetweenMarkedMilestones() {
+        val timeline = timeline()
+        timeline.mark(PerformanceTimeline.Milestone.FILE_VALIDATION_START)
+        clock = 30L
+        timeline.mark(PerformanceTimeline.Milestone.FILE_VALIDATION_END)
+        assertEquals(30L, timeline.fileValidationMs())
+
+        timeline.mark(PerformanceTimeline.Milestone.ENGINE_INIT_START)
+        clock = 120L
+        timeline.mark(PerformanceTimeline.Milestone.ENGINE_INIT_END)
+        assertEquals(90L, timeline.engineInitMs())
+
+        timeline.mark(PerformanceTimeline.Milestone.CONVERSATION_START)
+        clock = 150L
+        timeline.mark(PerformanceTimeline.Milestone.CONVERSATION_END)
+        assertEquals(30L, timeline.conversationCreationMs())
+    }
+
+    @Test
+    fun stage0ResidentPhasesMeasurePrefillDecodeAndTtsMilestones() {
+        val timeline = timeline()
+        timeline.mark(PerformanceTimeline.Milestone.REQUEST_QUEUED)
+        clock = 40L
+        timeline.mark(PerformanceTimeline.Milestone.PREFILL_START)
+        clock = 90L
+        timeline.mark(PerformanceTimeline.Milestone.PREFILL_END)
+        assertEquals(50L, timeline.prefillMs())
+
+        clock = 130L
+        timeline.mark(PerformanceTimeline.Milestone.FIRST_CHUNK)
+        clock = 300L
+        timeline.mark(PerformanceTimeline.Milestone.GENERATION_DONE)
+        assertEquals(170L, timeline.decodeMs())
+
+        clock = 220L
+        timeline.mark(PerformanceTimeline.Milestone.TTS_SEGMENT_READY)
+        clock = 260L
+        timeline.mark(PerformanceTimeline.Milestone.TTS_SEGMENT_PLAYED)
+        assertEquals(220L, timeline.ttsSegmentReadyMs())
+        assertEquals(260L, timeline.ttsSegmentPlaybackMs())
+    }
+
+    @Test
+    fun missingPhaseEndpointProducesNullWithoutNegativeOrFabricatedDuration() {
+        val timeline = timeline()
+        timeline.mark(PerformanceTimeline.Milestone.PREFILL_START)
+        assertNull(timeline.prefillMs())
+        assertNull(timeline.decodeMs())
+        assertNull(timeline.ttsSegmentReadyMs())
+        assertNull(timeline.ttsSegmentPlaybackMs())
+    }
 }

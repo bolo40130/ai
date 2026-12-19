@@ -16,6 +16,22 @@ internal class PerformanceTimeline(
         const val WORKER_START = "workerStart"
         const val FIRST_CHUNK = "firstChunk"
         const val GENERATION_DONE = "generationDone"
+
+        // Stage 0 cold-start phases: recorded only on the first model load.
+        const val FILE_VALIDATION_START = "fileValidationStart"
+        const val FILE_VALIDATION_END = "fileValidationEnd"
+        const val ENGINE_INIT_START = "engineInitStart"
+        const val ENGINE_INIT_END = "engineInitEnd"
+        const val CONVERSATION_START = "conversationStart"
+        const val CONVERSATION_END = "conversationEnd"
+
+        // Stage 0 resident-inference phases: prompt prefill precedes the first
+        // decoded token; TTS milestones are voice-link observations separate
+        // from the text model timeline.
+        const val PREFILL_START = "prefillStart"
+        const val PREFILL_END = "prefillEnd"
+        const val TTS_SEGMENT_READY = "ttsSegmentReady"
+        const val TTS_SEGMENT_PLAYED = "ttsSegmentPlayed"
     }
 
     private val marks = LinkedHashMap<String, Long>()
@@ -51,6 +67,36 @@ internal class PerformanceTimeline(
     /** Total recorded turn length from queueing to completion; null if done mark is absent. */
     fun totalFromQueuedMs(): Long? =
         elapsed(Milestone.REQUEST_QUEUED, Milestone.GENERATION_DONE)
+
+    // --- Stage 0 phase durations; null when either endpoint milestone is missing.
+
+    /** Model file existence/size/integrity check on cold load. */
+    fun fileValidationMs(): Long? =
+        elapsed(Milestone.FILE_VALIDATION_START, Milestone.FILE_VALIDATION_END)
+
+    /** Engine construction to `initialize()` completion. */
+    fun engineInitMs(): Long? =
+        elapsed(Milestone.ENGINE_INIT_START, Milestone.ENGINE_INIT_END)
+
+    /** Conversation creation and system-instruction load. */
+    fun conversationCreationMs(): Long? =
+        elapsed(Milestone.CONVERSATION_START, Milestone.CONVERSATION_END)
+
+    /** Prompt prefill before the first decoded token. */
+    fun prefillMs(): Long? =
+        elapsed(Milestone.PREFILL_START, Milestone.PREFILL_END)
+
+    /** Decode span from first visible chunk to generation completion. */
+    fun decodeMs(): Long? =
+        elapsed(Milestone.FIRST_CHUNK, Milestone.GENERATION_DONE)
+
+    /** Queueing to first TTS segment PCM ready; null if TTS did not run. */
+    fun ttsSegmentReadyMs(): Long? =
+        elapsed(Milestone.REQUEST_QUEUED, Milestone.TTS_SEGMENT_READY)
+
+    /** Queueing to first TTS segment audible playback start; null if not played. */
+    fun ttsSegmentPlaybackMs(): Long? =
+        elapsed(Milestone.REQUEST_QUEUED, Milestone.TTS_SEGMENT_PLAYED)
 }
 
 /**

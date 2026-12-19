@@ -20,8 +20,9 @@ package com.personalassistant.ai
 internal object LocalBackendPolicy {
     const val GPU = "GPU"
     const val CPU = "CPU"
+    const val NPU = "NPU"
 
-    /** Confirmed candidate order for this device/runtime: GPU first, CPU fallback. */
+    /** Confirmed baseline candidate order for this device/runtime: GPU first, CPU fallback. */
     fun candidateOrder(): List<String> = listOf(GPU, CPU)
 
     fun label(useGpu: Boolean): String = if (useGpu) GPU else CPU
@@ -32,6 +33,23 @@ internal object LocalBackendPolicy {
         val index = order.indexOf(current)
         return if (index < 0 || index >= order.size - 1) null else order[index + 1]
     }
+
+    /**
+     * NPU is a controlled experimental probe only, never a baseline candidate.
+     * Probing requires both a device-declared NPU backend in the supported list
+     * and an available vendor native library directory; either missing condition
+     * skips NPU. A failed probe closes the partial candidate and returns to the
+     * GPU→CPU baseline. No QNN/HTP/NNAPI delegate is constructed here.
+     */
+    fun npuProbeAllowed(supportedBackends: List<String>, nativeLibraryDirPresent: Boolean): Boolean {
+        if (!nativeLibraryDirPresent) return false
+        return supportedBackends.any { backend ->
+            backend.equals(NPU, ignoreCase = true) || backend.contains(NPU, ignoreCase = true)
+        }
+    }
+
+    /** NPU does not enter the default baseline candidate order. */
+    fun npuIsBaselineCandidate(): Boolean = false
 
     /** Reuse the existing retryable-vs-fatal split; do not introduce a second policy. */
     fun fallbackAllowed(error: Throwable): Boolean =
@@ -56,11 +74,11 @@ internal object LocalBackendPolicy {
         ),
         UnavailableDelegate(
             "NPU",
-            "The NPU wrapper backend exists in the 0.18.0 API (Backend.NPU with an empty default native " +
-                "library dir), " +
-                "but on this Snapdragon 8 Gen2 baseline no vendor NPU native library dir is bundled or verified, " +
-                "`ModelInfo.supportedBackends` has not been probed for NPU, and Qwen3-0.6B INT8 operator coverage " +
-                "on the NPU is unverified; NPU therefore remains off and a non-active candidate."
+            "The NPU wrapper backend exists in the 0.18.0 API (Backend.NPU with an empty default native library dir), " +
+                "but it is a controlled probe only: it requires a device-declared NPU backend and an available vendor " +
+                "native library directory, and Qwen3-0.6B INT8 operator coverage on the NPU is unverified on this " +
+                "Snapdragon 8 Gen2 baseline. NPU stays out of the GPU→CPU baseline candidate order; a failed probe " +
+                "falls back to the baseline."
         ),
         UnavailableDelegate(
             "QNN",
@@ -76,3 +94,37 @@ internal object LocalBackendPolicy {
         )
     )
 }
+
+/**
+ * CPU thread-count comparison policy.
+ *
+ * The 2/4/6-thread candidates are recorded for a future baseline measurement.
+ * No thread count is selected or declared faster before real-device latency
+ * data exists; chat, ASR and speaker-extraction workers stay isolated so the
+ * CPU threads are not shared across runtimes.
+ */
+internal object CpuThreadPolicy {
+    val candidateThreads: List<Int> = listOf(2, 4, 6)
+
+    /** Measured baseline thread count; null until a baseline run records it. */
+    fun baselineThreads(measuredBaseline: Int?): Int? = measuredBaseline
+
+    /** A thread comparison conclusion requires measured baseline data first. */
+    fun requiresBaselineData(measuredBaseline: Int?): Boolean = measuredBaseline == null
+
+    /**
+     * Pick the lowest-latency measured candidate; returns null when baseline
+     * data or measured latencies are missing, so no winner is assumed offline.
+     */
+    fun selectThreads(
+        measuredBaseline: Int?,
+        measuredLatencyByThread: Map<Int, Long>?
+    ): Int? {
+        if (measuredBaseline == null || measuredLatencyByThread.isNullOrEmpty()) return null
+        return measuredLatencyByThread
+            .minByOrNull { it.value }
+            ?.key
+            ?.takeIf { it in candidateThreads }
+    }
+}
+

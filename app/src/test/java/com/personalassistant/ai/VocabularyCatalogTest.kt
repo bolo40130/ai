@@ -183,6 +183,56 @@ class VocabularyCatalogTest {
     }
 
     @Test
+    fun restaurantServiceExpressionsIngredientsAndAllergensAreCataloguedAndQueryable() {
+        val entries = VocabularyCatalog.entries
+
+        val serviceExpressions = setOf(
+            "Buonasera! Benvenuti.", "Avete prenotato?", "Vi accomodate, prego.",
+            "Posso portarvi il menu?", "Siete pronti per ordinare?",
+            "Posso prendere il vostro ordine?", "Cosa desidera?", "Desiderate altro?",
+            "È tutto?", "Ecco a voi.", "Buon appetito!", "Mi dispiace per l'attesa.",
+            "Posso portarvi il conto?", "Come desidera pagare?",
+            "Mi dispiace, provvedo subito.", "Lo vuole da asporto?",
+            "Grazie e arrivederci, buona serata!"
+        )
+        val expressionCards = entries.filter { it.italian in serviceExpressions }
+        assertEquals(serviceExpressions.size, expressionCards.size)
+        expressionCards.forEach { card ->
+            assertEquals("A1", card.level)
+            assertEquals("EXPRESSIONS", card.category)
+            assertTrue("Service expression example must be a natural Italian short sentence",
+                card.example.isNotBlank())
+        }
+        assertEquals(expressionCards.size, expressionCards.map { it.frequencyRank }.toSet().size)
+
+        val ingredientHeads = setOf(
+            "nigiri", "sashimi", "maki", "uramaki", "gunkan", "temaki", "wasabi",
+            "zenzero", "salsa di soia", "bacchette", "alga nori", "salmone", "tonno",
+            "gambero", "avocado", "philadelphia", "teriyaki", "tobiko", "ikura",
+            "unagi", "tartare", "tataki", "tempura", "coperto", "menu alla carta"
+        )
+        val ingredientCards = entries.filter { it.italian in ingredientHeads }
+        assertEquals(ingredientHeads.size, ingredientCards.size)
+        ingredientCards.forEach { card ->
+            assertEquals("A2", card.level)
+            assertEquals("NOUNS", card.category)
+        }
+        assertEquals(ingredientCards.size, ingredientCards.map { it.frequencyRank }.toSet().size)
+
+        val allergenHeads = setOf(
+            "glutine", "lattosio", "crostacei", "soia", "sesamo", "frutta a guscio",
+            "arachidi", "senape", "sedano", "molluschi", "anidride solforosa e solfiti"
+        )
+        val allergenCards = entries.filter { it.italian in allergenHeads }
+        assertEquals(allergenHeads.size, allergenCards.size)
+        allergenCards.forEach { card ->
+            assertEquals("B1", card.level)
+            assertEquals("NOUNS", card.category)
+        }
+        assertEquals(allergenCards.size, allergenCards.map { it.frequencyRank }.toSet().size)
+    }
+
+    @Test
     fun b2CatalogUsesDistinctUpperIntermediateConnector() {
         val entry = VocabularyCatalog.entries.single { it.level == "B2" && it.frequencyRank == 11 }
         assertEquals("ciononostante", entry.italian)
@@ -190,8 +240,7 @@ class VocabularyCatalogTest {
     }
 
     @Test
-    fun vocabularyUsedAcrossTheCurrentCurriculumResolvesToCatalogEntries() {
-        val catalog = VocabularyCatalog.entries.map { VocabularyAnswer.normalize(it.italian) }.toSet()
+    fun vocabularyUsedAcrossTheCurrentCurriculumResolvesToCatalogEntries() {        val catalog = VocabularyCatalog.entries.map { VocabularyAnswer.normalize(it.italian) }.toSet()
         val courseTerms = ItalianCurriculum.lessons.flatMap { lesson ->
             lesson.vocabulary.mapNotNull { item ->
                 item.substringBefore(" —").trim().takeIf { it.isNotBlank() }

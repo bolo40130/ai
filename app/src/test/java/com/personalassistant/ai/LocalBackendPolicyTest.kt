@@ -41,4 +41,31 @@ class LocalBackendPolicyTest {
         assertEquals(listOf("NNAPI", "NPU", "QNN", "HTP"), names)
         assertTrue(LocalBackendPolicy.unavailableDelegates.all { it.reason.isNotBlank() })
     }
+
+    @Test
+    fun npuProbeRequiresDeclaredBackendAndAvailableNativeLibraryDir() {
+        assertFalse(LocalBackendPolicy.npuProbeAllowed(emptyList(), nativeLibraryDirPresent = true))
+        assertFalse(LocalBackendPolicy.npuProbeAllowed(listOf("GPU", "CPU"), nativeLibraryDirPresent = false))
+        assertTrue(LocalBackendPolicy.npuProbeAllowed(listOf("NPU"), nativeLibraryDirPresent = true))
+        assertTrue(LocalBackendPolicy.npuProbeAllowed(listOf("QUALCOMM_NPU"), nativeLibraryDirPresent = true))
+    }
+
+    @Test
+    fun npuStaysOutOfGpuCpuBaselineCandidateOrder() {
+        assertFalse(LocalBackendPolicy.npuIsBaselineCandidate())
+        assertEquals(listOf(LocalBackendPolicy.GPU, LocalBackendPolicy.CPU), LocalBackendPolicy.candidateOrder())
+    }
+
+    @Test
+    fun cpuThreadComparisonHasNoWinnerBeforeMeasuredBaselineData() {
+        assertEquals(listOf(2, 4, 6), CpuThreadPolicy.candidateThreads)
+        assertTrue(CpuThreadPolicy.requiresBaselineData(measuredBaseline = null))
+        assertFalse(CpuThreadPolicy.requiresBaselineData(measuredBaseline = 4))
+        assertNull(CpuThreadPolicy.selectThreads(measuredBaseline = null, measuredLatencyByThread = mapOf(2 to 900L)))
+        assertNull(CpuThreadPolicy.selectThreads(measuredBaseline = 4, measuredLatencyByThread = null))
+        assertEquals(
+            4,
+            CpuThreadPolicy.selectThreads(4, mapOf(2 to 900L, 4 to 700L, 6 to 800L))
+        )
+    }
 }
