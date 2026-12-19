@@ -71,6 +71,12 @@ class MainActivity : Activity() {
     private lateinit var ttsModelButton: Button
     private lateinit var cancelButton: Button
     private lateinit var navigateToChatTab: () -> Unit
+    // Tools sub-page navigation state lives in a pure JVM policy so duplicate page
+    // entries and one-level-back behavior are covered by unit tests.
+    private val toolsNavStack = NavigationStackPolicy()
+    private lateinit var showCategoryPage: (String) -> Unit
+    private lateinit var showToolHomePage: () -> Unit
+    private lateinit var toolsScrollView: ScrollView
     private lateinit var engineStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var chineseVoiceProfileStatus: TextView
@@ -405,6 +411,12 @@ class MainActivity : Activity() {
     }
     private lateinit var memoryExecutor: SerialMemoryExecutor
     private val verifyExecutor = Executors.newSingleThreadExecutor()
+    // Speaker-encoder extraction runs on its own single-thread worker, separate from
+    // the model-verification queue. It never shares the LLM chat worker: chat requests
+    // are served by LocalModelEngine's dedicated worker; this worker only holds the
+    // encoder native runtime and an AppWorkGate EXCLUSIVE lease for the extraction span.
+    private val speakerProfileExecutor = Executors.newSingleThreadExecutor()
+    private val speakerProfileCancelRequested = AtomicBoolean(false)
     private val modelFile: File
         get() = File(getExternalFilesDir(null), MODEL_FILE_NAME)
     private val modelIntegrityCache by lazy { ModelIntegrityCache(modelFile, EXPECTED_SHA256) }
@@ -965,6 +977,7 @@ class MainActivity : Activity() {
             isFillViewport = true
             visibility = View.GONE
         }
+        toolsScrollView = toolsScroll
         val learningScroll = ScrollView(this).apply {
             isFillViewport = true
             visibility = View.GONE
@@ -1947,8 +1960,6 @@ class MainActivity : Activity() {
         val categoryPages = linkedMapOf<String, LinearLayout>()
         val featurePages = linkedMapOf<String, LinearLayout>()
         val categoryFeatures = linkedMapOf<String, List<ToolFeature>>()
-        var showCategoryPage: (String) -> Unit = {}
-        var showToolHomePage: () -> Unit = {}
         fun sectionFeature(section: String, title: String, description: String) =
             ToolFeature(title, description, sectionCards[section])
 
@@ -2043,6 +2054,7 @@ class MainActivity : Activity() {
             return page
         }
         fun showFeature(category: String, feature: ToolFeature) {
+            toolsNavStack.open("feature/" + category + "/" + feature.title)
             val key = category + "/" + feature.title
             val page = featurePages[key] ?: makeFeaturePage(category, feature).also { featurePages[key] = it }
             toolsContent.removeAllViews()
@@ -2133,6 +2145,7 @@ class MainActivity : Activity() {
             ).apply { bottomMargin = dp(14) })
         }
         showCategoryPage = { category ->
+            toolsNavStack.open("category/" + category)
             val page = categoryPages[category]
             if (page != null) {
                 toolsContent.removeAllViews()
@@ -2141,6 +2154,7 @@ class MainActivity : Activity() {
             }
         }
         showToolHomePage = {
+            toolsNavStack.reset(TOOLS_HOME_KEY)
             toolsContent.removeAllViews()
             toolsContent.addView(homePage)
             toolsScroll.post { toolsScroll.scrollTo(0, 0) }
@@ -10625,11 +10639,25 @@ class MainActivity : Activity() {
                 } else {
                     updateProgress("其他模型已释放，正在启动本地说话人编码器…", 2)
                     try {
-                        verifyExecutor.execute {
+                        speakerProfileCancelRequested.set(false)
+                        val extractionTimeoutRunnable = Runnable {
+                            if (voicePrepareInProgress && !activityDestroyed) {
+                                speakerProfileCancelRequested.set(true)
+                                showProgressFailure(
+                                    "特征提取超过 ${SPEAKER_PROFILE_TIMEOUT_MS / 1000} 秒仍未完成；" +
+                                        "原生推理无法中途打断，任务结束后会释放编码器资源，聊天模型 worker 不受此任务阻塞。"
+                                )
+                            }
+                        }
+                        mainHandler.postDelayed(extractionTimeoutRunnable, SPEAKER_PROFILE_TIMEOUT_MS)
+                        speakerProfileExecutor.execute {
                             val wavPlain = File(voiceDirectory, "voice_encoder_input_${language}.tmp.wav")
                             var extractedEmbedding: FloatArray? = null
                             var plainEmbeddingBytes: ByteArray? = null
                             fun requireSpeakerForeground() {
+                                if (speakerProfileCancelRequested.get()) {
+                                    throw java.util.concurrent.CancellationException("用户或超时已请求取消说话人特征提取。")
+                                }
                                 if (!RuntimeResidencyPolicy.mayContinueSpeakerPreparation(activityDestroyed, asrActivityForeground)) {
                                     throw java.util.concurrent.CancellationException("应用已切到后台，暂停启动原生特征提取。")
                                 }
@@ -10822,6 +10850,7 @@ class MainActivity : Activity() {
                             } catch (error: LinkageError) {
                                 showProgressFailure("原生引擎加载失败（其他推理模型已释放）：${error.message ?: "JNI 不可用"}")
                             } finally {
+                                mainHandler.removeCallbacks(extractionTimeoutRunnable)
                                 extractedEmbedding?.fill(0.0f)
                                 plainEmbeddingBytes?.fill(0)
                                 wavPlain.delete()
@@ -11415,6 +11444,45 @@ class MainActivity : Activity() {
     }
 
 
+    /**
+     * Local model assets required by a test-center module, checked against installed
+     * files and integrity caches. Returns the human-readable names of missing assets
+     * so the module dialog can show an explicit empty state and a model-management
+     * entry instead of a blank page or a test that fails silently.
+     */
+    private fun missingLocalModelsForModule(module: TestCenterModule): List<String> {
+        val missing = mutableListOf<String>()
+        when (module) {
+            TestCenterModule.LOCAL_MODEL -> {
+                if (!(modelFile.isFile && modelIntegrityCache.isVerified())) {
+                    missing.add("本地聊天模型")
+                }
+            }
+            TestCenterModule.ASR -> {
+                if (!runCatching { asrModelManager.isInstalled() }.getOrDefault(false)) {
+                    missing.add("离线 Whisper 识别模型")
+                }
+            }
+            TestCenterModule.TTS -> {
+                val backboneFile = TtsModelStore.file(this, TtsModelStore.backbone)
+                val decoderFile = TtsModelStore.file(this, TtsModelStore.decoder)
+                if (!TtsModelStore.isValid(backboneFile, TtsModelStore.backbone)) {
+                    missing.add("ZONOS3 合成主模型（backbone）")
+                }
+                if (!TtsModelStore.isValid(decoderFile, TtsModelStore.decoder)) {
+                    missing.add("Keep2 合成解码器（decoder）")
+                }
+            }
+            TestCenterModule.SPEAKER -> {
+                if (!(speakerEncoderFile.isFile && speakerEncoderIntegrityCache.isVerified())) {
+                    missing.add("MECT-B2 说话人编码器")
+                }
+            }
+            else -> Unit
+        }
+        return missing
+    }
+
     private fun showModelManagement() {
         val chat = modelFile
         val asrDirectory = File(filesDir, "asr/whisper-tiny")
@@ -11596,6 +11664,8 @@ class MainActivity : Activity() {
                         0 -> "下载本地聊天模型（约 614 MB），下载后会进行完整性校验。"
                         1 -> "下载离线 Whisper 识别模型（约 116 MB），安装后可断网识别。"
                         2 -> "下载说话人特征模型（约 45 MB），用于提取已授权声音样本的特征。"
+                        3 -> "下载 ZONOS3 合成主模型 backbone（约 632 MB）；已存在的其他语音模型不会被重复下载。"
+                        4 -> "下载 Keep2 合成解码器 decoder（约 431 MB）；已存在的其他语音模型不会被重复下载。"
                         else -> "检查并下载缺少的本地语音合成模型文件（完整模型约 1.12 GB）。"
                     }
                     AlertDialog.Builder(this)
@@ -13083,6 +13153,32 @@ class MainActivity : Activity() {
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
             setPadding(0, 0, 0, 12)
         })
+        val missingModels = missingLocalModelsForModule(module)
+        if (missingModels.isNotEmpty()) {
+            val noticePanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setBackgroundColor(AppDesignSystem.Colors.surfaceMuted.toInt())
+            }
+            noticePanel.addView(TextView(this).apply {
+                text = "缺少模型：${missingModels.joinToString("、")}。对应检查在模型下载并校验通过前无法运行。"
+                textSize = 12f
+                setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+                setPadding(0, 0, 0, dp(8))
+            })
+            noticePanel.addView(android.widget.Button(this).apply {
+                text = "打开模型管理下载 / 校验"
+                isAllCaps = false
+                AppDesignSystem.styleToolButton(this@MainActivity, this)
+                setOnClickListener { showModelManagement() }
+            })
+            content.addView(noticePanel, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            })
+        }
         TestCenterPlan.individualModuleCases(module).forEach { definition ->
             val result = latestByCase[definition.id]
             val status = result?.let { outcomeLabel(it.outcome) } ?: "未测试"
@@ -16864,6 +16960,27 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onBackPressed() {
+        // Only intercept hardware back while the tools tab is visible; chat and
+        // learning tabs keep the default Activity behavior. The stack pops exactly
+        // one level per press and de-duplicates repeated entries in the policy.
+        if (toolsScrollView.visibility != View.VISIBLE) {
+            super.onBackPressed()
+            return
+        }
+        val previous = toolsNavStack.back()
+        when {
+            previous == null -> super.onBackPressed()
+            previous == TOOLS_HOME_KEY -> showToolHomePage()
+            previous.startsWith("category/") -> showCategoryPage(previous.removePrefix("category/"))
+            previous.startsWith("feature/") -> {
+                val rest = previous.removePrefix("feature/")
+                showCategoryPage(rest.substringBefore('/'))
+            }
+            else -> super.onBackPressed()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         asrActivityForeground = true
@@ -17204,6 +17321,7 @@ class MainActivity : Activity() {
             // The verification executor is already closed; do not race native unload.
         }
         verifyExecutor.shutdown()
+        speakerProfileExecutor.shutdown()
         activeRecognizer?.destroy()
         activeRecognizer = null
         synchronized(audioTrackLock) {
@@ -17217,6 +17335,7 @@ class MainActivity : Activity() {
         private val voiceTempCleanupLock = Any()
         private var voiceTempCleanupDone = false
         private const val SPEECH_REQUEST = 4102
+        private const val TOOLS_HOME_KEY = "home"
         private const val OFFLINE_ASR_PERMISSION_REQUEST = 4103
         private const val SYSTEM_SPEECH_PERMISSION_REQUEST = 4104
         private const val TEST_CENTER_ASR_PERMISSION_REQUEST = 4105
@@ -17227,6 +17346,7 @@ class MainActivity : Activity() {
         private const val TUTOR_CAMERA_CAPTURE_REQUEST = 4109
         private const val MAX_VOICE_AUDIO_DURATION_MS = 5 * 60 * 1000L
         private const val MAX_VOICE_AUDIO_BYTES = 100L * 1024L * 1024L
+        private const val SPEAKER_PROFILE_TIMEOUT_MS = 180_000L
         private const val ASR_IDLE_EVICTION_MS = 60_000L
         private const val MODEL_FILE_NAME = "Qwen3-0.6B.litertlm"
         private const val MODEL_SOURCE_REVISION = "e6687177e00897731e7716267eebd4eba0dde7c2"

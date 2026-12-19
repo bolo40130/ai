@@ -8,9 +8,28 @@ import java.security.MessageDigest
 /**
  * Immutable manifest for the minimum ZONOS3 GGUF runtime bundle.
  * SHA-256 values are published in Zyphra's model conversion metadata.
+ *
+ * Model roles and on-device evidence requirement:
+ * - [backbone] (`backbone-ptq.gguf`): ZONOS3 speech synthesis backbone that turns
+ *   text and speaker conditioning into acoustic features.
+ * - [decoder] (`zac-keep2.gguf`): Keep2 acoustic decoder/vocoder that turns the
+ *   backbone output into PCM audio. It is the decoder asset, not a separate speaker
+ *   embedding model; the 192-dim speaker embedding comes from the MECT-B2 encoder.
+ *
+ * **File size must not be read as voice quality or generation speed.** A larger
+ * bundle does not imply better timbre similarity, better prosody, more stable output,
+ * or faster synthesis. Before choosing a smaller or larger replacement, the following
+ * must be measured on the target device (ROG Phone 7) and compared against teaching
+ * quality: first-segment synthesis latency, total generation speed (tokens/sec or
+ * seconds of audio per second), timbre similarity, pronunciation/prosody quality,
+ * and stability (clipping, artifacts, repeated phrases). Any model swap must be
+ * decided from those real-device measurements plus a teaching-quality fallback review.
  */
 object TtsModelStore {
     const val SOURCE_REVISION = "d78708d60375ab377501bad854bfe111b0b28d63"
+
+    /** Combined on-disk size of the two ZONOS3 assets; ~1.04 GiB on device. */
+    const val TOTAL_BYTES = 663_150_624L + 452_325_440L
 
     data class Asset(
         val id: String,
