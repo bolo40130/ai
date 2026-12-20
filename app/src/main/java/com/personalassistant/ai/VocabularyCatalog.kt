@@ -695,5 +695,23 @@ object VocabularyCatalog {
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"sedano","芹菜","Il sedano è un allergene meno noto.","名词",136)
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"molluschi","软体动物（贝类）","I molluschi includono cozze e vongole.","名词",137)
         word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"anidride solforosa e solfiti","二氧化硫 / 亚硫酸盐","I vini possono contenere solfiti.","名词",138)
+
+        // 1.1.3 additions: restaurant service, recovery, dietary needs and operations coordination.
+        // Ranks continue after the previous per-level maximum; review defaults match existing cards.
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"bottiglia","瓶子；一瓶","Vorrei una bottiglia d'acqua naturale.","名词",172)
+        word(VocabularyLevel.A1,VocabularyCategory.NOUNS,"tovagliolo","餐巾","Il cameriere posa il tovagliolo sul tavolo.","名词",173)
+        word(VocabularyLevel.A1,VocabularyCategory.VERBS,"accompagnare","陪同；引导","Il collega accompagna i clienti al tavolo.","动词",174)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"lamentela","投诉；抱怨","Il cliente ha presentato una lamentela per l'attesa.","名词",168)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"asporto","外带；打包","Il panino è disponibile anche da asporto.","名词",169)
+        word(VocabularyLevel.A2,VocabularyCategory.VERBS,"scusarsi","道歉","Il cameriere si scusa per l'errore di servizio.","反身动词",170)
+        word(VocabularyLevel.A2,VocabularyCategory.NOUNS,"rimedio","补救办法；对策","Serviamo un rimedio rapido al problema.","名词",171)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"intolleranza","不耐受；忌口","Ha un'intolleranza al lattosio.","名词",139)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"ingrediente","食材；配料","L'ingrediente principale è il pesce fresco.","名词",140)
+        word(VocabularyLevel.B1,VocabularyCategory.NOUNS,"preferenza","偏好；喜好","Ogni cliente ha le proprie preferenze.","名词",141)
+        word(VocabularyLevel.B1,VocabularyCategory.VERBS,"gradire","乐意；欢迎","Gradisce qualcosa da bere mentre guarda il menu?","动词",142)
+        word(VocabularyLevel.B2,VocabularyCategory.VERBS,"coordinare","协调；统筹","Dobbiamo coordinare i turni del servizio.","动词",136)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"capienza","容纳人数；容量","La capienza della sala è di quaranta coperti.","名词",137)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"reclamo","正式投诉","Il cliente ha presentato un reclamo scritto.","名词",138)
+        word(VocabularyLevel.B2,VocabularyCategory.NOUNS,"coperti","餐位；座位数","Il ristorante conta sessanta coperti.","名词",139)
     }
 }

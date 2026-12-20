@@ -120,6 +120,16 @@ object ItalianCurriculum {
                 q("“我的暖气出了问题”可以说？", listOf("Ho un problema con il riscaldamento.", "Sono un riscaldamento.", "Il problema ha caldo."), 0, "avere un problema con 表示……有问题。"),
                 q("“公寓在二楼”是？", listOf("L'appartamento è al secondo piano.", "L'appartamento ha secondo.", "Sono appartamento piano."), 0, "al secondo piano 表示在二楼。")
             )),
+        lesson("a1_u9", "A1", 9, "餐厅服务与餐桌用语", "入座、点单与上菜的基础服务用语",
+            listOf("听懂并使用入座、递菜单、询问点单和上菜的基础服务用语", "识别餐桌物品并礼貌招呼顾客", "用 Lei 礼貌形式完成简短服务对话"),
+            "Lei 礼貌命令式、定冠词与不可数名词、desiderare/vorrei 礼貌表达",
+            listOf("cameriere/a — 服务员", "cliente — 顾客", "menu — 菜单", "tavolo — 桌子", "ordinare — 点餐；订购"),
+            listOf("Buonasera! Benvenuti. — 晚上好！欢迎光临。", "Posso portarvi il menu? — 我给您拿菜单吗？", "Siete pronti per ordinare? — 可以点餐了吗？"),
+            "请按 A1 教授餐厅基础服务用语。模拟迎客入座、递菜单、询问点单和上菜的简短对话，讲解 vi 礼貌复数形式和 desiderare/vorrei 的礼貌用法；一次只推进一句，让我完成一轮服务对话。", listOf(
+                q("“我给您拿菜单吗？”是？", listOf("Posso portarvi il menu?", "Il menu è chiuso?", "Voglio il menu io."), 0, "portare il menu 表示递上菜单；posso 是礼貌请求。"),
+                q("顾客就座后询问是否可以点餐，应说？", listOf("Siete pronti per ordinare?", "Quanto costa il conto?", "Abito vicino al ristorante."), 0, "ordinare 表示点餐；这句话询问顾客是否准备好点单。"),
+                q("招呼多位顾客时，礼貌的第二人称复数代词是？", listOf("vi", "io", "tu"), 0, "vi 是第二人称复数礼貌形式，用于招呼一桌客人。")
+            )),
         lesson("a2_u1", "A2", 1, "日常安排与约时间", "安排一天、约定时间",
             listOf("描述日常作息", "询问和确认时间", "使用频率副词"),
             "反身动词现在时、时间表达、sempre/spesso/mai",
@@ -199,6 +209,16 @@ object ItalianCurriculum {
                 q("“您能重复一下吗？”是？", listOf("Può ripetere, per favore?", "Puoi ripetuto?", "Ripete io?"), 0, "Può + 动词原形是对陌生人或正式场合的礼貌请求。"),
                 q("“回电话”是？", listOf("richiamare", "ripetere", "invitare"), 0, "richiamare 表示回电话。"),
                 q("“我晚些时候给您回电话”是？", listOf("La richiamo più tardi.", "Le chiamo ieri.", "Sono richiamo tardi."), 0, "La richiamo 是礼貌形式“我给您回电话”。")
+            )),
+        lesson("a2_u9", "A2", 9, "服务问题与补救沟通", "等待、上错菜、替换与结账流程",
+            listOf("说明等待时间并为延误道歉", "听懂上错菜等常见问题并提出替换", "用近过去时描述刚发生的服务情况"),
+            "passato prossimo（avere/essere 助动词）、dovere/potere、道歉与补救表达",
+            listOf("ritardo — 延误；迟到", "lamentela — 投诉；抱怨", "sostituire — 替换", "asporto — 外带；打包", "rimedio — 补救办法；对策"),
+            listOf("Mi dispiace per l'attesa. — 抱歉让您久等了。", "Posso cambiarlo? — 我可以换一份吗？", "Lo vuole da asporto? — 要打包带走吗？"),
+            "请按 A2 教授餐厅服务问题与补救。围绕等待、上错菜、替换和打包模拟对话，讲解 passato prossimo 的助动词选择和 dovere/potere 的礼貌用法；让我先安抚顾客，再提出一项补救办法。", listOf(
+                q("“抱歉让您久等了”是？", listOf("Mi dispiace per l'attesa.", "Ho preso il treno.", "Il tavolo è libero."), 0, "Mi dispiace per l'attesa 是服务场景中为等待道歉的固定表达。"),
+                q("想表达“我可以换一份吗？”，替换动词应使用？", listOf("Posso sostituirlo?", "Posso sostenerlo?", "Posso sceglierlo?"), 0, "sostituire 表示替换；sostenere 是支持，scegliere 是选择。"),
+                q("“我把账单拿来了”正确的近过去时是？", listOf("Ho portato il conto.", "Sono portato il conto.", "Porto il conto ieri."), 0, "portare 与 avere 构成 passato prossimo：ho portato。")
             )),
         lesson("b1_u1", "B1", 1, "讲述经历与表达观点", "描述一次经历并说明感受",
             listOf("连贯讲述过去经历", "区分背景与完成事件", "表达个人看法并给出理由"),
@@ -280,6 +300,16 @@ object ItalianCurriculum {
                 q("“值得一看”可以说？", listOf("Vale la pena di vederlo.", "Costa la pena vedere.", "È pena di vedere."), 0, "valere la pena di + 动词原形表示值得做某事。"),
                 q("“影评/评论”是？", listOf("recensione", "reazione", "risorsa"), 0, "recensione 可指书评、影评或产品评论。")
             )),
+        lesson("b1_u9", "B1", 9, "顾客需求与忌口沟通", "偏好、过敏忌口与食材说明",
+            listOf("询问并记录顾客偏好与忌口", "说明菜品食材并解释常见过敏原", "用委婉条件式提出建议与替代方案"),
+            "imperfetto 与 passato prossimo 对比、piacere/gradire、礼貌请求与建议表达",
+            listOf("allergia — 过敏", "intolleranza — 不耐受；忌口", "ingrediente — 食材；配料", "preferenza — 偏好；喜好", "consigliare — 建议；推荐"),
+            listOf("Ha allergie o intolleranze? — 您有过敏或忌口吗？", "Vi consiglio il salmone, è molto fresco. — 我推荐三文鱼，很新鲜。", "Posso chiedere alla cucina di prepararlo senza glutine? — 我可以让厨房不放麸质吗？"),
+            "请按 B1 教授顾客需求与忌口沟通。模拟点单时询问偏好、说明食材和过敏原，并提出替代菜品；讲解 imperfetto 与 passato prossimo 的分工以及条件式委婉建议；让我完成一轮照顾顾客忌口的服务对话。", listOf(
+                q("“您有过敏或忌口吗？”是？", listOf("Ha allergie o intolleranze?", "Quanto costa il pesce?", "Dove abiti?"), 0, "allergia 是过敏，intolleranza 是食物不耐受；该句用于点单时主动询问。"),
+                q("“食材；配料”是？", listOf("ingrediente", "preferenza", "rapporto"), 0, "ingrediente 指一道菜的食材或配料；preferenza 是偏好。"),
+                q("委婉地说“我推荐三文鱼”应使用？", listOf("Vi consiglio il salmone.", "Io mangio il salmone.", "Il salmone è mio."), 0, "consigliare 表示推荐；vi 是礼貌复数宾语。")
+            )),
         lesson("b2_u1", "B2", 1, "深入讨论与论证", "围绕社会或工作议题表达有依据的观点",
             listOf("组织清晰论点", "表达让步和限制条件", "区分事实、推测与评价"),
             "congiuntivo presente/passato、让步结构、论证连接词",
@@ -359,6 +389,16 @@ object ItalianCurriculum {
                 q("“不平等”是？", listOf("disuguaglianza", "attendibilità", "concessione"), 0, "disuguaglianza 表示不平等。"),
                 q("“保护、维护”是？", listOf("preservare", "rispettare", "ripetere"), 0, "preservare 表示保护、保存或维护。"),
                 q("“不能排除……”可以说？", listOf("Non si può escludere che…", "Non si può allegare che…", "Non si può partire che…"), 0, "escludere 表示排除；该结构常用于审慎表达可能性。")
+            )),
+        lesson("b2_u9", "B2", 9, "运营协调与正式服务协商", "预订、容量、排班与正式投诉处理",
+            listOf("正式说明预订、座位容量与排班安排", "协调服务分工并回应正式投诉", "使用虚拟式、条件式和正式语域提出条件与共识"),
+            "congiuntivo presente、condizionale presente、正式被动/无人称表达、协商条件句",
+            listOf("prenotazione — 预订", "coordinare — 协调；统筹", "capienza — 容纳人数；容量", "reclamo — 正式投诉", "accordo — 协议；一致"),
+            listOf("Abbiamo una prenotazione a nome… — 我们有一个……名字的预订。", "Siamo disposti a… — 我们愿意……", "A patto che… — 条件是……"),
+            "请按 B2 教授餐饮运营协调与正式服务协商。模拟预订确认、座位容量核对、排班分工和正式投诉回应，讲解虚拟式在条件从句中的用法、条件式委婉让步以及正式称谓；让我完成一段结构清晰的正式协商对话。", listOf(
+                q("“协调；统筹”是？", listOf("coordinare", "raggiungere", "chiarire"), 0, "coordinare 表示协调多方安排；raggiungere 是达成，chiarire 是澄清。"),
+                q("“容纳人数；容量”是？", listOf("capienza", "criticità", "mostra"), 0, "capienza 指场所可容纳的人数或容量；criticità 是关键问题。"),
+                q("引导协商条件、后接虚拟式的表达是？", listOf("A patto che…", "A causa di…", "In seguito a…"), 0, "a patto che 引导条件从句，后接 congiuntivo；其余两项表示原因或随后。")
             )),
     )
 
