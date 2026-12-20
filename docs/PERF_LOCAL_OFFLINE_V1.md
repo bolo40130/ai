@@ -184,6 +184,14 @@ ordered queue in the orchestration layer; and applying the safe-prep overlap fro
 `ConversationPrepPolicy`. Each must be validated on device against the criteria above before
 adoption.
 
+Additive follow-up policy files (scope frozen in `docs/PERF_SCOPE_FREEZE_V1.md`) likewise remain
+pending device-orchestration wiring: `SpeakerReferencePolicy.kt` (multi-clip reference selection
+and equal-weight aggregation), `VoiceExtractionSpeedPolicy.kt` (extraction stage order, prepared-
+reference skip rule, stage/overall budgets and buffer reuse hints), and `VoiceOutputControlPolicy.kt`
+(sanitized speech-rate and pitch control). They are pure JVM decisions only; the vault-to-policy
+reference list, native extraction worker timers, generation-marker reuse check, and TTS control
+hand-off are gated on-device steps covered by that document's Section 4.
+
 ---
 
 ## 5. No-go log and device-only gates
