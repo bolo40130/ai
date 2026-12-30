@@ -440,3 +440,26 @@ Do not ship a source as part of the built-in dictionary until its license is cle
 ### 14.5 Current conclusion
 
 The most promising architecture is a **multi-source, provenance-aware lexical database** rather than importing one giant dictionary wholesale: CEFR classification from an authorized learner inventory; practical core vocabulary from an authorized basic-vocabulary source; frequency ranking from cleared corpus-derived lists; Chinese glosses and morphology from carefully audited, license-compatible dictionary data; and separately licensed examples. The app should expose source and confidence for level labels and uncertain fields. This research does not authorize implementation, APK builds or changes to the frozen 1.1.2/performance branches.
+
+
+### 14.6 Additional morphology and frequency resources verified in follow-up review
+
+The following sources improve coverage of inflected forms and frequency evidence. They are added as candidates, not yet approved for inclusion in an app release.
+
+- **Flex It** (https://github.com/franfranz/Flex_it): documents 71,954 Italian noun/adjective word forms (33,637 noun types and 38,317 adjective types), annotated for frequency, inflection, gender, number and inflection class. The repository displays an MIT license. This is a particularly useful morphology candidate for noun gender/plural handling and adjective forms. Preserve attribution and verify dataset provenance and the exact license file before packaging.
+- **LeFFI** (https://github.com/matteo-pellegrini/LeFFI): version 2.0.1 provides inflected forms for 2,743 Italian verb lexemes, covering 53 non-periphrastic paradigm cells, with IPA and COLFIS frequency information. It declares CC BY-SA 4.0. Useful for verb-form lookup and conjugation cross-checking, but share-alike compatibility must be assessed before combining or redistributing derived database content.
+- **PAISÀ corpus and frequency lists** (https://www.corpusitaliano.it/en/contents/description.html): approximately 250 million words across about 380,000 Italian web documents, with downloadable lemma-frequency lists and annotated text. The project explicitly licenses the compiled corpus and derived information CC BY-NC-SA. This makes it unsuitable for a product that may be commercially distributed unless separate permission is obtained. It can still inform research where the terms permit.
+- **CoLFIS** (CNR frequency lexicon; https://www.istc.cnr.it/en/node/76325): academically curated Italian written-frequency resource with free downloadable frequency files. The source page says the corpus is only available in an authorized portion and does not provide a clear blanket redistribution license for the frequency lexicon. Treat as research/reference pending permission and terms clarification.
+- **Sketch Engine Italian lists** (https://www.sketchengine.eu/italian-word-list/): a limited selection of lemmatized frequency lists (including top 500 words and selected top-200 POS lists). Useful for cross-checking rankings, not as the main bundled dataset without explicit redistribution permission.
+- **FrequencyWords / OpenSubtitles-derived lists**: the source documentation identifies content as CC BY-SA 4.0 and code as MIT. This may provide a media-dialogue frequency perspective, but the OpenSubtitles source and share-alike conditions must be checked carefully. Treat as an optional research comparator, not a default inclusion.
+
+### 14.7 Updated selection decision
+
+For the next research pass, prioritize these complementary roles:
+1. **Noun/adjective morphology:** Flex It, subject to complete license/provenance validation.
+2. **Verb conjugation lookup:** LeFFI, subject to CC BY-SA compatibility and attribution review.
+3. **Frequency ranking:** compare ItWaC, CoLFIS, Sketch Engine and media-derived lists; do not rely on a single corpus or silently mix incompatible licenses.
+4. **CEFR tagging:** keep Perugia as a reference candidate only until explicit reuse terms are established.
+5. **Chinese glosses:** continue auditing Wiktionary-derived material, while considering an independently authored Chinese gloss layer for entries that cannot safely be redistributed.
+
+A non-commercial dataset (for example PAISÀ's CC BY-NC-SA corpus) must not enter a distributable product merely because it is downloadable. If the future product's commercial status is undecided, default to sources whose verified terms permit the intended distribution, or obtain written permission.
