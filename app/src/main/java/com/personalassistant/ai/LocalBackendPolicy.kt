@@ -5,12 +5,11 @@ package com.personalassistant.ai
  *
  * The baseline depends on `com.google.ai.edge.litertlm:litertlm-android:0.18.0`.
  * The 0.18.0 `Backend` sealed hierarchy exposes CPU, GPU, NPU and GOOGLE_TENSOR
- * variants, but this repo currently instantiates only GPU and CPU; those two
- * are the active candidates in fixed GPU-to-CPU order. This object deliberately
- * keeps no LiteRT-LM import so ordering and failure-classification rules remain
- * unit-testable on the plain JVM. The engine maps a candidate label onto the
- * corresponding `Backend` instance at native load time; NPU is not wired as a
- * candidate and no NPU `Engine` is constructed here.
+ * variants; the persisted baseline still instantiates GPU then CPU. NPU remains
+ * a controlled probe in the engine load loop. This object deliberately keeps no
+ * LiteRT-LM import so ordering and failure-classification rules remain unit-testable
+ * on the plain JVM. The engine maps a candidate label onto the corresponding
+ * `Backend` instance at native load time; this policy does not construct it.
  *
  * Failure classification is reused from [ModelLoadFailurePolicy]: an ordinary
  * initialization `Exception` may fall back to CPU; a `LinkageError`, `Error`
