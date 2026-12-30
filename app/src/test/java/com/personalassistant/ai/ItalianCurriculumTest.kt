@@ -132,4 +132,110 @@ class ItalianCurriculumTest {
         val progress = mapOf(first.id to ItalianCourseProgress(first.id, mastered = true))
         assertEquals(lessons.getOrNull(1)?.id, ItalianCurriculum.currentLesson(progress)?.id)
     }
+
+    @Test
+    fun lessonIdsAreStableUniqueAndNonBlankAcrossTheCourse() {
+        val lessons = ItalianCurriculum.lessons
+        assertTrue(lessons.isNotEmpty())
+        lessons.forEach { lesson ->
+            assertTrue("Blank lesson id", lesson.id.isNotBlank())
+            assertTrue("Lesson id must not contain whitespace: ${lesson.id}",
+                lesson.id.none { it.isWhitespace() })
+        }
+        assertEquals("Lesson ids must be unique", lessons.size, lessons.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun lessonLevelUnitAndSequenceFieldsAreValid() {
+        val allowedLevels = setOf("A1", "A2", "B1", "B2")
+        val lessons = ItalianCurriculum.lessons
+
+        lessons.forEach { lesson ->
+            assertTrue("Invalid level ${lesson.level} on ${lesson.id}", lesson.level in allowedLevels)
+            assertTrue("Unit must be positive on ${lesson.id}", lesson.unit > 0)
+            assertTrue("Blank title on ${lesson.id}", lesson.title.isNotBlank())
+            assertTrue("Blank theme on ${lesson.id}", lesson.theme.isNotBlank())
+            assertTrue("Blank grammar focus on ${lesson.id}", lesson.grammarFocus.isNotBlank())
+            assertTrue("Blank teaching prompt on ${lesson.id}", lesson.lessonPrompt.isNotBlank())
+            assertTrue("Objectives must not be empty on ${lesson.id}", lesson.objectives.isNotEmpty())
+            assertTrue("Vocabulary list must not be empty on ${lesson.id}", lesson.vocabulary.isNotEmpty())
+            assertTrue("Pattern list must not be empty on ${lesson.id}", lesson.patterns.isNotEmpty())
+        }
+
+        lessons.forEach { lesson ->
+            lesson.objectives.forEach { item ->
+                assertTrue("Blank objective on ${lesson.id}", item.isNotBlank())
+            }
+            lesson.vocabulary.forEach { item ->
+                assertTrue("Blank vocabulary item on ${lesson.id}", item.isNotBlank())
+            }
+            lesson.patterns.forEach { item ->
+                assertTrue("Blank pattern on ${lesson.id}", item.isNotBlank())
+            }
+            assertEquals("Duplicate objective on ${lesson.id}",
+                lesson.objectives.size, lesson.objectives.toSet().size)
+            assertEquals("Duplicate pattern on ${lesson.id}",
+                lesson.patterns.size, lesson.patterns.toSet().size)
+        }
+    }
+
+    @Test
+    fun everyQuizQuestionHasValidOptionsAnswerIndexAndNonBlankText() {
+        val lessons = ItalianCurriculum.lessons
+        assertTrue(lessons.isNotEmpty())
+
+        lessons.forEach { lesson ->
+            assertTrue("Lesson ${lesson.id} must carry at least one question", lesson.questions.isNotEmpty())
+            lesson.questions.forEachIndexed { qIndex, question ->
+                val context = "${lesson.id} question #$qIndex"
+                assertTrue("$context has a blank prompt", question.prompt.isNotBlank())
+                assertTrue("$context has a blank explanation", question.explanation.isNotBlank())
+                assertTrue("$context needs at least two options", question.options.size >= 2)
+                assertEquals("$context options must be distinct",
+                    question.options.size, question.options.toSet().size)
+                question.options.forEach { option ->
+                    assertTrue("$context has a blank option", option.isNotBlank())
+                }
+                assertTrue("$context answer index ${question.correctIndex} is out of range",
+                    question.correctIndex in question.options.indices)
+            }
+        }
+    }
+
+    @Test
+    fun levelTenLessonsKeepStableIdsSequenceAndMatchCatalogVocabulary() {
+        val levelTen = ItalianCurriculum.lessons.filter { it.unit == 10 }
+        assertEquals(
+            listOf("a1_u10", "a2_u10", "b1_u10", "b2_u10"),
+            levelTen.map { it.id }
+        )
+        val expectedLevels = mapOf("a1_u10" to "A1", "a2_u10" to "A2", "b1_u10" to "B1", "b2_u10" to "B2")
+        levelTen.forEach { lesson ->
+            assertEquals(expectedLevels[lesson.id], lesson.level)
+            assertEquals(10, lesson.unit)
+            assertEquals(3, lesson.questions.size)
+            lesson.vocabulary.forEach { term ->
+                val headword = term.substringBefore(" —").trim()
+                assertTrue(
+                    "Level-ten lesson ${lesson.id} uses unknown vocabulary: $headword",
+                    VocabularyCatalog.entries.any {
+                        VocabularyAnswer.normalize(it.italian) == VocabularyAnswer.normalize(headword)
+                    }
+                )
+            }
+        }
+    }
+
+    @Test
+    fun quizMistakeEligibilityRejectsOutOfRangeOrCorrectSelections() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val question = lesson.questions.first()
+
+        assertFalse(ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.correctIndex))
+        assertFalse(ItalianCourseQuizMistakePolicy.isWrongAnswer(question, -1))
+        assertFalse(ItalianCourseQuizMistakePolicy.isWrongAnswer(question, question.options.size))
+
+        val wrongIndex = question.options.indices.first { it != question.correctIndex }
+        assertTrue(ItalianCourseQuizMistakePolicy.isWrongAnswer(question, wrongIndex))
+    }
 }

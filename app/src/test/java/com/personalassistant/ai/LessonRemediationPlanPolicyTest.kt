@@ -97,4 +97,42 @@ class LessonRemediationPlanPolicyTest {
         assertTrue(plan.steps.isEmpty())
         assertFalse(plan.hasUnresolvedMistakes)
     }
+
+    @Test
+    fun planStepsStayBoundToTheLessonAndKeepDeterministicOrder() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val mistakes = listOf(
+            mistake(lesson.id, 2, 30L),
+            mistake(lesson.id, 0, 10L),
+            mistake(lesson.id, 2, 20L)
+        )
+
+        val plan = LessonRemediationPlanPolicy.build(lesson, mistakes, listOf("c3", "c1", "c3"))
+
+        assertEquals(lesson.id, plan.lessonId)
+        assertTrue(plan.hasUnresolvedMistakes)
+        plan.steps.forEach { step ->
+            assertEquals(lesson.id, step.lessonId)
+        }
+        assertEquals(plan.steps.indices.toList(), plan.steps.map { it.order })
+
+        val missed = plan.steps.filter { it.kind == RemediationStepKind.MISSED_QUIZ_ITEM }
+        assertEquals(listOf(0, 2), missed.map { it.questionIndex })
+        assertEquals(RemediationStepKind.LESSON_RECHECK_GATE, plan.steps.last().kind)
+    }
+
+    @Test
+    fun duplicateCardIdsAreDeduplicatedWhileInputOrderIsPreserved() {
+        val lesson = ItalianCurriculum.lessons.first()
+        val plan = LessonRemediationPlanPolicy.build(
+            lesson,
+            listOf(mistake(lesson.id, 0, 1L)),
+            listOf("c9", "c1", "c9", "c1", "c2")
+        )
+
+        val cardIds = plan.steps
+            .filter { it.kind == RemediationStepKind.VOCABULARY_CARD_REVIEW }
+            .map { it.cardIds.single() }
+        assertEquals(listOf("c9", "c1", "c2"), cardIds)
+    }
 }

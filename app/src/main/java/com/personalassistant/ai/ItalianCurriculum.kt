@@ -130,6 +130,16 @@ object ItalianCurriculum {
                 q("顾客就座后询问是否可以点餐，应说？", listOf("Siete pronti per ordinare?", "Quanto costa il conto?", "Abito vicino al ristorante."), 0, "ordinare 表示点餐；这句话询问顾客是否准备好点单。"),
                 q("招呼多位顾客时，礼貌的第二人称复数代词是？", listOf("vi", "io", "tu"), 0, "vi 是第二人称复数礼貌形式，用于招呼一桌客人。")
             )),
+        lesson("a1_u10", "A1", 10, "周末购物与日常出行", "在商店选购衣物并安排简单出行",
+            listOf("说出常见衣物和随身物品名称", "询问价格、尺码并完成简单购买", "使用简单交通工具表达描述出行路线"),
+            "名词阴阳性与复数、dovere/potere 动词、地点与交通介词",
+            listOf("maglia — 针织衫", "scarpa — 鞋", "portafoglio — 钱包", "centro — 市中心；中心", "corriere — 快递员；信使"),
+            listOf("Quanto costa questa maglia? — 这件针织衫多少钱？", "Prendo l'autobus per il centro. — 我坐公交车去市中心。", "Vorrei provare queste scarpe. — 我想试一下这双鞋。"),
+            "请按 A1 教授周末购物与日常出行。模拟在服装店询问尺码、价格和付款，再用公交车或步行描述一段简单路线；先示范词汇和句型，再让我完成一段购物与出行对话。", listOf(
+                q("“针织衫”是？", listOf("maglia", "scarpa", "portafoglio"), 0, "maglia 指针织衫；scarpa 是鞋，portafoglio 是钱包。"),
+                q("“我坐公交车去市中心”是？", listOf("Prendo l'autobus per il centro.", "Vado a scarpe con autobus.", "Ho un centro in autobus."), 0, "prendere l'autobus 表示乘坐公交车；per il centro 表示去市中心。"),
+                q("“我想试一下这双鞋”是？", listOf("Vorrei provare queste scarpe.", "Vorrei comprare le scarpe ieri.", "Sono scarpe provare."), 0, "vorrei + 动词原形礼貌表达想要；provare 在这里表示试穿。")
+            )),
         lesson("a2_u1", "A2", 1, "日常安排与约时间", "安排一天、约定时间",
             listOf("描述日常作息", "询问和确认时间", "使用频率副词"),
             "反身动词现在时、时间表达、sempre/spesso/mai",
@@ -219,6 +229,16 @@ object ItalianCurriculum {
                 q("“抱歉让您久等了”是？", listOf("Mi dispiace per l'attesa.", "Ho preso il treno.", "Il tavolo è libero."), 0, "Mi dispiace per l'attesa 是服务场景中为等待道歉的固定表达。"),
                 q("想表达“我可以换一份吗？”，替换动词应使用？", listOf("Posso sostituirlo?", "Posso sostenerlo?", "Posso sceglierlo?"), 0, "sostituire 表示替换；sostenere 是支持，scegliere 是选择。"),
                 q("“我把账单拿来了”正确的近过去时是？", listOf("Ho portato il conto.", "Sono portato il conto.", "Porto il conto ieri."), 0, "portare 与 avere 构成 passato prossimo：ho portato。")
+            )),
+        lesson("a2_u10", "A2", 10, "餐厅预订与外卖安排", "预订座位、安排外卖并确认订单细节",
+            listOf("电话或到店预订座位并说明人数", "询问外卖菜品、配送时间和支付方式", "用近过去时描述刚完成的预订或下单"),
+            "passato prossimo 复习、直接宾语代词、礼貌请求与时间确认表达",
+            listOf("tavolo per quattro — 四人桌", "consegna a domicilio — 外卖配送", "pacchetto — 包裹；一份套餐", "carta di credito — 信用卡", "ritiro — 自取；领取"),
+            listOf("Vorrei prenotare un tavolo per quattro. — 我想预订一张四人桌。", "La consegna a domicilio impiega mezz'ora. — 外送大约需要半小时。", "Posso pagare con la carta di credito? — 我可以用信用卡付款吗？"),
+            "请按 A2 教授餐厅预订与外卖安排。模拟电话订位、到店入座、外卖下单和自取确认，讲解近过去时助动词选择、宾语代词和礼貌时间表达；让我先确认人数与时间，再完成一次订单沟通。", listOf(
+                q("“外卖配送”是？", listOf("consegna a domicilio", "ritiro del pacchetto", "carta di credito"), 0, "consegna a domicilio 指送货上门；ritiro 是自取。"),
+                q("“我想预订一张四人桌”是？", listOf("Vorrei prenotare un tavolo per quattro.", "Ho prenotato quattro tavoli ieri.", "Sono un tavolo per quattro."), 0, "prenotare un tavolo per + 人数表示预订对应人数的餐桌。"),
+                q("“自取；领取”是？", listOf("ritiro", "consegna", "prenotazione"), 0, "ritiro 表示自己取件或取餐；consegna 是配送，prenotazione 是预订。")
             )),
         lesson("b1_u1", "B1", 1, "讲述经历与表达观点", "描述一次经历并说明感受",
             listOf("连贯讲述过去经历", "区分背景与完成事件", "表达个人看法并给出理由"),
@@ -310,6 +330,16 @@ object ItalianCurriculum {
                 q("“食材；配料”是？", listOf("ingrediente", "preferenza", "rapporto"), 0, "ingrediente 指一道菜的食材或配料；preferenza 是偏好。"),
                 q("委婉地说“我推荐三文鱼”应使用？", listOf("Vi consiglio il salmone.", "Io mangio il salmone.", "Il salmone è mio."), 0, "consigliare 表示推荐；vi 是礼貌复数宾语。")
             )),
+        lesson("b1_u10", "B1", 10, "职场协作与任务跟进", "说明工作任务、跟进进度并协调同事分工",
+            listOf("描述岗位职责与当前任务进展", "向同事请求信息、协助或反馈", "用条件式和连接词协调分工并确认下一步"),
+            "condizionale presente、间接宾语代词、因果与顺序连接词、工作场景词汇",
+            listOf("compito — 任务", "scrivania — 办公桌", "promemoria — 备忘；提醒事项", "feedback — 反馈", "relazione di lavoro — 工作汇报"),
+            listOf("Potresti inviarmi il promemoria del progetto? — 你能把项目备忘发给我吗？", "Il mio compito è coordinare le consegne. — 我的任务是协调配送。", "Diamo priorità alle richieste urgenti. — 我们优先处理紧急请求。"),
+            "请按 B1 教授职场协作与任务跟进。模拟同事之间交接任务、询问进度、请求反馈和安排分工，讲解条件式委婉请求、间接宾语代词以及先后顺序表达；让我复述一项任务并确认下一步责任人。", listOf(
+                q("“任务”是？", listOf("compito", "scrivania", "promemoria"), 0, "compito 指任务或职责；scrivania 是办公桌，promemoria 是备忘。"),
+                q("委婉地请求“你能把备忘发给我吗？”应使用？", listOf("Potresti inviarmi il promemoria?", "Mandami il promemoria subito!", "Il promemoria è mio ieri."), 0, "potresti 是 potere 的条件式，用于委婉请求；inviarmi 含间接宾语 mi。"),
+                q("“工作汇报”是？", listOf("relazione di lavoro", "feedback", "scrivania"), 0, "relazione di lavoro 指工作汇报；feedback 是反馈。")
+            )),
         lesson("b2_u1", "B2", 1, "深入讨论与论证", "围绕社会或工作议题表达有依据的观点",
             listOf("组织清晰论点", "表达让步和限制条件", "区分事实、推测与评价"),
             "congiuntivo presente/passato、让步结构、论证连接词",
@@ -400,6 +430,16 @@ object ItalianCurriculum {
                 q("“容纳人数；容量”是？", listOf("capienza", "criticità", "mostra"), 0, "capienza 指场所可容纳的人数或容量；criticità 是关键问题。"),
                 q("引导协商条件、后接虚拟式的表达是？", listOf("A patto che…", "A causa di…", "In seguito a…"), 0, "a patto che 引导条件从句，后接 congiuntivo；其余两项表示原因或随后。")
             )),
+        lesson("b2_u10", "B2", 10, "服务方案评估与正式协商", "评估服务方案、权衡条件并达成书面共识",
+            listOf("比较不同服务方案的成本、风险与可行性", "用正式语域提出条件、限制和备选方案", "总结协商要点并确认责任与时间节点"),
+            "congiuntivo presente、condizionale passato、正式被动/无人称表达、条件与让步从句",
+            listOf("preventivo — 报价单；预算方案", "fattibilità — 可行性", "vincolo contrattuale — 合同约束", "clausola — 条款", "verbale d'accordo — 会议纪要；协议记录"),
+            listOf("Alla luce del preventivo, valutiamo la fattibilità del servizio. — 参照报价单，我们评估服务可行性。", "A condizione che venga rispettata la scadenza, possiamo procedere. — 只要按期完成，我们可以推进。", "Il verbale d'accordo riepiloga compiti e tempi. — 协议纪要汇总任务与时间节点。"),
+            "请按 B2 教授服务方案评估与正式协商。使用原创的服务采购或排班案例，练习比较方案利弊、提出合同条件与备选条款，并以纪要形式总结共识；讲解虚拟式在条件从句中的用法、条件式过去时和正式衔接表达；让我完成一段结构清晰的正式协商陈述。", listOf(
+                q("“报价单；预算方案”是？", listOf("preventivo", "clausola", "verbale d'accordo"), 0, "preventivo 指报价或预算方案；clausola 是条款，verbale d'accordo 是协议纪要。"),
+                q("“可行性”是？", listOf("fattibilità", "priorità", "consegna"), 0, "fattibilità 表示方案可行与否；priorità 是优先事项。"),
+                q("“合同约束”是？", listOf("vincolo contrattuale", "feedback di progetto", "promemoria di lavoro"), 0, "vincolo contrattuale 指合同上的约束条件；其余两项属于工作沟通词汇。")
+            ))
     )
 
     /** Count only the mastered prefix; later lessons cannot count past a missing prerequisite. */

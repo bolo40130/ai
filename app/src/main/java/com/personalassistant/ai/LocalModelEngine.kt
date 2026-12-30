@@ -76,10 +76,13 @@ class LocalModelEngine(context: Context) {
     private var conversation: Conversation? = null
     private var activeModelPath: String? = null
     @Volatile private var usingGpu = false
+    @Volatile private var activeBackend = LocalBackendPolicy.CPU
+    @Volatile private var attemptedBackendOrder: List<String> = NpuProbePolicy.baselineOrder()
+    @Volatile private var lastBackendFailureReason: String? = null
     @Volatile var lastModelLoadMs: Long? = null
         private set
     val backendName: String
-        get() = if (!isReady) "未就绪" else if (usingGpu) "GPU" else "CPU"
+        get() = if (!isReady) "未就绪" else activeBackend
 
     @Volatile private var learningModeEnabled = false
     @Volatile private var learningFocus = "餐厅工作"
@@ -159,7 +162,12 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    fun load(modelPath: String, memoryContext: String = "", onStatus: (String) -> Unit) {
+    fun load(
+        modelPath: String,
+        memoryContext: String = "",
+        onStatus: (String) -> Unit,
+        probeContext: NpuProbePolicy.DeviceProbeContext? = null
+    ) {
         try {
             worker.execute {
             if (closeRequested.get()) {
@@ -183,15 +191,35 @@ class LocalModelEngine(context: Context) {
             val loadStartedAt = SystemClock.elapsedRealtime()
             onStatus("正在加载本地模型，请稍候…")
             try {
-                val gpuEngine = tryLoad(modelPath, useGpu = true)
-                val loaded = gpuEngine ?: tryLoad(modelPath, useGpu = false)
-                    ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
+                val probePlan = probeContext?.let { NpuProbePolicy.evaluate(it) }
+                val backendOrder = probePlan?.attemptedOrder ?: NpuProbePolicy.baselineOrder()
+                attemptedBackendOrder = backendOrder
+                lastBackendFailureReason = null
+                var loaded: Engine? = null
+                var loadedBackend = LocalBackendPolicy.CPU
+                for (candidateBackend in backendOrder) {
+                    val attempt = tryLoad(modelPath, candidateBackend)
+                    loaded = attempt.first
+                    if (loaded != null) {
+                        loadedBackend = candidateBackend
+                        break
+                    }
+                    val failure = attempt.second
+                    lastBackendFailureReason = failure?.let {
+                        "${candidateBackend}:${it.message ?: it.javaClass.simpleName}"
+                    }
+                    if (failure != null && NpuProbePolicy.classifyFailure(failure) == NpuProbePolicy.ProbeDecision.FAILED_FATAL) {
+                        throw failure
+                    }
+                }
+                loaded ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
                 if (closeRequested.get()) {
                     runCatching { loaded.close() }
                     return@execute
                 }
                 engine = loaded
-                usingGpu = gpuEngine != null
+                activeBackend = loadedBackend
+                usingGpu = loadedBackend == LocalBackendPolicy.GPU
                 activeModelPath = modelPath
                 conversation = createConversation(loaded)
                 isReady = true
@@ -221,23 +249,28 @@ class LocalModelEngine(context: Context) {
         }
     }
 
-    private fun tryLoad(path: String, useGpu: Boolean): Engine? {
+    private fun tryLoad(path: String, backendLabel: String): Pair<Engine?, Throwable?> {
+        val backend = when (backendLabel) {
+            NpuProbePolicy.NPU -> Backend.NPU(appContext.applicationInfo.nativeLibraryDir ?: "")
+            LocalBackendPolicy.GPU -> Backend.GPU()
+            else -> Backend.CPU()
+        }
         val candidate = Engine(
             EngineConfig(
                 modelPath = path,
-                backend = if (useGpu) Backend.GPU() else Backend.CPU(),
+                backend = backend,
                 cacheDir = appContext.cacheDir.absolutePath
             )
         )
         return try {
             candidate.initialize()
-            candidate
+            candidate to null
         } catch (error: Throwable) {
-            // GPU initialization can fail after allocating native resources. Always
+            // GPU/NPU initialization can fail after allocating native resources. Always
             // close the partial candidate before either falling back or propagating
             // a fatal runtime/linkage failure to load().
             runCatching { candidate.close() }
-            if (ModelLoadFailurePolicy.shouldFallbackToCpu(error)) null else throw error
+            null to error
         }
     }
 
@@ -744,8 +777,8 @@ class LocalModelEngine(context: Context) {
                             thermalStatusEnd = snapshotEnd?.thermalStatus,
                             tokenCount = null,
                             throughputBasis = ThroughputPolicy.BASIS_CHARACTERS,
-                            backendCandidateOrder = LocalBackendPolicy.candidateOrder(),
-                            backendFailureReason = null
+                            backendCandidateOrder = attemptedBackendOrder,
+                            backendFailureReason = lastBackendFailureReason
                         )
                     )
                 }

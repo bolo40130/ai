@@ -1423,6 +1423,34 @@ class LocalMemoryStore(context: Context) {
         return false
     }
 
+    /**
+     * Mark several course quiz mistakes resolved in one write (used after a
+     * remediation recheck passes the previously missed questions). Only flips
+     * the `resolved` flag; history, timestamps and question data are untouched.
+     * Returns the number of mistakes actually flipped.
+     */
+    @Synchronized
+    fun resolveItalianCourseQuizMistakes(ids: List<String>): Int {
+        if (ids.isEmpty()) return 0
+        val idSet = ids.toSet()
+        val root = readRoot()
+        val mistakes = root.optJSONArray("italianCourseQuizMistakes") ?: return 0
+        var changed = 0
+        for (index in 0 until mistakes.length()) {
+            val item = mistakes.optJSONObject(index) ?: continue
+            if (item.optString("id") in idSet && !item.optBoolean("resolved", false)) {
+                item.put("resolved", true)
+                mistakes.put(index, item)
+                changed++
+            }
+        }
+        if (changed > 0) {
+            root.put("italianCourseQuizMistakes", mistakes)
+            writeRoot(root)
+        }
+        return changed
+    }
+
     /** Read explicitly completed teaching stages for one curriculum lesson. */
     @Synchronized
     fun italianLessonStageProgress(lessonId: String): Set<ItalianLessonStage> {
@@ -1460,6 +1488,69 @@ class LocalMemoryStore(context: Context) {
         root.put("italianLessonStageStarted", records)
         writeRoot(root)
         return started.mapNotNull { value -> ItalianLessonStage.values().firstOrNull { it.name == value } }.toSet()
+    }
+
+    /** Read persisted exercise attempts for a lesson, newest timestamp first. */
+    @Synchronized
+    fun italianExerciseAttempts(lessonId: String): List<ItalianExerciseAttempt> {
+        if (ItalianCurriculum.lessons.none { it.id == lessonId }) return emptyList()
+        val records = readRoot().optJSONObject("italianExerciseAttempts") ?: return emptyList()
+        val array = records.optJSONArray(lessonId) ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            ItalianExerciseAttempt(
+                exerciseId = item.optString("exerciseId"),
+                lessonId = lessonId,
+                correct = item.optBoolean("correct", false),
+                answeredAt = item.optLong("answeredAt", 0L)
+            )
+        }.filter { it.exerciseId.isNotBlank() }
+            .sortedByDescending { it.answeredAt }
+    }
+
+    /** All persisted exercise attempts across lessons, newest timestamp first. */
+    @Synchronized
+    fun italianExerciseAttempts(): List<ItalianExerciseAttempt> {
+        val records = readRoot().optJSONObject("italianExerciseAttempts") ?: return emptyList()
+        val result = mutableListOf<ItalianExerciseAttempt>()
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val lessonId = keys.next()
+            val array = records.optJSONArray(lessonId) ?: continue
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                result += ItalianExerciseAttempt(
+                    exerciseId = item.optString("exerciseId"),
+                    lessonId = lessonId,
+                    correct = item.optBoolean("correct", false),
+                    answeredAt = item.optLong("answeredAt", 0L)
+                )
+            }
+        }
+        return result.filter { it.exerciseId.isNotBlank() }
+            .sortedByDescending { it.answeredAt }
+    }
+
+    /**
+     * Persist one exercise attempt. Additive record only: existing course
+     * progress, mastery, vocabulary schedule and mistake history are untouched.
+     */
+    @Synchronized
+    fun recordItalianExerciseAttempt(attempt: ItalianExerciseAttempt) {
+        if (ItalianCurriculum.lessons.none { it.id == attempt.lessonId }) return
+        if (attempt.exerciseId.isBlank()) return
+        val root = readRoot()
+        val records = root.optJSONObject("italianExerciseAttempts") ?: JSONObject()
+        val array = records.optJSONArray(attempt.lessonId) ?: JSONArray()
+        array.put(JSONObject().apply {
+            put("exerciseId", attempt.exerciseId)
+            put("lessonId", attempt.lessonId)
+            put("correct", attempt.correct)
+            put("answeredAt", attempt.answeredAt)
+        })
+        records.put(attempt.lessonId, array)
+        root.put("italianExerciseAttempts", records)
+        writeRoot(root)
     }
 
     /** Read completed stages for every known lesson without exposing raw storage data. */
@@ -2333,6 +2424,22 @@ class LocalMemoryStore(context: Context) {
                 val startedNames = (0 until started.length()).map { started.optString(it) }.toSet()
                 for (index in 0 until completed.length()) {
                     require(completed.optString(index) in startedNames) { "未开始的课程环节不能标记为已完成" }
+                }
+            }
+        }
+        if (root.has("italianExerciseAttempts") && root.optJSONObject("italianExerciseAttempts") == null) {
+            throw IllegalStateException("练习答题记录格式无效")
+        }
+        root.optJSONObject("italianExerciseAttempts")?.let { records ->
+            val keys = records.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                require(ItalianCurriculum.lessons.any { it.id == id }) { "练习答题记录包含未知课程" }
+                val attempts = records.optJSONArray(id) ?: throw IllegalStateException("练习答题记录格式无效")
+                for (index in 0 until attempts.length()) {
+                    val item = attempts.optJSONObject(index) ?: throw IllegalStateException("练习答题记录第 $index 项格式无效")
+                    require(item.optString("exerciseId").isNotBlank()) { "练习答题记录缺少练习标识" }
+                    require(item.optLong("answeredAt", -1L) >= 0L) { "练习答题记录时间戳无效" }
                 }
             }
         }

@@ -2876,8 +2876,23 @@ class MainActivity : Activity() {
                     if (!activityDestroyed) onStatus("应用已切到后台，聊天模型加载已暂停；返回前台后可重新加载。")
                 } else {
                     try {
-                        localEngine.load(modelFile.absolutePath, memoryContext) { status ->
-                            try {
+                        val deviceSnapshot = captureModelDeviceSnapshot()
+                        val probeContext = NpuProbePolicy.DeviceProbeContext(
+                            // The litertlm-android 0.18.0 Kotlin surface exposes no backend-capability
+                            // enumeration; an empty list keeps the NPU probe in the unsupported skip
+                            // path. Baseline remains GPU then CPU regardless of resource signals.
+                            supportedBackends = emptyList(),
+                            nativeLibraryDirPresent = applicationInfo.nativeLibraryDir != null,
+                            lowMemory = deviceSnapshot.lowMemory,
+                            availableMemoryMb = deviceSnapshot.availableMemoryMb,
+                            thermalStatus = deviceSnapshot.thermalStatus,
+                            otherRuntimesResident = deviceSnapshot.asrResident || deviceSnapshot.ttsResident
+                        )
+                        localEngine.load(
+                            modelPath = modelFile.absolutePath,
+                            memoryContext = memoryContext,
+                            probeContext = probeContext,
+                            onStatus = { status ->
                                 onStatus(status)
                                 if (status.startsWith("本地 AI 已就绪")) {
                                     mainHandler.postDelayed(
@@ -2885,7 +2900,6 @@ class MainActivity : Activity() {
                                         500L
                                     )
                                 }
-                            } finally {
                                 if (!status.contains("正在加载本地模型")) {
                                     modelLoadInProgress = false
                                     if (!activityDestroyed && !asrActivityForeground && localEngine.isReady) {
@@ -2914,7 +2928,7 @@ class MainActivity : Activity() {
                                     }
                                 }
                             }
-                        }
+                        )
                     } catch (error: Exception) {
                         modelLoadInProgress = false
                         lease.close()
@@ -6046,18 +6060,30 @@ class MainActivity : Activity() {
             operation = {
                 val progress = memoryStore.italianCourseProgress()
                 val stageProgress = memoryStore.italianLessonStageProgress()
-                val unresolvedMistakes = memoryStore.italianCourseQuizMistakes().size
-                Triple(progress, stageProgress, ItalianCourseDashboard.calculate(progress, unresolvedMistakes, stageProgress))
+                val mistakes = memoryStore.italianCourseQuizMistakes()
+                val vocabulary = memoryStore.vocabulary()
+                val attempts = memoryStore.italianExerciseAttempts()
+                val overview = ItalianLessonRemediationCoordinator.overview(progress, mistakes, vocabulary, attempts)
+                val dashboard = ItalianCourseDashboard.calculate(progress, mistakes.size, stageProgress)
+                CurriculumScreenState(progress, stageProgress, dashboard, overview)
             },
-            onSuccess = { (progress, stageProgress, dashboard) -> renderItalianCurriculum(progress, stageProgress, dashboard) }
+            onSuccess = { state -> renderItalianCurriculum(state) }
         )
     }
 
-    private fun renderItalianCurriculum(
-        progress: Map<String, ItalianCourseProgress>,
-        stageProgress: Map<String, Set<ItalianLessonStage>>,
-        dashboard: ItalianCourseDashboardStats
-    ) {
+    /** Plain UI-facing snapshot assembled on the memory worker; no Android views inside. */
+    private data class CurriculumScreenState(
+        val progress: Map<String, ItalianCourseProgress>,
+        val stageProgress: Map<String, Set<ItalianLessonStage>>,
+        val dashboard: ItalianCourseDashboardStats,
+        val overview: ItalianLessonRemediationCoordinator.CourseRemediationOverview
+    )
+
+    private fun renderItalianCurriculum(state: CurriculumScreenState) {
+        val progress = state.progress
+        val stageProgress = state.stageProgress
+        val dashboard = state.dashboard
+        val layout = state.overview.layout
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
@@ -6137,7 +6163,6 @@ class MainActivity : Activity() {
         listOf("A1", "A2", "B1", "B2").forEach { level ->
             val levelLessons = ItalianCurriculum.lessons.filter { it.level == level }
             val levelMastered = levelLessons.count { progress[it.id]?.mastered == true }
-            val levelPercent = if (levelLessons.isEmpty()) 0 else levelMastered * 100 / levelLessons.size
             val levelHeader = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -6159,15 +6184,22 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
                 bottomMargin = dp(8)
             })
-            ItalianCurriculum.lessons.filter { it.level == level }.forEach { lesson ->
+            layout.rows.filter { it.level == level }.forEach { row ->
+                val lesson = ItalianCurriculum.lessons.first { it.id == row.lessonId }
                 val state = progress[lesson.id]
-                val unlocked = ItalianCurriculum.isUnlocked(lesson.id, progress)
+                val unlocked = row.unlocked
                 val stageCount = stageProgress[lesson.id]?.size ?: 0
-                val status = when {
-                    state?.mastered == true -> "已掌握 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
-                    !unlocked -> "尚未解锁 · 请先掌握上一课"
-                    state != null -> "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
-                    else -> "可开始学习"
+                val badgeText = when (row.badge) {
+                    DashboardLessonBadge.MASTERED -> "已掌握"
+                    DashboardLessonBadge.AVAILABLE -> "可开始"
+                    DashboardLessonBadge.LOCKED -> "未解锁"
+                }
+                val status = when (row.badge) {
+                    DashboardLessonBadge.MASTERED -> "已掌握 · 最佳 ${state?.bestScore ?: 0}% · ${state?.attempts ?: 0} 次测验"
+                    DashboardLessonBadge.LOCKED -> "尚未解锁 · 请先掌握上一课"
+                    DashboardLessonBadge.AVAILABLE -> if (state != null)
+                        "学习中 · 最佳 ${state.bestScore}% · ${state.attempts} 次测验"
+                    else "可开始学习"
                 }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -6190,21 +6222,21 @@ class MainActivity : Activity() {
                 titleRow.addView(text("第 ${lesson.unit} 单元", 11f,
                     AppDesignSystem.Colors.accent.toInt(), true))
                 titleRow.addView(text(
-                    if (state?.mastered == true) "已掌握" else if (!unlocked) "未解锁" else "课程",
-                    10f, if (state?.mastered == true) AppDesignSystem.Colors.success.toInt()
+                    badgeText,
+                    10f, if (row.badge == DashboardLessonBadge.MASTERED) AppDesignSystem.Colors.success.toInt()
                     else AppDesignSystem.Colors.textSecondary.toInt(), true
                 ).apply {
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                     background = AppDesignSystem.roundedSurface(
                         this@MainActivity, AppDesignSystem.Radius.pillDp,
-                        if (state?.mastered == true) AppDesignSystem.Colors.accentSoft.toInt()
+                        if (row.badge == DashboardLessonBadge.MASTERED) AppDesignSystem.Colors.accentSoft.toInt()
                         else AppDesignSystem.Colors.surfaceMuted.toInt()
                     )
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 titleRow.addView(text("${stageCount}/6 环节", 10f,
                     AppDesignSystem.Colors.textSecondary.toInt()))
                 tile.addView(titleRow)
-                tile.addView(text(lesson.title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                tile.addView(text(row.title, 15f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
                     setPadding(0, dp(7), 0, dp(3))
                 })
                 tile.addView(text("${lesson.theme}  ·  $status", 11f,
@@ -6212,6 +6244,35 @@ class MainActivity : Activity() {
                 content.addView(tile, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(7) })
+            }
+        }
+        if (layout.showMistakesSection) {
+            val plans = state.overview.plans
+            if (plans.isNotEmpty()) {
+                content.addView(text("错题补救计划", 13f,
+                    AppDesignSystem.Colors.textSecondary.toInt(), true).apply {
+                    setPadding(dp(2), dp(14), dp(2), dp(7))
+                })
+                plans.forEach { plan ->
+                    val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == plan.lessonId }
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(15), dp(13), dp(15), dp(13))
+                        background = surface()
+                    }
+                    tile.addView(text(
+                        "${lesson?.level ?: ""}  ·  ${lesson?.title ?: plan.lessonId}",
+                        10f, AppDesignSystem.Colors.accent.toInt(), true
+                    ))
+                    plan.steps.forEach { step ->
+                        tile.addView(buildRemediationStepRow(step), LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(7) })
+                    }
+                    content.addView(tile, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(7) })
+                }
             }
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
@@ -6247,10 +6308,263 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /**
+     * Render the local practice exercises for a lesson one at a time. Free-form
+     * kinds collect a written answer; [ExerciseKind.ORDER_SENTENCE] collects an
+     * ordered segment answer. Each attempt is persisted through
+     * [LocalMemoryStore.recordItalianExerciseAttempt] without touching course
+     * progress, mastery or vocabulary scheduling.
+     */
+    private fun showItalianLessonExercises(
+        lesson: ItalianCurriculumLesson,
+        exerciseIndex: Int,
+        answeredCorrect: Int = 0
+    ) {
+        val exercises = ItalianLessonExerciseCatalog.forLesson(lesson.id)
+        val exercise = exercises.getOrNull(exerciseIndex) ?: run {
+            AlertDialog.Builder(this)
+                .setTitle("随堂练习")
+                .setMessage("本课练习已完成：答对 $answeredCorrect / ${exercises.size} 题。")
+                .setPositiveButton("返回", null)
+                .show()
+            return
+        }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface(selected: Boolean = false) = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            (if (selected) AppDesignSystem.Colors.surfaceSelected else AppDesignSystem.Colors.surface).toInt(),
+            (if (selected) AppDesignSystem.Colors.accent else AppDesignSystem.Colors.border).toInt(),
+            if (selected) 2 else 1
+        )
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(17))
+            background = AppDesignSystem.heroSurface(this@MainActivity, 22)
+        }
+        hero.addView(label("PRACTICE  ·  ${lesson.level}", 10f,
+            AppDesignSystem.Colors.heroTextSecondary.toInt(), true))
+        hero.addView(label(lesson.title, 20f, AppDesignSystem.Colors.heroTextPrimary.toInt(), true).apply {
+            setPadding(0, dp(6), 0, dp(5))
+        })
+        hero.addView(label("第 ${exerciseIndex + 1} / ${exercises.size} 题", 12f,
+            AppDesignSystem.Colors.heroTextSecondary.toInt()))
+        content.addView(hero)
+
+        val questionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            background = surface()
+        }
+        questionCard.addView(label(kindLabel(exercise.kind), 10f, AppDesignSystem.Colors.accent.toInt(), true))
+        questionCard.addView(label(exercise.prompt, 17f, AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            setPadding(0, dp(8), 0, dp(2))
+        })
+        if (exercise.hint.isNotBlank()) {
+            questionCard.addView(label("提示：${exercise.hint}", 12f,
+                AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(8), 0, dp(0)) })
+        }
+        content.addView(questionCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(13) })
+
+        val answerField = EditText(this).apply {
+            hint = when (exercise.kind) {
+                ExerciseKind.ORDER_SENTENCE -> "按顺序连接片段，形成完整句子"
+                ExerciseKind.TRANSFORM -> "写出变位或转换后的形式"
+                else -> "用意大利语填写答案"
+            }
+            setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = surface(false)
+        }
+        content.addView(answerField, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(13) })
+
+        val segmentOrder = mutableListOf<String>()
+        if (exercise.kind == ExerciseKind.ORDER_SENTENCE) {
+            content.addView(label("可重组片段（按点击顺序排列）：", 12f,
+                AppDesignSystem.Colors.textSecondary.toInt(), true).apply {
+                setPadding(dp(2), dp(14), dp(2), dp(7))
+            })
+            val segmentRow = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val segmentViews = mutableListOf<TextView>()
+            exercise.segments.forEachIndexed { index, segment ->
+                val segmentView = label("${index + 1}. $segment", 14f,
+                    AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                    setPadding(dp(15), dp(13), dp(15), dp(13))
+                    background = surface(false)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        if (segment in segmentOrder) return@setOnClickListener
+                        segmentOrder.add(segment)
+                        segmentRow.removeAllViews()
+                        segmentOrder.forEach { ordered ->
+                            segmentRow.addView(label(ordered, 14f,
+                                AppDesignSystem.Colors.accent.toInt(), true).apply {
+                                setPadding(dp(15), dp(13), dp(15), dp(13))
+                                background = surface(true)
+                            })
+                        }
+                    }
+                }
+                segmentViews.add(segmentView)
+                segmentRow.addView(segmentView)
+            }
+            content.addView(segmentRow)
+        }
+
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setPositiveButton("确认答案", null)
+            .setNegativeButton("退出练习", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                text = "确认答案"
+                isAllCaps = false
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = true)
+                setOnClickListener {
+                    val answer = if (exercise.kind == ExerciseKind.ORDER_SENTENCE) {
+                        segmentOrder.joinToString(" ")
+                    } else {
+                        answerField.text.toString()
+                    }
+                    if (answer.isBlank()) {
+                        engineStatus.text = "请先填写答案。"
+                        return@setOnClickListener
+                    }
+                    val isCorrect = ItalianLessonExercisePolicy.isCorrect(exercise, answer)
+                    dialog.dismiss()
+                    runMemoryTask(
+                        operation = {
+                            memoryStore.recordItalianExerciseAttempt(
+                                ItalianExerciseAttempt(
+                                    exerciseId = exercise.id,
+                                    lessonId = lesson.id,
+                                    correct = isCorrect,
+                                    answeredAt = System.currentTimeMillis()
+                                )
+                            )
+                        },
+                        onSuccess = {
+                            showItalianExerciseFeedback(
+                                lesson = lesson,
+                                exerciseIndex = exerciseIndex,
+                                exercise = exercise,
+                                isCorrect = isCorrect,
+                                answeredCorrect = answeredCorrect + if (isCorrect) 1 else 0
+                            )
+                        },
+                        onFailure = {
+                            engineStatus.text = "练习答题记录保存失败；本次判断已展示，请检查存储空间后重试。"
+                            showItalianExerciseFeedback(
+                                lesson = lesson,
+                                exerciseIndex = exerciseIndex,
+                                exercise = exercise,
+                                isCorrect = isCorrect,
+                                answeredCorrect = answeredCorrect + if (isCorrect) 1 else 0,
+                                recordPersisted = false
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun kindLabel(kind: ExerciseKind): String = when (kind) {
+        ExerciseKind.FILL_BLANK -> "填空"
+        ExerciseKind.TRANSFORM -> "动词变位 / 语法转换"
+        ExerciseKind.READING -> "阅读"
+        ExerciseKind.DIALOGUE_GAP -> "对话填空"
+        ExerciseKind.ORDER_SENTENCE -> "句子排序"
+    }
+
+    private fun showItalianExerciseFeedback(
+        lesson: ItalianCurriculumLesson,
+        exerciseIndex: Int,
+        exercise: ItalianLessonExercise,
+        isCorrect: Boolean,
+        answeredCorrect: Int,
+        recordPersisted: Boolean = true
+    ) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val feedback = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(19), dp(20), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        feedback.addView(label(if (isCorrect) "回答正确" else "回答不正确", 18f,
+            if (isCorrect) AppDesignSystem.Colors.success.toInt() else AppDesignSystem.Colors.accent.toInt(), true))
+        feedback.addView(label("参考答案：${exercise.answer}", 14f,
+            AppDesignSystem.Colors.textPrimary.toInt(), true).apply { setPadding(0, dp(10), 0, dp(0)) })
+        feedback.addView(label(exercise.explanation, 13f,
+            AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(10), 0, dp(0)) })
+        if (!recordPersisted) {
+            feedback.addView(label("本次答题记录未成功写入本地存储；旧课程进度与词汇排期未受影响。", 12f,
+                AppDesignSystem.Colors.textSecondary.toInt()).apply { setPadding(0, dp(10), 0, dp(0)) })
+        }
+        val remaining = ItalianLessonExerciseCatalog.forLesson(lesson.id).size - exerciseIndex - 1
+        val dialog = AlertDialog.Builder(this)
+            .setView(feedback)
+            .setPositiveButton(if (remaining > 0) "下一题" else "完成练习", null)
+            .setNegativeButton("退出练习", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.dismiss()
+                if (remaining > 0) {
+                    showItalianLessonExercises(lesson, exerciseIndex + 1, answeredCorrect)
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("随堂练习")
+                        .setMessage("本课练习已完成：答对 $answeredCorrect / ${exerciseIndex + 1} 题。")
+                        .setPositiveButton("返回", null)
+                        .show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun showItalianLessonStagePicker(lesson: ItalianCurriculumLesson) {
         runMemoryTask(
-            operation = { memoryStore.italianLessonStageProgress(lesson.id) to memoryStore.italianLessonStageStarted(lesson.id) },
-            onSuccess = { (completed, started) -> renderItalianLessonSession(lesson, completed, started) }
+            operation = {
+                Triple(
+                    memoryStore.italianLessonStageProgress(lesson.id),
+                    memoryStore.italianLessonStageStarted(lesson.id),
+                    memoryStore.italianExerciseAttempts(lesson.id)
+                )
+            },
+            onSuccess = { (completed, started, attempts) ->
+                renderItalianLessonSession(lesson, completed, started, attempts)
+            }
         )
     }
 
@@ -6261,7 +6575,8 @@ class MainActivity : Activity() {
     private fun renderItalianLessonSession(
         lesson: ItalianCurriculumLesson,
         completed: Set<ItalianLessonStage>,
-        started: Set<ItalianLessonStage>
+        started: Set<ItalianLessonStage>,
+        attempts: List<ItalianExerciseAttempt> = emptyList()
     ) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
@@ -6468,11 +6783,15 @@ class MainActivity : Activity() {
                         runMemoryTask(
                             operation = {
                                 val updated = memoryStore.completeItalianLessonStage(lesson.id, stage)
-                                updated to memoryStore.italianLessonStageStarted(lesson.id)
+                                Triple(
+                                    updated,
+                                    memoryStore.italianLessonStageStarted(lesson.id),
+                                    memoryStore.italianExerciseAttempts(lesson.id)
+                                )
                             },
-                            onSuccess = { (updated, updatedStarted) ->
+                            onSuccess = { (updated, updatedStarted, updatedAttempts) ->
                                 sessionDialog.dismiss()
-                                renderItalianLessonSession(lesson, updated, updatedStarted)
+                                renderItalianLessonSession(lesson, updated, updatedStarted, updatedAttempts)
                             },
                             onFailure = {
                                 engineStatus.text = "教学环节完成状态保存失败；请检查存储空间后重试。"
@@ -6497,6 +6816,26 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
+        val lessonExercises = ItalianLessonExerciseCatalog.forLesson(lesson.id)
+        if (lessonExercises.isNotEmpty()) {
+            val masteredExerciseIds = attempts.filter { it.correct }.map { it.exerciseId }.toSet()
+            val masteredCount = lessonExercises.count { it.id in masteredExerciseIds }
+            content.addView(android.widget.Button(this).apply {
+                text = if (masteredCount > 0) {
+                    "随堂练习（填空与变位）· 已答对 $masteredCount/${lessonExercises.size}"
+                } else {
+                    "随堂练习（填空与变位）"
+                }
+                isAllCaps = false
+                AppDesignSystem.styleToolButton(this@MainActivity, this, primary = false)
+                setOnClickListener {
+                    sessionDialog.dismiss()
+                    showItalianLessonExercises(lesson, 0)
+                }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+        }
         content.addView(text(
             "测验掌握情况与阶段学习进度分别记录；完成六个环节不会自动替代单元测验。",
             12f, AppDesignSystem.Colors.textSecondary.toInt()
@@ -6527,7 +6866,8 @@ class MainActivity : Activity() {
         lesson: ItalianCurriculumLesson,
         questionIndex: Int,
         correctAnswers: Int,
-        wrongAnswers: List<Pair<Int, Int>> = emptyList()
+        wrongAnswers: List<Pair<Int, Int>> = emptyList(),
+        remediationLessonId: String? = null
     ) {
         val question = lesson.questions.getOrNull(questionIndex) ?: return
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -6654,16 +6994,33 @@ class MainActivity : Activity() {
                         .setView(feedback)
                         .setPositiveButton(if (questionIndex + 1 < lesson.questions.size) "下一题" else "查看结果") { _, _ ->
                             if (questionIndex + 1 < lesson.questions.size) {
-                                showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers)
+                                showItalianCurriculumQuestion(lesson, questionIndex + 1, nextCorrect, nextWrongAnswers, remediationLessonId)
                             } else {
                                 val total = lesson.questions.size
                                 runMemoryTask(
                                     operation = {
-                                        memoryStore.recordItalianCourseQuizResult(
+                                        val recorded = memoryStore.recordItalianCourseQuizResult(
                                             lesson.id, nextCorrect, total, nextWrongAnswers
                                         ) ?: throw IllegalStateException("课程测验结果未能保存，请返回课程后重试。")
+                                        var resolution: RecheckResolution? = null
+                                        if (remediationLessonId != null) {
+                                            val fresh = memoryStore.italianCourseQuizMistakes()
+                                            resolution = ItalianRemediationRecheckPolicy.afterRecheck(
+                                                remediationLessonId,
+                                                recorded.first.mastered,
+                                                nextCorrect,
+                                                total,
+                                                nextWrongAnswers,
+                                                fresh
+                                            )
+                                            if (resolution.resolvedMistakeIds.isNotEmpty()) {
+                                                memoryStore.resolveItalianCourseQuizMistakes(resolution.resolvedMistakeIds)
+                                            }
+                                        }
+                                        recorded to resolution
                                     },
-                                    onSuccess = { (result, mistakesSaved) ->
+                                    onSuccess = { (recorded, resolution) ->
+                                        val (result, mistakesSaved) = recorded
                                         val percent = (nextCorrect * 100 + total / 2) / total
                                         val passed = result.mastered
                                         val summary = LinearLayout(this@MainActivity).apply {
@@ -6697,6 +7054,11 @@ class MainActivity : Activity() {
                                         ).apply { setPadding(0, dp(12), 0, dp(7)) })
                                         summary.addView(label("新增 $mistakesSaved 道错题，已保存到课程错题本。",
                                             12f, AppDesignSystem.Colors.textSecondary.toInt()))
+                                        resolution?.let {
+                                            summary.addView(label(it.message,
+                                                13f, AppDesignSystem.Colors.success.toInt(), true)
+                                                .apply { setPadding(0, dp(10), 0, dp(4)) })
+                                        }
                                         AlertDialog.Builder(this@MainActivity)
                                             .setView(summary)
                                             .setPositiveButton("查看课程进度") { _, _ -> showItalianCurriculum() }
@@ -6722,10 +7084,197 @@ class MainActivity : Activity() {
         )
     }
 
+    /** Reusable mistake review detail dialog; used by the mistake list and remediation steps. */
+    private fun showItalianMistakeDetail(mistake: ItalianCourseQuizMistake) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun surface() = AppDesignSystem.roundedSurface(
+            this, AppDesignSystem.Radius.cardDp,
+            AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+        )
+        val detail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(AppDesignSystem.Colors.canvas)
+        }
+        detail.addView(label("QUESTION REVIEW", 10f,
+            AppDesignSystem.Colors.accent.toInt(), true))
+        detail.addView(label(mistake.prompt, 17f,
+            AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+            setPadding(0, dp(8), 0, dp(14))
+        })
+        fun answerCard(caption: String, value: String, tint: Int) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                background = surface()
+            }
+            card.addView(label(caption, 10f, tint, true))
+            card.addView(label(value, 14f,
+                AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
+                setPadding(0, dp(5), 0, 0)
+            })
+            detail.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        answerCard("你的答案", mistake.selectedAnswer,
+            AppDesignSystem.Colors.warning.toInt())
+        answerCard("正确答案", mistake.correctAnswer,
+            AppDesignSystem.Colors.success.toInt())
+        detail.addView(label("解析", 11f,
+            AppDesignSystem.Colors.accent.toInt(), true).apply {
+            setPadding(0, dp(7), 0, dp(4))
+        })
+        detail.addView(label(mistake.explanation, 13f,
+            AppDesignSystem.Colors.textSecondary.toInt()))
+        AlertDialog.Builder(this)
+            .setView(detail)
+            .setPositiveButton("我已掌握") { _, _ ->
+                runMemoryTask(
+                    operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
+                    onSuccess = { resolved ->
+                        engineStatus.text = if (resolved)
+                            "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
+                        showItalianCourseQuizMistakes()
+                    }
+                )
+            }
+            .setNegativeButton("稍后再复习", null)
+            .show()
+    }
+
+    /** Payload carried from the memory worker to the UI for a remediation step. */
+    private data class RemediationStepAction(
+        val target: RemediationStepTarget,
+        val mistake: ItalianCourseQuizMistake? = null,
+        val cards: List<VocabularyCard> = emptyList(),
+        val lesson: ItalianCurriculumLesson? = null,
+        val exerciseId: String = ""
+    )
+
+    /** Resolve a remediation step against fresh store data and open its target screen. */
+    private fun openRemediationStep(step: RemediationStep) {
+        runMemoryTask(
+            operation = {
+                val mistakes = memoryStore.italianCourseQuizMistakes()
+                val vocabulary = memoryStore.vocabulary()
+                val attempts = memoryStore.italianExerciseAttempts()
+                val target = ItalianRemediationNavigationPolicy.resolve(step, mistakes, vocabulary)
+                when (target) {
+                    is RemediationStepTarget.MistakeReview -> RemediationStepAction(
+                        target = target,
+                        mistake = mistakes.firstOrNull { it.id == target.mistakeId }
+                    )
+                    is RemediationStepTarget.VocabularyReview -> RemediationStepAction(
+                        target = target,
+                        cards = vocabulary.filter { it.id in target.cardIds }
+                    )
+                    is RemediationStepTarget.ExerciseReview -> RemediationStepAction(
+                        target = target,
+                        lesson = ItalianCurriculum.lessons.firstOrNull { it.id == target.lessonId },
+                        exerciseId = target.exerciseId
+                    )
+                    is RemediationStepTarget.LessonRecheck -> RemediationStepAction(
+                        target = target,
+                        lesson = ItalianCurriculum.lessons.firstOrNull { it.id == target.lessonId }
+                    )
+                    is RemediationStepTarget.Unavailable -> RemediationStepAction(target = target)
+                }
+            },
+            onSuccess = { action ->
+                when (val target = action.target) {
+                    is RemediationStepTarget.MistakeReview -> {
+                        val mistake = action.mistake
+                        if (mistake != null) showItalianMistakeDetail(mistake)
+                        else engineStatus.text = "这道错题已不存在。"
+                    }
+                    is RemediationStepTarget.VocabularyReview -> showVocabularyQueue(
+                        title = "本课词汇复习",
+                        subtitle = "${action.cards.size} 张本课词汇卡 · 按记忆计划巩固",
+                        cards = action.cards,
+                        emptyMessage = "本课词汇卡片尚未入库。",
+                        actionLabel = "开始复习",
+                        remediationLessonId = step.lessonId
+                    )
+                    is RemediationStepTarget.ExerciseReview -> {
+                        val lesson = action.lesson
+                        val exerciseIndex = lesson?.let { targetLesson ->
+                            ItalianLessonExerciseCatalog.forLesson(targetLesson.id)
+                                .indexOfFirst { exercise -> exercise.id == target.exerciseId }
+                        } ?: -1
+                        if (lesson != null && exerciseIndex >= 0) {
+                            showItalianLessonExercises(lesson, exerciseIndex)
+                        } else {
+                            engineStatus.text = "这道随堂练习已不存在。"
+                        }
+                    }
+                    is RemediationStepTarget.LessonRecheck -> {
+                        val lesson = action.lesson
+                        if (lesson != null) showItalianCurriculumQuestion(lesson, 0, 0, remediationLessonId = step.lessonId)
+                        else engineStatus.text = "课程已不存在。"
+                    }
+                    is RemediationStepTarget.Unavailable -> engineStatus.text = target.reason
+                }
+            }
+        )
+    }
+
+    /** One clickable remediation step row shared by the course map and mistake notebook. */
+    private fun buildRemediationStepRow(step: RemediationStep): View {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = AppDesignSystem.roundedSurface(
+                this@MainActivity, AppDesignSystem.Radius.cardDp,
+                AppDesignSystem.Colors.surface.toInt(), AppDesignSystem.Colors.border.toInt()
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openRemediationStep(step) }
+        }
+        val stepLabel = when (step.kind) {
+            RemediationStepKind.MISSED_QUIZ_ITEM -> "重做错题 #${step.questionIndex + 1}"
+            RemediationStepKind.EXERCISE_ITEM -> "重做随堂练习"
+            RemediationStepKind.VOCABULARY_CARD_REVIEW -> "复习词汇卡片"
+            RemediationStepKind.LESSON_RECHECK_GATE -> "课程复查"
+        }
+        row.addView(label(stepLabel, 13f, AppDesignSystem.Colors.textPrimary.toInt(), true)
+            .apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        row.addView(label("›", 16f, AppDesignSystem.Colors.textSecondary.toInt(), true))
+        return row
+    }
+
     private fun showItalianCourseQuizMistakes() {
         runMemoryTask(
-            operation = { memoryStore.italianCourseQuizMistakes() },
-            onSuccess = { mistakes ->
+            operation = {
+                val mistakes = memoryStore.italianCourseQuizMistakes()
+                val overview = ItalianLessonRemediationCoordinator.overview(
+                    memoryStore.italianCourseProgress(),
+                    mistakes,
+                    memoryStore.vocabulary(),
+                    memoryStore.italianExerciseAttempts()
+                )
+                mistakes to overview
+            },
+            onSuccess = { (mistakes, overview) ->
                 fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
                 fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
                     TextView(this).apply {
@@ -6791,58 +7340,7 @@ class MainActivity : Activity() {
                             background = surface()
                             isClickable = true
                             isFocusable = true
-                            setOnClickListener {
-                                val detail = LinearLayout(this@MainActivity).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(dp(18), dp(18), dp(18), dp(18))
-                                    setBackgroundColor(AppDesignSystem.Colors.canvas)
-                                }
-                                detail.addView(label("QUESTION REVIEW", 10f,
-                                    AppDesignSystem.Colors.accent.toInt(), true))
-                                detail.addView(label(mistake.prompt, 17f,
-                                    AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
-                                    setPadding(0, dp(8), 0, dp(14))
-                                })
-                                fun answerCard(caption: String, value: String, tint: Int) {
-                                    val card = LinearLayout(this@MainActivity).apply {
-                                        orientation = LinearLayout.VERTICAL
-                                        setPadding(dp(13), dp(12), dp(13), dp(12))
-                                        background = surface()
-                                    }
-                                    card.addView(label(caption, 10f, tint, true))
-                                    card.addView(label(value, 14f,
-                                        AppDesignSystem.Colors.textPrimary.toInt(), true).apply {
-                                        setPadding(0, dp(5), 0, 0)
-                                    })
-                                    detail.addView(card, LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                                    ).apply { bottomMargin = dp(8) })
-                                }
-                                answerCard("你的答案", mistake.selectedAnswer,
-                                    AppDesignSystem.Colors.warning.toInt())
-                                answerCard("正确答案", mistake.correctAnswer,
-                                    AppDesignSystem.Colors.success.toInt())
-                                detail.addView(label("解析", 11f,
-                                    AppDesignSystem.Colors.accent.toInt(), true).apply {
-                                    setPadding(0, dp(7), 0, dp(4))
-                                })
-                                detail.addView(label(mistake.explanation, 13f,
-                                    AppDesignSystem.Colors.textSecondary.toInt()))
-                                AlertDialog.Builder(this@MainActivity)
-                                    .setView(detail)
-                                    .setPositiveButton("我已掌握") { _, _ ->
-                                        runMemoryTask(
-                                            operation = { memoryStore.resolveItalianCourseQuizMistake(mistake.id) },
-                                            onSuccess = { resolved ->
-                                                engineStatus.text = if (resolved)
-                                                    "已将这道课程错题标记为掌握。" else "这道错题状态未改变。"
-                                                showItalianCourseQuizMistakes()
-                                            }
-                                        )
-                                    }
-                                    .setNegativeButton("稍后再复习", null)
-                                    .show()
-                            }
+                            setOnClickListener { showItalianMistakeDetail(mistake) }
                         }
                         tile.addView(label(
                             "${lesson?.level ?: ""}  ·  ${lesson?.title ?: mistake.lessonId}",
@@ -6858,6 +7356,27 @@ class MainActivity : Activity() {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(8) })
                     }
+                }
+
+                overview.plans.forEach { plan ->
+                    val planLesson = ItalianCurriculum.lessons.firstOrNull { it.id == plan.lessonId }
+                    val planTile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(15), dp(14), dp(15), dp(14))
+                        background = surface()
+                    }
+                    planTile.addView(label(
+                        "补救计划 · ${planLesson?.title ?: plan.lessonId}",
+                        10f, AppDesignSystem.Colors.accent.toInt(), true
+                    ))
+                    plan.steps.forEach { step ->
+                        planTile.addView(buildRemediationStepRow(step), LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(7) })
+                    }
+                    content.addView(planTile, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) })
                 }
 
                 val scroll = ScrollView(this).apply {
@@ -8091,7 +8610,8 @@ class MainActivity : Activity() {
     }
 
     private fun showVocabularyQueue(title: String, subtitle: String, cards: List<VocabularyCard>,
-                                    emptyMessage: String, actionLabel: String) {
+                                    emptyMessage: String, actionLabel: String,
+                                    remediationLessonId: String? = null) {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val now = System.currentTimeMillis()
         val orderedCards = VocabularyReview.orderQueue(cards, now)
@@ -8181,7 +8701,7 @@ class MainActivity : Activity() {
                     )
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener { showVocabularyQuiz(orderedCards, index, 0) }
+                    setOnClickListener { showVocabularyQuiz(orderedCards, index, 0, remediationLessonId) }
                 }
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -8219,7 +8739,7 @@ class MainActivity : Activity() {
         val builder = AlertDialog.Builder(this).setView(scroll)
             .setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
         if (orderedCards.isNotEmpty()) {
-            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(orderedCards, 0, 0) }
+            builder.setPositiveButton(actionLabel) { _, _ -> showVocabularyQuiz(orderedCards, 0, 0, remediationLessonId) }
         }
         val dialog = builder.create()
         dialog.show()
@@ -8640,7 +9160,8 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int) {
+    private fun showVocabularyQuiz(cards: List<VocabularyCard>, startIndex: Int, correctCount: Int,
+                                   remediationLessonId: String? = null) {
         if (cards.isEmpty()) {
             AlertDialog.Builder(this)
                 .setMessage("这个分类暂时没有词条。")
@@ -8820,8 +9341,8 @@ class MainActivity : Activity() {
                         return@setOnClickListener
                     }
                     dialog.dismiss()
-                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, sessionCorrect)
-                    else showVocabularyQuizResult(cards.size, sessionCorrect)
+                    if (index + 1 < cards.size) showVocabularyQuiz(cards, index + 1, sessionCorrect, remediationLessonId)
+                    else showVocabularyQuizResult(cards.size, sessionCorrect, remediationLessonId)
                     return@setOnClickListener
                 }
                 val typed = normalizeVocabularyAnswer(answer.text.toString())
@@ -8861,13 +9382,45 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showVocabularyQuizResult(total: Int, correct: Int) {
-        AlertDialog.Builder(this)
+    private fun showVocabularyQuizResult(total: Int, correct: Int, remediationLessonId: String? = null) {
+        val builder = AlertDialog.Builder(this)
             .setTitle("本组练习完成")
             .setMessage("本组共 $total 个词。答对 $correct 个。答错的词已保存到错词本，可以随时集中复习。")
-            .setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
-            .setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
-            .show()
+        if (remediationLessonId != null) {
+            builder.setPositiveButton("继续课程复查") { _, _ -> openRemediationGateAfterVocabulary(remediationLessonId) }
+            builder.setNegativeButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            builder.setNeutralButton("打开错词本") { _, _ -> showVocabularyMistakes() }
+        } else {
+            builder.setPositiveButton("返回词库") { _, _ -> showVocabularyNotebook() }
+            builder.setNegativeButton("打开错词本") { _, _ -> showVocabularyMistakes() }
+        }
+        builder.show()
+    }
+
+    /**
+     * After a remediation vocabulary session, decide whether to continue to the
+     * lesson recheck gate using fresh store data. The advance policy only decides;
+     * this method opens the gate or reports why it cannot.
+     */
+    private fun openRemediationGateAfterVocabulary(lessonId: String) {
+        runMemoryTask(
+            operation = {
+                val mistakes = memoryStore.italianCourseQuizMistakes()
+                val vocabulary = memoryStore.vocabulary()
+                ItalianRemediationAdvancePolicy.afterVocabularyReview(lessonId, mistakes, vocabulary)
+            },
+            onSuccess = { advance ->
+                when (advance) {
+                    is RemediationAdvance.ContinueToGate -> {
+                        val lesson = ItalianCurriculum.lessons.firstOrNull { it.id == advance.lessonId }
+                        if (lesson != null) showItalianCurriculumQuestion(lesson, 0, 0, remediationLessonId = advance.lessonId)
+                        else engineStatus.text = "课程已不存在。"
+                    }
+                    is RemediationAdvance.PlanComplete -> engineStatus.text = "本课错题已全部解决，补救计划完成。"
+                    is RemediationAdvance.Unavailable -> engineStatus.text = advance.reason
+                }
+            }
+        )
     }
 
     private fun normalizeVocabularyAnswer(value: String): String = VocabularyAnswer.normalize(value)

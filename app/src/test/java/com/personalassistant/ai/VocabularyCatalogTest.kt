@@ -240,6 +240,77 @@ class VocabularyCatalogTest {
     }
 
     @Test
+    fun everyCatalogEntryHasValidLevelCategoryPartOfSpeechRankAndReviewDefaults() {
+        val entries = VocabularyCatalog.entries
+        assertTrue("Vocabulary catalog must not be empty", entries.isNotEmpty())
+
+        val knownLevels = VocabularyLevel.values().map { it.name }.toSet()
+        val knownCategories = VocabularyCategory.values().map { it.name }.toSet()
+
+        entries.forEach { entry ->
+            assertTrue("Unknown level ${entry.level}: ${entry.id}", entry.level in knownLevels)
+            assertTrue("Unknown category ${entry.category}: ${entry.id}", entry.category in knownCategories)
+            assertTrue("Blank part of speech: ${entry.id}", entry.partOfSpeech.isNotBlank())
+            assertTrue("Frequency rank must be positive: ${entry.id}", entry.frequencyRank > 0)
+            assertTrue("Catalog entry must be flagged as catalog data: ${entry.id}", entry.isCatalogEntry)
+            assertEquals("Unexpected intervalDays on ${entry.id}", 0, entry.intervalDays)
+            assertEquals("Unexpected repetitions on ${entry.id}", 0, entry.repetitions)
+            assertEquals("Unexpected lapses on ${entry.id}", 0, entry.lapses)
+            assertEquals("Unexpected easeFactor on ${entry.id}", 2.5, entry.easeFactor, 1e-9)
+            assertFalse("Catalog card must not carry an active mistake: ${entry.id}", entry.mistakeActive)
+            assertEquals("Unexpected correctStreak on ${entry.id}", 0, entry.correctStreak)
+        }
+    }
+
+    @Test
+    fun catalogIdsFollowTheStableCefrSlugSchemeAndAreUnique() {
+        val entries = VocabularyCatalog.entries
+        entries.forEach { entry ->
+            assertTrue("Catalog id must be non-blank: ${entry.id}", entry.id.isNotBlank())
+            assertTrue("Catalog id must start with the cefr_ prefix: ${entry.id}",
+                entry.id.startsWith("cefr_"))
+            assertTrue("Catalog id must not contain whitespace: ${entry.id}",
+                entry.id.none { it.isWhitespace() })
+        }
+        assertEquals("Catalog ids must be unique", entries.size, entries.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun italianHeadwordChineseSenseAndExampleAreNonBlankAndConsistent() {
+        val entries = VocabularyCatalog.entries
+        entries.forEach { entry ->
+            assertTrue("Blank Italian headword: ${entry.id}", entry.italian.isNotBlank())
+            assertTrue("Blank Chinese meaning: ${entry.id}", entry.chinese.isNotBlank())
+            assertTrue("Blank Italian example sentence: ${entry.id}", entry.example.isNotBlank())
+            assertTrue("Example must contain more than the headword: ${entry.id}",
+                entry.example.trim().length > entry.italian.trim().length)
+        }
+    }
+
+    @Test
+    fun levelTenExpansionAddsTwentyUniqueCardsPerCefrLevelWithDefaults() {
+        val baselineMaxRank = mapOf("A1" to 174, "A2" to 171, "B1" to 142, "B2" to 139)
+        baselineMaxRank.keys.forEach { level ->
+            val added = VocabularyCatalog.entries.filter {
+                it.level == level && it.frequencyRank > baselineMaxRank.getValue(level)
+            }
+            assertEquals("Expected twenty added cards for $level", 20, added.size)
+            assertEquals(added.size, added.map { it.id }.toSet().size)
+            added.forEach { card ->
+                assertTrue(card.id.startsWith("cefr_"))
+                assertTrue(card.italian.isNotBlank() && card.chinese.isNotBlank() && card.example.isNotBlank())
+                assertTrue(card.isCatalogEntry)
+                assertEquals(0, card.intervalDays)
+                assertEquals(0, card.repetitions)
+                assertEquals(0, card.lapses)
+                assertEquals(2.5, card.easeFactor, 1e-9)
+                assertFalse(card.mistakeActive)
+                assertEquals(0, card.correctStreak)
+            }
+        }
+    }
+
+    @Test
     fun vocabularyUsedAcrossTheCurrentCurriculumResolvesToCatalogEntries() {        val catalog = VocabularyCatalog.entries.map { VocabularyAnswer.normalize(it.italian) }.toSet()
         val courseTerms = ItalianCurriculum.lessons.flatMap { lesson ->
             lesson.vocabulary.mapNotNull { item ->

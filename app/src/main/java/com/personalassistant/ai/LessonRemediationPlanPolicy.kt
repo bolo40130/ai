@@ -5,6 +5,9 @@ enum class RemediationStepKind {
     /** Recheck the missed quiz question itself before any vocabulary review. */
     MISSED_QUIZ_ITEM,
 
+    /** Recheck a missed local practice exercise; parallel to [MISSED_QUIZ_ITEM]. */
+    EXERCISE_ITEM,
+
     /** Review the vocabulary cards linked to the lesson after the missed items. */
     VOCABULARY_CARD_REVIEW,
 
@@ -18,7 +21,8 @@ data class RemediationStep(
     val kind: RemediationStepKind,
     val lessonId: String,
     val questionIndex: Int = -1,
-    val cardIds: List<String> = emptyList()
+    val cardIds: List<String> = emptyList(),
+    val exerciseId: String = ""
 )
 
 /**
@@ -47,7 +51,8 @@ internal object LessonRemediationPlanPolicy {
     fun build(
         lesson: ItalianCurriculumLesson,
         unresolvedMistakes: List<ItalianCourseQuizMistake>,
-        lessonCardIds: List<String>
+        lessonCardIds: List<String>,
+        missedExercises: List<ItalianExerciseAttempt> = emptyList()
     ): LessonRemediationPlan {
         val mistakes = unresolvedMistakes
             .filter { !it.resolved && it.lessonId == lesson.id }
@@ -55,7 +60,9 @@ internal object LessonRemediationPlanPolicy {
             .sortedWith(compareBy({ it.questionIndex }, { it.timestamp }))
             .take(MAX_MISTAKE_STEPS)
 
-        if (mistakes.isEmpty()) {
+        val exerciseSteps = missedExerciseSteps(lesson, missedExercises)
+
+        if (mistakes.isEmpty() && exerciseSteps.isEmpty()) {
             return LessonRemediationPlan(
                 lessonId = lesson.id,
                 steps = emptyList(),
@@ -72,6 +79,15 @@ internal object LessonRemediationPlanPolicy {
                 kind = RemediationStepKind.MISSED_QUIZ_ITEM,
                 lessonId = lesson.id,
                 questionIndex = mistake.questionIndex
+            )
+        }
+
+        exerciseSteps.forEach { exerciseId ->
+            steps += RemediationStep(
+                order = order++,
+                kind = RemediationStepKind.EXERCISE_ITEM,
+                lessonId = lesson.id,
+                exerciseId = exerciseId
             )
         }
 
@@ -93,7 +109,28 @@ internal object LessonRemediationPlanPolicy {
         return LessonRemediationPlan(
             lessonId = lesson.id,
             steps = steps,
-            hasUnresolvedMistakes = true
+            hasUnresolvedMistakes = mistakes.isNotEmpty()
         )
+    }
+
+    /**
+     * Latest incorrect attempt per exercise, intersected with the lesson's
+     * current exercise catalog; catalog order preserved. The learner's later
+     * correct retry clears the step because only the most recent attempt per
+     * exercise is considered.
+     */
+    private fun missedExerciseSteps(
+        lesson: ItalianCurriculumLesson,
+        attempts: List<ItalianExerciseAttempt>
+    ): List<String> {
+        val latestByExercise = attempts
+            .filter { it.lessonId == lesson.id }
+            .groupBy { it.exerciseId }
+            .mapValues { (_, records) -> records.maxByOrNull { it.answeredAt }!! }
+        val missedIds = latestByExercise.values
+            .filter { !it.correct }
+            .map { it.exerciseId }
+        val catalogIds = ItalianLessonExerciseCatalog.forLesson(lesson.id).map { it.id }
+        return catalogIds.filter { it in missedIds }
     }
 }
