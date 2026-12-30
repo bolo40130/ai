@@ -1,0 +1,168 @@
+# NPU Probe and Offline Voice Latency Budget — v1
+
+Status: local-only additive policy implementation. This record separates:
+
+- real JVM policy and engine load-order code added in this wave;
+- device-only runtime conditions that must be confirmed on ROG Phone 7;
+- planning arithmetic for first-sentence and steady-state latency.
+
+No APK was built, signed, installed, pushed, PR-opened, merged or released.
+
+## 1. Scope boundary
+
+The LiteRT-LM 0.18.0 API exposes a backend hierarchy with CPU, GPU, NPU and GOOGLE_TENSOR variants. On this Snapdragon 8 Gen2 baseline, vendor NPU/QNN/HTP libraries, operator coverage and memory headroom are unverified. NPU is therefore implemented as a controlled probe:
+
+1. The default baseline order remains GPU → CPU.
+2. A device-supplied `NpuProbePolicy.DeviceProbeContext` may allow an optional NPU probe attempt before GPU.
+3. A retryable ordinary initialization failure continues to GPU → CPU.
+4. A fatal LinkageError, OOM or native Error stops the fallback chain.
+5. No Qualcomm SDK, forced delegate or fabricated vendor runtime dependency is added.
+
+The TTS/ZONOS3 native JNI currently exposes no backend selector. NPU/HTP speed for speaker embedding or TTS synthesis cannot be enabled from the Kotlin layer until the native runtime exposes a backend or thread parameter; this wave covers the LLM load-order policy and honest latency budget only.
+
+## 2. Code added
+
+### `NpuProbePolicy.kt`
+
+Pure JVM preflight policy:
+
+- `baselineOrder()`: GPU, CPU.
+- `evaluate(context)`: returns `SKIPPED_UNSUPPORTED`, `SKIPPED_RESOURCE`, or `READY`.
+- `attemptedOrder`: NPU → GPU → CPU only when READY; otherwise GPU → CPU.
+- `classifyFailure(error)` and `nextAfterFailure`: retryable failures move to the next baseline candidate; fatal failures stop the chain.
+
+Resource conditions for READY:
+
+- a declared NPU backend in the supported backend list;
+- a non-empty native library directory indication;
+- no low-memory state;
+- at least 2,500 MB available memory;
+- thermal state unknown or no warmer than light.
+
+### `VoiceLatencyBudgetPolicy.kt`
+
+Pure JVM timing arithmetic:
+
+- `firstSentence(input)`: sums ASR preprocess, ASR recognition, preparation, LLM first chunk, TTS first-segment PCM ready and playback start.
+- Preparation may overlap ASR; its wall contribution is capped at zero when ASR recognition already covers it.
+- `steadyStateCompletionMs`: after first audio, later remaining LLM or TTS work determines completion.
+- `ttsRtf(synthesisMs, audioSeconds)`: synthesis seconds divided by audio duration; returns null when audio duration is unavailable.
+- `PlanningAssumptions`: conservative scenario ranges, explicitly not device measurements.
+
+### `LocalModelEngine.kt`
+
+Additive load-order support:
+
+- `tryLoad(path, backendLabel)` maps `NPU`, `GPU`, `CPU` to the corresponding LiteRT-LM backend; the NPU wrapper receives the app native-library directory explicitly.
+- `load(..., probeContext = null)` keeps the existing default GPU → CPU behavior when no probe context is supplied.
+- `activeBackend` records the successful backend; `usingGpu` remains for existing behavior.
+- Retryable initialization failures continue down the candidate chain; a fatal LinkageError, OOM or native Error stops the chain. The attempted order and final failure reason are recorded in the turn performance metrics.
+
+The device orchestration layer must supply supported-backend and native-library evidence before passing a READY probe context to `load()`.
+
+## 3. Paper first-sentence budget
+
+The planning assumptions below apply to a short Italian restaurant or everyday phrase with warm, resident runtimes. Cold-start model loading, first-process initialization and disk validation are excluded from first-sentence response time.
+
+| Phase | Planning low (ms) | Planning high (ms) | Link note |
+|---|---:|---:|---|
+| ASR preprocess / VAD / decode | 50 | 150 | Recorder segment ready to Whisper input |
+| ASR recognition | 300 | 900 | Short Italian phrase on CPU; device thread count remains an A/B test |
+| Preparation | 0 | 120 | Memory, level/topic, prompt snapshot; safe steps may overlap ASR |
+| LLM first chunk | 200 | 700 | Worker start to first streamed text chunk; includes prefill and first decode |
+| TTS first-segment PCM ready | 300 | 900 | First sentence text boundary to first playable audio frame |
+| TTS playback start | 50 | 150 | PCM ready to first speaker frame |
+| **First-sentence total** | **900** | **2,920** | Sum of wall-clock phases |
+
+Formula:
+
+```text
+firstSentenceMs =
+  asrPreprocessMs +
+  asrRecognizeMs +
+  preparationWallMs +
+  llmFirstChunkMs +
+  ttsFirstSegmentReadyMs +
+  ttsPlaybackStartMs
+
+preparationWallMs =
+  if preparationOverlapsAsr:
+      max(0, preparationMs - asrRecognizeMs)
+  else:
+      preparationMs
+```
+
+Classification in policy:
+
+- ≤ 1,500 ms: 快速;
+- 1,501–3,000 ms: 目标区间;
+- > 3,000 ms: 需要优化.
+
+Worked serial example from the JVM test: ASR preprocess 80 ms, ASR recognition 500 ms, preparation 100 ms, LLM first chunk 400 ms, TTS first segment ready 500 ms, playback start 80 ms. First-sentence wall time is 1,660 ms; with remaining LLM 600 ms and remaining TTS 450 ms, steady completion is 1,660 + max(600, 450) = 2,260 ms. A 500 ms synthesis for 2.0 audio seconds has RTF 0.25.
+
+The high estimate 2,920 ms stays inside the existing 2–3 second target as a planning ceiling, not a measured guarantee.
+
+## 4. Overall steady-link budget
+
+After the first sentence starts, LLM generation and TTS remaining work overlap:
+
+```text
+steadyCompletionMs = firstSentenceMs + max(llmRemainingMs, ttsRemainingMs)
+```
+
+TTS real-time factor:
+
+```text
+RTF = synthesisSeconds / generatedAudioSeconds
+```
+
+- RTF < 1.0: synthesis keeps up with playback.
+- RTF ≥ 1.0: playback will stall or the queue will grow unless later segments catch up.
+- Audio duration must be measured from the decoded PCM; missing duration leaves RTF null.
+
+Queue and cancellation rules remain governed by `TtsSegmentPolicy`: bounded pending segments, epoch/sequence ordering, stale-epoch discard and separate synthesis/playback worker names.
+
+## 5. External speed evidence and non-transferable parts
+
+Public TTS numbers from other devices or server GPUs inform architecture and metric choice, not expected ROG Phone 7 speed:
+
+- Qwen3-TTS reports 97 ms first-packet latency for the 0.6B 12Hz tokenizer under internal vLLM, torch.compile and CUDA Graph conditions; this is not an Android CPU/NPU number.
+- ZONOS3-Mini reports sub-570 ms first audio on Pixel 9 browser and sub-150 ms on an M3 MacBook Air; those device, runtime and browser conditions differ from the project's Kotlin/JNI offline path.
+- ARM single-thread comparisons show the same TTS model can be far slower on a Raspberry Pi-class device than on a recent flagship phone; model RTF cannot be copied across SoCs, memory bandwidth or runtime backends.
+
+For the project, the transferable conclusions are:
+
+1. Measure first-audio latency separately from total synthesis time.
+2. Measure RTF against actual audio duration.
+3. Keep ASR, LLM and TTS remaining phases visible rather than reporting one end-to-end total.
+4. Treat NPU as a probe until memory, thermal, operator coverage, crash-free load and speed are measured on device.
+
+## 6. Device acceptance gates
+
+Before NPU can be marked successful on ROG Phone 7, record for each backend (CPU, GPU, NPU probe):
+
+- supported-backend declaration and native library source;
+- cold-load model initialization time;
+- resident warm-turn TTFT and first TTS segment;
+- first-sentence playback latency;
+- steady-state completion after first audio;
+- TTS RTF and audio seconds per wall-clock second;
+- PSS, Java heap, native heap and available memory peak;
+- thermal status and any throttling;
+- fallback reason and partial-engine close behavior;
+- Italian WER, speaker similarity, artifacts, repeats and truncation.
+
+Adopt NPU as an active candidate only when it is crash-free, memory-safe, no warmer than the baseline, and no slower than GPU/CPU on the same fixed Italian sentence set. Otherwise retain GPU → CPU as the production order.
+
+## 7. Remaining device-only wiring
+
+- Pass real supported-backend and native-library evidence into `NpuProbePolicy`.
+- Feed start/end memory and thermal snapshots into the existing performance metrics.
+- Split TTS synthesis and playback workers over the bounded segment queue.
+- Wire reference-embedding reuse and unchanged-audio skip rules into the native extraction worker.
+- Expose TTS backend/thread selection in native runtime only after the ZONOS3/encoder JNI surface supports it.
+- Run CPU thread-count A/B at 2, 4 and 6 threads and record medians plus p95, not a single fastest observation.
+
+## 8. Verification status
+
+The NPU probe and latency-budget policy sources compile in a standalone Kotlin/JVM check, and the 11 corresponding JUnit cases pass. The cached full Android Gradle test result shows 643 previously passing cases, but a full Gradle rerun on this machine still requires JDK 17 and the Android SDK environment; that rerun must close before treating the new Android engine wiring as device-verified.
