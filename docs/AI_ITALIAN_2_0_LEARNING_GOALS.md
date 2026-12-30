@@ -384,3 +384,59 @@ The 2.0 learning experience succeeds when the learner can:
 - See honest evidence of improvement in listening, speaking, reading and writing.
 
 The product should optimize for durable understanding and independent communication, not feature count, streaks or raw vocabulary totals.
+
+
+## 14. Initial built-in vocabulary data-source research (2026-12-30)
+
+This is an initial source assessment for the built-in dictionary goal in §6.7. It is research evidence, not approval to bundle any dataset. Before distribution, verify the exact source files, upstream rights, attribution text, share-alike obligations, database rights and any commercial-use restrictions.
+
+### 14.1 Best candidates by role
+
+| Source | Useful contribution | Initial assessment | Important limitation |
+|---|---|---|---|
+| Università per Stranieri di Perugia, *Profilo della lingua italiana* | Italian learner inventories and lexical lists for A1–B2, alongside grammar, functions and semantic areas | Highest-priority reference for CEFR-level assignment and curriculum alignment. The project describes expert/teacher validation. | The public site does not clearly state a reusable data license in the material reviewed. Do not copy/bundle its lexical inventories until reuse permission and terms are confirmed. |
+| Tullio De Mauro, *Nuovo vocabolario di base* (NVdB, 2016) | Approximately 7,000 lemmas in three categories: Fondamentale (FO), Alto Uso (AU), Alta Disponibilità (AD) | High-priority reference for practical/basic vocabulary. The published methodology uses a broad, manually checked sample of contemporary texts and speaker judgments for availability words. | It is not a CEFR list. The publication page does not clearly grant a bulk redistribution license. Treat the list as reference-only until rights for extraction and bundling are clarified. |
+| ItWaC frequency lists (GitHub: franfranz/Word_Frequency_Lists_ITA) | Lemmas, surface forms, POS and frequency measures for nouns, verbs and adjectives | Strong candidate for frequency ranking and inflected-form mapping. The repository declares an MIT license for its repository materials. | Confirm the provenance and rights of the underlying ItWaC corpus and generated data independently; a repository code license alone does not automatically settle upstream corpus/database rights. Coverage shown is primarily nouns, verbs and adjectives. |
+| Kaikki / Wiktextract, Chinese Wiktionary edition | Structured dictionary data with Chinese glosses; the published index reports about 194,980 Italian-language senses in the Chinese-edition dictionary index | Promising candidate for Italian-to-Chinese lookup and grammatical metadata; downloadable raw JSONL is available (about 1.9 GB, compressed about 219.7 MB for the whole Chinese-edition extraction). | Sense count is not unique lemma count. Quality, duplicate senses, coverage and simplified/traditional Chinese consistency require sampling. Wiktionary-derived content carries CC BY-SA and GFDL terms; evaluate attribution and share-alike implications before bundling. |
+| Kaikki / Wiktextract, Italian Wiktionary edition | Structured Italian-language dictionary entries with glosses and metadata in Italian | Useful as a supplementary Italian-language dictionary/morphology source and cross-check. | Not a Chinese dictionary. Same Wiktionary-derived licensing concerns; raw extraction is large (about 543 MB, compressed about 42.2 MB). |
+| Sketch Engine Italian frequency lists | Publicly downloadable top 500 words and top 200 nouns, verbs and adjectives, lemmatized | Useful as a quick independent frequency sanity-check and benchmark. | The public page offers selected lists, not an unrestricted complete dataset. Confirm redistribution terms before inclusion; do not assume that a free download grants bundling rights. |
+| Tatoeba | Downloadable Italian sentences and translations; some sentences are CC0 and the general download includes CC BY 2.0 FR material | Candidate for optional example-sentence material after filtering by the exact license of each sentence. | Translations inherit licensing constraints; audio is separately licensed by contributor. Start with verified CC0 originals only if sentence material is needed, and retain per-item provenance/license metadata. |
+| Open Multilingual Wordnet / ItalWordNet | Linked lexical-semantic relations and multilingual synsets | Supplementary semantic cross-check or synonym/concept graph. | Not a graded learner vocabulary or complete bilingual dictionary; individual wordnets vary in size and accuracy. Verify component license and attribution (the cited catalog reports ODC-By 1.0 for ItalWordNet). |
+
+### 14.2 Evidence and source links
+
+- Perugia *Profilo della lingua italiana*: https://www.unistrapg.it/profilo_lingua_italiana/site/ and CVCL overview: https://cvcl.unistrapg.it/pagine/l-profilo-della-lingua-italiana-livelli-del-qcer-a1-a2-b1-b2
+- De Mauro NVdB article and published list: https://www.internazionale.it/opinione/tullio-de-mauro/2016/12/23/il-nuovo-vocabolario-di-base-della-lingua-italiana
+- ItWaC frequency lists: https://github.com/franfranz/Word_Frequency_Lists_ITA
+- Kaikki Chinese Wiktionary raw data: https://kaikki.org/zhwiktionary/rawdata.html
+- Kaikki Italian Wiktionary raw data: https://kaikki.org/itwiktionary/rawdata.html
+- Sketch Engine Italian word lists: https://www.sketchengine.eu/italian-word-list/
+- Tatoeba downloads and license notes: https://tatoeba.org/en/downloads
+- Open Multilingual Wordnet: http://compling.hss.ntu.edu.sg/omw/
+
+### 14.3 Recommended source strategy
+
+1. **CEFR layer:** use Perugia as the principal reference for A1–B2, subject to permission. Do not invent C1/C2 word lists by extrapolating from A1–B2.
+2. **Core everyday layer:** use NVdB as a high-value reference for basic and available vocabulary, subject to permission. Keep FO/AU/AD labels distinct from CEFR.
+3. **Frequency layer:** evaluate ItWaC frequency data as a ranking signal, after checking the underlying corpus/data rights. Cross-check with Sketch Engine's public lists and other corpus evidence rather than treating one corpus as universal.
+4. **Chinese dictionary layer:** prototype a quality sample from the Chinese Wiktionary extraction, while auditing licensing, sense quality and Chinese consistency. Use Italian Wiktionary and other licensed sources to cross-check morphology and meanings.
+5. **Examples layer:** prefer independently authored examples or sentence data whose individual license is verified. Do not bundle Tatoeba audio merely because its sentence text is downloadable.
+6. **Semantic layer:** consider Open Multilingual Wordnet only as a supplementary relationship resource, not as the primary dictionary.
+
+### 14.4 Required validation before any dataset is accepted
+
+For each candidate, record:
+- Exact upstream URL, retrieval date, version/dump date and checksum.
+- License of the specific data, not only the repository code; attribution text and share-alike/database obligations.
+- Whether commercial distribution and offline redistribution are permitted.
+- Unique lemma count, sense count, inflection coverage, POS coverage and duplicate rate.
+- CEFR provenance: official/source-assigned, independently reviewed, estimated or unknown.
+- Chinese script, translation quality, sense alignment and missing-field rates.
+- Sampled accuracy for gender, plural, verb conjugation, register, collocations and examples.
+- Final packaged size and update strategy.
+
+Do not ship a source as part of the built-in dictionary until its license is cleared and a representative sample passes linguistic review. Where rights are unclear, use it only as a research reference and create independently authored data or obtain explicit permission.
+
+### 14.5 Current conclusion
+
+The most promising architecture is a **multi-source, provenance-aware lexical database** rather than importing one giant dictionary wholesale: CEFR classification from an authorized learner inventory; practical core vocabulary from an authorized basic-vocabulary source; frequency ranking from cleared corpus-derived lists; Chinese glosses and morphology from carefully audited, license-compatible dictionary data; and separately licensed examples. The app should expose source and confidence for level labels and uncertain fields. This research does not authorize implementation, APK builds or changes to the frozen 1.1.2/performance branches.
