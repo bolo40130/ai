@@ -29,8 +29,29 @@ class ItalianLearningPolicyTest {
         val prompt = ItalianLearningPolicy.systemInstruction(true, "餐厅工作")
         assertTrue(prompt.contains("你是用户的个人 AI 助手"))
         assertTrue(prompt.contains("意大利语实用学习模式：已开启"))
-        assertTrue(prompt.contains("餐厅工作：练习迎客"))
+        assertTrue(prompt.contains("餐厅工作（按流程组织角色扮演）"))
         assertTrue(prompt.contains("温和纠正"))
+    }
+
+    @Test
+    fun restaurantRoleplayFollowsServiceFlowWithPoliteFormAndSingleSentenceRhythm() {
+        val prompt = ItalianLearningPolicy.systemInstruction(true, "餐厅工作")
+        val flow = listOf(
+            "迎客入座", "点单", "推荐特餐", "忌口与过敏", "上菜",
+            "等待与催菜", "结账", "投诉处理", "打包送客"
+        )
+        var previousIndex = -1
+        flow.forEach { stage ->
+            val index = prompt.indexOf(stage)
+            assertTrue("Restaurant flow missing stage: $stage", index >= 0)
+            assertTrue("Restaurant flow stages must keep the service order", index > previousIndex)
+            previousIndex = index
+        }
+        assertTrue(prompt.contains("Lei"))
+        assertTrue(prompt.contains("一次只推进一句"))
+        assertTrue(prompt.contains("先听懂顾客想表达的意思"))
+        assertTrue(prompt.contains("参考表达"))
+        assertTrue(prompt.contains("不要求逐句背诵"))
     }
 
     @Test
