@@ -215,6 +215,49 @@ Do not assume every streaming service permits subtitle extraction or modificatio
 - Report progress by competency, not just streaks, points or number of completed cards.
 - Include periodic unfamiliar-material tests to check transfer beyond memorized examples.
 
+
+## 6.7 Built-in graded vocabulary and dictionary — high priority
+
+The app should ship with a substantial, curated Italian vocabulary database so a learner can use it as a practical dictionary immediately after installation. Users must not be required to find, download or import a vocabulary file before the basic dictionary and learning workflows become useful.
+
+### Built-in vocabulary coverage
+
+- Research and evaluate legally reusable vocabulary lists and datasets from reputable educational, linguistic and open-source sources.
+- Prioritize high-frequency Italian words and expressions, organized by CEFR level (A1, A2, B1, B2, C1 and C2 where reliable level data exists), frequency and practical topic.
+- Include everyday Italian used in Italy, with particular attention to work, restaurants, shopping, transport, housing, health, services and social communication.
+- Store source/provenance, license, version and any known limitations for every imported dataset.
+- Do not treat every online "CEFR word list" as an official or complete CEFR vocabulary standard. Record whether a level is source-provided, independently reviewed or estimated.
+- Deduplicate entries and normalize inflected forms to their lemmas while retaining useful searchable surface forms.
+- Where reliable data is available, include Chinese meanings, part of speech, noun gender/plural, verb infinitive and conjugation information, pronunciation, collocations and example sentences. Missing or uncertain fields must remain explicitly unknown or pending review rather than be fabricated.
+- Separate reusable lexical facts from copyrighted dictionary definitions, example sentences, audio and other protected content. Check each dataset's code/content/database license and attribution obligations before bundling it.
+
+### Dictionary-first user experience
+
+- Provide an immediately usable Italian-to-Chinese dictionary backed by the built-in vocabulary database.
+- Support lookup by Italian word, common inflected form and phrase; return the lemma and relevant grammatical information where available.
+- Allow users to search and browse by CEFR level, frequency band, topic and part of speech.
+- Show a clear distinction between a dictionary entry, a word the learner has studied, and a word the learner has mastered.
+- Allow one-tap saving to the learner's personal vocabulary collection, with source/context when the word came from a lesson, article, subtitle or scenario.
+- Support offline lookup for the bundled dictionary data.
+- Keep the built-in shared vocabulary database separate from each learner's personal notes, saved items and mastery history.
+
+### Minimize user setup and manual imports
+
+- Built-in curated vocabulary is the default starting point; importing a vocabulary file is optional, not a prerequisite.
+- Provide optional import for personal lists and compatible external vocabulary files (for example CSV/TSV or documented formats) when users want to add material not already included.
+- Detect likely duplicates during import, match entries to existing lemmas and let the user review ambiguous matches rather than creating duplicate records.
+- Never require users to manually assemble a large word list merely to get a useful dictionary.
+- Expand and update the bundled vocabulary dataset through versioned content updates, without silently overwriting personal notes or review history.
+
+### Acceptance criteria
+
+- A fresh installation can search common Italian vocabulary without importing anything.
+- Common inflected forms resolve to useful dictionary entries when supported by the data.
+- Search results expose source and confidence/quality status for level assignments and uncertain linguistic fields.
+- Users can save a built-in entry into their personal learning list in one action.
+- Dictionary lookup works offline for the bundled dataset.
+- Optional imports merge safely with the built-in database, identify duplicates and preserve user data.
+
 ## 7. Daily learning guidance
 
 Offer a flexible 45–60 minute reference routine:
