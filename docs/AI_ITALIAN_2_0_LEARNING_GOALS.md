@@ -1,0 +1,343 @@
+# AI Italian 2.0 — Learning Goals and Product Roadmap
+
+**Status:** Planning baseline (documentation only)  
+**Target:** AI Italian Android learning assistant 2.0  
+**Branch:** `docs/2.0-learning-roadmap`  
+**Relationship to 1.1.2:** This document defines future 2.0 learning/product goals. It does not expand or unfreeze the 1.1.2 scope, authorize implementation, trigger APK builds, or alter existing performance work.
+
+## 1. Product mission
+
+Build an effective Italian-learning system that helps the learner move from accurate Chinese-supported understanding to direct comprehension and natural Italian expression. The product must teach language that can be used in real life in Italy, not merely reward completion of quizzes or accumulation of vocabulary.
+
+The 2.0 product combines:
+
+1. A coherent CEFR-aligned curriculum (A1–C2 as the long-term learning map).
+2. Chinese-first teaching that gradually reduces Chinese dependence as proficiency grows.
+3. Listening-first lessons: hear Italian before revealing Italian text and Chinese translation.
+4. Systematic practice across listening, speaking, reading and writing.
+5. Real-life scenario learning integrated with grammar and vocabulary.
+6. Reliable long-term retention through active recall, spaced review and use in varied contexts.
+7. A local-first Android experience, reusing existing on-device capabilities where appropriate.
+
+The first delivery milestones should prioritize a complete, usable A1 foundation and a clear A2 progression. B1–C2 are long-term curriculum coverage goals, not a requirement to ship every advanced lesson in the first 2.0 release.
+
+## 2. Confirmed teaching principles
+
+These are product-level requirements, not optional presentation preferences.
+
+### 2.1 Chinese-first, then gradual immersion
+
+- At beginner levels, explain meaning, grammar and usage primarily in clear Chinese.
+- Show the original Italian wording and preserve important Italian terminology.
+- Explain why an expression is used, not just provide a word-for-word translation.
+- Gradually reduce Chinese prompts as the learner demonstrates comprehension.
+- At higher proficiency, use more Italian definitions, paraphrases and instructions, while retaining on-demand Chinese clarification.
+- Never force an all-Italian immersion mode before the learner has enough comprehensible input.
+
+### 2.2 Listening before subtitles
+
+Default listening lesson sequence:
+
+1. Play the Italian audio with subtitles hidden.
+2. Ask the learner to identify the topic, speaker intention or key information; do not require perfect comprehension on the first listen.
+3. Reveal the Italian transcript and accurate Chinese translation, preferably sentence by sentence.
+4. Explain the words, grammar, reductions and expressions that caused difficulty.
+5. Replay the audio with the transcript available.
+6. Hide the transcript again and replay; encourage direct comprehension without translating each word.
+7. Ask the learner to repeat, answer or use the expression.
+
+Allow replay, sentence looping and playback-speed adjustment. Do not equate repeated exposure to incomprehensible audio with effective learning. Select material with substantial comprehensible content and a manageable amount of new language.
+
+### 2.3 Systematic curriculum plus real-life scenarios
+
+Maintain two connected learning tracks:
+
+- **Knowledge track:** pronunciation, vocabulary, grammar, sentence patterns and CEFR progression.
+- **Scenario track:** practical tasks and conversations in Italy.
+
+Every scenario should link back to relevant curriculum knowledge. Every important grammar or vocabulary item should be practiced in meaningful contexts rather than isolated drills only.
+
+## 3. Curriculum and competency model
+
+Use CEFR as the long-term structure:
+
+- **A1:** introductions, personal information, numbers, time, basic requests, food, shopping and simple questions.
+- **A2:** everyday routines, work, transport, appointments, past experiences and simple plans.
+- **B1:** independent everyday communication, connected narration, opinions and common administrative/life tasks.
+- **B2:** more fluent discussion, news and media comprehension, reasoning and nuanced expression.
+- **C1:** complex texts, professional communication, register and precise expression.
+- **C2:** flexible, highly proficient use across demanding contexts.
+
+Each level must cover listening, speaking, reading and writing. Grammar and vocabulary are supporting knowledge, not substitutes for communicative ability.
+
+### 3.1 A1 foundation priorities
+
+Build A1 in a teachable sequence, including:
+
+- Italian sounds, spelling-to-sound rules, stress and pronunciation.
+- Greetings, introductions, personal information and numbers.
+- Nouns, gender, singular/plural and articles.
+- Subject pronouns and the core verbs essere, avere and regular present-tense verbs.
+- Common irregular verbs and high-frequency expressions.
+- Adjectives, agreement, basic prepositions and contractions.
+- Questions, negation, possession, time, dates and everyday requests.
+- Food, restaurants, shopping, directions, transport, home and work.
+- Basic listening, short reading, guided speaking and simple writing.
+
+Do not teach grammar only as abstract rules. Each topic needs understandable examples, audio, controlled practice and a communicative task.
+
+### 3.2 Real-life scenario library
+
+Prioritize scenarios useful to a learner living in Italy:
+
+- Restaurant work: greeting customers, explaining dishes, taking orders, recommendations, allergies/preferences, complaints and payment.
+- Daily food and shopping: supermarket, bakery, market, prices, quantities and returns.
+- Work and colleagues: schedules, tasks, requests, clarification and polite disagreement.
+- Transport and directions: tickets, routes, delays and asking for help.
+- Home and services: renting, repairs, utilities and appointments.
+- Health and pharmacy: describing simple symptoms and understanding basic instructions.
+- Social communication: introductions, invitations, plans, opinions and everyday conversation.
+- Public administration: appointments, forms and common service interactions, introduced progressively and with careful terminology.
+
+Scenario difficulty must match the learner's level. Include natural Italian variants and polite/informal register distinctions where useful.
+
+## 4. Standard lesson workflow
+
+A normal lesson should follow this sequence, with the ability to shorten or repeat individual stages:
+
+1. **Listen first:** audio only; predict the topic and meaning.
+2. **Reveal and compare:** Italian transcript plus Chinese translation, sentence by sentence.
+3. **Understand:** Chinese explanation of meaning, grammar, vocabulary, pronunciation and usage.
+4. **Listen again:** replay at normal or adjusted speed, then hide text and test direct comprehension.
+5. **Speak:** shadowing, pronunciation practice, substitution drills and open-ended response.
+6. **Apply:** role-play or practical scenario using the new material.
+7. **Recall and review:** test without showing the answer; schedule future review based on performance.
+
+A lesson must distinguish recognition from productive mastery. Seeing or selecting the correct translation alone is not proof that the learner can understand spoken Italian or produce the expression.
+
+## 5. Memory and mastery system
+
+Track knowledge at the level of words, phrases, grammar concepts, sentence patterns and communicative tasks.
+
+For vocabulary, retain where available:
+
+- Italian surface form and lemma.
+- Chinese meaning and concise usage explanation.
+- Part of speech.
+- Noun gender and plural form.
+- Verb infinitive, conjugation information and common irregular forms.
+- Pronunciation/audio.
+- Natural example sentences with Chinese translations.
+- Common collocations, register and context.
+- Source lesson/article/video and learner notes.
+- Learner history: attempts, errors, confidence and last successful recall.
+
+Use active recall and adaptive spaced repetition. A suggested initial review schedule is same day, day 1, day 3, day 7, day 14 and day 30; the scheduler should adjust intervals based on actual recall, difficulty and lapse history rather than enforce fixed dates.
+
+Measure at least four distinct abilities:
+
+1. Read an Italian word or sentence and understand it.
+2. Hear the word or sentence and recognize its meaning.
+3. Retrieve and say/write the Italian expression from a meaning or communicative intention.
+4. Use it appropriately in a new sentence or scenario.
+
+Avoid claiming mastery from a single multiple-choice answer. Re-test items in varied directions and contexts.
+
+## 6. High-value product capabilities to research and integrate
+
+The following capabilities are approved as 2.0 product goals for research and prioritization. Reuse an existing open-source implementation or library when it is technically suitable, maintainable, license-compatible and secure. If direct reuse is not appropriate, reproduce the useful interaction pattern or design it natively. Do not copy code, course content, audio, illustrations or datasets without checking their licenses and attribution requirements.
+
+### 6.1 Reading and article learning — high priority
+
+A dedicated reading experience should support:
+
+- Import or open supported articles and learning texts.
+- Tap a word to open a compact lookup panel without losing reading position.
+- Show Chinese meaning, lemma, part of speech, noun gender/plural or verb information as relevant.
+- Provide contextual meaning rather than blindly selecting the first dictionary translation.
+- Generate or retrieve natural Italian example sentences with Chinese translations.
+- Explain the word's meaning in the current sentence.
+- Save the word or phrase to the learner's vocabulary collection.
+- Add personal notes, highlights and bookmarks to words, sentences or paragraphs.
+- Create a review item from a selected word or phrase.
+- Show source and context so saved vocabulary is not detached from its original use.
+
+AI-generated definitions and examples must be labelled or validated as generated where appropriate. Avoid presenting uncertain conjugations, translations or examples as authoritative facts.
+
+### 6.2 Notes and personal learning library — high priority
+
+- Create notes linked to a course lesson, article, sentence, word or video timestamp.
+- Save the original Italian, Chinese explanation, learner's own notes and source.
+- Search and filter saved notes and vocabulary.
+- Revisit a saved item in its original context.
+- Support export/backup in a documented, portable format.
+- Keep personal notes and learning history local by default.
+
+### 6.3 Subtitle and video learning — high priority
+
+For supported local media or legally accessible subtitle sources:
+
+- Display Italian and Chinese subtitles in a synchronized two-line layout.
+- Support sentence-level replay/looping and seek-to-sentence.
+- Allow hiding either language and hiding all subtitles for listening-first practice.
+- Tap a subtitle word to open the same contextual dictionary/learning panel used by articles.
+- Save words, sentences and timestamp-linked notes.
+- Adjust playback speed and subtitle timing where possible.
+- Preserve the relationship between the subtitle, audio timestamp and saved learning item.
+
+Do not assume every streaming service permits subtitle extraction or modification. Respect service terms, DRM and copyright; support user-provided or otherwise authorized media/subtitles.
+
+### 6.4 Listening and audio practice — high priority
+
+- Audio-first mode with subtitles initially hidden.
+- Sentence-level playback, repeat and speed controls.
+- Italian transcript and Chinese translation revealed on demand.
+- Shadowing and recording.
+- Compare the learner's utterance with a reference transcript/audio where technically meaningful.
+- Clearly distinguish speech recognition feedback from true pronunciation assessment; do not claim phoneme-level accuracy unless implemented and validated.
+
+### 6.5 AI tutor and scenario role-play — high priority
+
+- Explain Italian in Chinese at beginner levels.
+- Answer questions about grammar, word choice, register and natural usage.
+- Generate level-appropriate examples and exercises.
+- Conduct practical role-play with defined scenario, learner level and communication goal.
+- Correct errors with a concise explanation and a natural alternative.
+- Encourage the learner to respond in Italian, but provide scaffolding when needed.
+- Reuse the learner's current curriculum and saved vocabulary when relevant, without exposing private learning data unnecessarily.
+- Avoid fabricating grammar rules or claiming certainty when unsure.
+
+### 6.6 Adaptive practice and progress — high priority
+
+- Review queue based on actual recall and mistakes.
+- Mixed exercises: listening, reading, translation, recall, sentence construction and spoken response.
+- Identify weak concepts and recommend the next useful lesson.
+- Report progress by competency, not just streaks, points or number of completed cards.
+- Include periodic unfamiliar-material tests to check transfer beyond memorized examples.
+
+## 7. Daily learning guidance
+
+Offer a flexible 45–60 minute reference routine:
+
+- 10 min: listening-first preview.
+- 15 min: structured lesson and Chinese explanation.
+- 10 min: bilingual sentence-level listening and replay.
+- 10 min: speaking and output.
+- 10 min: active vocabulary/grammar recall.
+- 5 min: real-life application or reflection.
+
+Provide a shorter 15-minute fallback for busy days: listen to familiar Italian, recall a small set of previously learned items and produce a few sentences. Do not make a missed full session feel like failure.
+
+## 8. Open-source and competitor research policy
+
+Use open-source language-learning projects as learning references and potential dependencies, not as unquestioned product specifications.
+
+Research candidates previously identified include:
+
+- Language Transfer / Italian course materials: study its guided discovery and audio-first lesson structure; verify the exact app/repository, content rights and language of instruction.
+- Italian A1–B1 vocabulary trainer: examine vocabulary, examples, reading and offline behavior; verify current repository identity, license and data quality.
+- Parla: examine lesson progression, exercise variety and gamified feedback; verify whether the service is currently runnable and what backend it requires.
+- LinguaCafe: examine reading workflow, word lookup and vocabulary capture; verify deployment cost, supported languages and license.
+- Vocavox: examine native Android vocabulary-card and review interactions; verify current source, buildability, license and actual Chinese support.
+- Andiamo and other CEFR/reading tools: examine contextual vocabulary capture and active-production exercises where the implementation and licensing can be verified.
+
+For every candidate, record:
+
+1. Exact repository URL and current maintenance/activity status.
+2. License for source code and separate rights for content, audio, images and datasets.
+3. Android-native, PWA, browser-only or self-hosted classification.
+4. Online/offline behavior and backend/service dependencies.
+5. Whether Chinese support means UI translation, dictionary translation or genuine Chinese teaching.
+6. Actual user journey and usability observations from hands-on testing.
+7. Reusable modules/data versus interaction patterns that should only be referenced.
+8. Security, privacy, dependency and maintenance risks.
+9. Candidate 2.0 feature, priority and acceptance test.
+
+Do not claim a project has accurate Chinese teaching or can be reused until it has been checked. Avoid adding multiple tools that solve the same problem unless their learning value is clearly different.
+
+## 9. Priority and staged delivery
+
+### P0 — Learning foundation
+
+- Confirmed teaching principles and lesson workflow.
+- Coherent A1 curriculum and A2 progression plan.
+- Accurate Chinese explanations paired with Italian originals.
+- Audio-first listening with bilingual reveal.
+- Vocabulary/phrase records with context and active recall.
+- Basic scenario practice tied to the curriculum.
+
+### P1 — High-value learning workflows
+
+- Article/reading workspace with tap-to-lookup.
+- Contextual definitions, example sentences and save-to-vocabulary.
+- Linked notes, highlights and bookmarks.
+- Sentence-level audio replay and listening tests.
+- Adaptive spaced review and competency-based progress.
+- Practical AI role-play and corrective feedback.
+
+### P2 — Integrated media learning
+
+- Synchronized Italian/Chinese subtitles.
+- Subtitle word lookup and timestamp-linked notes.
+- Import and organization of authorized reading/media materials.
+- Shadowing and richer speech feedback.
+- Cross-link vocabulary between lessons, articles, subtitles and scenarios.
+
+### P3 — Advanced curriculum and refinement
+
+- Progressive B1–C2 curriculum expansion.
+- More advanced reading, writing and register practice.
+- Richer learner analytics and personalized recommendations.
+- Additional offline content packs and import/export workflows.
+
+Priorities are planning guidance, not authorization to begin implementation. Each work package needs a bounded scope, technical review, tests and acceptance criteria before development.
+
+## 10. Existing technology alignment
+
+Reuse the existing architecture where it fits; do not replace working components merely to match a new roadmap.
+
+- **Qwen3 local model:** Chinese explanations, level-aware tutoring, exercise generation and scenario dialogue, subject to quality and latency validation.
+- **Whisper Tiny / Sherpa-ONNX ASR:** speech input and transcript assistance; ASR output must not be presented as definitive pronunciation scoring.
+- **Android TTS:** reference speech and sentence playback; evaluate naturalness and Italian pronunciation.
+- **Local encrypted memory/storage:** learner progress, vocabulary, notes and review scheduling, with privacy and data integrity preserved.
+- **Existing streaming and model scheduling:** retain current resource-management constraints and optimize only through separately scoped, measured work.
+
+Keep local-first behavior and make cloud processing opt-in where applicable. Do not send the full vocabulary database, private notes, recordings or learning history to cloud services by default.
+
+## 11. Acceptance criteria for 2.0 learning quality
+
+A feature is not accepted merely because its screen exists or a model returns text.
+
+- **Teaching accuracy:** Italian and Chinese meanings, grammar explanations and examples are reviewed for correctness; uncertainty is surfaced.
+- **Listening workflow:** the learner can listen with subtitles hidden, reveal bilingual text, replay and test comprehension again.
+- **Contextual vocabulary:** tapping a word shows useful contextual information and can save the item with its source sentence.
+- **Notes:** notes remain linked to the source item and can be found again.
+- **Retention:** review scheduling responds to recall performance and tests both recognition and production.
+- **Scenario transfer:** the learner can use target expressions in a new but related situation, not only repeat the lesson dialogue.
+- **Accessibility/usability:** controls are clear, touch-friendly and usable with text scaling and normal navigation.
+- **Offline/privacy:** offline claims are tested; sensitive learning data remains local unless the learner explicitly authorizes otherwise.
+- **Evidence:** record exact source commit, tests, observed behavior and known limitations. Keep source, test, build and physical-device acceptance as separate evidence levels.
+
+## 12. Scope and change-control guardrails
+
+- This document is a 2.0 planning target only.
+- Do not change the frozen 1.1.2 scope or merge 2.0 features into 1.1.2.
+- Do not modify or overwrite the active performance optimization branch as part of this planning work.
+- Do not build, package, sign or publish an APK as a consequence of this document.
+- Do not start implementation simply because a capability appears in this roadmap; first define a bounded work package and confirm its dependencies and acceptance tests.
+- Preserve existing project development rules, continuity protocol, test-reuse policy and evidence requirements.
+- Prefer small, independent modules and reuse existing validated behavior to avoid unnecessary retesting and slow integration.
+- Keep this roadmap updated as competitor research and hands-on learning reveal better priorities. Record decisions and evidence rather than adding features indiscriminately.
+
+## 13. Definition of success
+
+The 2.0 learning experience succeeds when the learner can:
+
+- Understand why an Italian expression means what it means.
+- Hear familiar and progressively unfamiliar Italian and understand it without relying on subtitles.
+- Read authentic material, look up a word in context, save it and later recall it.
+- Produce useful expressions without first translating every sentence from Chinese.
+- Apply learned vocabulary and grammar in real-life situations in Italy.
+- See honest evidence of improvement in listening, speaking, reading and writing.
+
+The product should optimize for durable understanding and independent communication, not feature count, streaks or raw vocabulary totals.
