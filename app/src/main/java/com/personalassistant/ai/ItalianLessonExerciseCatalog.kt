@@ -53,8 +53,10 @@ object ItalianLessonExerciseCatalog {
         add(transform(
             id = "a2_u10_ex3", lessonId = "a2_u10",
             prompt = "Trasforma al passato prossimo: “Io ____ (prenotare) un tavolo per stasera.”",
-            answer = "ho prenotato", accepted = listOf("ho prenotato", "ho prenotata"),
-            explanation = "prenotare 用 avere 作助动词，过去分词 prenotato；近过去时为 ho prenotato。",
+            // prenotare uses avere; with an avere auxiliary the past participle is
+            // invariable (ho prenotato). "ho prenotata" is grammatically incorrect.
+            answer = "ho prenotato", accepted = listOf("ho prenotato"),
+            explanation = "prenotare 用 avere 作助动词，过去分词不随主语性数变化，正确形式为 ho prenotato；ho prenotata 是错误搭配（仅 essere 助动词才配合，如 sono prenotata）。",
             hint = "助动词 avere + 过去分词。"
         ))
 
