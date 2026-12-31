@@ -13,7 +13,12 @@ class OfflineAsrRecorder(
     private val sampleRate: Int = SAMPLE_RATE,
     private val maxDurationSeconds: Int = MAX_DURATION_SECONDS,
     private val vadDetectorFactory: (() -> TenVadDetector?)? = null,
-    private val audioSessionFactory: ((() -> Unit) -> VoiceAudioSession)? = null
+    private val audioSessionFactory: ((() -> Unit) -> VoiceAudioSession)? = null,
+    /**
+     * Optional runtime microphone-permission guard. Production callers already
+     * verify RECORD_AUDIO before [start]; this also protects future call paths.
+     */
+    private val hasRecordPermission: (() -> Boolean)? = null
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     // Shared by focus-loss, manual-stop, and Activity-lifecycle cancellation.
@@ -33,6 +38,7 @@ class OfflineAsrRecorder(
     /** True through capture teardown and delivery of its terminal callback. */
     fun isCaptureActive(): Boolean = captureActive.get()
 
+    @Suppress("MissingPermission") // 调用方 MainActivity 在启动前已校验 RECORD_AUDIO；方法内另有运行时兜底检查。
     @Synchronized
     fun start(
         onComplete: (FloatArray) -> Unit,
@@ -46,6 +52,9 @@ class OfflineAsrRecorder(
         }
         recording.set(true)
         try {
+            if (hasRecordPermission != null && !hasRecordPermission.invoke()) {
+                throw SecurityException("未获得麦克风权限，请在系统设置中允许录音后重试。")
+            }
             val minBufferBytes = AudioRecord.getMinBufferSize(
                 sampleRate,
                 AudioFormat.CHANNEL_IN_MONO,

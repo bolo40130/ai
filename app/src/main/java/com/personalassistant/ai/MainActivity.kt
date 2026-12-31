@@ -19,6 +19,7 @@ import android.media.AudioTrack
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import android.os.Build
 import android.os.StatFs
@@ -192,6 +193,10 @@ class MainActivity : Activity() {
     private val tutorImageExecutor = Executors.newSingleThreadExecutor()
     private val asrRecorder by lazy {
         OfflineAsrRecorder(
+            hasRecordPermission = {
+                checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            },
             vadDetectorFactory = { TenVadDetector.createIfInstalled(applicationContext) },
             audioSessionFactory = { stopCapture ->
                 VoiceAudioSession(applicationContext) {
@@ -1012,7 +1017,7 @@ class MainActivity : Activity() {
             textSize = AppDesignSystem.Typography.captionSp
             letterSpacing = 0.12f
             setTextColor(AppDesignSystem.Colors.accentStrong)
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         learningHero.addView(TextView(this).apply {
             text = "意大利语学习中心"
@@ -1172,13 +1177,13 @@ class MainActivity : Activity() {
             textSize = AppDesignSystem.Typography.captionSp
             letterSpacing = 0.12f
             setTextColor(AppDesignSystem.Colors.accentStrong)
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         toolsHero.addView(TextView(this).apply {
             text = "工具中心"
             textSize = 27f
             setTextColor(AppDesignSystem.Colors.textPrimary)
-            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(5), 0, dp(3))
         })
         toolsHero.addView(TextView(this).apply {
@@ -1471,13 +1476,13 @@ class MainActivity : Activity() {
             textSize = 10f
             letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         asrCard.addView(TextView(this).apply {
             text = "离线语音识别"
             textSize = 19f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(4), 0, dp(1))
         })
         asrCard.addView(TextView(this).apply {
@@ -1588,13 +1593,13 @@ class MainActivity : Activity() {
             textSize = 10f
             letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.textSecondary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         voiceCenterCard.addView(TextView(this).apply {
             text = "我的声音"
             textSize = 20f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(4), 0, dp(3))
         })
         voiceCenterCard.addView(TextView(this).apply {
@@ -1625,7 +1630,7 @@ class MainActivity : Activity() {
                 text = "${title}声音档案"
                 textSize = 15f
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             profileCard.addView(TextView(this).apply {
                 text = if (language == "zh") "用于中文朗读和中文辅助解释" else "用于意大利语朗读"
@@ -1734,7 +1739,7 @@ class MainActivity : Activity() {
             text = "语音模型"
             textSize = 17f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(3), 0, dp(3))
         })
         voiceModelCard.addView(TextView(this).apply {
@@ -2640,12 +2645,13 @@ class MainActivity : Activity() {
         // Initial encrypted history/context loading is queued after restore recovery completes.
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(downloadReceiver, filter)
-        }
+        // DownloadManager 的下载完成广播属于受保护系统广播；NOT_EXPORTED 阻止其他应用伪造完成事件。
+        ContextCompat.registerReceiver(
+            this,
+            downloadReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         receiverRegistered = true
         reconcilePrimaryDownloads()
         reconcileTtsDownloads()
@@ -3818,7 +3824,7 @@ class MainActivity : Activity() {
                                     nativeLoadFailure = NativeVoiceEngine.errorMessage()
                                     false
                                 } else {
-                                val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
+                                    val loaded = NativeVoiceEngine.nativeLoadTtsRuntime(
                                         backbone.absolutePath, decoder.absolutePath
                                     )
                                     if (!loaded) {
@@ -6090,7 +6096,7 @@ class MainActivity : Activity() {
                 this.text = value
                 textSize = size
                 setTextColor(color)
-                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }
         fun surface() = AppDesignSystem.roundedSurface(
             this, AppDesignSystem.Radius.cardDp,
@@ -6584,7 +6590,7 @@ class MainActivity : Activity() {
                 this.text = value
                 textSize = size
                 setTextColor(color)
-                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                if (bold) typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }
         fun cardSurface() = AppDesignSystem.roundedSurface(
             this, AppDesignSystem.Radius.cardDp,
@@ -7732,7 +7738,7 @@ class MainActivity : Activity() {
                 hero.addView(TextView(this).apply {
                     text = "稳步积累，持续进步"
                     textSize = 21f
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                     setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
                     setPadding(0, dp(7), 0, dp(5))
                 })
@@ -7776,7 +7782,7 @@ class MainActivity : Activity() {
                     card.addView(TextView(this).apply {
                         text = value
                         textSize = 20f
-                        typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+                        typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
                         setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                     })
                     card.addView(TextView(this).apply {
@@ -7824,7 +7830,7 @@ class MainActivity : Activity() {
                     line.addView(TextView(this).apply {
                         text = value
                         textSize = 12f
-                        typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                         setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                     })
                     detail.addView(line)
@@ -7841,7 +7847,7 @@ class MainActivity : Activity() {
                 panel.addView(TextView(this).apply {
                     text = "继续学习"
                     textSize = 14f
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                     setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
                     setPadding(dp(2), dp(2), 0, dp(8))
                 })
@@ -8877,7 +8883,7 @@ class MainActivity : Activity() {
             text = "COMPRENSIONE  ·  ${card.level}"
             textSize = 10f
             letterSpacing = 0.08f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(4))
@@ -8905,7 +8911,7 @@ class MainActivity : Activity() {
             text = "这句话中的「${card.italian}」是什么意思？"
             textSize = 20f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             gravity = Gravity.CENTER
             setPadding(dp(13), dp(18), dp(13), dp(15))
             background = AppDesignSystem.roundedSurface(
@@ -9101,14 +9107,14 @@ class MainActivity : Activity() {
             text = "SESSION COMPLETE"
             textSize = 10f
             letterSpacing = 0.1f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
             gravity = Gravity.CENTER
         }
         val score = TextView(this).apply {
             text = "$safeCorrect / $total"
             textSize = 34f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(7), 0, dp(2))
@@ -9183,7 +9189,7 @@ class MainActivity : Activity() {
             textSize = 10f
             letterSpacing = 0.08f
             setTextColor(AppDesignSystem.Colors.accentStrong.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(5))
         }
@@ -9204,7 +9210,7 @@ class MainActivity : Activity() {
             text = card.chinese
             textSize = 28f
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(25), dp(16), dp(25))
             background = AppDesignSystem.roundedSurface(
@@ -12130,7 +12136,7 @@ class MainActivity : Activity() {
             text = "模型管理"
             textSize = 22f
             setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-semibold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(6), 0, dp(4))
         })
         header.addView(TextView(this).apply {
@@ -12160,7 +12166,7 @@ class MainActivity : Activity() {
                 text = name
                 textSize = 14f
                 setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val status = labels[index].substringAfter(" · ").substringBefore(" · ")
             val statusColor = when {
@@ -16492,7 +16498,7 @@ class MainActivity : Activity() {
         fun valueText(size: Float = 22f) = TextView(this).apply {
             textSize = size
             setTextColor(AppDesignSystem.Colors.textPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
         fun addGap(parent: LinearLayout, height: Int = 10) {
             parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
@@ -16509,14 +16515,14 @@ class MainActivity : Activity() {
             elevation = 0f
         }
         hero.addView(label("DEVICE HEALTH  ·  设备健康", 11f, AppDesignSystem.Colors.heroTextSecondary.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             letterSpacing = 0.08f
         })
         hero.addView(TextView(this).apply {
             text = "统一性能与测试中心"
             textSize = 23f
             setTextColor(AppDesignSystem.Colors.heroTextPrimary.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(0, dp(7), 0, dp(5))
         })
         hero.addView(label("实时查看内存、热状态和模型驻留；所有手动测试统一从本页的全系统或模块入口启动。", 12f, AppDesignSystem.Colors.heroTextSecondary.toInt()))
@@ -16524,7 +16530,7 @@ class MainActivity : Activity() {
         addGap(root, 16)
 
         root.addView(label("实时状态", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         addGap(root, 8)
         val memoryCard = card()
@@ -16566,7 +16572,7 @@ class MainActivity : Activity() {
         addGap(root, 10)
         val recommendationCard = card()
         recommendationCard.addView(label("当前运行建议", 13f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         val recommendationValue = label(
             "正在读取设备状态…",
@@ -16584,7 +16590,7 @@ class MainActivity : Activity() {
 
         addGap(root, 16)
         root.addView(label("模型驻留", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         addGap(root, 8)
         val modelCard = card()
@@ -16597,7 +16603,7 @@ class MainActivity : Activity() {
             val title = label(name, 14f, AppDesignSystem.Colors.textPrimary.toInt())
             val state = label("读取中", 13f, AppDesignSystem.Colors.textSecondary.toInt()).apply {
                 gravity = Gravity.END
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }
             row.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(state)
@@ -16610,7 +16616,7 @@ class MainActivity : Activity() {
 
         addGap(root, 16)
         root.addView(label("独立模块测试", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         addGap(root, 8)
         val moduleCard = card()
@@ -16655,7 +16661,7 @@ class MainActivity : Activity() {
 
         addGap(root, 16)
         root.addView(label("测试结果与运行建议", 14f, AppDesignSystem.Colors.accentStrong.toInt()).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
         addGap(root, 8)
         val reportCard = card()
