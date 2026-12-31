@@ -205,10 +205,17 @@ class LocalModelEngine(context: Context) {
                         break
                     }
                     val failure = attempt.second
-                    lastBackendFailureReason = failure?.let {
-                        "${candidateBackend}:${it.message ?: it.javaClass.simpleName}"
+                    val failureDecision = failure?.let {
+                        NpuBackendFailurePolicy.classify(candidateBackend, it)
                     }
-                    if (failure != null && NpuProbePolicy.classifyFailure(failure) == NpuProbePolicy.ProbeDecision.FAILED_FATAL) {
+                    lastBackendFailureReason = failure?.let {
+                        val kind = failureDecision?.kind?.name ?: "UNKNOWN"
+                        "${candidateBackend}[$kind]:${it.message ?: it.javaClass.simpleName}"
+                    }
+                    // NPU vendor/ambiguous failures are recoverable: continue to the
+                    // GPU→CPU baseline. Shared core-runtime or baseline fatal errors
+                    // abort the loop and are reported by the outer handlers.
+                    if (failure != null && failureDecision?.fallbackAllowed == false) {
                         throw failure
                     }
                 }
@@ -250,26 +257,33 @@ class LocalModelEngine(context: Context) {
     }
 
     private fun tryLoad(path: String, backendLabel: String): Pair<Engine?, Throwable?> {
-        val backend = when (backendLabel) {
-            NpuProbePolicy.NPU -> Backend.NPU(appContext.applicationInfo.nativeLibraryDir ?: "")
-            LocalBackendPolicy.GPU -> Backend.GPU()
-            else -> Backend.CPU()
-        }
-        val candidate = Engine(
-            EngineConfig(
-                modelPath = path,
-                backend = backend,
-                cacheDir = appContext.cacheDir.absolutePath
-            )
-        )
+        var candidate: Engine? = null
         return try {
+            // Backend construction (e.g. Backend.NPU(nativeLibraryDir)) can itself
+            // throw a linkage/runtime error. It must be inside the guarded block so
+            // a failing NPU probe returns a failure instead of escaping the loop.
+            val backend = when (backendLabel) {
+                NpuProbePolicy.NPU -> Backend.NPU(appContext.applicationInfo.nativeLibraryDir ?: "")
+                LocalBackendPolicy.GPU -> Backend.GPU()
+                else -> Backend.CPU()
+            }
+            candidate = Engine(
+                EngineConfig(
+                    modelPath = path,
+                    backend = backend,
+                    cacheDir = appContext.cacheDir.absolutePath
+                )
+            )
             candidate.initialize()
             candidate to null
+        } catch (error: OutOfMemoryError) {
+            runCatching { candidate?.close() }
+            throw error
         } catch (error: Throwable) {
             // GPU/NPU initialization can fail after allocating native resources. Always
             // close the partial candidate before either falling back or propagating
             // a fatal runtime/linkage failure to load().
-            runCatching { candidate.close() }
+            runCatching { candidate?.close() }
             null to error
         }
     }
