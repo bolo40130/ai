@@ -66,6 +66,19 @@ class MemoryCryptoTest {
     }
 
     @Test
+    fun rejectsWrongKey() {
+        val encrypted = MemoryCrypto.encrypt("private note".toByteArray(), key, aad)
+        val wrongKey = SecretKeySpec(ByteArray(32) { (it.toInt() + 1).toByte() }, "AES")
+
+        try {
+            MemoryCrypto.decrypt(encrypted.iv, encrypted.ciphertext, wrongKey, aad)
+            fail("A mismatched key must fail GCM authentication")
+        } catch (_: AEADBadTagException) {
+            // Expected: key invalidation / wrong passphrase must not decrypt.
+        }
+    }
+
+    @Test
     fun rejectsInvalidIvLength() {
         try {
             MemoryCrypto.decrypt(ByteArray(8), ByteArray(16), key)
