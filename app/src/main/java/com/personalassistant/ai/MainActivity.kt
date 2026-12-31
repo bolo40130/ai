@@ -2883,12 +2883,23 @@ class MainActivity : Activity() {
                 } else {
                     try {
                         val deviceSnapshot = captureModelDeviceSnapshot()
+                        // Real preflight: scan the accessible native dir for bundled
+                        // QNN/Hexagon runtime libraries and accept any SDK-declared NPU
+                        // backend. SoC identity is telemetry only and never enables the
+                        // probe by itself. The engine's native load is the real activation;
+                        // a retryable NPU failure falls back to GPU then CPU.
+                        val npuCapability = NpuCapabilityDetector.detect(
+                            nativeLibraryDir = java.io.File(applicationInfo.nativeLibraryDir),
+                            hardware = android.os.Build.HARDWARE,
+                            socModel = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                                android.os.Build.SOC_MODEL
+                            } else {
+                                null
+                            }
+                        )
                         val probeContext = NpuProbePolicy.DeviceProbeContext(
-                            // The litertlm-android 0.18.0 Kotlin surface exposes no backend-capability
-                            // enumeration; an empty list keeps the NPU probe in the unsupported skip
-                            // path. Baseline remains GPU then CPU regardless of resource signals.
-                            supportedBackends = emptyList(),
-                            nativeLibraryDirPresent = applicationInfo.nativeLibraryDir != null,
+                            supportedBackends = npuCapability.supportedBackends,
+                            nativeLibraryDirPresent = npuCapability.nativeLibraryDirPresent,
                             lowMemory = deviceSnapshot.lowMemory,
                             availableMemoryMb = deviceSnapshot.availableMemoryMb,
                             thermalStatus = deviceSnapshot.thermalStatus,
