@@ -24,7 +24,7 @@ object ItalianLessonExerciseCatalog {
             id = "a1_u10_ex2", lessonId = "a1_u10",
             prompt = "Completa la frase: “Prendo l'autobus per il ____.” (市中心)",
             answer = "centro", accepted = listOf("centro"),
-            explanation = "centro 表示市中心；andare al centro 即去市中心。",
+            explanation = "centro 指市中心；题干 per il centro 表示乘公交前往市中心这一目的地。表示“去市中心”的常用习语是 andare in centro（in + il centro 缩合为 in centro）；al centro（a + il centro）多用于“到某个具体的中心”，如 andare al centro commerciale（去购物中心）。",
             hint = "以 c 开头。"
         ))
         add(transform(
@@ -53,10 +53,13 @@ object ItalianLessonExerciseCatalog {
         add(transform(
             id = "a2_u10_ex3", lessonId = "a2_u10",
             prompt = "Trasforma al passato prossimo: “Io ____ (prenotare) un tavolo per stasera.”",
-            // prenotare uses avere; with an avere auxiliary the past participle is
-            // invariable (ho prenotato). "ho prenotata" is grammatically incorrect.
+            // prenotare uses avere. With no preceding direct-object pronoun the
+            // past participle is invariable (ho prenotato). It agrees with a
+            // preceding direct-object pronoun (e.g. la prenotazione? L'ho
+            // prenotata), and essere auxiliaries agree with the subject
+            // (sono prenotata). "ho prenotata" without a pronoun is incorrect.
             answer = "ho prenotato", accepted = listOf("ho prenotato"),
-            explanation = "prenotare 用 avere 作助动词，过去分词不随主语性数变化，正确形式为 ho prenotato；ho prenotata 是错误搭配（仅 essere 助动词才配合，如 sono prenotata）。",
+            explanation = "prenotare 用 avere 作助动词；没有前置直接宾语代词时，过去分词不随主语性数变化，正确形式为 ho prenotato，因此无代词的 ho prenotata 是错误的。例外：当前置直接宾语代词时，过去分词要与该代词性数配合，例如指代阴性的 la prenotazione 可说 L'ho prenotata。若用 essere 作助动词，过去分词通常与主语配合，如 sono prenotata。",
             hint = "助动词 avere + 过去分词。"
         ))
 
@@ -103,7 +106,7 @@ object ItalianLessonExerciseCatalog {
             prompt = "Metti in ordine le parole per formare la frase: del servizio / valutiamo / la fattibilità",
             segments = listOf("valutiamo", "la fattibilità", "del servizio"),
             answer = "valutiamo la fattibilità del servizio",
-            explanation = "陈述句语序为“动词 + 直接宾语 + 定语”：valutiamo la fattibilità del servizio。"
+            explanation = "del servizio 是 di + il servizio 的缩合形式，作修饰名词 fattibilità 的限定/所属补语（第二格），表示“该服务的可行性”；整句意为“我们评估该服务的可行性”，并非简单的“动词+直接宾语+定语”。"
         ))
     }
 

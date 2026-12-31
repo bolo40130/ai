@@ -81,4 +81,30 @@ class ItalianLessonAnswerCorrectnessTest {
             assertTrue("Unknown lesson ${exercise.lessonId}", exercise.lessonId in lessonIds)
         }
     }
+
+    @Test
+    fun averePastParticipleExplanationCoversPrecedingDirectObjectPronoun() {
+        val exercise = ItalianLessonExerciseCatalog.exercises.first { it.id == "a2_u10_ex3" }
+        // The bare ho prenotata remains wrong, but the explanation must state the
+        // real exception: agreement with a preceding direct-object pronoun.
+        assertTrue(exercise.explanation.contains("前置直接宾语代词"))
+        assertTrue(exercise.explanation.contains("L'ho prenotata"))
+        assertTrue(exercise.explanation.contains("essere"))
+    }
+
+    @Test
+    fun centroExplanationDistinguishesInCentroFromAlCentro() {
+        val exercise = ItalianLessonExerciseCatalog.exercises.first { it.id == "a1_u10_ex2" }
+        assertTrue(exercise.explanation.contains("andare in centro"))
+        assertTrue(exercise.explanation.contains("al centro"))
+        assertTrue(exercise.explanation.contains("per il centro"))
+    }
+
+    @Test
+    fun servizioExplanationIdentifiesGenitiveComplement() {
+        val exercise = ItalianLessonExerciseCatalog.exercises.first { it.id == "b2_u10_ex3" }
+        assertTrue(exercise.explanation.contains("di + il servizio"))
+        assertTrue(exercise.explanation.contains("所属"))
+        assertTrue(exercise.explanation.contains("fattibilità"))
+    }
 }
