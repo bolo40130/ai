@@ -176,14 +176,21 @@ class LocalMemoryStore(context: Context) {
                 val id = keys.next()
                 if (ItalianCurriculum.lessons.none { it.id == id }) continue
                 val item = records.optJSONObject(id) ?: continue
-                safeRecords.put(id, JSONObject()
+                val safeItem = JSONObject()
                     .put("attempts", item.optInt("attempts", 0).coerceIn(0, 100000))
                     .put("bestScore", item.optInt("bestScore", 0).coerceIn(0, 100))
                     .put("mastered", item.optBoolean("mastered", false))
                     .put("masteredAt", item.optLong("masteredAt", 0L).coerceAtLeast(0L))
-                    .put("lastAttemptAt", item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L)))
+                    .put("lastAttemptAt", item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L))
+                // Only emit the migration marker when set; normal records keep their exact shape.
+                if (item.optBoolean("legacyInferred", false)) safeItem.put("legacyInferred", true)
+                safeRecords.put(id, safeItem)
             }
             snapshot.put("italianCourseProgress", safeRecords)
+        }
+        root.optJSONObject("italianExerciseAttempts")?.let { records ->
+            // Sanitized and per-lesson capped so the portable learning backup stays bounded.
+            snapshot.put("italianExerciseAttempts", ItalianExerciseAttemptHistory.export(records))
         }
         root.optJSONObject("italianStudyPlan")?.let { plan ->
             val safePlan = JSONObject()
@@ -210,7 +217,7 @@ class LocalMemoryStore(context: Context) {
         require(payload.optInt("format", -1) == 1) { "不支持的学习备份版本。" }
         val keys = payload.keys()
         while (keys.hasNext()) {
-            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress", "italianLessonStageProgress", "italianLessonStageStarted", "italianCourseQuizMistakes")) {
+            require(keys.next() in setOf("format", "vocabulary", "italianStudyPlan", "italianCourseProgress", "italianLessonStageProgress", "italianLessonStageStarted", "italianCourseQuizMistakes", "italianExerciseAttempts")) {
                 "学习备份包含不允许的数据字段。"
             }
         }
@@ -393,7 +400,7 @@ class LocalMemoryStore(context: Context) {
             )) { "课程阶段开始记录与完成记录不一致，请检查备份后重试。" }
         }
         payload.optJSONObject("italianCourseProgress")?.let { records ->
-            val allowedProgressKeys = setOf("attempts", "bestScore", "mastered", "masteredAt", "lastAttemptAt")
+            val allowedProgressKeys = setOf("attempts", "bestScore", "mastered", "masteredAt", "lastAttemptAt", "legacyInferred")
             val keys = records.keys()
             while (keys.hasNext()) {
                 val id = keys.next()
@@ -414,8 +421,20 @@ class LocalMemoryStore(context: Context) {
                 if (item.has("mastered")) {
                     require(item.get("mastered") is Boolean) { "课程掌握状态格式无效。" }
                 }
+                val legacyInferred = if (item.has("legacyInferred")) {
+                    require(item.get("legacyInferred") is Boolean) { "课程掌握迁移标记格式无效。" }
+                    item.getBoolean("legacyInferred")
+                } else {
+                    false
+                }
                 val mastered = item.optBoolean("mastered", false)
-                require(mastered == (bestScore >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT)) {
+                // A legacy-inferred bridge lesson is marked complete without a quiz
+                // score; it must not be rejected by the score/mastery consistency rule.
+                require(
+                    ItalianLegacyProgressMigration.isMasteryScoreConsistent(
+                        mastered, bestScore, legacyInferred
+                    )
+                ) {
                     "课程掌握状态与最佳测验成绩不一致。"
                 }
                 listOf("masteredAt", "lastAttemptAt").forEach { key ->
@@ -431,6 +450,10 @@ class LocalMemoryStore(context: Context) {
                 }
             }
         }
+        if (payload.has("italianExerciseAttempts") && payload.optJSONObject("italianExerciseAttempts") == null) {
+            throw IllegalArgumentException("练习答题记录备份格式无效。")
+        }
+        ItalianExerciseAttemptHistory.validateSnapshot(payload.optJSONObject("italianExerciseAttempts"))
         val merged = readRoot()
         merged.put("vocabulary", payload.getJSONArray("vocabulary"))
         payload.optJSONObject("italianStudyPlan")?.let { merged.put("italianStudyPlan", it) }
@@ -616,10 +639,24 @@ class LocalMemoryStore(context: Context) {
                     .put("attempts", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("attempts", 0), incoming.optInt("attempts", 0)))
                     .put("bestScore", ItalianLearningBackupMergePolicy.mergeMonotonicCount(current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)))
                     .put("mastered", mastered)
+                    .put("legacyInferred", current.optBoolean("legacyInferred", false) || incoming.optBoolean("legacyInferred", false))
                     .put("masteredAt", masteredTimes.minOrNull() ?: 0L)
                     .put("lastAttemptAt", maxOf(current.optLong("lastAttemptAt", 0L), incoming.optLong("lastAttemptAt", 0L))))
             }
             root.put("italianCourseProgress", existing)
+        }
+        payload.optJSONObject("italianExerciseAttempts")?.let { imported ->
+            val existing = root.optJSONObject("italianExerciseAttempts") ?: JSONObject()
+            val merged = JSONObject()
+            ItalianCurriculum.lessons.forEach { lesson ->
+                val current = ItalianExerciseAttemptHistory.parseLessonArray(existing.optJSONArray(lesson.id))
+                val incoming = ItalianExerciseAttemptHistory.parseLessonArray(imported.optJSONArray(lesson.id))
+                val combined = ItalianExerciseAttemptHistory.merge(current, incoming)
+                if (combined.isNotEmpty()) {
+                    merged.put(lesson.id, ItalianExerciseAttemptHistory.toJson(combined))
+                }
+            }
+            root.put("italianExerciseAttempts", merged)
         }
         writeRoot(validateRoot(root))
     }
@@ -1207,10 +1244,47 @@ class LocalMemoryStore(context: Context) {
                 bestScore = item.optInt("bestScore", 0).coerceIn(0, 100),
                 mastered = item.optBoolean("mastered", false),
                 masteredAt = item.optLong("masteredAt", 0L).coerceAtLeast(0L),
-                lastAttemptAt = item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L)
+                lastAttemptAt = item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L),
+                legacyInferred = item.optBoolean("legacyInferred", false)
             )
         }
         return result
+    }
+
+    /**
+     * Idempotent legacy-data migration for lessons 9-10 inserted in 1.1.3.
+     *
+     * A pre-1.1.3 store can already have a later level mastered while the newly
+     * inserted bridge lessons are absent. Without this fill the strict prefix
+     * consistency check in [validateRoot] would fail and block reading the whole
+     * encrypted memory. Only the inferred bridge rows are written, marked
+     * [ItalianCourseProgress.legacyInferred]; existing attempts, best scores,
+     * timestamps and mastery are preserved, and no data is deleted or reset.
+     */
+    private fun migrateLegacyCourseProgress(records: JSONObject) {
+        val parsed = ItalianCurriculum.lessons.associate { lesson ->
+            val item = records.optJSONObject(lesson.id)
+            lesson.id to if (item == null) {
+                ItalianCourseProgress(lessonId = lesson.id)
+            } else {
+                ItalianCourseProgress(
+                    lessonId = lesson.id,
+                    attempts = item.optInt("attempts", 0).coerceAtLeast(0),
+                    bestScore = item.optInt("bestScore", 0).coerceIn(0, 100),
+                    mastered = item.optBoolean("mastered", false),
+                    masteredAt = item.optLong("masteredAt", 0L).coerceAtLeast(0L),
+                    lastAttemptAt = item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L),
+                    legacyInferred = item.optBoolean("legacyInferred", false)
+                )
+            }
+        }
+        val migration = ItalianLegacyProgressMigration.normalize(parsed)
+        migration.inferredLessonIds.forEach { id ->
+            val item = records.optJSONObject(id) ?: JSONObject()
+            item.put("mastered", true)
+            item.put("legacyInferred", true)
+            records.put(id, item)
+        }
     }
 
     /**
@@ -1541,14 +1615,18 @@ class LocalMemoryStore(context: Context) {
         if (attempt.exerciseId.isBlank()) return
         val root = readRoot()
         val records = root.optJSONObject("italianExerciseAttempts") ?: JSONObject()
-        val array = records.optJSONArray(attempt.lessonId) ?: JSONArray()
-        array.put(JSONObject().apply {
-            put("exerciseId", attempt.exerciseId)
-            put("lessonId", attempt.lessonId)
-            put("correct", attempt.correct)
-            put("answeredAt", attempt.answeredAt)
-        })
-        records.put(attempt.lessonId, array)
+        val existing = ItalianExerciseAttemptHistory.parseLessonArray(records.optJSONArray(attempt.lessonId))
+        val combined = ItalianExerciseAttemptHistory.merge(
+            existing,
+            listOf(
+                ItalianExerciseAttemptHistory.Attempt(
+                    exerciseId = attempt.exerciseId,
+                    correct = attempt.correct,
+                    answeredAt = attempt.answeredAt
+                )
+            )
+        )
+        records.put(attempt.lessonId, ItalianExerciseAttemptHistory.toJson(combined))
         root.put("italianExerciseAttempts", records)
         writeRoot(root)
     }
@@ -2436,10 +2514,29 @@ class LocalMemoryStore(context: Context) {
                 val id = keys.next()
                 require(ItalianCurriculum.lessons.any { it.id == id }) { "练习答题记录包含未知课程" }
                 val attempts = records.optJSONArray(id) ?: throw IllegalStateException("练习答题记录格式无效")
+                val parsed = ArrayList<ItalianExerciseAttemptHistory.Attempt>(attempts.length())
                 for (index in 0 until attempts.length()) {
                     val item = attempts.optJSONObject(index) ?: throw IllegalStateException("练习答题记录第 $index 项格式无效")
-                    require(item.optString("exerciseId").isNotBlank()) { "练习答题记录缺少练习标识" }
-                    require(item.optLong("answeredAt", -1L) >= 0L) { "练习答题记录时间戳无效" }
+                    val exerciseId = item.optString("exerciseId")
+                    require(
+                        exerciseId.isNotBlank() &&
+                            exerciseId.length <= ItalianExerciseAttemptHistory.MAX_EXERCISE_ID_CHARS
+                    ) { "练习答题记录缺少有效练习标识" }
+                    if (item.has("correct")) {
+                        require(item.get("correct") is Boolean) { "练习答题结果格式无效" }
+                    }
+                    val answeredAt = item.optLong("answeredAt", -1L)
+                    require(answeredAt >= 0L) { "练习答题记录时间戳无效" }
+                    parsed += ItalianExerciseAttemptHistory.Attempt(
+                        exerciseId = exerciseId,
+                        correct = item.optBoolean("correct", false),
+                        answeredAt = answeredAt
+                    )
+                }
+                // Self-heal an over-cap history written by an older build: keep newest.
+                val retained = ItalianExerciseAttemptHistory.retainNewest(parsed)
+                if (retained.size != attempts.length()) {
+                    records.put(id, ItalianExerciseAttemptHistory.toJson(retained))
                 }
             }
         }
@@ -2447,6 +2544,9 @@ class LocalMemoryStore(context: Context) {
             throw IllegalStateException("意大利语课程进度格式无效")
         }
         root.optJSONObject("italianCourseProgress")?.let { records ->
+            // Fill inserted bridge lessons for legacy users before the strict
+            // prefix consistency check; never erase real scores or history.
+            migrateLegacyCourseProgress(records)
             val keys = records.keys()
             while (keys.hasNext()) {
                 val id = keys.next()

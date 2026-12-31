@@ -27,7 +27,13 @@ data class ItalianCourseProgress(
     val bestScore: Int = 0,
     val mastered: Boolean = false,
     val masteredAt: Long = 0L,
-    val lastAttemptAt: Long = 0L
+    val lastAttemptAt: Long = 0L,
+    /**
+     * True when a lesson inserted after the original 8-per-level curriculum was
+     * inferred complete for a legacy learner who had already advanced past it.
+     * It carries no quiz score; a real attempt on the lesson clears the marker.
+     */
+    val legacyInferred: Boolean = false
 )
 
 /**
