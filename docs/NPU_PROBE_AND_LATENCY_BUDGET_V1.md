@@ -60,6 +60,16 @@ Additive load-order support:
 
 The device orchestration layer must supply supported-backend and native-library evidence before passing a READY probe context to `load()`.
 
+### `NpuCapabilityDetector.kt` / `NpuCapabilityDetection.kt` (added 2026-12-31)
+
+The Android-side evidence gap is now closed by a production preflight wired into `MainActivity` before model load:
+
+- `NpuCapabilityDetector.detect(nativeLibraryDir, hardware, socModel, declaredBackends)` is safe on every API level and never throws. It lists the accessible native library directory and delegates the decision to the Android-free `NpuCapabilityDetection` for JVM testing.
+- A backend token is enabled only when either (a) the runtime declares an NPU backend, or (b) accessible `*.so` files whose names contain `qnn`/`hexagon` are present. SoC identity (`SM8550`/`pineapple`/`qcom`/`qualcomm`) is telemetry only and never enables the probe.
+- The resulting `supportedBackends` and `nativeLibraryDirPresent` feed `NpuProbePolicy.DeviceProbeContext`; the machine-readable `reason` is one of `runtime_declared_npu_backend`, `accessible_vendor_npu_libraries:N`, `qualcomm_soc_detected_but_no_accessible_npu_runtime`, or `no_npu_capability_signal`.
+
+Current packaging truth: this module does **not** bundle QNN/HTP libraries and `litertlm-android:0.18.0` does not enumerate an NPU backend, so on the present build the preflight yields no NPU token and the engine remains on GPU → CPU. This is a static/JVM capability result; it is not evidence that NPU initializes or runs on a ROG Phone 7. Real activation, operator coverage, memory/thermal behavior and fallback remain device-only gates in section 6.
+
 ## 3. Paper first-sentence budget
 
 The planning assumptions below apply to a short Italian restaurant or everyday phrase with warm, resident runtimes. Cold-start model loading, first-process initialization and disk validation are excluded from first-sentence response time.
@@ -156,7 +166,7 @@ Adopt NPU as an active candidate only when it is crash-free, memory-safe, no war
 
 ## 7. Remaining device-only wiring
 
-- Pass real supported-backend and native-library evidence into `NpuProbePolicy`.
+- ~~Pass real supported-backend and native-library evidence into `NpuProbePolicy`.~~ Done in 2026-12-31 via `NpuCapabilityDetector` + `MainActivity`; the remaining device-only part is confirming that an actual QNN/HTP runtime is present and that `Backend.NPU` loads and covers the model operators.
 - Feed start/end memory and thermal snapshots into the existing performance metrics.
 - Split TTS synthesis and playback workers over the bounded segment queue.
 - Wire reference-embedding reuse and unchanged-audio skip rules into the native extraction worker.
@@ -165,4 +175,6 @@ Adopt NPU as an active candidate only when it is crash-free, memory-safe, no war
 
 ## 8. Verification status
 
-The NPU probe and latency-budget policy sources compile in a standalone Kotlin/JVM check, and the 11 corresponding JUnit cases pass. The cached full Android Gradle test result shows 643 previously passing cases, but a full Gradle rerun on this machine still requires JDK 17 and the Android SDK environment; that rerun must close before treating the new Android engine wiring as device-verified.
+On 2026-12-31 the full local Gradle command `source /home/user/.doubao/agent_mode/workspace/toolchain/env.sh && gradle compileDebugKotlin testDebugUnitTest lintDebug` succeeded: **680 JUnit tests, 0 failures/errors/skipped**, and debug **lint error count 0** (warnings only). The NPU preflight decision logic is covered by `NpuCapabilityDetectionTest` (6 cases); together with the legacy-progress migration and exercise-history backup tests this closes the JVM-side hardening.
+
+The NPU runtime itself is **not** verified on a ROG Phone 7 and no NPU success may be reported from these JVM tests. On the current packaging there is no bundled QNN/HTP library and no SDK-declared NPU token, so the production path remains GPU → CPU until the device gates in section 6 pass. The earlier 643-case baseline and the standalone-policy note are superseded by the 680-case full Gradle run above.

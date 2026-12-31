@@ -64,3 +64,57 @@ All new logic runs on the plain JVM and is verified by local JUnit4 unit tests. 
 - Vocabulary card review UI, spaced-review queue presentation and any new export/Anki card surface.
 - On-device verification of lesson progression, unlocked/locked states and empty states against real persisted progress.
 - Theme tokens, icon drawing and accessibility touch-target work, which belong to the native UI layer.
+
+## 7. Post-merge hardening: legacy data, exercise backup, NPU preflight, content correctness
+
+Date: 2026-12-31. This section records the P0/P1 fixes made on top of the 1.1.3 content expansion (`feat/v1.1.3-learning-ui`). They only touch `app/src/main` production code/resources and add the named regression/backup/answer/process JUnit tests; no existing test was deleted or weakened.
+
+### 7.1 P0-1 Legacy progress migration (`ItalianLegacyProgressMigration.kt`, `LocalMemoryStore.kt`)
+
+The 1.1.3 curriculum appended lessons `u9`/`u10` to every CEFR level (the original build had 8 units per level). A learner who had already advanced into a later level on the old build can therefore have mastered records after the newly inserted, absent bridge lessons. The strict prefix check (`ItalianCurriculum.hasConsistentMasteryProgress`) could then reject the whole encrypted memory root on read (`validateRoot` → `decrypt` wraps it as "本地记忆解密或完整性校验失败").
+
+Migration policy, deliberately non-destructive:
+
+- The fill applies **only** to inserted lessons beyond the original 8-per-level boundary (`unit > 8`), and only when (a) that level's original prefix `u1..u8` is fully mastered and (b) a later lesson (including a later CEFR level) is already mastered. A genuinely missing original prerequisite is never auto-completed; the strict prefix check keeps rejecting that real gap.
+- Each inferred bridge row is written with `mastered = true` and `legacyInferred = true`, while `attempts`, `bestScore` and `masteredAt` stay at their stored values (zero for an absent row). No score, timestamp or attempt count is fabricated, and no existing record is deleted, reset or downgraded.
+- The marker is idempotent: re-running normalization never duplicates or overwrites a real mastery row. A real quiz write (`recordItalianCourseAttempt` / `recordItalianCourseQuizResult`) rebuilds the row without `legacyInferred`, so an actual attempt clears the marker naturally.
+- The score/mastery consistency rule used by backup validation (`ItalianLegacyProgressMigration.isMasteryScoreConsistent`) exempts only `legacyInferred` rows; real quiz rows keep the strict `mastered == (bestScore >= 67)` rule.
+- The migration runs inside `LocalMemoryStore.validateRoot` before the prefix check, so both decrypt and backup restore are covered. `italianCourseProgress()` also reads `legacyInferred`.
+
+Known product semantic: `legacyInferred` is a data-layer marker for "historical bridge completion inferred from later progress", not a quiz pass. The current UI does not yet distinguish this from a personally passed lesson; a future presentation change may surface it.
+
+### 7.2 P0-2 Exercise-attempt backup and retention (`ItalianExerciseAttemptHistory.kt`)
+
+`italianExerciseAttempts` (per-lesson array of `{exerciseId, correct, answeredAt}`) was previously neither exported nor validated/restored by the learning backup, and had no write cap.
+
+- Export (`exportLearningSnapshotForBackup`) now includes `italianExerciseAttempts`: unknown lesson keys are dropped, invalid rows are skipped, and each lesson is pruned to the newest `MAX_PER_LESSON = 100` entries before serialization.
+- Backup validation (`validateLearningSnapshotForBackup`) accepts the field, rejects unknown lessons / malformed rows / invalid timestamps / non-boolean `correct`, and enforces a raw imported total sanity bound `MAX_BACKUP_TOTAL = 50_000`. A cross-version backup may carry more than the live window; pruning happens on merge.
+- Restore (`restoreLearningSnapshotFromBackup`) unions local and imported histories per lesson, de-duplicates identical rows by `exerciseId|answeredAt|correct`, and re-applies the per-lesson newest-100 cap. Repeated imports therefore do not multiply records.
+- Live writes (`recordItalianExerciseAttempt`) and `validateRoot` self-heal an over-cap or malformed history by keeping the newest entries; older records beyond the retention window are not retained and are not exported.
+
+### 7.3 P1-3 Real NPU capability preflight (`NpuCapabilityDetector.kt`, `MainActivity.kt`)
+
+The engine already implements NPU-first → GPU → CPU load order (`LocalModelEngine` + `NpuProbePolicy`), but `MainActivity` hard-coded `supportedBackends = emptyList()` and `nativeLibraryDirPresent = (nativeLibraryDir != null)`, so NPU was always skipped.
+
+- `NpuCapabilityDetector.detect(nativeLibraryDir, hardware, socModel, declaredBackends)` performs a real preflight: it scans the accessible native library directory for `*.so` names containing `qnn`/`hexagon`, accepts a runtime-declared NPU backend token (forward-compatible), and records SoC identity (`SM8550`/`pineapple`/`qcom`/`qualcomm`) as telemetry only. SoC match alone never enables NPU.
+- The detected tokens and directory presence feed `NpuProbePolicy`; the engine still performs the actual `Backend.NPU` native load and classifies failures, falling back to GPU then CPU on retryable errors. A fatal `LinkageError`/OOM/native error still stops the chain.
+- **Current packaging reality:** this repository does not bundle QNN/HTP vendor libraries and the LiteRT-LM 0.18.0 surface does not enumerate an NPU backend, so on the current build the preflight reason is `no_accessible_npu_runtime` / `qualcomm_soc_detected_but_no_accessible_npu_runtime` and NPU remains a controlled skip; production order stays GPU → CPU. This is a JVM/preflight result, **not** a real ROG Phone 7 NPU activation success.
+
+### 7.4 P1-4 Italian answer correctness and completeness (`ItalianLessonExerciseCatalog.kt`)
+
+- Fixed `a2_u10_ex3`: `ho prenotata` is not a valid past participle for `prenotare` (avere auxiliary); the only accepted answer is `ho prenotato`, and the explanation now states that `sono prenotata` is the essere-auxiliary form.
+- Added `ItalianLessonAnswerCorrectnessTest` to lock this regression and verify every new `u9`/`u10` exercise has well-formed options/explanations and references only known lessons.
+
+### 7.5 Verification and scope
+
+- Command run from the repository root with the project toolchain: `source /home/user/.doubao/agent_mode/workspace/toolchain/env.sh && gradle compileDebugKotlin testDebugUnitTest lintDebug`.
+- Result: `BUILD SUCCESSFUL`; **680 JUnit tests, 0 failures / 0 errors / 0 skipped** (including the new migration, exercise-history, answer-correctness and NPU-detection classes); debug **lint error count = 0** (pre-existing warnings remain).
+- Existing voice, model-scheduling and encrypted-memory behavior was not changed in this wave; the encrypted store keeps its format and all prior data, and migration is additive/idempotent.
+- No APK was built, no branch merged, no PR opened; push is limited to the authorized `feat/v1.1.3-learning-ui` via SSH without force-push.
+
+### 7.6 Remaining device-only acceptance (not provable on the cloud JVM)
+
+- On ROG Phone 7 (Snapdragon 8 Gen2): confirm whether an accessible QNN/HTP runtime exists in the installed app/native path; if not, NPU stays skipped and GPU/CPU is the real path.
+- If an NPU backend is present: verify `Backend.NPU` initialization, Qwen3-0.6B operator coverage, crash-free load, memory/thermal headroom, and that a retryable NPU failure correctly falls back to GPU then CPU; compare TTFT/first-sentence latency and memory against GPU/CPU on the same fixed sentence set.
+- Verify on a real upgraded install (old encrypted memory + old progress) that the app reads without resetting scores/history and that inferred bridge lessons are distinguishable/acceptable in the UI.
+- Verify backup export → uninstall/reinstall or second device → restore preserves course progress, the `legacyInferred` marker and exercise history, and that repeated restore does not duplicate attempts.
