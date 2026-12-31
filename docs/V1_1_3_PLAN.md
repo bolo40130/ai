@@ -118,3 +118,53 @@ The engine already implements NPU-first → GPU → CPU load order (`LocalModelE
 - If an NPU backend is present: verify `Backend.NPU` initialization, Qwen3-0.6B operator coverage, crash-free load, memory/thermal headroom, and that a retryable NPU failure correctly falls back to GPU then CPU; compare TTFT/first-sentence latency and memory against GPU/CPU on the same fixed sentence set.
 - Verify on a real upgraded install (old encrypted memory + old progress) that the app reads without resetting scores/history and that inferred bridge lessons are distinguishable/acceptable in the UI.
 - Verify backup export → uninstall/reinstall or second device → restore preserves course progress, the `legacyInferred` marker and exercise history, and that repeated restore does not duplicate attempts.
+
+## 8. Round-2 hardening (2026-12-31)
+
+The learning snapshot JSON pipeline (export/validate/restore plus vocabulary serialization, study-plan validation and set parsing) was extracted from `LocalMemoryStore` into the Android-free `LearningSnapshotCodec` so the migration→backup→restore path is JVM-testable. `LocalMemoryStore` keeps the same public method signatures and delegates to the codec; the encrypted file/Keystore persistence and destination-root validation remain in the store.
+
+### 8.1 P0-1 Inferred bridge rows with zero attempts now pass backup validation
+
+- A migration-inferred bridge lesson is `mastered=true`, `bestScore=0`, `attempts=0`, `legacyInferred=true`. The backup validator previously required `attempts >= 1` for every progress row, so an upgraded user's export could not be re-validated/restored.
+- Validation now accepts `attempts == 0` only when `legacyInferred=true`; real quiz rows still require `attempts in 1..100000` and the strict score/mastery consistency rule.
+- Added `LearningSnapshotBackupRegressionTest` end-to-end: run the real `ItalianLegacyProgressMigration.normalize` on a legacy A1 map (original 8 units + a later mastered lesson), export, validate, and restore into an empty root, asserting inferred rows survive with `attempts=0` and original scores are untouched. A non-inferred zero-attempt row is still rejected.
+
+### 8.2 P0-2 NPU construction/init failures fall back to GPU/CPU
+
+- `Backend.NPU(nativeLibraryDir)` construction is now inside the guarded `try` in `LocalModelEngine.tryLoad`; a constructor throw closes any partial engine and is returned as a candidate failure instead of escaping the per-backend loop and aborting the whole load. OOM is rethrown and keeps its fatal memory-pressure handling.
+- New pure `NpuBackendFailurePolicy` classifies per candidate: NPU vendor-library failures (QNN/Hexagon/HTP/FastRPC/CDSP, including wrapped causes) and ambiguous non-OOM NPU init errors are recoverable (`vendor_npu_library` / `npu_initialization_recoverable`); a shared LiteRT-LM core failure (`core_litert_runtime`, e.g. missing `liblitertlm.so`) remains fatal; GPU/CPU keep `Exception`-retryable vs `LinkageError`/`Error`-fatal semantics. The engine records the kind in its internal failure reason.
+- See `NPU_PROBE_AND_LATENCY_BUDGET_V1.md` §9 for the three distinct capability levels. JVM classification is **not** real-device NPU verification.
+
+### 8.3 P1-3 Backup format compatibility and corruption recovery
+
+- Current full export is `format=2`; it includes `italianExerciseAttempts` and per-progress `legacyInferred`. Validation accepts formats 1 and 2 and rejects higher formats.
+- `exportLegacyCompatible()` emits `format=1` stripped of v2-only fields (`italianExerciseAttempts` and each `legacyInferred`) so a pre-1.1.3 build's field whitelist can import it. Synthetic zero-evidence inferred bridge rows (no attempts, no score) that the old curriculum did not ship are omitted from the downgrade export; all real attempts/scores are retained and the marker is removed. This is a downgrade-only transform; the current build always writes the full fidelity `format=2` snapshot.
+- Recovery validation rejects missing `vocabulary`, wrong field types (e.g. non-boolean `mastered`/`correct`), negative timestamps, unknown lessons and malformed JSON. `MemoryCrypto` tests add a wrong-key (key invalidation) authentication failure; ciphertext tamper, wrong AAD and bad IV were already covered.
+- Keystore-key invalidation and on-disk ciphertext corruption at the store level (file retained, memory not reset) remain Android/device verification; the AES-GCM primitives and failure behavior are JVM-covered.
+
+### 8.4 P1-4 Cross-device restore clears a real-quiz `legacyInferred` marker
+
+- Course-progress merge previously OR-ed `legacyInferred`, so a real quiz record on a second device could leave the inferred marker stuck after restore. The merged row now clears the marker when there is real quiz evidence (`mergedAttempts > 0` or `mergedBestScore >= 67`), matching the normal quiz write path. Two inferred-only sides keep the marker. Covered by restore merge tests.
+
+### 8.5 P1-5 NPU truthfulness
+
+- `NpuActivationStage` / `NpuActivationEvidence` distinguish `LIBRARY_FILES_PRESENT`, `BACKEND_INITIALIZED` and `INFERENCE_ACCELERATED`; only the last may claim real acceleration. No JVM test or report labels the current build as NPU-successful.
+
+### 8.6 P2-6 Exercise-history merge and retention
+
+- Existing coverage already included newest-100 retention, equal-timestamp tie handling, de-duplication, export sanitization, JSON round-trip and idempotent repeated import. Added a cross-device restore test: two devices' histories merge and the per-lesson cap retains the newest 100 (newest timestamp present, oldest trimmed).
+
+### 8.7 P2-7 Italian explanation corrections
+
+- `a2_u10_ex3`: the bare `ho prenotata` remains incorrect for `avere`, but the explanation now states the real exception — agreement with a preceding direct-object pronoun (`la prenotazione? L'ho prenotata`), while `essere` auxiliaries agree with the subject (`sono prenotata`).
+- `a1_u10_ex2`: distinguishes `per il centro` (bus destination) from the idiomatic `andare in centro` and `al centro` (a specific center, e.g. `andare al centro commerciale`).
+- `b2_u10_ex3`: clarifies `del servizio = di + il servizio` as a genitive/attributive complement modifying `fattibilità`, not a generic direct-object modifier.
+- Added answer-correctness lock assertions for these explanations; all 12 u9/u10 catalog exercises were re-reviewed and their answers/explanations are self-consistent.
+
+### 8.8 Round-2 verification and remaining device items
+
+- Command: `source /home/user/.doubao/agent_mode/workspace/toolchain/env.sh && gradle compileDebugKotlin testDebugUnitTest lintDebug`.
+- Result: **BUILD SUCCESSFUL**; **699 JUnit tests, 0 failures / 0 errors / 0 skipped** (up from 680; +19 new/extended cases); debug **lint error count = 0** (warnings only).
+- Existing voice, model-scheduling and encrypted-memory behavior was not changed; the encrypted memory format is unchanged and migration remains additive/idempotent.
+- Device-only / unresolved: real ROG Phone 7 NPU library presence, `Backend.NPU` init, operator coverage, fallback timing and measured acceleration; Keystore key loss / corrupted on-disk envelope end-to-end behavior; real upgrade install with old encrypted data and cross-device restore on physical devices; the downgrade `format=1` export cannot be exercised against an actual old binary here (old curriculum lesson ids and old strict validation differ), so its backward-import claim is limited to the field-stripping/shape rules encoded in tests.
+- No APK built, no branch merged, no PR opened; pushed to the authorized `feat/v1.1.3-learning-ui` via SSH fast-forward only, without force-push.

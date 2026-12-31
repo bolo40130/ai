@@ -178,3 +178,23 @@ Adopt NPU as an active candidate only when it is crash-free, memory-safe, no war
 On 2026-12-31 the full local Gradle command `source /home/user/.doubao/agent_mode/workspace/toolchain/env.sh && gradle compileDebugKotlin testDebugUnitTest lintDebug` succeeded: **680 JUnit tests, 0 failures/errors/skipped**, and debug **lint error count 0** (warnings only). The NPU preflight decision logic is covered by `NpuCapabilityDetectionTest` (6 cases); together with the legacy-progress migration and exercise-history backup tests this closes the JVM-side hardening.
 
 The NPU runtime itself is **not** verified on a ROG Phone 7 and no NPU success may be reported from these JVM tests. On the current packaging there is no bundled QNN/HTP library and no SDK-declared NPU token, so the production path remains GPU → CPU until the device gates in section 6 pass. The earlier 643-case baseline and the standalone-policy note are superseded by the 680-case full Gradle run above.
+
+## 9. Round-2 fallback hardening and three-level capability truthfulness (2026-12-31)
+
+`NpuBackendFailurePolicy` (pure JVM) separates the failure class of a candidate load and `LocalModelEngine.tryLoad` now keeps **backend construction** (`Backend.NPU(nativeLibraryDir)`) inside the guarded block and closes a partially built engine on failure.
+
+- **NPU vendor-library failure is recoverable.** A `LinkageError`/wrapped throwable whose causal chain mentions QNN/Hexagon/HTP/FastRPC/CDSP (`vendor_npu_library`) — or any ambiguous non-OOM NPU initialization error (`npu_initialization_recoverable`) — advances the chain to GPU then CPU instead of aborting the whole load.
+- **Shared LiteRT-LM core failure stays fatal.** A message matching the LiteRT/TensorFlow core (`core_litert_runtime`, e.g. a missing `liblitertlm.so`) is not fixed by switching compute backend, so GPU/CPU are not retried for that root cause. GPU/CPU preserve the historical split: an ordinary `Exception` may advance to the next baseline candidate; a `LinkageError`/`Error` is fatal. `OutOfMemoryError` is always fatal.
+- The engine records the classified kind in its internal backend-failure reason (`NPU[VENDOR_NPU_LIBRARY]:…`), and the partial candidate is closed before the next attempt.
+
+### Three distinct capability levels (must not be conflated)
+
+`NpuActivationEvidence` / `NpuActivationStage` makes the distinction explicit:
+
+1. `LIBRARY_FILES_PRESENT` — vendor `*.so` files exist in the accessible native directory (file existence only).
+2. `BACKEND_INITIALIZED` — `Backend.NPU` construction and `Engine.initialize()` returned on the device.
+3. `INFERENCE_ACCELERATED` — a **real model inference** was observed running on the NPU with device-side evidence. `canClaimInferenceAcceleration()` is true only at level 3.
+
+JVM tests (`NpuBackendFailurePolicyTest`) cover classification and the stage gate only. They never load native code, never initialize a real NPU, and never prove accelerated inference; level 2/3 remain ROG Phone 7 device items (section 6). The report must separate “file present / backend initialized / real inference accelerated.”
+
+The full Gradle command was re-run after this change: **699 JUnit tests, 0 failures / 0 errors / 0 skipped**, debug lint error count 0 (warnings only).
