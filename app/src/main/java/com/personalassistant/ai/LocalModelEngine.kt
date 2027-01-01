@@ -196,39 +196,68 @@ class LocalModelEngine(context: Context) {
                 attemptedBackendOrder = backendOrder
                 lastBackendFailureReason = null
                 var loaded: Engine? = null
+                var candidateConversation: Conversation? = null
                 var loadedBackend = LocalBackendPolicy.CPU
                 for (candidateBackend in backendOrder) {
                     val attempt = tryLoad(modelPath, candidateBackend)
                     loaded = attempt.first
                     if (loaded != null) {
-                        loadedBackend = candidateBackend
-                        break
+                        // Conversation creation is part of candidate usability.
+                        // If it fails on NPU/GPU, release this engine and try the
+                        // next backend instead of aborting the whole load.
+                        var convError: Throwable? = null
+                        val createdConversation: Conversation? = try {
+                            createConversation(loaded)
+                        } catch (failure: Throwable) {
+                            runCatching { loaded.close() }
+                            convError = failure
+                            null
+                        }
+                        if (createdConversation != null) {
+                            candidateConversation = createdConversation
+                            loadedBackend = candidateBackend
+                            break
+                        }
+                        val conversationFailure = convError ?: continue
+                        val convDecision = NpuBackendFailurePolicy.classify(
+                            candidateBackend, conversationFailure,
+                            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+                        )
+                        lastBackendFailureReason =
+                            "${candidateBackend}[${convDecision.kind.name}]:${conversationFailure.message ?: conversationFailure.javaClass.simpleName}"
+                        if (!convDecision.allowLoadTimeFallback) throw conversationFailure
+                        loaded = null
+                        continue
                     }
                     val failure = attempt.second
                     val failureDecision = failure?.let {
-                        NpuBackendFailurePolicy.classify(candidateBackend, it)
+                        NpuBackendFailurePolicy.classify(
+                            candidateBackend, it,
+                            NpuBackendFailurePolicy.LoadStage.INITIALIZE
+                        )
                     }
                     lastBackendFailureReason = failure?.let {
                         val kind = failureDecision?.kind?.name ?: "UNKNOWN"
                         "${candidateBackend}[$kind]:${it.message ?: it.javaClass.simpleName}"
                     }
-                    // NPU vendor/ambiguous failures are recoverable: continue to the
-                    // GPU→CPU baseline. Shared core-runtime or baseline fatal errors
-                    // abort the loop and are reported by the outer handlers.
-                    if (failure != null && failureDecision?.fallbackAllowed == false) {
+                    // NPU vendor/initialization failures are recoverable: continue
+                    // to the GPU→CPU baseline. Shared core-runtime, severe JVM
+                    // errors and baseline native failures abort the loop.
+                    if (failure != null && failureDecision?.allowLoadTimeFallback == false) {
                         throw failure
                     }
                 }
                 loaded ?: throw IllegalStateException("GPU 和 CPU 均无法加载模型")
                 if (closeRequested.get()) {
+                    runCatching { candidateConversation?.close() }
                     runCatching { loaded.close() }
                     return@execute
                 }
                 engine = loaded
+                conversation = candidateConversation
                 activeBackend = loadedBackend
                 usingGpu = loadedBackend == LocalBackendPolicy.GPU
                 activeModelPath = modelPath
-                conversation = createConversation(loaded)
                 isReady = true
                 lastModelLoadMs = (SystemClock.elapsedRealtime() - loadStartedAt).coerceAtLeast(0L)
                 onStatus(

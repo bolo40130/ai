@@ -89,6 +89,115 @@ class NpuBackendFailurePolicyTest {
     }
 
     @Test
+    fun severeJvmErrorsAreNeverTreatedAsRecoverableNpuLibraryFailures() {
+        val stackOverflow = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.NPU,
+            StackOverflowError("recursive native call"),
+            NpuBackendFailurePolicy.LoadStage.INITIALIZE
+        )
+        assertFalse(stackOverflow.fallbackAllowed)
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.MEMORY_PRESSURE,
+            stackOverflow.kind
+        )
+        assertEquals("StackOverflowError", stackOverflow.errorType)
+
+        val threadDeath = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.NPU,
+            ThreadDeath(),
+            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+        )
+        assertFalse(threadDeath.fallbackAllowed)
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.MEMORY_PRESSURE,
+            threadDeath.kind
+        )
+    }
+
+    @Test
+    fun conversationCreationNpuFailureIsRecoverableAndReleasesCandidate() {
+        val error = UnsatisfiedLinkError("libqnnhtp.so not found during createConversation")
+        val decision = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.NPU,
+            error,
+            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+        )
+        assertTrue(decision.fallbackAllowed)
+        assertTrue(decision.allowLoadTimeFallback)
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.CONVERSATION_INIT,
+            decision.kind
+        )
+        assertEquals(
+            NpuBackendFailurePolicy.NativeSource.VENDOR_NPU,
+            decision.nativeSource
+        )
+    }
+
+    @Test
+    fun firstInferenceFailureIsClassifiedSeparatelyAndNeverReplayedMidStream() {
+        val decision = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.NPU,
+            RuntimeException("probe inference returned error"),
+            NpuBackendFailurePolicy.LoadStage.FIRST_INFERENCE
+        )
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.FIRST_INFERENCE,
+            decision.kind
+        )
+        // The policy flags it as a probe-stage candidate error, but the engine
+        // must not auto-fallback after user-visible output has started; the
+        // load-time flag is intentionally false for the streaming path.
+        assertFalse(decision.allowLoadTimeFallback)
+    }
+
+    @Test
+    fun coreRuntimeFailureAtConversationStageRemainsFatal() {
+        val wrapped = RuntimeException(
+            "LiteRT-LM conversation failed",
+            UnsatisfiedLinkError("liblitertlm.so missing")
+        )
+        val decision = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.NPU,
+            wrapped,
+            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+        )
+        assertFalse(decision.fallbackAllowed)
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.CORE_LITERT_RUNTIME,
+            decision.kind
+        )
+        assertEquals(
+            NpuBackendFailurePolicy.NativeSource.CORE_RUNTIME,
+            decision.nativeSource
+        )
+        assertEquals("RuntimeException", decision.errorType)
+        assertEquals("UnsatisfiedLinkError", decision.causeType)
+    }
+
+    @Test
+    fun gpuConversationExceptionMayAdvanceToCpuButCpuLinkageIsFatal() {
+        val gpu = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.GPU,
+            RuntimeException("GPU conversation init failed"),
+            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+        )
+        assertTrue(gpu.fallbackAllowed)
+        assertTrue(gpu.allowLoadTimeFallback)
+
+        val cpuLinkage = NpuBackendFailurePolicy.classify(
+            LocalBackendPolicy.CPU,
+            UnsatisfiedLinkError("liblitertlm.so not found"),
+            NpuBackendFailurePolicy.LoadStage.CONVERSATION
+        )
+        assertFalse(cpuLinkage.fallbackAllowed)
+        assertEquals(
+            NpuBackendFailurePolicy.NativeErrorKind.CORE_LITERT_RUNTIME,
+            cpuLinkage.kind
+        )
+    }
+
+    @Test
     fun activationStagesAreDistinctAndOnlyRealInferenceCanClaimAcceleration() {
         val filesOnly = NpuActivationEvidence(
             libraryFilesPresent = true,
