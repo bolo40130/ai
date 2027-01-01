@@ -198,3 +198,15 @@ The NPU runtime itself is **not** verified on a ROG Phone 7 and no NPU success m
 JVM tests (`NpuBackendFailurePolicyTest`) cover classification and the stage gate only. They never load native code, never initialize a real NPU, and never prove accelerated inference; level 2/3 remain ROG Phone 7 device items (section 6). The report must separate “file present / backend initialized / real inference accelerated.”
 
 The full Gradle command was re-run after this change: **699 JUnit tests, 0 failures / 0 errors / 0 skipped**, debug lint error count 0 (warnings only).
+
+## 10. Round-3 conversation stage, severe-error narrowing and probe boundary (2027-01-01)
+
+Round 3 extends candidate usability beyond `Engine.initialize()`:
+
+- `NpuBackendFailurePolicy.LoadStage` distinguishes `CONSTRUCT`, `INITIALIZE`, `CONVERSATION`, `FIRST_INFERENCE` and `UNKNOWN`. `LocalModelEngine.load()` now creates the `Conversation` inside the per-backend guarded attempt; a conversation failure closes that engine and advances to GPU/CPU, while a fatal core/severe error aborts.
+- Severe JVM errors (`ThreadDeath`, `VirtualMachineError`, including `OutOfMemoryError` and `StackOverflowError`) are **never** classified as recoverable NPU library failures, regardless of stage. Classification separately reports `errorType`, deepest `causeType` and `nativeSource` (`VENDOR_NPU` / `CORE_RUNTIME` / `NONE`); vendor detection is no longer a single substring over the top-level message.
+- `FIRST_INFERENCE` is a controlled pre-output probe concept. The engine does not automatically switch backend and replay after user-visible tokens have streamed; a mid-stream failure surfaces a retryable error and the next load/turn can use another backend. JVM tests simulate policy decisions and ordering only.
+
+The three capability levels from section 9 still apply: file presence, backend initialization and real accelerated inference are distinct, and only device-side inference evidence can claim level 3. Nothing in this round establishes real ROG Phone 7 NPU acceleration.
+
+Re-run result after round 3: **724 JUnit tests, 0 failures / 0 errors / 0 skipped**, debug lint error count 0 (warnings only). Conversation creation, first-inference probe, native resource release timing and fallback latency remain ROG Phone 7 device verification items.

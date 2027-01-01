@@ -168,3 +168,55 @@ The learning snapshot JSON pipeline (export/validate/restore plus vocabulary ser
 - Existing voice, model-scheduling and encrypted-memory behavior was not changed; the encrypted memory format is unchanged and migration remains additive/idempotent.
 - Device-only / unresolved: real ROG Phone 7 NPU library presence, `Backend.NPU` init, operator coverage, fallback timing and measured acceleration; Keystore key loss / corrupted on-disk envelope end-to-end behavior; real upgrade install with old encrypted data and cross-device restore on physical devices; the downgrade `format=1` export cannot be exercised against an actual old binary here (old curriculum lesson ids and old strict validation differ), so its backward-import claim is limited to the field-stripping/shape rules encoded in tests.
 - No APK built, no branch merged, no PR opened; pushed to the authorized `feat/v1.1.3-learning-ui` via SSH fast-forward only, without force-push.
+
+## 9. Round-3 review fixes (legacy progress, inferred-mastery state machine, legacy export, NPU stages)
+
+Verified against source rather than applied blindly. Several ChatGPT-review claims were confirmed and fixed; one explanation (`del servizio`) was already correct and was left unchanged.
+
+### 9.1 P0-1 Missing fields on old course-progress rows
+
+- **Confirmed defect.** `LocalMemoryStore.validateRoot()` rejected a persisted `italianCourseProgress` row that omitted `attempts`/`bestScore` because `optInt(..., -1)` fell outside `0..100000` / `0..100`; `migrateLegacyCourseProgress()` only filled synthetic bridge rows for inserted u9/u10 lessons and did not normalize pre-existing rows.
+- New pure helper `ItalianCourseProgressSchema.normalize(lessonId, item)` fills explicit defaults for missing `attempts`/`bestScore`/`mastered`/`masteredAt`/`lastAttemptAt` and infers `legacyInferred=true` only when `mastered=true` but `bestScore<67` and no explicit marker exists. Existing scores, mastery and timestamps are preserved.
+- **Wrong-typed present values are not coerced.** A string/non-integral value for an integer/boolean field throws `IllegalArgumentException` naming the field and lesson id. Because validation runs before `writeRoot()` persists, the original encrypted file is not overwritten.
+- `LocalMemoryStore.migrateLegacyCourseProgress()` normalizes every existing row before building the migration map; `LearningSnapshotCodec` normalizes on export and validate so backup export/restore cannot reintroduce the missing-field rejection.
+- Added `LegacyCourseProgressCompatibilityTest` (missing attempts/bestScore, missing mastered/timestamps, preservation, idempotency, every wrong-type field, codec export→validate→restore, wrong-type rejection).
+
+### 9.2 P0-2 Failed real quizzes must not clear inferred mastery
+
+- **Confirmed defect on the write path.** `recordItalianCourseAttempt()` / `recordItalianCourseQuizResult()` rebuilt the row without `legacyInferred`, so any real attempt—even a failing one—cleared the marker while `mastered` stayed true and `bestScore` stayed below the threshold; backup validation then failed.
+- Single state machine `ItalianCourseMastery.nextLegacyInferred(previous, score)`: the marker survives a score below `MASTERY_THRESHOLD_PERCENT` and clears only at/above the threshold. Both write paths now use `ItalianCourseProgressSchema.applyRealAttempt(...)` + `toJson(...)` (also removed duplicated inline logic).
+- **Confirmed over-broad merge.** `LearningSnapshotCodec.restore()` previously cleared the marker when `mergedAttempts>0`; it now uses `mergeLegacyInferred(current, incoming, mergedBestScore)` and clears only when the merged best score reaches the real-passing threshold. Failed attempts do not clear it.
+- Tests cover inferred→failed→export→validate→restore, inferred→pass, two-device inferred/failed merge, and repeated restore of the same backup.
+
+### 9.3 P1-1 Format-1 export now removes all new-curriculum-scoped data
+
+- **Confirmed defect.** `exportLegacyCompatible()` only removed exercise history and the `legacyInferred` key; it did not drop u9/u10 rows from `italianCourseProgress`, `italianLessonStageProgress`, `italianLessonStageStarted`, or `italianCourseQuizMistakes`, which a strict old build could reject.
+- New `LearningSnapshotCodec.legacyLessonIds` (the original 8 units per level) and `filterForLegacyCurriculum()` filter all four collections by old lesson id, strip `legacyInferred`, and verify continuity against the **old** curriculum ordering (the check must not iterate the current 10-unit list, since a removed u9 would otherwise look like a missing prerequisite). Real scores/attempts/timestamps for old lessons are retained.
+- Test builds all A1–B2 lessons plus stage/start/mistake collections, exports format=1, asserts u9/u10 are gone across every key and the filtered payload validates; a non-contiguous old prefix is rejected instead of shipping an invalid backup.
+- Residual: filtering is keyed on the lesson-id/field shapes known from the old build; a genuinely unknown top-level field in a pre-1.1.3 binary cannot be asserted from this repo and remains a device/old-binary item.
+
+### 9.4 P1-2 / P1-3 NPU conversation creation, first inference and exception narrowing
+
+- **Confirmed partial defect.** `createConversation(loaded)` ran outside the candidate loop, so a Conversation-construction failure on NPU/GPU did not advance to CPU. Conversation creation is now inside the per-backend guarded block; the failed engine is closed and the next candidate is attempted. Classification uses new `LoadStage` values (`CONSTRUCT`/`INITIALIZE`/`CONVERSATION`/`FIRST_INFERENCE`).
+- **Confirmed over-broad catch.** `NpuBackendFailurePolicy` previously treated any non-OOM `Throwable` as a recoverable NPU error. It now stops on `ThreadDeath` and `VirtualMachineError` (including `StackOverflowError`/`OutOfMemoryError`), separates thrown `errorType`, deepest `causeType` and inferred `nativeSource` (`VENDOR_NPU`/`CORE_RUNTIME`/`NONE`), and keeps shared LiteRT core failures fatal. Vendor linkage wrapped in a `RuntimeException` is still detected through the cause chain.
+- **No mid-stream replay.** A first-inference failure after user-visible tokens have streamed must not silently switch backend and replay the answer; the streaming callback path does not perform automatic backend replacement. `FIRST_INFERENCE` classification is for a controlled pre-output probe / load-time decision only. Real controlled-probe inference, resource-release timing and fallback latency remain ROG Phone 7 native/device items; JVM tests simulate only policy/order.
+- Tests added for severe JVM errors, conversation-stage NPU recovery, first-inference classification, wrapped core failure, and GPU/CPU stage behavior.
+
+### 9.5 P1-4 Recovery error classification (no reset, original file preserved)
+
+- Added read-only `MemoryRecoveryDiagnostics` categorizing `KEY_UNAVAILABLE`, `CIPHERTEXT_AUTHENTICATION_FAILED` (wrong key/tampered ciphertext/AAD share one AEAD failure), `JSON_CORRUPT`, `SCHEMA_INVALID`, `FILE_INVALID`, `UNKNOWN`. `LocalMemoryStore.decrypt()` appends the category code and keeps the original cause; it never deletes or resets the encrypted file. No automatic key reset or overwrite was added. Keystore key invalidation and on-disk ciphertext corruption end-to-end remain device items.
+
+### 9.6 P2 Exercise-history hardening and Italian copy
+
+- `ItalianExerciseAttemptHistory.identityKey` is now length-prefixed (`<len>:<id>:<time>:<correct>`) so an exercise id containing the old `|` separator cannot collide. Added tests for separator-containing ids, same-timestamp different results, exact dedupe and equal-timestamp overflow tie-break. Existing newest-100/merge/backup tests retained.
+- `a2_u10_ex3`: the unnatural `sono prenotata` essere example is replaced by `Sono arrivata` / `Sono partita`; `prenotare` is explicitly `avere`.
+- `a1_u10_ex2`: `al centro` is corrected to cover the common “city center / center area” meaning (not only a concrete facility), while `andare in centro` remains the usual “go downtown” phrase; `per il centro` stays the bus destination.
+- `b2_u10_ex3` (`del servizio`) was already grammatically correct in round 2; no change, and its lock assertion remains.
+- Exercise-id ownership validation and parse-skip counters were not changed: strict ownership could discard valid cross-version history and a skip counter needs a product/UI surface; recorded as future hardening.
+
+### 9.7 Round-3 verification
+
+- Command: `source /home/user/.doubao/agent_mode/workspace/toolchain/env.sh && gradle compileDebugKotlin testDebugUnitTest lintDebug`.
+- Result: **BUILD SUCCESSFUL**; **724 JUnit tests, 0 failures / 0 errors / 0 skipped** (up from 699; +25 new/extended cases); debug **lint error count = 0** (201 warnings, unchanged category).
+- No new test framework, native binary or model dependency was required. No APK, no PR, no merge; push is SSH fast-forward only after authorization.
+- Device-only / unresolved: real upgrade with legacy encrypted data and physical cross-device restore; Keystore key loss / ciphertext corruption UX; ROG Phone 7 NPU library presence, `Backend.NPU`/`Engine`/`Conversation` init, controlled first-inference probe, actual fallback timing and measured acceleration; downgrade `format=1` import against an actual old binary.
