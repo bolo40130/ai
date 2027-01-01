@@ -90,6 +90,11 @@ class ItalianLessonAnswerCorrectnessTest {
         assertTrue(exercise.explanation.contains("前置直接宾语代词"))
         assertTrue(exercise.explanation.contains("L'ho prenotata"))
         assertTrue(exercise.explanation.contains("essere"))
+        // The essere agreement example must use a verb that actually takes essere
+        // (arrivare/partire), not the avere verb prenotare.
+        assertTrue(exercise.explanation.contains("Sono arrivata"))
+        assertTrue(exercise.explanation.contains("Sono partita"))
+        assertFalse(exercise.explanation.contains("sono prenotata"))
     }
 
     @Test
@@ -98,6 +103,10 @@ class ItalianLessonAnswerCorrectnessTest {
         assertTrue(exercise.explanation.contains("andare in centro"))
         assertTrue(exercise.explanation.contains("al centro"))
         assertTrue(exercise.explanation.contains("per il centro"))
+        // al centro is not restricted to a concrete facility; it also covers the
+        // city-center area, while andare in centro is the common "go downtown".
+        assertTrue(exercise.explanation.contains("市中心"))
+        assertFalse(exercise.explanation.contains("只能指具体设施"))
     }
 
     @Test

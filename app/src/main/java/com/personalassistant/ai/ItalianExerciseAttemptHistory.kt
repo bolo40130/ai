@@ -47,8 +47,13 @@ object ItalianExerciseAttemptHistory {
             .map { it.value }
     }
 
+    /**
+     * Structured, unambiguous identity for exact-duplicate suppression. A naive
+     * separator concatenation could collide when an exercise id itself contains
+     * the separator, so the id is length-prefixed before the numeric fields.
+     */
     private fun identityKey(attempt: Attempt): String =
-        "${attempt.exerciseId}|${attempt.answeredAt}|${attempt.correct}"
+        "${attempt.exerciseId.length}:${attempt.exerciseId}:${attempt.answeredAt}:${attempt.correct}"
 
     /** Union two histories, drop exact duplicate rows and retain the newest cap. */
     fun merge(

@@ -24,7 +24,7 @@ object ItalianLessonExerciseCatalog {
             id = "a1_u10_ex2", lessonId = "a1_u10",
             prompt = "Completa la frase: “Prendo l'autobus per il ____.” (市中心)",
             answer = "centro", accepted = listOf("centro"),
-            explanation = "centro 指市中心；题干 per il centro 表示乘公交前往市中心这一目的地。表示“去市中心”的常用习语是 andare in centro（in + il centro 缩合为 in centro）；al centro（a + il centro）多用于“到某个具体的中心”，如 andare al centro commerciale（去购物中心）。",
+            explanation = "centro 最常见的语境是“市中心、中心区域”；题干 per il centro 表示乘公交前往市中心这一目的地。表示“去市中心”的常用习语是 andare in centro（in + il centro 缩合为 in centro），例如 Vado in centro。al centro（a + il centro）可表示“在/到某个中心（区域或设施）”，如 al centro commerciale（在购物中心）、al centro della città（在市中心）；它也能指城市中心区域，并非只用于具体建筑设施，但“去市中心”最常用的搭配仍是 andare in centro。",
             hint = "以 c 开头。"
         ))
         add(transform(
@@ -56,10 +56,11 @@ object ItalianLessonExerciseCatalog {
             // prenotare uses avere. With no preceding direct-object pronoun the
             // past participle is invariable (ho prenotato). It agrees with a
             // preceding direct-object pronoun (e.g. la prenotazione? L'ho
-            // prenotata), and essere auxiliaries agree with the subject
-            // (sono prenotata). "ho prenotata" without a pronoun is incorrect.
+            // prenotata). essere auxiliary agreement is illustrated with
+            // arrivare/partire (sono arrivata/sono partita), since prenotare
+            // does not take essere. "ho prenotata" without a pronoun is wrong.
             answer = "ho prenotato", accepted = listOf("ho prenotato"),
-            explanation = "prenotare 用 avere 作助动词；没有前置直接宾语代词时，过去分词不随主语性数变化，正确形式为 ho prenotato，因此无代词的 ho prenotata 是错误的。例外：当前置直接宾语代词时，过去分词要与该代词性数配合，例如指代阴性的 la prenotazione 可说 L'ho prenotata。若用 essere 作助动词，过去分词通常与主语配合，如 sono prenotata。",
+            explanation = "prenotare 用 avere 作助动词；没有前置直接宾语代词时，过去分词不随主语性数变化，正确形式为 ho prenotato，因此无代词的 ho prenotata 是错误的。例外：当前置直接宾语代词时，过去分词要与该代词性数配合，例如指代阴性的 la prenotazione 可说 L'ho prenotata。若句子改用 essere 作助动词，过去分词才通常与主语配合，例如 Sono arrivata（我（女）到了）、Sono partita（我（女）出发了）；注意 prenotare 本身用 avere，不能用 essere 形式表示“我预订了”。",
             hint = "助动词 avere + 过去分词。"
         ))
 

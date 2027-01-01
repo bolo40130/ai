@@ -183,4 +183,40 @@ class ItalianExerciseAttemptHistoryTest {
 
         assertEquals(2, merged.size)
     }
+
+    @Test
+    fun mergeDedupIsStructuredAndKeepsSameTimestampDifferentCorrectness() {
+        // Exercise ids may legitimately contain the legacy separator; the
+        // length-prefixed key must not collide across distinct timestamps.
+        val tricky = attempt("a|1", 2L, true)
+        val otherTime = attempt("a", 1L, true)
+        val sameTimeWrong = attempt("e1", 100L, false)
+        val sameTimeRight = attempt("e1", 100L, true)
+        val exactDuplicate = attempt("e1", 100L, false)
+
+        val merged = ItalianExerciseAttemptHistory.merge(
+            listOf(tricky, otherTime, sameTimeWrong),
+            listOf(sameTimeRight, exactDuplicate)
+        )
+
+        assertEquals(4, merged.size)
+        assertTrue(merged.any { it.exerciseId == "a|1" && it.answeredAt == 2L })
+        assertTrue(merged.any { it.exerciseId == "a" && it.answeredAt == 1L })
+        // Same exercise/timestamp but different result are distinct attempts.
+        assertEquals(2, merged.count { it.exerciseId == "e1" && it.answeredAt == 100L })
+    }
+
+    @Test
+    fun sameTimestampOverflowKeepsLaterInsertedDeviceRow() {
+        // 101 rows at the same millisecond; insertion index is the tie-breaker,
+        // emulating the later-synced device winning on equal timestamps.
+        val rows = (0..100).map { index ->
+            attempt("e$index", 500L, correct = index % 2 == 0)
+        }
+        val retained = ItalianExerciseAttemptHistory.retainNewest(
+            rows, ItalianExerciseAttemptHistory.MAX_PER_LESSON
+        )
+        assertEquals(ItalianExerciseAttemptHistory.MAX_PER_LESSON, retained.size)
+        assertEquals("e100", retained.last().exerciseId)
+    }
 }
