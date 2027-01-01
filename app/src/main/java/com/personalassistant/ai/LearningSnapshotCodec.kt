@@ -105,13 +105,18 @@ object LearningSnapshotCodec {
             while (keys.hasNext()) {
                 val id = keys.next()
                 if (ItalianCurriculum.lessons.none { it.id == id }) continue
-                val item = records.optJSONObject(id) ?: continue
+                val source = records.optJSONObject(id) ?: continue
+                // Normalize on a copy so missing legacy fields get explicit
+                // defaults and a mastered-without-score row gets its inferred
+                // marker persisted; wrong-typed values fail export instead of
+                // being silently coerced to zero.
+                val item = ItalianCourseProgressSchema.normalize(id, JSONObject(source.toString()))
                 val safeItem = JSONObject()
-                    .put("attempts", item.optInt("attempts", 0).coerceIn(0, 100000))
-                    .put("bestScore", item.optInt("bestScore", 0).coerceIn(0, 100))
-                    .put("mastered", item.optBoolean("mastered", false))
-                    .put("masteredAt", item.optLong("masteredAt", 0L).coerceAtLeast(0L))
-                    .put("lastAttemptAt", item.optLong("lastAttemptAt", 0L).coerceAtLeast(0L))
+                    .put("attempts", item.getInt("attempts").coerceIn(0, 100000))
+                    .put("bestScore", item.getInt("bestScore").coerceIn(0, 100))
+                    .put("mastered", item.getBoolean("mastered"))
+                    .put("masteredAt", item.getLong("masteredAt").coerceAtLeast(0L))
+                    .put("lastAttemptAt", item.getLong("lastAttemptAt").coerceAtLeast(0L))
                 // Only emit the migration marker when set; normal records keep their exact shape.
                 if (item.optBoolean("legacyInferred", false)) safeItem.put("legacyInferred", true)
                 safeRecords.put(id, safeItem)
@@ -131,27 +136,7 @@ object LearningSnapshotCodec {
             snapshot.put("italianStudyPlan", safePlan)
         }
         if (legacyCompatible) {
-            // Strip format-2-only fields so a pre-1.1.3 build can import the
-            // legacy snapshot. The current build keeps the full fidelity export.
-            snapshot.remove("italianExerciseAttempts")
-            snapshot.optJSONObject("italianCourseProgress")?.let { progress ->
-                progress.keys().asSequence().toList().forEach { id ->
-                    val item = progress.optJSONObject(id) ?: return@forEach
-                    val syntheticBridge = item.optBoolean("legacyInferred", false) &&
-                        item.optInt("attempts", 0) == 0 &&
-                        item.optInt("bestScore", 0) == 0
-                    if (syntheticBridge) {
-                        // A migration-inferred bridge row carries no quiz evidence
-                        // and references a lesson the old curriculum did not ship.
-                        // Old builds reject both the unknown id and a zero-score
-                        // mastered row, so omit only this synthetic marker. Real
-                        // attempts/scores are retained below with the marker removed.
-                        progress.remove(id)
-                    } else {
-                        item.remove("legacyInferred")
-                    }
-                }
-            }
+            filterForLegacyCurriculum(snapshot)
         }
         val encoded = snapshot.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_SNAPSHOT_BYTES) {
@@ -161,6 +146,73 @@ object LearningSnapshotCodec {
 
     }
 
+
+    /** Lesson ids shipped before the 1.1.3 u9/u10 insertion (original 8 per level). */
+    val legacyLessonIds: Set<String> by lazy {
+        ItalianCurriculum.lessons
+            .filter { it.unit <= ItalianLegacyProgressMigration.ORIGINAL_UNITS_PER_LEVEL }
+            .map { it.id }
+            .toSet()
+    }
+
+    /**
+     * Produce a format-1 snapshot a pre-1.1.3 build can import: remove the
+     * exercise-history field added in 1.1.3, drop every row keyed by a lesson
+     * that did not exist in the old curriculum (course progress, stage start/
+     * completion, quiz mistakes), and remove the `legacyInferred` marker field.
+     * Real scores/attempts/timestamps for old lessons are preserved. The
+     * remaining prefix must still satisfy continuous-mastery validation.
+     */
+    internal fun filterForLegacyCurriculum(snapshot: JSONObject) {
+        snapshot.remove("italianExerciseAttempts")
+
+        snapshot.optJSONObject("italianCourseProgress")?.let { progress ->
+            progress.keys().asSequence().toList().forEach { id ->
+                if (id !in legacyLessonIds) {
+                    progress.remove(id)
+                } else {
+                    progress.optJSONObject(id)?.remove("legacyInferred")
+                }
+            }
+            val mastered = LinkedHashMap<String, ItalianCourseProgress>()
+            progress.keys().forEach { id ->
+                val item = progress.optJSONObject(id)
+                mastered[id] = ItalianCourseProgress(
+                    lessonId = id,
+                    mastered = item?.optBoolean("mastered", false) == true
+                )
+            }
+            // Validate continuity against the OLD curriculum (8 units/level).
+            // The new u9/u10 rows were removed above, so validating against the
+            // full current lesson list would stop at the first missing u9 even
+            // for a perfectly valid old backup.
+            val legacyLessons = ItalianCurriculum.lessons.filter {
+                it.unit <= ItalianLegacyProgressMigration.ORIGINAL_UNITS_PER_LEVEL
+            }
+            val legacyPrefix = legacyLessons.takeWhile { mastered[it.id]?.mastered == true }.size
+            val legacyMasteredCount = legacyLessons.count { mastered[it.id]?.mastered == true }
+            require(legacyPrefix == legacyMasteredCount) {
+                "旧版兼容导出的课程进度未通过连续掌握校验，已阻止生成可能被旧版拒绝的备份。"
+            }
+        }
+
+        listOf("italianLessonStageProgress", "italianLessonStageStarted").forEach { key ->
+            snapshot.optJSONObject(key)?.let { stages ->
+                stages.keys().asSequence().toList().forEach { id ->
+                    if (id !in legacyLessonIds) stages.remove(id)
+                }
+            }
+        }
+
+        snapshot.optJSONArray("italianCourseQuizMistakes")?.let { mistakes ->
+            val kept = JSONArray()
+            for (index in 0 until mistakes.length()) {
+                val item = mistakes.optJSONObject(index) ?: continue
+                if (item.optString("lessonId") in legacyLessonIds) kept.put(item)
+            }
+            snapshot.put("italianCourseQuizMistakes", kept)
+        }
+    }
 
     fun validate(snapshot: String) {
         require(snapshot.toByteArray(Charsets.UTF_8).size in 1..MAX_BACKUP_SNAPSHOT_BYTES) {
@@ -362,6 +414,10 @@ object LearningSnapshotCodec {
                 val id = keys.next()
                 require(ItalianCurriculum.lessons.any { it.id == id }) { "课程进度包含未知课程。" }
                 val item = records.optJSONObject(id) ?: throw IllegalArgumentException("课程进度格式无效。")
+                // Fill legacy-missing fields and reject wrong-typed values before
+                // the range/consistency checks. Mutates the parsed snapshot so
+                // restore writes normalized defaults.
+                ItalianCourseProgressSchema.normalize(id, item)
                 val itemKeys = item.keys()
                 while (itemKeys.hasNext()) {
                     require(itemKeys.next() in allowedProgressKeys) { "课程进度包含不允许的字段。" }
@@ -596,14 +652,13 @@ object LearningSnapshotCodec {
                     current.optInt("bestScore", 0), incoming.optInt("bestScore", 0)
                 )
                 val masteredTimes = listOf(current.optLong("masteredAt", 0L), incoming.optLong("masteredAt", 0L)).filter { it > 0L }
-                // A real quiz attempt or passing score on the merged row clears
-                // the inferred-bridge marker, matching the normal quiz write path.
-                val realQuizEvidence = mergedAttempts > 0 ||
-                    mergedBestScore >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT
-                val keepInferred = (
-                    current.optBoolean("legacyInferred", false) ||
-                        incoming.optBoolean("legacyInferred", false)
-                    ) && !realQuizEvidence
+                // Only a real passing score clears the inferred-bridge marker.
+                // A failed attempt (attempts>0 but low bestScore) must not clear it.
+                val keepInferred = ItalianCourseMastery.mergeLegacyInferred(
+                    current.optBoolean("legacyInferred", false),
+                    incoming.optBoolean("legacyInferred", false),
+                    mergedBestScore
+                )
                 existing.put(id, JSONObject()
                     .put("attempts", mergedAttempts)
                     .put("bestScore", mergedBestScore)

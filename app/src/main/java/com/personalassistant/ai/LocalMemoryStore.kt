@@ -727,6 +727,14 @@ class LocalMemoryStore(context: Context) {
      * timestamps and mastery are preserved, and no data is deleted or reset.
      */
     private fun migrateLegacyCourseProgress(records: JSONObject) {
+        // First normalize every persisted row: fill missing numeric/boolean
+        // fields with explicit defaults and reject present wrong-typed values
+        // instead of silently coercing them. Normalization is in place and the
+        // original encrypted file is not overwritten if a type error throws.
+        records.keys().asSequence().toList().forEach { id ->
+            val item = records.optJSONObject(id) ?: return@forEach
+            ItalianCourseProgressSchema.normalize(id, item)
+        }
         val parsed = ItalianCurriculum.lessons.associate { lesson ->
             val item = records.optJSONObject(lesson.id)
             lesson.id to if (item == null) {
@@ -771,23 +779,8 @@ class LocalMemoryStore(context: Context) {
         val previous = records.optJSONObject(lessonId) ?: JSONObject()
         val correct = correctAnswers.coerceIn(0, totalQuestions)
         val score = (correct * 100 + totalQuestions / 2) / totalQuestions
-        val wasMastered = previous.optBoolean("mastered", false)
-        val mastered = wasMastered || score >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT
-        val masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L
-        val updated = ItalianCourseProgress(
-            lessonId = lessonId,
-            attempts = (previous.optInt("attempts", 0) + 1).coerceAtMost(100000),
-            bestScore = maxOf(previous.optInt("bestScore", 0), score).coerceIn(0, 100),
-            mastered = mastered,
-            masteredAt = masteredAt,
-            lastAttemptAt = now
-        )
-        records.put(lessonId, JSONObject()
-            .put("attempts", updated.attempts)
-            .put("bestScore", updated.bestScore)
-            .put("mastered", updated.mastered)
-            .put("masteredAt", updated.masteredAt)
-            .put("lastAttemptAt", updated.lastAttemptAt))
+        val updated = ItalianCourseProgressSchema.applyRealAttempt(lessonId, previous, score, now)
+        records.put(lessonId, ItalianCourseProgressSchema.toJson(updated))
         root.put("italianCourseProgress", records)
         writeRoot(root)
         return updated
@@ -814,22 +807,8 @@ class LocalMemoryStore(context: Context) {
 
         val correct = correctAnswers.coerceIn(0, totalQuestions)
         val score = (correct * 100 + totalQuestions / 2) / totalQuestions
-        val wasMastered = previous.optBoolean("mastered", false)
-        val mastered = wasMastered || score >= ItalianCurriculum.MASTERY_THRESHOLD_PERCENT
-        val updated = ItalianCourseProgress(
-            lessonId = lessonId,
-            attempts = (previous.optInt("attempts", 0) + 1).coerceAtMost(100000),
-            bestScore = maxOf(previous.optInt("bestScore", 0), score).coerceIn(0, 100),
-            mastered = mastered,
-            masteredAt = if (wasMastered) previous.optLong("masteredAt", now) else if (mastered) now else 0L,
-            lastAttemptAt = now
-        )
-        progressRecords.put(lessonId, JSONObject()
-            .put("attempts", updated.attempts)
-            .put("bestScore", updated.bestScore)
-            .put("mastered", updated.mastered)
-            .put("masteredAt", updated.masteredAt)
-            .put("lastAttemptAt", updated.lastAttemptAt))
+        val updated = ItalianCourseProgressSchema.applyRealAttempt(lessonId, previous, score, now)
+        progressRecords.put(lessonId, ItalianCourseProgressSchema.toJson(updated))
         root.put("italianCourseProgress", progressRecords)
 
         val mistakes = root.optJSONArray("italianCourseQuizMistakes") ?: JSONArray()
@@ -1874,7 +1853,13 @@ class LocalMemoryStore(context: Context) {
                 plaintext.fill(0)
             }
         } catch (error: Exception) {
-            throw IllegalStateException("本地记忆解密或完整性校验失败；原数据已保留，未重置记忆", error)
+            val diagnosis = MemoryRecoveryDiagnostics.classify(error)
+            // Never delete/reset the encrypted file: the cause and category are
+            // preserved so recovery (backup restore or key repair) stays possible.
+            throw IllegalStateException(
+                "${diagnosis.userMessage} [${diagnosis.code}] 原始加密文件未删除；${error.message ?: error.javaClass.simpleName}",
+                error
+            )
         }
     }
 
